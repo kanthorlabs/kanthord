@@ -625,7 +625,7 @@ Ulrich ruled on 2026-11-28 ("Agent rule, all runs"). [L1 Tool sandbox](L1-model.
 
 ### Mechanism
 
-The runtime gives `ToolProcesses` a sandboxed `ShellConfig`. Its `shell` is the absolute path of the sandbox program, and its `args` are the sandbox arguments, then the shell and the shell arguments of pi (`getShellConfig`). `processBashOperations` starts each command with that argument list (`src/agent/bash-process.ts`), so no shell string holds a path. `agentPort` keeps the `ShellConfig` of pi.
+The runtime gives `ToolProcesses` a sandboxed `ShellConfig`. `ShellConfig` is the KanthorD type of `src/agent/bash-process.ts`; the exported pi call `getShellConfig` gives the shell of pi. Its `shell` is the absolute path of the sandbox program, and its `args` are the sandbox arguments, then the shell and the shell arguments of pi. `processBashOperations` starts each command with that argument list (`src/agent/bash-process.ts`), so no shell string holds a path. `agentPort` keeps the `ShellConfig` of pi.
 
 - **macOS.** The program is `/usr/bin/sandbox-exec -p <profile>`. The profile holds these rules, in this order, because the last matching rule wins:
   1. `(version 1)(allow default)`;
@@ -633,8 +633,13 @@ The runtime gives `ToolProcesses` a sandboxed `ShellConfig`. Its `shell` is the 
   3. `(allow file-read* file-write* (subpath "<open>"))` for each open place inside an added place, and `(allow file-read-metadata (literal "<ancestor>"))` for each ancestor of that open place up to its added place;
   4. `(deny file-read* file-write* (subpath "<place>"))` for each credential directory place and each absent credential place, `(literal "<place>")` for each credential file place;
   5. `(allow file-read* process-exec (subpath "<pi directory>/bin"))` **(Q1 of [L1](L1-model.md#open-questions-for-ulrich))**;
-  6. `(deny file-write* (literal "<ancestor>"))` for each ancestor of each denied place, up to `/`.
-  - Rule 6 keeps a child from a rename of an ancestor. Without it, `mv` of an ancestor moves a denied place out from under its rule. Aelita verified each rule on macOS 26.3.1 with fake files: a read, a write, a rename, a symbolic link and a hard link into a denied place fail; a file inside an ancestor stays writable.
+  6. `(deny file-write* (literal "<ancestor>"))` for each ancestor of each denied place, up to `/`;
+  7. `(deny mach-priv-task-port (target others))`, then `(allow mach-priv-task-port (target same-sandbox))`.
+  - Rule 6 keeps a child from a rename of an ancestor. Without it, `mv` of an ancestor moves a denied place out from under its rule. Under rules 2 to 6, a read, a write, a rename, a symbolic link and a hard link into a denied place fail. A file inside an ancestor stays writable.
+  - Rule 7 keeps a child from the task port of each process outside its sandbox. Without it, a debugger in a child attaches to the runtime process and reads the credential in its memory. A debugger still attaches to a process of its own command.
+  - Seatbelt matches a rule against the path of the file itself. Another spelling of a path reaches the same rule: an upper-case form, or the form under `/System/Volumes/Data`.
+  - Seatbelt refuses the start of a set-user-ID program in a child, for example `/bin/ps` and `sudo`.
+  - No rule of the profile blocks `sysctl kern.procargs2`. A child thus reads the start arguments and the start environment of each process of the OS user ([L1](L1-model.md#reach-of-an-unconfined-session)).
   - The profile escapes each `\` and each `"` of a path.
 - **Linux.** The program is `/usr/bin/bwrap` with these arguments, in this order:
   1. `--dev-bind / / --unshare-pid --proc /proc --die-with-parent`;
@@ -647,8 +652,8 @@ The runtime gives `ToolProcesses` a sandboxed `ShellConfig`. Its `shell` is the 
   - A child sees an empty read-only directory at a directory place, and an empty read-only file at a file place. A mount point cannot be renamed or removed (`EBUSY`). Step 2 makes each ancestor a mount point, so a child cannot move a denied place of the host. A move across such a mount point gives `EXDEV`, and `mv` then copies.
   - `--unshare-pid` and the new `/proc` hide each process outside the sandbox. A child cannot read `/proc/<pid>/environ` or `/proc/<pid>/mem` of the runtime process.
   - `bwrap` needs an existing mount point, so an absent place gets no mount on Linux. A child can then create it. The runtime creates no directory of the user for a mount, because a run changes no file of `HOME` ([L1 AC1](L1-model.md#checks)). On macOS the deny of an absent place also denies its creation.
-  - Aelita did not run `bwrap` on this machine. The order and the effects come from the `bwrap` manual. The Linux job `agent-e2e` proves them ([L2](L2-agent-cli.md#checks), L2-AC17 to L2-AC19).
-- **Process tree.** The sandbox program is the leader of the process group of the command. The kill of the tree at the end, at a timeout, at an abort and at `forceStop` reaches each process of the command, as today. The exit code of the command reaches the tool result.
+  - The Linux jobs prove the order and the effects ([L2](L2-agent-cli.md#checks), L2-AC17 to L2-AC19). Each Linux rule of this section is a design claim until LA6 PR 2 passes these checks.
+- **Process tree.** The sandbox program is the leader of the process group of the command. The kill of the tree at the end, at a timeout, at an abort and at `forceStop` reaches each process of the command, as today. The exit code of the command reaches the tool result. On macOS, a process that leaves the process group of its command survives the end of the command, for example a job of `set -m`. It keeps the sandbox of its command. On Linux, each process of a command ends with the PID namespace of the command.
 - **Execution mode.** The runtime `bash` sets `executionMode: "sequential"` (`AgentTool` in `@earendil-works/pi-agent-core`, `dist/types.d.ts`). pi then runs a batch with a `bash` call one call at a time (`dist/agent-loop.js:368`). Reason: no file tool runs while a `bash` command can change a link that the place guard resolved.
 
 ### Start probe
@@ -659,22 +664,26 @@ The precondition `tool_sandbox` runs these steps in order. Steps 1 and 3 run onl
 2. No open place lies inside a credential place or holds one, and no added place lies inside an open place. Else the reason is `tool_sandbox: an open place overlaps a denied place`.
 3. The runtime writes a probe file with a random token D in the pi directory, and a probe file with a random token O in `TMPDIR` of the child environment. Each file has mode `0600`. It runs `/bin/sh -c` with one command that prints both files, through the sandbox program and the sandbox arguments of each `bash` command. Reason: the precondition runs before pi loads, so the shell of pi is not known yet. The probe passes when the command output holds O and does not hold D. It removes both files. The deadline is `RUNTIME_SETUP_DEADLINE_MS`. Else the reason is `tool_sandbox: the sandbox probe failed`.
 
-- On macOS, `sandbox-exec` inside another Seatbelt sandbox with a rule other than `(allow default)` exits `71` with `sandbox_apply: Operation not permitted`. Aelita verified this on macOS 26.3.1. So a run inside such a sandbox, for example the sandbox of an agent harness, fails step 3. Run `run agent` outside such a sandbox.
+- On macOS, `sandbox-exec` inside another Seatbelt sandbox with a rule other than `(allow default)` exits `71` with `sandbox_apply: Operation not permitted`. So a run inside such a sandbox, for example the sandbox of an agent harness, fails step 3. Run `run agent` outside such a sandbox.
 - No switch turns the sandbox off.
 
 ### Place guard
 
-`deniedPlaces({ cwd, credentialPlaces, addedPlaces, openPlaces })` in `src/agent/hooks/denied-places.ts` is one extension factory. It holds the places of [Places](#places) after the runtime adds its own. It uses the path resolution of `checkoutConfinement`: the candidates of a path, `resolveNearest` and `inside`. That resolution moves to `src/agent/path-resolution.ts`, so each module keeps one factory.
+`deniedPlaces({ cwd, credentialPlaces, addedPlaces, openPlaces })` in `src/agent/hooks/denied-places.ts` is one extension factory. It holds the places of [Places](#places) after the runtime adds its own. It uses the path resolution of `checkoutConfinement`: the candidates of a path, `resolveNearest` and `inside`. That resolution moves to `src/agent/path-resolution.ts`, so each module keeps one factory. The guard adds the identity comparison of rule 3. `checkoutConfinement` keeps the text comparison: it is an allow list, so another spelling of a path fails closed.
 
 1. It checks each location field of the call, as `TOOL_CATALOG` names it. It blocks a tool with no catalog entry.
-2. It blocks a path whose real path lies inside a credential place.
-3. It blocks a path whose real path lies inside an added place, unless it lies inside an open place inside that added place.
-4. For `grep` and `find`, it also blocks a path whose real path holds a denied place. Reason: `rg --hidden` and `fd --hidden` walk the tree under the path.
-5. It blocks a path that does not resolve.
-6. The block text is `The path <path> is a denied place of this session.`, with the path as the model gave it.
+2. It resolves each candidate of the path to the real path of the nearest entry that exists, joined with the rest of the path.
+3. It compares by file identity: the device number and the inode number of `stat`. A path reaches a place when its nearest entry, or an ancestor of that entry, has the identity of the place. A path also reaches a place when its real path lies inside the place as text; this rule covers an absent place. Reason: a deny list on text alone fails open. On macOS, an upper-case form of a path and the form under `/System/Volumes/Data` name the same file, and `realpathSync` keeps both forms.
+4. It blocks a path that reaches a credential place.
+5. It blocks a path that reaches an added place, unless an open place inside that added place comes first on the way up from the entry.
+6. For `grep` and `find`, it also blocks a path whose entry is an ancestor of a denied place, by the same identity rule. Reason: `rg --hidden` and `fd --hidden` walk the tree under the path.
+7. It blocks a path that does not resolve.
+8. The block text is `The path <path> is a denied place of this session.`, with the path as the model gave it.
 
 - `TOOL_CATALOG` gains the entry `bash` with an empty location list. The guard thus passes `bash`; the sandbox covers it.
 - `ls` of an ancestor of a denied place passes. It lists names, and the guard blocks each read inside the place.
+- The guard checks a path before pi opens it. A process that changes a link between the check and the open defeats the check **(Q2 of [L4](L4-agent-evaluation.md#open-questions-for-ulrich))**. The `sequential` mode removes a parallel `bash` call. On Linux, the PID namespace ends each process of an earlier command. On macOS, a process that left the process group of an earlier command stays ([Mechanism](#mechanism), process tree).
+- The guard does not see a hard link that exists before the run, from outside a directory place to a file inside it. The OS sandbox has the same limit.
 
 ## Redaction
 
@@ -1100,9 +1109,9 @@ Each rule holds in one module, with no process and no LLM stub ([index](index.md
 16. **L3-U12. Interim redaction.** `assistantRedaction` keeps the three redactions of LLM output of today and their counts. Test file: `src/agent/hooks/assistant-redaction.test.ts`. The rule leaves with the module.
 17. **L3-U13. Open paths of today.** `openSession` and `openSessionRuntime` hold `homeRelativeCwd`, `markerRestore`, the caller `hooks`, `inputRedaction` and `assistantRedaction`, in this order. They hold no `outputFinding` and no guard of their own that a caller also adds. `{ redaction }` reuses the given state. Test file: `src/agent/agent-session.test.ts`.
 18. **L1 U15.** The import closure of each runtime module stays in the allowed set of [Import rule](#import-rule), and no runtime module names `setGlobalDispatcher` or `EnvHttpProxyAgent`. Module: the import check of the build ([LA](LA-agent-build.md)). L3 gives the allowed set.
-19. **L3-U14. Sandbox arguments.** For a fixed set of places, the macOS profile and the Linux argument list are byte-equal to a golden text, in the order of [Mechanism](#mechanism). Each place is a real path, an absent place included. An absent place gets a macOS deny and no Linux mount. A `\` and a `"` in a path are escaped in the profile. Each ancestor of each denied place has its literal write deny. An open place inside an added place gets its allow after the deny. The `ShellConfig` puts the program first and the pi shell last. Test file: `src/agent/tool-sandbox.test.ts`.
+19. **L3-U14. Sandbox arguments.** For a fixed set of places, the macOS profile and the Linux argument list are byte-equal to a golden text, in the order of [Mechanism](#mechanism). Each place is a real path, an absent place included. An absent place gets a macOS deny and no Linux mount. A `\` and a `"` in a path are escaped in the profile. Each ancestor of each denied place has its literal write deny. An open place inside an added place gets its allow after the deny. The macOS profile ends with the two task-port rules. The `ShellConfig` puts the program first and the pi shell last. Test file: `src/agent/tool-sandbox.test.ts`.
 20. **L3-U15. Start probe.** Each step refuses with its reason: an unsupported platform, an absent program, an open place inside or around a credential place, an added place inside an open place, and a probe output that holds D or lacks O. A passing probe leaves no probe file. The probe creates no other file or directory. Test file: `src/agent/tool-sandbox.test.ts`, with a fake program for the failure cases.
-21. **L3-U16. Place guard.** It blocks a path inside a credential place, through `~`, `..`, a symbolic link and each candidate form of `checkoutConfinement`. It blocks a path inside an added place and passes one inside an open place inside it. It blocks `grep` and `find` on an ancestor of a denied place and passes `ls` there. It blocks a tool with no catalog entry and an unresolved path. It gives the fixed block text. Test file: `src/agent/hooks/denied-places.test.ts`.
+21. **L3-U16. Place guard.** It blocks a path inside a credential place, through `~`, `..`, a symbolic link and each candidate form of `checkoutConfinement`. On macOS, it blocks the upper-case form of such a path and its form under `/System/Volumes/Data`. On Linux, it blocks its form under `/proc/self/root`. It blocks a path inside an absent credential place. It blocks a path inside an added place and passes one inside an open place inside it. It blocks `grep` and `find` on an ancestor of a denied place and passes `ls` there. It blocks a tool with no catalog entry and an unresolved path. It gives the fixed block text. Test file: `src/agent/hooks/denied-places.test.ts`.
 22. **L3-U17. Execution mode.** The runtime `bash` definition has `executionMode` `sequential`. A Faux batch with `bash` and `read` runs them one after the other. Test file: `src/agent/tool-table.test.ts`.
 
 ### Rules with no check, and the reason
@@ -1237,10 +1246,10 @@ No change is open. L3-D28 to L3-D36 and L3-D42 to L3-D45 record the changes that
 48. **L3-D48. Applied to PR 718, S6.** `forceStop` gives the end `budget_end` with the reached limit when a limit came before the forced stop; else it gives `stopped`. Constraint: an extension error or a thrown `session.prompt` gives the end `failed` with the failure `internal` and `budgetReached` `null`, also when the run reaches a limit in that turn.
 49. **L3-D49. Applied to PR 718, S7.** `UsdTracker.check` compares the list price sum and the limit as integers of micro-dollars (`Math.round(x * 1e6)`). Constraint: the sum stays a float and the check rounds it only for the comparison; `0.70 + 0.10` reaches a limit of `0.80`; a sum from half a micro-dollar below the limit reaches the limit.
 
-50. **L3-D50.** The contract path runs each `bash` command under `sandbox-exec` on macOS and `bwrap` on Linux, through a sandboxed `ShellConfig` of `ToolProcesses` ([Tool sandbox](#tool-sandbox)). Constraint: `agentPort` keeps the `ShellConfig` of pi until L6; the program has a fixed absolute path; the profile and the arguments hold each place as a real path; the rename of an ancestor stays denied.
+50. **L3-D50.** The contract path runs each `bash` command under `sandbox-exec` on macOS and `bwrap` on Linux, through a sandboxed `ShellConfig` of `ToolProcesses` ([Tool sandbox](#tool-sandbox)). Constraint: `agentPort` keeps the `ShellConfig` of pi until L6; the program has a fixed absolute path; the profile and the arguments hold each place as a real path; the rename of an ancestor stays denied; on macOS, a child gets no task port of a process outside its sandbox.
 51. **L3-D51.** `AgentInput` gains `toolSandbox` with `credentialPlaces` and `addedPlaces`. The runtime adds its own credential places, and none of them holds a workspace of a consumer. Constraint: a consumer can only add places; each consumer gives its data and state places that hold no workspace of its session; the Workbench rebase keeps the strength of `bashSandbox` and of the tool sandbox under one mechanism (Q3).
 52. **L3-D52.** Each profile declares the precondition `tool_sandbox`, and it runs the steps of [Start probe](#start-probe). Constraint: it is the last precondition; the program and the probe steps run only for a profile that declares `bash`; it sends no provider request; a refusal names one of three fixed reasons and no path.
-53. **L3-D53.** The place guard `deniedPlaces` blocks each file tool call whose path reaches a denied place, for every profile ([Place guard](#place-guard)). Constraint: it comes after the confinement in the guard order; it shares the path resolution of the confinement; `TOOL_CATALOG` holds `bash` with no location.
+53. **L3-D53.** The place guard `deniedPlaces` blocks each file tool call whose path reaches a denied place, for every profile ([Place guard](#place-guard)). Constraint: it comes after the confinement in the guard order; it shares the path resolution of the confinement; it compares a path and a place by file identity, and by text only for an absent place; `TOOL_CATALOG` holds `bash` with no location.
 54. **L3-D54.** The runtime `bash` runs with the execution mode `sequential`. Constraint: a batch with a `bash` call runs one call at a time; the rule keeps the place guard from a link that a parallel command changes.
 
 ## Open questions for Ulrich

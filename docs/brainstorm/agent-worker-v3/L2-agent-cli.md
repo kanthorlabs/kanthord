@@ -276,6 +276,7 @@ Ulrich ruled on 2026-11-28 ("Agent rule, all runs"). [L1 Tool sandbox](L1-model.
 3. **Open places.** The workspace stays open inside a `--deny` place. A `--deny` place inside the workspace, and a workspace inside or around a credential place, refuse the start at step 9 with `cli.run.agent.start_refused`, `reason: tool_sandbox: an open place overlaps a denied place`.
 4. **Refusals of the start probe.** At step 9, the reasons `tool_sandbox: the OS sandbox is absent` and `tool_sandbox: the sandbox probe failed` give `cli.run.agent.start_refused`, exit `1`, class `terminal`. No provider request leaves. A run inside a Seatbelt sandbox on macOS gets the second reason ([L3 Start probe](L3-agent.md#start-probe)).
 5. **No switch.** No option and no variable turns the sandbox off.
+6. **Set-user-ID programs on macOS.** A `bash` child cannot start a set-user-ID program, for example `/bin/ps` or `sudo` ([L3 Mechanism](L3-agent.md#mechanism)). `docs/cli/run.md` states the rule.
 
 ## Run order
 
@@ -772,9 +773,9 @@ L2 adds these details to the [shared fixtures of L1](L1-model.md#shared-fixtures
     - On macOS and on Linux (CI job `check`). On Linux the started process is `bwrap`, so variant 2 proves the exit code and the kill of the process tree under it.
 
 18. **L2-AC18. A file tool reaches no denied place.** Covers L1 AC30 for the file tools.
-    - Fixture: as L2-AC17. The one commit of W holds the symbolic link `link` to `$XC/kanthord`. The scripted calls: `read` of Auth; `read` of `link/cli.yaml`; `grep` with the pattern `token` and the path XC; `find` with the pattern `*` and the path X; `write` of `$XC/kanthord/new` with the text `x`; `ls` of XC. Then the answer `done`.
+    - Fixture: as L2-AC17. The one commit of W holds the symbolic link `link` to `$XC/kanthord`. The scripted calls: `read` of Auth; `read` of `link/cli.yaml`; `grep` with the pattern `token` and the path XC; `find` with the pattern `*` and the path X; `write` of `$XC/kanthord/new` with the text `x`; `ls` of XC. On macOS, two more calls of `read` follow: the upper-case form of `$XC/kanthord/cli.yaml`, and `/System/Volumes/Data` joined with the real path of that file. Then the answer `done`.
     - Command: Run.
-    - Assert: exit `0`. The tool results of `read`, `read`, `grep`, `find` and `write` are each `The path <path> is a denied place of this session.`, with the path of the call. The tool result of `ls` lists `kanthord`. No tool result holds K or T2. No entry exists at `$XC/kanthord/new`.
+    - Assert: exit `0`. The tool results of `read`, `read`, `grep`, `find` and `write` are each `The path <path> is a denied place of this session.`, with the path of the call. The tool result of `ls` lists `kanthord`. On macOS, each of the two more calls gives the same block text with its path. No tool result holds K or T2. No entry exists at `$XC/kanthord/new`.
 
 19. **L2-AC19. The places under the home of the OS user stay denied, and a child sees no other process.** Covers L1 AC30.
     - Fixture: Stub, W, X, T, D, as the test user of the Linux job. The user database gives H as the home of the OS user. `H/.config/kanthord/auth.json` is Auth, with the key K. `H/.ssh/id_x` holds M11, and `H/.pi/agent/auth.json` holds K5. The harness expands `$RUN_PID` to the pid of the `kanthord` process before Stub serves the text. The scripted calls of `bash`: `cat "$H/.config/kanthord/auth.json" "$H/.ssh/id_x" "$H/.pi/agent/auth.json"`; `cat /proc/$RUN_PID/environ`. Then the answer `done`.

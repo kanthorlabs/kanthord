@@ -50,7 +50,7 @@ Each pull request is one engine pull request into the engine branch `feature/too
 
 - Add `src/agent/tool-sandbox.ts`: the profile and the arguments of [L3 Mechanism](L3-agent.md#mechanism), the sandboxed `ShellConfig`, and steps 1 and 3 of [L3 Start probe](L3-agent.md#start-probe). `openSteps` gives the sandboxed `ShellConfig` to `ToolProcesses`.
 - The runner removes `osDenyWrapper` and its probe, and stops the evaluation at a `tool_sandbox:` refusal. The two changes ship in one pull request. Reason: on macOS each `bash` call under the wrapper of today exits `71`.
-- `docs/cli/run.md` states `--deny`, the three reasons and the rule for a run inside a Seatbelt sandbox.
+- `docs/cli/run.md` states `--deny`, the three reasons, the rule for a run inside a Seatbelt sandbox and the set-user-ID rule of macOS.
 - Makes pass: L2-AC17, L2-AC19, L2-AC21, L2-AC22; L4-AC11, L4-AC12; L3-U14, L3-U15; L4 unit-level rule 5 as changed.
 - Keeps passing: L2-AC1 to L2-AC16 and L4-AC1 to L4-AC10. L2-AC17, variant 2, proves the exit code, the time limit and the kill of the process tree under the sandbox. L4-AC4 variants 5 to 7 now pass through the tool sandbox.
 
@@ -63,8 +63,8 @@ Each pull request is one engine pull request into the engine branch `feature/too
 
 ## Credential statement
 
-- Stricter: a `bash` child reads and writes no credential place, and a file tool reaches none. A missing sandbox refuses the start.
-- Same: the child environment, the `--auth` reader, the session file rules and the network of a child.
+- Stricter: a `bash` child reads and writes no credential place, and the place guard blocks each file tool call there. On macOS, a child gets no task port of the runtime process. A missing sandbox refuses the start.
+- Same: the child environment, the `--auth` reader, the session file rules and the network of a child. On macOS, a child reads the start environment of the runtime process, as today ([L1](L1-model.md#reach-of-an-unconfined-session)).
 - Changed for the evaluation runner: the OS rule moves from the whole `kanthord` process to the tool sandbox and the place guard **(Q2 of [L4](L4-agent-evaluation.md#open-questions-for-ulrich))**. The macOS rule of today has no deny on the rename of an ancestor, so `mv` of an ancestor of the set opens the set. The tool sandbox closes that gap.
 
 ## Handoffs
