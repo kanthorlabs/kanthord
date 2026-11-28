@@ -71,6 +71,7 @@ Each pull request is one engine pull request into `feature/agent-v2` ([LA How ea
   - `src/project/environment-agent.ts` opens `env@1` with the inputs of [L3 Project Service](L3-agent.md#project-service): `deadline` `null`, `usd` `null`, `session` `memory`, `work` `null`, `consumerTools` `probe` and `environment_write`, `childEnvironment` `{}`, `knownSecrets` from `credentialSecrets`. The `end` callback calls `run.endAfterTurn()`. The patch of `finishTurn`, `withDeadline` and `OpenedSession` leave.
   - `run` returns `Aborted` when the context signal aborts, throws `TurnEnd.failure.reason` for `failed`, and returns `Ended` for each other end. A refused open throws. It logs `redactionSummary()` as today.
   - `src/project/onboarding.ts` keeps its call (`src/project/onboarding.ts:1517-1532`) and its five `end()` cases (`:1555-1640`).
+  - The call gives `toolSandbox` of [Credentials](#credentials), item 10, after [LA6](LA6-tool-sandbox.md) ([LA6-D2](LA6-tool-sandbox.md#decisions)).
   - `e2e-environment-agent.test.ts` and its support, with L1 AC20; the `apps-server` test-file pattern of `eslint.config.js:412`; the build step of the CI job `e2e`.
 - Makes pass: the `endAfterTurn` cases of [L3-U6](L3-agent.md#unit-level-rules); the Project Service half of [L1 U13](L1-model.md#unit-level-rules); [L1 AC20](L1-model.md#checks).
 - `main` works: the Project Service keeps the end of today after the tool batch of each of the five cases. The tests of [Checks that keep passing](#checks-that-keep-passing) hold.
@@ -162,6 +163,7 @@ Each rule below stays at its strength or becomes stricter.
 7. **Allowlist.** Today the allowlist is the declared tools and the names of the custom tools (`src/project/environment-agent.ts:300-303`). After PR 1, the tool set is the `env@1` profile, and an undeclared consumer tool refuses the open. This is stricter.
 8. **Confinement.** Today `checkoutConfinement({ cwd: checkout, roots: [checkout] })` (`src/project/environment-agent.ts:306`). After PR 1, the profile `env@1` is confined, with `roots: [checkout]`. This is the same.
 9. **Child environment.** `env@1` declares no `bash`, and `childEnvironment` is `{}`. No credential reaches a child process.
+10. **Tool sandbox.** The Project Service gives `toolSandbox.credentialPlaces`: `config` and `data` of `directories(process.env)` of the server, `workers`, `projects` and `kanthord.log` under its `state`, and the file that `KANTHORD_CONFIG` names. It gives no `environments`, because the `env@1` checkout lies in `<state>/environments` (`src/project/environment-agent.ts:157`), and a credential place around a workspace refuses the start. The confinement keeps `env@1` inside its checkout. `addedPlaces` is empty. The place guard of [L3](L3-agent.md#place-guard) then applies; `env@1` declares no `bash`, so no OS sandbox starts. This is stricter.
 
 ## Handoffs
 

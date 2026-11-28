@@ -100,7 +100,13 @@ export interface AgentInput {
   childEnvironment: Readonly<Record<string, string>>;
   hostHome: string;
   consumerTools: readonly ToolDefinition[];
+  toolSandbox: ToolSandbox;
   signal: AbortSignal;
+}
+
+export interface ToolSandbox {
+  credentialPlaces: readonly string[];
+  addedPlaces: readonly string[];
 }
 
 export interface ModelSelection {
@@ -153,6 +159,7 @@ Each field and its reader:
 | `childEnvironment` | The names of a child process and of the precondition `git` commands ([Child processes](#child-processes); [Start preconditions](#start-preconditions))                                                                                                                                                                                                                          | Each consumer                                             |
 | `hostHome`         | The base of the `<cwd>` section that `homeRelativeCwd` writes                                                                                                                                                                                                                                                                                                                   | Each consumer                                             |
 | `consumerTools`    | The pi tool definitions of declared consumer tools. A name outside the declared consumer tools of the profile makes the open throw `agent.tool_undeclared` ([L3-D6](#decisions))                                                                                                                                                                                                | Project Service; the Workbench branch after its rebase    |
+| `toolSandbox`      | `credentialPlaces`: the credential places that only the consumer knows, as absolute paths. `addedPlaces`: the added places of the consumer. The runtime adds its own credential places ([Tool sandbox](#tool-sandbox))                                                                                                                                                          | Each consumer                                             |
 | `signal`           | The stop signal. An abort starts the graceful stop ([Stop and forced stop](#stop-and-forced-stop))                                                                                                                                                                                                                                                                              | Each consumer                                             |
 
 - The input names no execution, no claim, no node and no server address ([L1 boundary rule 1](L1-model.md#agentworker-boundary)). Change: today `SessionOpenRequest` carries `claim.execution_id` and `setup.agents` (`src/agent/agent-port.ts`).
@@ -371,11 +378,11 @@ Change: the runtime catalog lists every profile that opens an agent session. `AG
 
 The full tool set of each profile:
 
-| Profile | Agent tools                                           | Declared consumer tools                       | Confined | Start preconditions                                | Profile prompt                         |
-| ------- | ----------------------------------------------------- | --------------------------------------------- | -------- | -------------------------------------------------- | -------------------------------------- |
-| `swe@1` | `read`, `edit`, `write`, `grep`, `find`, `ls`, `bash` | `host`: `evidence-upload`, `link_update_list` | No       | `workspace_directory`, `git_worktree`, `git_clean` | Standard, coding text, `role/swe@1.md` |
-| `re@1`  | `read`, `grep`, `find`, `ls`                          | none                                          | Yes      | `workspace_directory`                              | Standard, coding text, `role/re@1.md`  |
-| `env@1` | `read`, `grep`, `find`, `ls`                          | `environment`: `probe`, `environment_write`   | Yes      | `workspace_directory`                              | Standard, `env@1.md`                   |
+| Profile | Agent tools                                           | Declared consumer tools                       | Confined | Start preconditions                                                | Profile prompt                         |
+| ------- | ----------------------------------------------------- | --------------------------------------------- | -------- | ------------------------------------------------------------------ | -------------------------------------- |
+| `swe@1` | `read`, `edit`, `write`, `grep`, `find`, `ls`, `bash` | `host`: `evidence-upload`, `link_update_list` | No       | `workspace_directory`, `git_worktree`, `git_clean`, `tool_sandbox` | Standard, coding text, `role/swe@1.md` |
+| `re@1`  | `read`, `grep`, `find`, `ls`                          | none                                          | Yes      | `workspace_directory`, `tool_sandbox`                              | Standard, coding text, `role/re@1.md`  |
+| `env@1` | `read`, `grep`, `find`, `ls`                          | `environment`: `probe`, `environment_write`   | Yes      | `workspace_directory`, `tool_sandbox`                              | Standard, `env@1.md`                   |
 
 - `re@1` and `env@1` are confined. Change: confinement is the property `confined` of the profile. Today `CONFINED_AGENTS` holds only `re@1` (`src/agent/catalog.ts`), and the Project Service adds the confinement to `env@1` itself (`src/project/environment-agent.ts:306`).
 - The Workbench branch adds its profiles and tools at its rebase ([Constraints on the Workbench branch at rebase](#constraints-on-the-workbench-branch-at-rebase)).
@@ -494,16 +501,18 @@ export const StartPrecondition = {
   WorkspaceDirectory: "workspace_directory",
   GitWorktree: "git_worktree",
   GitClean: "git_clean",
+  ToolSandbox: "tool_sandbox",
 } as const;
 export type StartPrecondition =
   (typeof StartPrecondition)[keyof typeof StartPrecondition];
 ```
 
-| Id                    | Pass condition                                                                                                                 | Reason text                                       |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
-| `workspace_directory` | `workspace.cwd` and each root are absolute paths of directories that exist (`stat`)                                            | `the working directory or a root is no directory` |
-| `git_worktree`        | For each root, `git -C <root> rev-parse --show-toplevel` exits `0` and prints the real path of the root (`realpath`)           | `a root is not the top level of a git worktree`   |
-| `git_clean`           | For each root, `git -C <root> --no-optional-locks status --porcelain=v1 --untracked-files=normal` exits `0` and prints nothing | `a root holds an uncommitted change`              |
+| Id                    | Pass condition                                                                                                                 | Reason text                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
+| `workspace_directory` | `workspace.cwd` and each root are absolute paths of directories that exist (`stat`)                                            | `the working directory or a root is no directory`     |
+| `git_worktree`        | For each root, `git -C <root> rev-parse --show-toplevel` exits `0` and prints the real path of the root (`realpath`)           | `a root is not the top level of a git worktree`       |
+| `git_clean`           | For each root, `git -C <root> --no-optional-locks status --porcelain=v1 --untracked-files=normal` exits `0` and prints nothing | `a root holds an uncommitted change`                  |
+| `tool_sandbox`        | The steps of [Start probe](#start-probe) pass                                                                                  | One of the three texts of [Start probe](#start-probe) |
 
 - The checks run in the order of the profile list, root by root. The first failure gives the refusal. `StartRefusal.reason` is `<id>: <reason text>`. `run agent` writes it in the `reason` row of `cli.run.agent.start_refused` ([L2 Run order](L2-agent-cli.md#run-order), step 9). The reason holds no path.
 - `git_worktree` is stricter than "inside a git worktree": a subdirectory of a worktree fails. Reason: a session in a subdirectory changes files that `git_clean` of that subdirectory does not see.
@@ -514,7 +523,8 @@ export type StartPrecondition =
 - **Differences from a `git status` of the developer.** The global ignore file and the global filter drivers are absent. A file that only a global ignore rule covers is thus an uncommitted change. [LA](LA-agent-build.md) writes this text in `docs/cli/run.md`.
 - Each command has the deadline `RUNTIME_SETUP_DEADLINE_MS` (`src/agent/agent-session.ts`). A timeout fails the precondition of that command.
 - **Every consumer.** The list holds for every consumer ([L1 handoff](L1-model.md#handoffs-to-later-layers)). The worker gives roots that pass: the checkouts of a node, each the top level of a git worktree with no uncommitted change. L6 states the roots of each chain.
-- **Read-only profiles.** `re@1` and `env@1` declare only `workspace_directory`. They change no file, so a change in their workspace cannot mix with their work.
+- **Sandbox.** Each profile declares `tool_sandbox` as its last precondition. Steps 1 and 3 of [Start probe](#start-probe) run only for a profile that declares `bash`.
+- **Read-only profiles.** `re@1` and `env@1` declare `workspace_directory` and `tool_sandbox`. They change no file, so a change in their workspace cannot mix with their work.
 - **Resume.** The session kind `resume` arrives with the [Workbench change](#constraints-on-the-workbench-branch-at-rebase), with its precondition rule.
 - Change: today `openSession` checks no precondition (`src/agent/agent-session.ts`).
 
@@ -530,14 +540,15 @@ export type StartPrecondition =
 2. `toolAllowlist(declaredNames)`: blocks a nested call of a name outside the declared names of the session ([Reach of the allowlist guard](#a-declared-consumer-tool-with-no-implementation)).
 3. `markerRestore(state)`: restores a marker of this session into `write` and `edit`. It blocks a known-secret marker in every tool and each marker in `bash`. In `write` and `edit`, it blocks a marker of an earlier run and an unkept marker. It passes other markers as text. It blocks a known secret as raw text in each tool input ([Known secret in a tool input](#known-secret-in-a-tool-input)). `state` is the redaction state of `redaction.ts`: `inputRedaction` writes the marker table, and `markerRestore` reads it.
 4. `checkoutConfinement({ cwd, roots })`, when the profile is confined. It checks the input after the restore and freezes it.
-5. `pinnedLayersHook`: the work pin of each agent-loop request ([Pinned layers](#pinned-layers)).
-6. The place of the consumer extensions that L6 adds: worker capabilities and consumer hooks, in input order, for example `toolApproval`.
-7. `inputRedaction(state)`: the input redaction at `message_end` and `context`. It runs after each consumer handler, so it redacts the final message.
-8. `outputFinding(state)`: the rotate warning at `message_end` of an `assistant` message.
+5. `deniedPlaces(places)`, for every profile: the [place guard](#place-guard).
+6. `pinnedLayersHook`: the work pin of each agent-loop request ([Pinned layers](#pinned-layers)).
+7. The place of the consumer extensions that L6 adds: worker capabilities and consumer hooks, in input order, for example `toolApproval`.
+8. `inputRedaction(state)`: the input redaction at `message_end` and `context`. It runs after each consumer handler, so it redacts the final message.
+9. `outputFinding(state)`: the rotate warning at `message_end` of an `assistant` message.
 
-- No consumer can remove or reorder a guard: the consumer gives only item 6 ([L1-D8](L1-model.md#decisions)).
+- No consumer can remove or reorder a guard: the consumer gives only item 7 ([L1-D8](L1-model.md#decisions)).
 - Change: today the order is `homeRelativeCwd`, `restore`, the hooks of the consumer, `hook` (`src/agent/agent-session.ts:124-127`). Only `agentPort` adds `toolAllowlist` and the confinement (`guardsOf`, `src/agent/agent-port.ts:119`). On the contract path, the restore moves after the allowlist, so the restore acts only on a declared tool. The confinement stays after the restore.
-- Each guard handler catches its own error and fails closed. The allowlist, the restore and the confinement block. The input redaction writes the failure marker. pi catches a handler error, emits it and keeps the message (`emitMessageEnd`, `dist/core/extensions/runner.js:864-899`). The error listener of the contract then ends the run with the end `failed` and the failure `internal`.
+- Each guard handler catches its own error and fails closed. The allowlist, the restore, the confinement and the place guard block. The input redaction writes the failure marker. pi catches a handler error, emits it and keeps the message (`emitMessageEnd`, `dist/core/extensions/runner.js:864-899`). The error listener of the contract then ends the run with the end `failed` and the failure `internal`.
 - The open paths of today keep their own guard list until their consumers move ([Open paths until L6 and the Workbench change](#open-paths-until-l6-and-the-workbench-change)).
 
 ### Allowlist block text
@@ -592,6 +603,87 @@ Each contract session holds two pin mechanisms. A stream call is each call of `s
 
 - Change: none. Both mechanisms stay as today: `pinnedLayersHook` (`src/agent/hooks/pinned-layers.ts:20-50`) and `pinContext` (`src/agent/pinned-layers.ts:52-71`). The worker path of today adds `pins.hook` to its hooks and calls `pinInference` (`src/agent/agent-port.ts:169-205`).
 - `src/worker/unit/pinned-layers.test.ts` asserts both request sets today (`:40-124`, `:186-239`, `:241-447`). It moves to `src/agent/pinned-layers.test.ts`, next to `pinned-layers.ts`. The moved test uses Faux and the test consumer of the [L1 shared fixtures](L1-model.md#shared-fixtures). It drops its imports of `src/worker/unit/test-support.ts`, `prompt-composer.ts`, `prompt-render.ts`, `prompt-templates.ts` (`SHIPPED_TEMPLATES`), `openSession`, `countTurns` and `getAgentDeclaration(...).agent_prompt`.
+
+## Tool sandbox
+
+(G5, G6)
+
+Ulrich ruled on 2026-11-28 ("Agent rule, all runs"). [L1 Tool sandbox](L1-model.md#tool-sandbox) states the model rule. This section states the mechanism of the contract path. `openSteps` of `agent-contract.ts` owns it; `agentPort` of the worker does not use it.
+
+### Places
+
+1. **Credential places of the runtime.** The runtime computes these places itself, with no environment variable. `<home>` is `homedir` of `os.userInfo()`.
+   - `<home>/.config/kanthord`;
+   - the pi directory of the session (`piAgentDirectory` in `src/agent/pi.ts`), and `<home>/.pi/agent`;
+   - `<home>/.ssh`, `<home>/.gnupg`, `<home>/.aws`, `<home>/.azure` and `<home>/.config/gcloud`.
+   - No workspace of a consumer lies in these places. The KanthorD data and state places hold workspaces: the `env@1` checkout lies in `<state>/environments` (`src/project/environment-agent.ts:157`), and an instance of the worker lies in `<data>/workers` and `<state>/workers` (`src/apps/worker/instance-config.ts:58`). So each consumer gives the data and state places that hold no workspace of its session.
+2. **Credential places of the consumer.** `toolSandbox.credentialPlaces`. The consumer computes them before its ambient removal, because they depend on its environment. [L2](L2-agent-cli.md#tool-sandbox) states the list of `run agent`.
+3. **Added places.** `toolSandbox.addedPlaces`.
+4. **Open places.** Each root of `workspace.roots`, `workspace.cwd`, and `HOME` and `TMPDIR` of `input.childEnvironment`.
+5. **Real path.** The runtime uses the real path of each place: the real path of the nearest entry that exists, joined with the rest of the path. Seatbelt and `bwrap` act on real paths, for example `/private/tmp` on macOS.
+6. **Directory, file or absent.** A place that exists as a file is a file place. A place that exists as a directory is a directory place. A place that does not exist is an absent place.
+
+### Mechanism
+
+The runtime gives `ToolProcesses` a sandboxed `ShellConfig`. `ShellConfig` is the KanthorD type of `src/agent/bash-process.ts`; the exported pi call `getShellConfig` gives the shell of pi. Its `shell` is the absolute path of the sandbox program, and its `args` are the sandbox arguments, then the shell and the shell arguments of pi. `processBashOperations` starts each command with that argument list (`src/agent/bash-process.ts`), so no shell string holds a path. `agentPort` keeps the `ShellConfig` of pi.
+
+- **macOS.** The program is `/usr/bin/sandbox-exec -p <profile>`. The profile holds these rules, in this order, because the last matching rule wins:
+  1. `(version 1)(allow default)`;
+  2. `(deny file-read* file-write* (subpath "<added>"))` for each added place;
+  3. `(allow file-read* file-write* (subpath "<open>"))` for each open place inside an added place, and `(allow file-read-metadata (literal "<ancestor>"))` for each ancestor of that open place up to its added place;
+  4. `(deny file-read* file-write* (subpath "<place>"))` for each credential directory place and each absent credential place, `(literal "<place>")` for each credential file place;
+  5. `(allow file-read* process-exec (subpath "<pi directory>/bin"))` ([L1-D27](L1-model.md#decisions));
+  6. `(deny file-write* (literal "<ancestor>"))` for each ancestor of each denied place, up to `/`;
+  7. `(deny mach-priv-task-port (target others))`, then `(allow mach-priv-task-port (target same-sandbox))`.
+  - Rule 6 keeps a child from a rename of an ancestor. Without it, `mv` of an ancestor moves a denied place out from under its rule. Under rules 2 to 6, a read, a write, a rename, a symbolic link and a hard link into a denied place fail. A file inside an ancestor stays writable.
+  - Rule 7 keeps a child from the task port of each process outside its sandbox. Without it, a debugger in a child attaches to the runtime process and reads the credential in its memory. A debugger still attaches to a process of its own command.
+  - Seatbelt matches a rule against the path of the file itself. Another spelling of a path reaches the same rule: an upper-case form, or the form under `/System/Volumes/Data`.
+  - Seatbelt refuses the start of a set-user-ID program in a child, for example `/bin/ps` and `sudo`.
+  - No rule of the profile blocks `sysctl kern.procargs2`. A child thus reads the start arguments and the start environment of each process of the OS user ([L1](L1-model.md#reach-of-an-unconfined-session)). `run agent` starts again with only the kept names before it reads a credential ([L2 Start environment](L2-agent-cli.md#start-environment)).
+  - The profile escapes each `\` and each `"` of a path.
+- **Linux.** The program is `/usr/bin/bwrap` with these arguments, in this order:
+  1. `--dev-bind / / --unshare-pid --proc /proc --die-with-parent`;
+  2. `--bind <ancestor> <ancestor>` for each ancestor of each denied place below `/` that lies in no denied place, the shortest path first;
+  3. `--tmpfs <added>` for each added place, then `--bind <open> <open>` for each open place inside an added place;
+  4. `--tmpfs <place>` for each credential directory place, and `--ro-bind /dev/null <place>` for each credential file place;
+  5. `--ro-bind <pi directory>/bin <pi directory>/bin`;
+  6. `--remount-ro <place>` for each `--tmpfs` place;
+  7. `--`, then the shell, the shell arguments and the command.
+  - A child sees an empty read-only directory at a directory place, and an empty read-only file at a file place. A mount point cannot be renamed or removed (`EBUSY`). Step 2 makes each ancestor a mount point, so a child cannot move a denied place of the host. A move across such a mount point gives `EXDEV`, and `mv` then copies.
+  - `--unshare-pid` and the new `/proc` hide each process outside the sandbox. A child cannot read `/proc/<pid>/environ` or `/proc/<pid>/mem` of the runtime process.
+  - `bwrap` needs an existing mount point, so an absent place gets no mount on Linux. A child can then create it. The runtime creates no directory of the user for a mount, because a run changes no file of `HOME` ([L1 AC1](L1-model.md#checks)). On macOS the deny of an absent place also denies its creation.
+  - The Linux jobs prove the order and the effects ([L2](L2-agent-cli.md#checks), L2-AC17 to L2-AC19). Each Linux rule of this section is a design claim until LA6 PR 2 passes these checks.
+- **Process tree.** The sandbox program is the leader of the process group of the command. The kill of the tree at the end, at a timeout, at an abort and at `forceStop` reaches each process of the command, as today. The exit code of the command reaches the tool result. On macOS, a process that leaves the process group of its command survives the end of the command, for example a job of `set -m`. It keeps the sandbox of its command. On Linux, each process of a command ends with the PID namespace of the command.
+- **Execution mode.** The runtime `bash` sets `executionMode: "sequential"` (`AgentTool` in `@earendil-works/pi-agent-core`, `dist/types.d.ts`). pi then runs a batch with a `bash` call one call at a time (`dist/agent-loop.js:368`). Reason: no file tool runs while a `bash` command can change a link that the place guard resolved.
+
+### Start probe
+
+The precondition `tool_sandbox` runs these steps in order. Steps 1 and 3 run only for a profile that declares `bash`. The first failure refuses the start with its reason. It sends no provider request, and it runs before pi loads.
+
+1. The platform is `darwin` with `/usr/bin/sandbox-exec`, or `linux` with `/usr/bin/bwrap`. The runtime reads no `PATH` for the program. Else the reason is `tool_sandbox: the OS sandbox is absent`.
+2. No open place lies inside a credential place or holds one, and no added place lies inside an open place. Else the reason is `tool_sandbox: an open place overlaps a denied place`.
+3. The runtime writes a probe file with a random token D in the pi directory, and a probe file with a random token O in `TMPDIR` of the child environment. Each file has mode `0600`. It runs `/bin/sh -c` with one command that prints both files, through the sandbox program and the sandbox arguments of each `bash` command. Reason: the precondition runs before pi loads, so the shell of pi is not known yet. The probe passes when the command output holds O and does not hold D. It removes both files. The deadline is `RUNTIME_SETUP_DEADLINE_MS`. Else the reason is `tool_sandbox: the sandbox probe failed`.
+
+- On macOS, `sandbox-exec` inside another Seatbelt sandbox with a rule other than `(allow default)` exits `71` with `sandbox_apply: Operation not permitted`. So a run inside such a sandbox, for example the sandbox of an agent harness, fails step 3. Run `run agent` outside such a sandbox.
+- No switch turns the sandbox off.
+
+### Place guard
+
+`deniedPlaces({ cwd, credentialPlaces, addedPlaces, openPlaces })` in `src/agent/hooks/denied-places.ts` is one extension factory. It holds the places of [Places](#places) after the runtime adds its own. It uses the path resolution of `checkoutConfinement`: the candidates of a path, `resolveNearest` and `inside`. That resolution moves to `src/agent/path-resolution.ts`, so each module keeps one factory. The guard adds the identity comparison of rule 3. `checkoutConfinement` keeps the text comparison: it is an allow list, so another spelling of a path fails closed.
+
+1. It checks each location field of the call, as `TOOL_CATALOG` names it. It blocks a tool with no catalog entry.
+2. It resolves each candidate of the path to the real path of the nearest entry that exists, joined with the rest of the path.
+3. It compares by file identity: the device number and the inode number of `stat`. A path reaches a place when its nearest entry, or an ancestor of that entry, has the identity of the place. A path also reaches a place when its real path lies inside the place as text; this rule covers an absent place. Reason: a deny list on text alone fails open. On macOS, an upper-case form of a path and the form under `/System/Volumes/Data` name the same file, and `realpathSync` keeps both forms.
+4. It blocks a path that reaches a credential place.
+5. It blocks a path that reaches an added place, unless an open place inside that added place comes first on the way up from the entry.
+6. For `grep` and `find`, it also blocks a path whose entry is an ancestor of a denied place, by the same identity rule. Reason: `rg --hidden` and `fd --hidden` walk the tree under the path.
+7. It blocks a path that does not resolve.
+8. The block text is `The path <path> is a denied place of this session.`, with the path as the model gave it.
+
+- `TOOL_CATALOG` gains the entry `bash` with an empty location list. The guard thus passes `bash`; the sandbox covers it.
+- `ls` of an ancestor of a denied place passes. It lists names, and the guard blocks each read inside the place.
+- The guard checks a path before pi opens it. A process that changes a link between the check and the open defeats the check. The OS wrapper of the evaluation runner covers the whole runtime process ([L4](L4-agent-evaluation.md#breach-rules)), so this race reaches no root of the evaluation. The `sequential` mode removes a parallel `bash` call. On Linux, the PID namespace ends each process of an earlier command. On macOS, a process that left the process group of an earlier command stays ([Mechanism](#mechanism), process tree).
+- The guard does not see a hard link that exists before the run, from outside a directory place to a file inside it. The OS sandbox has the same limit.
 
 ## Redaction
 
@@ -798,6 +890,7 @@ The catalog split changes the field reads of each consumer of `getAgentDeclarati
 - The fallback `execOptions.env ?? env` of `exec` (`src/agent/tool-table.ts:118`) changes no rule. Its removal is a cleanup only. L3-U11 guards the rule as a regression test.
 - The runtime process and pi do not read `input.childEnvironment` ([L2 requirement 15](L2-agent-cli.md#requirements-on-l3)).
 - `killGroupAtEnd` stays `true`: the group of each command ends with the command.
+- On the contract path, each child runs under the [tool sandbox](#tool-sandbox).
 
 ## Other consumers
 
@@ -893,6 +986,7 @@ Ulrich set the merge order on 2026-11-22. The Agent V2 and Worker V3 work merges
   - The Workbench wraps each command with `bashSandbox.wrap` and a deny list of server files (`builtinTools` in `src/workbench/tools.ts:318-345` of the branch).
   - The worker wraps each command with the sandbox scope of its slot (`src/worker/unit/tool-table.ts:145` of the branch). The slot gives `deny_read: hostDenyRead(env)` (`src/apps/worker/slot.ts:164` of the branch).
 - The input gains `bashSandbox`, and the runtime `bash` wraps each command with it. The Workbench gives `hostDenyRead`. The rebase gives the scope of the worker on the V3 worker port. So the sandbox of the branch keeps its strength.
+- The [tool sandbox](#tool-sandbox) of `main` keeps its strength too. One mechanism applies both rule sets to each command, because a nested `sandbox-exec` exits `71` ([Start probe](#start-probe)). **(Q3)** decides that mechanism.
 - The branch sets `killGroupAtEnd: false` (`src/workbench/tools.ts:330` of the branch). [L3-D37](#decisions) holds the ruling.
 - **`swe@1` with no worktree.** Today the working directory of a Workbench session is a directory per agent name that is no git worktree (`workbenchDirectory` in `src/workbench/sessions.ts:31`). A Workbench `swe@1` session passes the coding preconditions ([L3-D38](#decisions)). [HANDOFF.md](../HANDOFF.md#workbench-service), Workbench Service, holds the directory rule.
 
@@ -988,7 +1082,7 @@ Each rule holds in one module, with no process and no LLM stub ([index](index.md
 3. **L1 U6.** The `toolAllowlist` handler blocks an undeclared name with the text `The tool <name> is not declared for this agent.`, and the implementation does not run. A declared name passes. Test file: `src/agent/hooks/tool-allowlist.test.ts`.
 4. **L1 U10.** `outputFinding` gives one warning with the rule `llm_credential` and the count of findings for one `assistant` message, and none for a message with no finding. The `assistant` entry stays byte for byte. A known secret in `errorMessage` gives no finding. Test file: `src/agent/hooks/output-finding.test.ts`.
 5. **L3-U1. Composition function.** The golden case holds an instruction file, a Repository prompt, a Binding prompt and the framing. For it, the output of `finalPrompt` is byte-equal to its output of today. The output for the Workbench parts is byte-equal to `systemPrompt` of today. `finalPrompt` gives `null` for an unresolved part. A heading renders as heading, blank line, text. The digest is the digest of the text before the redaction. Test files: `src/agent/prompt-chain.test.ts`; `src/agent/prompt-render.test.ts` for the cases of `finalPrompt`.
-6. **L3-U2. Catalog.** Each profile has the exact tool set, confinement and precondition list of [Coding tools](#coding-tools). Each declared tool except `bash` has a `TOOL_CATALOG` entry. `getProfile` of an unknown name gives `undefined`. Test file: `src/agent/catalog.test.ts`.
+6. **L3-U2. Catalog.** Each profile has the exact tool set, confinement and precondition list of [Coding tools](#coding-tools). Each declared tool has a `TOOL_CATALOG` entry; `bash` has an empty location list. Each profile declares `tool_sandbox` last. `getProfile` of an unknown name gives `undefined`. Test file: `src/agent/catalog.test.ts`.
 7. **L3-U3. Prompt files.** `coding.md` equals the three shared sections of `swe@1.md` and of `re@1.md`. `role/swe@1.md` and `role/re@1.md` equal the other sections of `swe@1.md` and `re@1.md` less the protocol text of [Prompt files](#prompt-files). No Role holds the words `worker`, `node branch` or `gate`. Test file: `src/agent/prompt-assets.test.ts`.
 8. **L3-U4. Start preconditions.** Each id passes and fails as its row states. A subdirectory of a worktree fails `git_worktree`. The order and the first failure. The reason text. Each `git` command gets `--no-optional-locks` for `git_clean`, the isolated environment and the `PATH` of the input, else of the runtime process. A name of `process.env` that `input.childEnvironment` does not hold is absent from the environment of each `git` command. A timeout fails the precondition. Test file: `src/agent/start-preconditions.test.ts`.
 9. **L3-U5. End and class.** Test file: `src/agent/run-outcome.test.ts`.
@@ -1015,6 +1109,10 @@ Each rule holds in one module, with no process and no LLM stub ([index](index.md
 16. **L3-U12. Interim redaction.** `assistantRedaction` keeps the three redactions of LLM output of today and their counts. Test file: `src/agent/hooks/assistant-redaction.test.ts`. The rule leaves with the module.
 17. **L3-U13. Open paths of today.** `openSession` and `openSessionRuntime` hold `homeRelativeCwd`, `markerRestore`, the caller `hooks`, `inputRedaction` and `assistantRedaction`, in this order. They hold no `outputFinding` and no guard of their own that a caller also adds. `{ redaction }` reuses the given state. Test file: `src/agent/agent-session.test.ts`.
 18. **L1 U15.** The import closure of each runtime module stays in the allowed set of [Import rule](#import-rule), and no runtime module names `setGlobalDispatcher` or `EnvHttpProxyAgent`. Module: the import check of the build ([LA](LA-agent-build.md)). L3 gives the allowed set.
+19. **L3-U14. Sandbox arguments.** For a fixed set of places, the macOS profile and the Linux argument list are byte-equal to a golden text, in the order of [Mechanism](#mechanism). Each place is a real path, an absent place included. An absent place gets a macOS deny and no Linux mount. A `\` and a `"` in a path are escaped in the profile. Each ancestor of each denied place has its literal write deny. An open place inside an added place gets its allow after the deny. The macOS profile ends with the two task-port rules. The `ShellConfig` puts the program first and the pi shell last. Test file: `src/agent/tool-sandbox.test.ts`.
+20. **L3-U15. Start probe.** Each step refuses with its reason: an unsupported platform, an absent program, an open place inside or around a credential place, an added place inside an open place, and a probe output that holds D or lacks O. A passing probe leaves no probe file. The probe creates no other file or directory. Test file: `src/agent/tool-sandbox.test.ts`, with a fake program for the failure cases.
+21. **L3-U16. Place guard.** It blocks a path inside a credential place, through `~`, `..`, a symbolic link and each candidate form of `checkoutConfinement`. On macOS, it blocks the upper-case form of such a path and its form under `/System/Volumes/Data`. On Linux, it blocks its form under `/proc/self/root`. It blocks a path inside an absent credential place. It blocks a path inside an added place and passes one inside an open place inside it. It blocks `grep` and `find` on an ancestor of a denied place and passes `ls` there. It blocks a tool with no catalog entry and an unresolved path. It gives the fixed block text. Test file: `src/agent/hooks/denied-places.test.ts`.
+22. **L3-U17. Execution mode.** The runtime `bash` definition has `executionMode` `sequential`. A Faux batch with `bash` and `read` runs them one after the other. Test file: `src/agent/tool-table.test.ts`.
 
 ### Rules with no check, and the reason
 
@@ -1022,6 +1120,7 @@ Each rule holds in one module, with no process and no LLM stub ([index](index.md
 - **The Workbench and the Project Service.** L1 [AC19](L1-model.md#checks) runs on the Workbench branch after its rebase. L1 [AC20](L1-model.md#checks) is built in [LA4](LA4-consumer-migration.md).
 - **The interim redaction and the open paths of today.** They are temporary paths. L3-U12 and L3-U13 cover them.
 - **The filter driver of a repository.** A filter command can run at `git_clean`, by design. No check asserts its absence.
+- **The task-port rule of the macOS profile.** A check needs a debugger and the developer mode of the host, and a test host can lack both. L3-U14 holds the text of the rule.
 
 ## Handoffs to later layers
 
@@ -1046,6 +1145,7 @@ These are order hints. [LA](LA-agent-build.md) fixes the order.
     - `src/workbench/service.ts`: 0, 2 and 0. The agent build edits the call of `finalPrompt` and the catalog reads.
     - `src/agent/agent-session.ts`: 2, 0 and 0. L3 names the members of `SessionRedactionInput`.
     - `src/scheduler/contract.ts`: out of scope. `ProviderFailure` stays in it. LA1 PR7 adds only the function `providerFailureOf`, with no object type ([LA1-D13](LA1-run-skeleton.md#decisions)).
+11. The [tool sandbox](#tool-sandbox): [LA6](LA6-tool-sandbox.md) builds it, with the `--deny` option of L2 and the change of the evaluation runner of L4.
 
 ### To L6
 
@@ -1073,6 +1173,7 @@ These are order hints. [LA](LA-agent-build.md) fixes the order.
     - the server Role from `role/<name>.md`;
     - the protocol text in the worker instructions;
     - the deletion of the old `swe@1.md` and `re@1.md`.
+11. The [tool sandbox](#tool-sandbox) on the worker path: `agent.open` gives `toolSandbox` with the places of the worker host that hold no workspace of the session: the configuration and the data of the server, and each instance directory other than its own. The Docker worker host gives `bwrap` user namespaces, or the start refuses with `tool_sandbox: the sandbox probe failed`.
 
 ### To HANDOFF.md
 
@@ -1080,7 +1181,7 @@ L3 adds three items: the lint rule of [L3-D39](#decisions) under Architecture, t
 
 ## Changes needed in upper layers
 
-No change is open. L3-D28 to L3-D36 and L3-D42 to L3-D45 record the changes that L3 applied to L1 and L2.
+No change is open. L3-D28 to L3-D36 and L3-D42 to L3-D45 record the changes that L3 applied to L1 and L2. The tool sandbox (L3-D50 to L3-D54) follows [L1 Tool sandbox](L1-model.md#tool-sandbox), and [L2](L2-agent-cli.md#tool-sandbox) gives its CLI inputs.
 
 ## Decisions
 
@@ -1146,6 +1247,12 @@ No change is open. L3-D28 to L3-D36 and L3-D42 to L3-D45 record the changes that
 48. **L3-D48. Applied to PR 718, S6.** `forceStop` gives the end `budget_end` with the reached limit when a limit came before the forced stop; else it gives `stopped`. Constraint: an extension error or a thrown `session.prompt` gives the end `failed` with the failure `internal` and `budgetReached` `null`, also when the run reaches a limit in that turn.
 49. **L3-D49. Applied to PR 718, S7.** `UsdTracker.check` compares the list price sum and the limit as integers of micro-dollars (`Math.round(x * 1e6)`). Constraint: the sum stays a float and the check rounds it only for the comparison; `0.70 + 0.10` reaches a limit of `0.80`; a sum from half a micro-dollar below the limit reaches the limit.
 
+50. **L3-D50.** The contract path runs each `bash` command under `sandbox-exec` on macOS and `bwrap` on Linux, through a sandboxed `ShellConfig` of `ToolProcesses` ([Tool sandbox](#tool-sandbox)). Constraint: `agentPort` keeps the `ShellConfig` of pi until L6; the program has a fixed absolute path; the profile and the arguments hold each place as a real path; the rename of an ancestor stays denied; on macOS, a child gets no task port of a process outside its sandbox.
+51. **L3-D51.** `AgentInput` gains `toolSandbox` with `credentialPlaces` and `addedPlaces`. The runtime adds its own credential places, and none of them holds a workspace of a consumer. Constraint: a consumer can only add places; each consumer gives its data and state places that hold no workspace of its session; the Workbench rebase keeps the strength of `bashSandbox` and of the tool sandbox under one mechanism (Q3).
+52. **L3-D52.** Each profile declares the precondition `tool_sandbox`, and it runs the steps of [Start probe](#start-probe). Constraint: it is the last precondition; the program and the probe steps run only for a profile that declares `bash`; it sends no provider request; a refusal names one of three fixed reasons and no path.
+53. **L3-D53.** The place guard `deniedPlaces` blocks each file tool call whose path reaches a denied place, for every profile ([Place guard](#place-guard)). Constraint: it comes after the confinement in the guard order; it shares the path resolution of the confinement; it compares a path and a place by file identity, and by text only for an absent place; `TOOL_CATALOG` holds `bash` with no location.
+54. **L3-D54.** The runtime `bash` runs with the execution mode `sequential`. Constraint: a batch with a `bash` call runs one call at a time; the rule keeps the place guard from a link that a parallel command changes.
+
 ## Open questions for Ulrich
 
-L3 holds no open question for Ulrich.
+1. **Q3. One mechanism at the Workbench rebase.** I want `@anthropic-ai/sandbox-runtime` of the branch to carry both rule sets at the rebase: the branch rules for the Workbench and worker sessions, and the places of [Tool sandbox](#tool-sandbox) for every session. Reason: the library already pins the ancestors of a denied place and runs `sandbox-exec` and `bwrap`, and a nested sandbox cannot start. `run agent` then takes no write rule and no network rule without its own ruling; the library allows each host through its ask callback, because `*` is no valid allowed domain in version `0.0.82`. Alternative: the native mechanism of `main` grows the write allowlist and the network allowlist of the branch; the network allowlist needs a proxy that KanthorD then builds itself.

@@ -19,7 +19,7 @@ This set designs the next agent and worker of KanthorD. It starts from the direc
 1. Read [L1](L1-model.md) first. It fixes the actors, the boundaries, the tool ownership rule and the credential flow.
 2. Read [L2](L2-agent-cli.md), then [L3](L3-agent.md), for the agent CLI and then the agent.
 3. Read [L4](L4-agent-evaluation.md) after L3, for the agent evaluation.
-4. Read [LA](LA-agent-build.md) after L4, for the build plan of the agent and its evaluation. Then read its sub-layers in order: [LA1](LA1-run-skeleton.md), [LA2](LA2-credential-boundary.md), [LA3](LA3-run-ends.md), [LA4](LA4-consumer-migration.md) and [LA5](LA5-evaluation-runner.md). Each sub-layer ends with end-to-end checks.
+4. Read [LA](LA-agent-build.md) after L4, for the build plan of the agent and its evaluation. Then read its sub-layers in order: [LA1](LA1-run-skeleton.md), [LA2](LA2-credential-boundary.md), [LA3](LA3-run-ends.md), [LA4](LA4-consumer-migration.md), [LA5](LA5-evaluation-runner.md) and [LA6](LA6-tool-sandbox.md). Each sub-layer ends with end-to-end checks.
 5. Read L5, then L6, for the worker CLI and then the worker. Then read L7, for the worker evaluation.
 6. Read LB last, for the build plan of the worker and its evaluation.
 
@@ -60,6 +60,7 @@ The status set is `planned` (no file yet), `draft`, `reviewed` and `accepted`. A
 | LA3   | [LA3-run-ends.md](LA3-run-ends.md)                       | The run ends                 | Build the start preconditions, the cost budget, the retryable class and the signal handler                                               | R7             | `draft`    |
 | LA4   | [LA4-consumer-migration.md](LA4-consumer-migration.md)   | The consumer migration       | Move the Project Service onto the agent contract and delete `tasks run`                                                                  | R7             | `draft`    |
 | LA5   | [LA5-evaluation-runner.md](LA5-evaluation-runner.md)     | The evaluation runner        | Build the runner of L4                                                                                                                   | R7             | `draft`    |
+| LA6   | [LA6-tool-sandbox.md](LA6-tool-sandbox.md)               | The tool sandbox             | Build the OS sandbox of each `bash` child, the place guard, `--deny`, the start environment and the runner change                        | R6, R7         | `draft`    |
 | L5    | `L5-worker-cli.md`                                       | The worker CLI               | Specify the CLI that runs a worker against a KanthorD server                                                                             | R5, R6, R8     | `planned`  |
 | L6    | `L6-worker.md`                                           | The worker                   | Specify `coder@1`, the worker layer, the link to the line and the server                                                                 | R3, R4, R6, R8 | `planned`  |
 | L7    | `L7-worker-evaluation.md`                                | The worker evaluation        | Specify the worker-level checks against a local KanthorD server, the review cases and the successor of the Worker V2 eval set            | R5             | `planned`  |
@@ -80,6 +81,10 @@ L4 links this file of a later layer.
 
 - `LA2-credential-boundary.md`
 
+L3 links this file of a later layer.
+
+- `LA6-tool-sandbox.md`
+
 L2 links this anchor of a later file.
 
 - `L4-agent-evaluation.md#one-evaluation-run`
@@ -88,7 +93,7 @@ L2 links this anchor of a later file.
 
 ## Open rulings
 
-[L1](L1-model.md#open-questions-for-ulrich) holds no open question for Ulrich. [L2](L2-agent-cli.md#open-questions-for-ulrich) holds no open question for Ulrich. [L3](L3-agent.md#open-questions-for-ulrich) holds no open question for Ulrich. [L4](L4-agent-evaluation.md#open-questions-for-ulrich) holds no open question for Ulrich. [LA](LA-agent-build.md#open-questions-for-ulrich) holds no open question for Ulrich. Each layer marks a place that depends on a ruling with **(Q<n>)**.
+[L3](L3-agent.md#open-questions-for-ulrich) holds Q3, the sandbox library at the Workbench rebase. [L1](L1-model.md#open-questions-for-ulrich), [L2](L2-agent-cli.md#open-questions-for-ulrich), [L4](L4-agent-evaluation.md#open-questions-for-ulrich) and [LA](LA-agent-build.md#open-questions-for-ulrich) hold no open question for Ulrich. Ulrich ruled Q1 and Q2 on 2026-11-28 ([L1-D27](L1-model.md#decisions), [L4-D21](L4-agent-evaluation.md#decisions)). Each layer marks a place that depends on a ruling with **(Q<n>)**.
 
 ## Glossary
 
@@ -124,7 +129,14 @@ One meaning per term. A term of today keeps its meaning unless its entry marks `
 - **category.** A kind of work that one or more workers automate, for example coding. Change: a new term.
 - **extension.** One pi extension factory (`InlineExtension`) that an agent session loads. A hook, a guard and a capability are each an extension. Change: a new term that names the mechanism.
 - **capability.** An extension of a consumer that registers tools or MCP servers. A worker capability belongs to the worker layer. Change: today a capability is an extension of a Foundry host ([worker-service.vocabulary.md](../worker-service.vocabulary.md#capability)); the term keeps its name. "Capacity" means an amount in KanthorD (the claim capacity of a binding, `engine/src/scheduler/claim.ts`, `capacityOutcome`), so the direction word "capacity" is written "capability".
-- **guard.** An extension that every agent session holds, for every consumer, and that no consumer can remove: the sensitive-text redaction, the tool allowlist and, where the profile sets it, the checkout confinement. Change: today `sessionParts` adds the redaction to every session, and only `agentPort` adds the allowlist (`engine/src/agent/agent-session.ts`, `agent-port.ts`). A Workbench session holds neither the allowlist nor the confinement.
+- **guard.** An extension that every agent session holds, for every consumer, and that no consumer can remove: the sensitive-text redaction, the tool allowlist, the place guard and, where the profile sets it, the checkout confinement. Change: today `sessionParts` adds the redaction to every session, and only `agentPort` adds the allowlist (`engine/src/agent/agent-session.ts`, `agent-port.ts`). A Workbench session holds neither the allowlist nor the confinement.
+- **tool sandbox.** The OS sandbox of each `bash` child of an agent session, with the place guard for the file tools. It denies read and write of each denied place. Change: a new term ([L1](L1-model.md#tool-sandbox)).
+- **denied place.** A credential place or an added place. No agent tool reads or writes it. Change: a new term ([L1](L1-model.md#tool-sandbox)).
+- **credential place.** A directory or file that holds a credential: the KanthorD configuration, the pi directories, the `--auth` file and the credential directories of the OS user. Change: a new term ([L3](L3-agent.md#places)).
+- **added place.** A place that a consumer adds to the denied places, for example with `run agent --deny`. Change: a new term ([L2](L2-agent-cli.md#tool-sandbox)).
+- **open place.** A workspace root, or `HOME` or `TMPDIR` of the child environment. It stays open inside an added place. Change: a new term ([L3](L3-agent.md#places)).
+- **place guard.** The guard `deniedPlaces` that blocks a file tool call whose path reaches a denied place. Change: a new term ([L3](L3-agent.md#place-guard)).
+- **start environment.** The environment that a process gets at its start. On macOS, each process of the OS user reads it with `sysctl kern.procargs2`. `run agent` starts again with a reduced one before it reads a credential. The reduced one holds only the kept names, the allow list `START_ENVIRONMENT_NAMES`. Change: a new term ([L2](L2-agent-cli.md#start-environment)).
 - **tool.** A pi tool that the model calls in a turn. Change: today a tool is "a capability that an execution uses to perform an operation", for example git ([overview.vocabulary.md](../overview.vocabulary.md#tool)). In the V3 pages, git and the verification commands are operations of the line, not tools.
 - **agent tool.** A declared tool that the agent runtime implements. It needs only the workspace roots and the process tree of the session. Change: today an agent tool is every pi tool that the model calls, `evidence-upload` included.
 - **worker tool.** A consumer tool of a worker: the profile declares it by name, and a worker capability registers the implementation of the worker. Change: a new term. `evidence-upload` and `link_update_list` become worker tools.
