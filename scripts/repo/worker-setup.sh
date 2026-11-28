@@ -10,6 +10,7 @@ HTTPS_REMOTE=(-c url.https://github.com/kanthorlabs/.insteadOf=git@kanthorlabs.g
 cd "$ROOT" || die "$ROOT does not exist"
 git "${HTTPS_REMOTE[@]}" submodule update --init engine apps || die "submodule init failed"
 for name in engine apps; do
+	git -C "$name" diff --quiet HEAD || die "$name has local changes"
 	git -C "$name" fetch --quiet "https://github.com/kanthorlabs/kanthord-$name.git" \
 		"+refs/heads/$BASE_BRANCH:refs/remotes/origin/$BASE_BRANCH" || die "fetch of $name failed"
 done
