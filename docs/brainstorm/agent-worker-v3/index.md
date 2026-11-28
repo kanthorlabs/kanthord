@@ -93,7 +93,7 @@ L2 links this anchor of a later file.
 
 ## Open rulings
 
-[L3](L3-agent.md#open-questions-for-ulrich) holds Q3, the sandbox library at the Workbench rebase. [L1](L1-model.md#open-questions-for-ulrich), [L2](L2-agent-cli.md#open-questions-for-ulrich), [L4](L4-agent-evaluation.md#open-questions-for-ulrich) and [LA](LA-agent-build.md#open-questions-for-ulrich) hold no open question for Ulrich. Ulrich ruled Q1 and Q2 on 2026-11-28 ([L1-D27](L1-model.md#decisions), [L4-D21](L4-agent-evaluation.md#decisions)). Each layer marks a place that depends on a ruling with **(Q<n>)**.
+No layer holds an open question for Ulrich. Ulrich ruled Q1 and Q2 on 2026-11-28 ([L1-D27](L1-model.md#decisions), [L4-D21](L4-agent-evaluation.md#decisions)), and Q3 on 2026-11-29 ([L3-D55](L3-agent.md#decisions)). Each layer marks a place that depends on a ruling with **(Q<n>)**.
 
 ## Glossary
 

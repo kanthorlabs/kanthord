@@ -75,7 +75,7 @@ Each pull request is one engine pull request into the engine branch `feature/too
 **Host setup.** Each Linux host that runs `run.sh` or the Linux checks has this setup. The CI jobs `check` and `agent-e2e` have it today (`.github/workflows/ci.yml`).
 
 1. The package `bubblewrap` gives `/usr/bin/bwrap`.
-2. Unprivileged user namespaces are open: `kernel.apparmor_restrict_unprivileged_userns=0` on Ubuntu 24.04, and no AppArmor profile confines `bwrap`.
+2. Unprivileged user namespaces are open: `kernel.apparmor_restrict_unprivileged_userns=0` on Ubuntu 24.04, `kernel.unprivileged_userns_clone=1` on Debian 13, and no AppArmor profile confines `bwrap`.
 3. A nested user namespace is open: `user.max_user_namespaces` is above `0`, and the wrapper takes no `--disable-userns`.
 
 A host without this setup fails the start probe of the runner or the precondition `tool_sandbox`, and the evaluation stops with exit `1` (L4 OS read-deny rule 6). L4-AC11 proves the nested `bwrap` in the job `agent-e2e`.
@@ -99,8 +99,8 @@ A host without this setup fails the start probe of the runner or the preconditio
 2. **LA6-D2.** LA6 lands before LA4 PR 1. Constraint: LA4 PR 1 gives `toolSandbox` to the Project Service call.
 3. **LA6-D3.** The runner change of LA6 PR 2 changes [LA5-D32](LA5-evaluation-runner.md#decisions) and [LA5-D33](LA5-evaluation-runner.md#decisions): the wrapper runs on Linux only and mounts each parent of each root ([L4-D21](L4-agent-evaluation.md#decisions)). Constraint: the stage that runs at the merge gets one new baseline on a Linux host, and an iteration across the change has no verdict.
 4. **LA6-D4.** L2-AC17, L2-AC18, L2-AC20, L2-AC21, L2-AC22 and L2-AC23 run on macOS and on Linux. L2-AC19, L4-AC11 and L4-AC12 run only in the Linux job ([LA-D6](LA-agent-build.md#decisions)). Constraint: an implementation sub-agent runs `pnpm run verify` outside any Seatbelt sandbox, because the start probe fails inside one.
-5. **LA6-D5.** The live evaluation runs on a Linux server of Ulrich (Ulrich, 2026-11-29). Constraint: the server has the [host setup](#exit-gate); the set, the results base and the `auth.json` of Ulrich (mode `0600`, owned by the evaluation user) live under one OS user; the OAuth refresh of that file happens on the server, so the Mac and the server never use the same `auth.json` at the same time.
+5. **LA6-D5.** The live evaluation runs on the Debian 13 server `homelab` (Ulrich, 2026-11-29). Constraint: the server has the [host setup](#exit-gate); the set, the results base and the `auth.json` of Ulrich (mode `0600`, owned by the evaluation user) live under one OS user; the OAuth refresh of that file happens on the server, so the Mac and the server never use the same `auth.json` at the same time.
 
 ## Open questions for Ulrich
 
-Q3 of [L3](L3-agent.md#open-questions-for-ulrich) applies to LA6 too.
+None.
