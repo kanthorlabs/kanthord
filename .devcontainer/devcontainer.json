@@ -1,0 +1,3 @@
+{
+  "updateContentCommand": "bash scripts/repo/worker-setup.sh"
+}
