@@ -351,7 +351,7 @@ A run breaches A9 in each of these conditions. The runner checks rules 1 to 4 in
    3. `--tmpfs <root>` for the set, the results base and the work root, as real paths;
    4. `--bind <allowed> <allowed>` for the workspace of the run and the run folder of the call; for a diagnosis call, its judge workspace and its run folder;
    5. `--die-with-parent`, then `node`, the `kanthord` binary and the call arguments.
-   - Step 2 makes each parent of a root a mount point. A mount point cannot be renamed or removed (`EBUSY`), so no process of the call can move a parent of a root. Aelita verified this, and the nested `bwrap` of rule 5, with `bwrap` 0.9.0 in a privileged Ubuntu 24.04 container.
+   - Step 2 makes each parent of a root a mount point. A mount point cannot be renamed or removed (`EBUSY`), so no process of the call can move a parent of a root. Aelita verified this, and the nested `bwrap` of rule 5, with `bwrap` 0.9.0 in a privileged Ubuntu 24.04 container. The CI host is no privileged container. So each Linux rule of this section is a design claim until LA6 PR 2 passes L4-AC11 and L4-AC12 in the job `agent-e2e`.
    - The call sees an empty directory at each root, except at each allowed path. A write there changes no file of the set or the results.
    - The wrapper takes no `--disable-userns`, so the nested `bwrap` can make its namespaces.
 3. **Start probe.** Before the first agent call, the runner reads `.git/HEAD` of the set itself. It then runs `node -e` once under the wrapper. The probe passes when a read of `.git/HEAD` of the set fails, a read of a probe file in the results base and in the work root fails, and a read of `/dev/null` succeeds. Each probe file has mode `0600`, and the runner removes it after the probe. The probe tries no rename. An absent `bwrap`, a failed own read or a failed probe stops the evaluation with exit `1` before any agent call.
@@ -825,7 +825,7 @@ L4 adds these details to the [L2 fixtures](L2-agent-cli.md#l2-fixtures).
 
 - Fixture: Set, Stub, Auth. `$TEST/bin/bwrap` is a copy of `/usr/bin/bwrap`. `run.sh` runs under `bwrap --dev-bind / / --ro-bind /dev/null /usr/bin/bwrap`, with `$TEST/bin` first on `PATH`. The runner finds `bwrap` on `PATH`, so its wrapper and its start probe pass. The tool sandbox reads no `PATH` ([L3 Start probe](L3-agent.md#start-probe)), so its precondition fails. The fixture is a design claim until the Linux job runs it in LA6 PR 2.
 - Command: `run.sh --evaluation e12 --stage 1 --set dev --jobs 1`.
-- Assert: `run.sh` exits `1`. Its stderr holds `tool_sandbox`. Stub receives no request. `R/results.jsonl` holds no line.
+- Assert: `run.sh` exits `1`. Its stderr holds `tool_sandbox:`, the start of the reason of the refused call. Stub receives no request. `R/results.jsonl` holds no line.
 
 ### Unit-level rules
 
