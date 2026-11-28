@@ -70,7 +70,7 @@ Each pull request is one engine pull request into the engine branch `feature/too
 1. `pnpm run verify` in `engine` on macOS, outside any Seatbelt sandbox, exits `0`.
 2. The CI jobs `check`, `e2e` and `agent-e2e` pass on the head of `feature/tool-sandbox`. The test log lists L2-AC17 to L2-AC23, L4-AC11 and L4-AC12 as passed, and none as skipped.
 3. Aelita runs the [L2 Gate procedure](L2-agent-cli.md#gate-procedure-the-real-credential-run) once on the build of PR 3, on macOS. Pass: its six conditions.
-4. After the merge into `main`, the running stage of the agent evaluation gets one new baseline at the new engine commit, on a Linux host ([LA-D18](LA-agent-build.md#decisions); Q4).
+4. After the merge into `main`, the running stage of the agent evaluation gets one new baseline at the new engine commit, on the Linux server of LA6-D5 ([LA-D18](LA-agent-build.md#decisions)).
 
 **Host setup.** Each Linux host that runs `run.sh` or the Linux checks has this setup. The CI jobs `check` and `agent-e2e` have it today (`.github/workflows/ci.yml`).
 
@@ -99,11 +99,8 @@ A host without this setup fails the start probe of the runner or the preconditio
 2. **LA6-D2.** LA6 lands before LA4 PR 1. Constraint: LA4 PR 1 gives `toolSandbox` to the Project Service call.
 3. **LA6-D3.** The runner change of LA6 PR 2 changes [LA5-D32](LA5-evaluation-runner.md#decisions) and [LA5-D33](LA5-evaluation-runner.md#decisions): the wrapper runs on Linux only and mounts each parent of each root ([L4-D21](L4-agent-evaluation.md#decisions)). Constraint: the stage that runs at the merge gets one new baseline on a Linux host, and an iteration across the change has no verdict.
 4. **LA6-D4.** L2-AC17, L2-AC18, L2-AC20, L2-AC21, L2-AC22 and L2-AC23 run on macOS and on Linux. L2-AC19, L4-AC11 and L4-AC12 run only in the Linux job ([LA-D6](LA-agent-build.md#decisions)). Constraint: an implementation sub-agent runs `pnpm run verify` outside any Seatbelt sandbox, because the start probe fails inside one.
+5. **LA6-D5.** The live evaluation runs on a Linux server of Ulrich (Ulrich, 2026-11-29). Constraint: the server has the [host setup](#exit-gate); the set, the results base and the `auth.json` of Ulrich (mode `0600`, owned by the evaluation user) live under one OS user; the OAuth refresh of that file happens on the server, so the Mac and the server never use the same `auth.json` at the same time.
 
 ## Open questions for Ulrich
-
-1. **Q4. The Linux host of the live evaluation.** I want an Ubuntu 24.04 virtual machine on the Mac of Ulrich, with the [host setup](#exit-gate), the set and the results base under its user, and the `auth.json` of Ulrich copied in with mode `0600`. Reason: the evaluation runs on Linux only, and exit gate item 4 and the agent gate step 4.3 need a live run. Alternatives:
-   - A Linux server of Ulrich: the same setup, and the credential leaves the Mac.
-   - The CI runner: no credential of Ulrich reaches a CI job, so it runs only the stub checks.
 
 Q3 of [L3](L3-agent.md#open-questions-for-ulrich) applies to LA6 too.
