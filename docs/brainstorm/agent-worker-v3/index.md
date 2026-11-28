@@ -60,7 +60,7 @@ The status set is `planned` (no file yet), `draft`, `reviewed` and `accepted`. A
 | LA3   | [LA3-run-ends.md](LA3-run-ends.md)                       | The run ends                 | Build the start preconditions, the cost budget, the retryable class and the signal handler                                               | R7             | `draft`    |
 | LA4   | [LA4-consumer-migration.md](LA4-consumer-migration.md)   | The consumer migration       | Move the Project Service onto the agent contract and delete `tasks run`                                                                  | R7             | `draft`    |
 | LA5   | [LA5-evaluation-runner.md](LA5-evaluation-runner.md)     | The evaluation runner        | Build the runner of L4                                                                                                                   | R7             | `draft`    |
-| LA6   | [LA6-tool-sandbox.md](LA6-tool-sandbox.md)               | The tool sandbox             | Build the OS sandbox of each `bash` child, the place guard, `--deny` and the runner change                                               | R6, R7         | `draft`    |
+| LA6   | [LA6-tool-sandbox.md](LA6-tool-sandbox.md)               | The tool sandbox             | Build the OS sandbox of each `bash` child, the place guard, `--deny`, the start environment and the runner change                        | R6, R7         | `draft`    |
 | L5    | `L5-worker-cli.md`                                       | The worker CLI               | Specify the CLI that runs a worker against a KanthorD server                                                                             | R5, R6, R8     | `planned`  |
 | L6    | `L6-worker.md`                                           | The worker                   | Specify `coder@1`, the worker layer, the link to the line and the server                                                                 | R3, R4, R6, R8 | `planned`  |
 | L7    | `L7-worker-evaluation.md`                                | The worker evaluation        | Specify the worker-level checks against a local KanthorD server, the review cases and the successor of the Worker V2 eval set            | R5             | `planned`  |
@@ -93,7 +93,7 @@ L2 links this anchor of a later file.
 
 ## Open rulings
 
-[L1](L1-model.md#open-questions-for-ulrich) holds Q1, the pi tools in the pi directory. [L2](L2-agent-cli.md#open-questions-for-ulrich) holds no open question for Ulrich. [L3](L3-agent.md#open-questions-for-ulrich) holds Q3, the sandbox library at the Workbench rebase. [L4](L4-agent-evaluation.md#open-questions-for-ulrich) holds Q2, the file tools of an evaluation call. [LA](LA-agent-build.md#open-questions-for-ulrich) holds no open question for Ulrich. Each layer marks a place that depends on a ruling with **(Q<n>)**.
+[L3](L3-agent.md#open-questions-for-ulrich) holds Q3, the sandbox library at the Workbench rebase. [LA6](LA6-tool-sandbox.md#open-questions-for-ulrich) holds Q4, the Linux host of the live evaluation. [L1](L1-model.md#open-questions-for-ulrich), [L2](L2-agent-cli.md#open-questions-for-ulrich), [L4](L4-agent-evaluation.md#open-questions-for-ulrich) and [LA](LA-agent-build.md#open-questions-for-ulrich) hold no open question for Ulrich. Ulrich ruled Q1 and Q2 on 2026-11-28 ([L1-D27](L1-model.md#decisions), [L4-D21](L4-agent-evaluation.md#decisions)). Each layer marks a place that depends on a ruling with **(Q<n>)**.
 
 ## Glossary
 
@@ -136,6 +136,7 @@ One meaning per term. A term of today keeps its meaning unless its entry marks `
 - **added place.** A place that a consumer adds to the denied places, for example with `run agent --deny`. Change: a new term ([L2](L2-agent-cli.md#tool-sandbox)).
 - **open place.** A workspace root, or `HOME` or `TMPDIR` of the child environment. It stays open inside an added place. Change: a new term ([L3](L3-agent.md#places)).
 - **place guard.** The guard `deniedPlaces` that blocks a file tool call whose path reaches a denied place. Change: a new term ([L3](L3-agent.md#place-guard)).
+- **start environment.** The environment that a process gets at its start. On macOS, each process of the OS user reads it with `sysctl kern.procargs2`. `run agent` starts again with a reduced one before it reads a credential. Change: a new term ([L2](L2-agent-cli.md#start-environment)).
 - **tool.** A pi tool that the model calls in a turn. Change: today a tool is "a capability that an execution uses to perform an operation", for example git ([overview.vocabulary.md](../overview.vocabulary.md#tool)). In the V3 pages, git and the verification commands are operations of the line, not tools.
 - **agent tool.** A declared tool that the agent runtime implements. It needs only the workspace roots and the process tree of the session. Change: today an agent tool is every pi tool that the model calls, `evidence-upload` included.
 - **worker tool.** A consumer tool of a worker: the profile declares it by name, and a worker capability registers the implementation of the worker. Change: a new term. `evidence-upload` and `link_update_list` become worker tools.

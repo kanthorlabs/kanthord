@@ -48,7 +48,7 @@ A sub-layer is a group of pull requests that ends with acceptance checks. Each c
 | [LA2 Credential boundary](LA2-credential-boundary.md) | PR 1, PR 2    | L2-AC2, AC6                                                                                  | CI job `agent-e2e`                                 |
 | [LA3 Run ends](LA3-run-ends.md)                       | PR 1 to PR 4  | L2-AC10, AC11, AC12, AC15; L3-AC5                                                            | `pnpm run verify`, CI job `check`                  |
 | [LA5 Evaluation runner](LA5-evaluation-runner.md)     | PR 1 to PR 5  | L4-AC1 to AC10                                                                               | CI job `agent-e2e`                                 |
-| [LA6 Tool sandbox](LA6-tool-sandbox.md)               | PR 1, PR 2    | L2-AC17 to AC22; L4-AC11, AC12                                                               | `pnpm run verify`, CI jobs `check` and `agent-e2e` |
+| [LA6 Tool sandbox](LA6-tool-sandbox.md)               | PR 1 to PR 3  | L2-AC17 to AC23; L4-AC11, AC12                                                               | `pnpm run verify`, CI jobs `check` and `agent-e2e` |
 | [LA4 Consumer migration](LA4-consumer-migration.md)   | PR 1 to PR 3  | L1 AC20, AC28, AC29                                                                          | `pnpm run verify`, CI jobs `check` and `e2e`       |
 
 - LA1 ships `run agent` with each credential rule of L2 that needs no Linux job: the `--auth` reader, the run directory, the pi directory, the ambient removal with the proxy names, the `env_proxy` refusal and the confinement. LA1 also holds the end-to-end checks of these rules.
@@ -103,26 +103,29 @@ Each handoff to LA, its source and its pull request. "No pull request" gives the
 | [L1 handoffs](L1-model.md#handoffs-to-later-layers), Worker V2 eval set                                       | The eval set `~/kanthord-evalset/worker-v2/` loses its runner                                                                                                             | No pull request. LA4 PR 2 deletes the runner, L4 replaces it, and L7 owns its worker-level successor |
 | [L1 Mapping of today](L1-model.md#mapping-of-today)                                                           | LA and LB plan the build of each mapped item                                                                                                                              | No pull request of its own. Each agent item has a pull request above; each worker item goes to LB    |
 | [L3 Open paths](L3-agent.md#open-paths-until-l6-and-the-workbench-change)                                     | The three open paths after LA                                                                                                                                             | No pull request. LA1 PR8 gives that state                                                            |
-| [L3 To LA](L3-agent.md#to-la), item 11; [L2 handoffs](L2-agent-cli.md#handoffs-to-later-layers), tool sandbox | The tool sandbox, the place guard, `--deny` and the runner change of [L4 Breach rules](L4-agent-evaluation.md#breach-rules)                                               | LA6 PR 1, PR 2                                                                                       |
+| [L3 To LA](L3-agent.md#to-la), item 11; [L2 handoffs](L2-agent-cli.md#handoffs-to-later-layers), tool sandbox | The tool sandbox, the place guard, `--deny`, the start environment and the runner change of [L4 Breach rules](L4-agent-evaluation.md#breach-rules)                        | LA6 PR 1 to PR 3                                                                                     |
 
 ## Module files of the L2 rules
 
 (G2)
 
-| L2 unit-level rule         | File                                                                                                                                                                                    |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. The option parser       | `src/apps/cli/run-agent-options.ts`                                                                                                                                                     |
-| 2. The text-or-path reader | `src/apps/cli/run-agent-input.ts`                                                                                                                                                       |
-| 3. The `--auth` reader     | `src/apps/cli/run-agent-auth.ts`                                                                                                                                                        |
-| 4. The model selection     | `src/apps/cli/run-agent-model.ts`                                                                                                                                                       |
-| 5. The session path checks | `src/apps/cli/run-agent-session.ts`                                                                                                                                                     |
-| 6. The output writer       | `src/apps/cli/run-agent-output.ts`                                                                                                                                                      |
-| 7. The pi directory checks | `src/apps/cli/run-agent-pi.ts`                                                                                                                                                          |
-| 8. The start checks        | `src/apps/cli/run-agent-start.ts`                                                                                                                                                       |
-| 9. The budget              | `src/apps/cli/run-agent-budget.ts`, with `src/agent/run-budget.ts`                                                                                                                      |
-| 10. The class mapping      | `src/agent/run-outcome.ts` for the class and the failure kind; `src/apps/cli/run-agent-exit.ts` for the exit code of each end, `cli.run.agent.open_failed` and a signal during the open |
-| 11. The signal handler     | `src/apps/cli/run-agent-signal.ts`                                                                                                                                                      |
-| 12. The input digest       | `src/apps/cli/run-agent-digest.ts`                                                                                                                                                      |
+| L2 unit-level rule                 | File                                                                                                                                                                                    |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. The option parser               | `src/apps/cli/run-agent-options.ts`                                                                                                                                                     |
+| 2. The text-or-path reader         | `src/apps/cli/run-agent-input.ts`                                                                                                                                                       |
+| 3. The `--auth` reader             | `src/apps/cli/run-agent-auth.ts`                                                                                                                                                        |
+| 4. The model selection             | `src/apps/cli/run-agent-model.ts`                                                                                                                                                       |
+| 5. The session path checks         | `src/apps/cli/run-agent-session.ts`                                                                                                                                                     |
+| 6. The output writer               | `src/apps/cli/run-agent-output.ts`                                                                                                                                                      |
+| 7. The pi directory checks         | `src/apps/cli/run-agent-pi.ts`                                                                                                                                                          |
+| 8. The start checks                | `src/apps/cli/run-agent-start.ts`                                                                                                                                                       |
+| 9. The budget                      | `src/apps/cli/run-agent-budget.ts`, with `src/agent/run-budget.ts`                                                                                                                      |
+| 10. The class mapping              | `src/agent/run-outcome.ts` for the class and the failure kind; `src/apps/cli/run-agent-exit.ts` for the exit code of each end, `cli.run.agent.open_failed` and a signal during the open |
+| 11. The signal handler             | `src/apps/cli/run-agent-signal.ts`                                                                                                                                                      |
+| 12. The input digest               | `src/apps/cli/run-agent-digest.ts`                                                                                                                                                      |
+| 13. The places of the tool sandbox | `src/apps/cli/run-agent-places.ts`                                                                                                                                                      |
+| 14. The reduced environment        | `src/apps/cli/run-agent-environment.ts`                                                                                                                                                 |
+| 15. The restart step               | `src/apps/cli/run-agent-start.ts`                                                                                                                                                       |
 
 Each file has its test file next to it. The command entry is `src/apps/cli/run-agent.ts`. The ambient removal of [The run directory](L2-agent-cli.md#the-run-directory), rule 3, is `src/apps/cli/run-agent-environment.ts`.
 
@@ -157,7 +160,7 @@ Step 4.3 runs on the engine `feature/agent-v2` after LA5 PR 5 and the set build,
 ### Gate step 4.1. The checks
 
 1. Command: `pnpm run verify` in `engine` on macOS. Then read the scheduled CI run of the engine `main` after LA4 PR 3. The schedule event passes `--full` to `scripts/suite-pass.mjs`, so the jobs `check` and `e2e` skip no recorded pass.
-2. Pass: `pnpm run verify` exits `0`. The jobs `check`, `e2e` and `agent-e2e` of that run pass. The name of each end-to-end test starts with its check id. The test log of the three jobs lists each of these ids as passed, and none as skipped: L1 AC20, AC28 and AC29; L2-AC1 to AC22; L3-AC1 to AC5; L4-AC1 to AC12.
+2. Pass: `pnpm run verify` exits `0`. The jobs `check`, `e2e` and `agent-e2e` of that run pass. The name of each end-to-end test starts with its check id. The test log of the three jobs lists each of these ids as passed, and none as skipped: L1 AC20, AC28 and AC29; L2-AC1 to AC23; L3-AC1 to AC5; L4-AC1 to AC12.
 
 ### Gate step 4.2. The real-credential run
 
@@ -205,7 +208,7 @@ Only Ulrich can do these actions: give the entry of step 4.2; provision the `ant
 
 ## Decisions
 
-1. **LA-D1.** LA has six sub-layers with 27 engine pull requests, then the evaluation set build and the agent gate. Constraint: each pull request is one engine pull request into `feature/agent-v2`, and for LA6 into `feature/tool-sandbox`; `main` works after each pull request; the pull request lists of the sub-layer pages are the one build order.
+1. **LA-D1.** LA has six sub-layers with 28 engine pull requests, then the evaluation set build and the agent gate. Constraint: each pull request is one engine pull request into `feature/agent-v2`, and for LA6 into `feature/tool-sandbox`; `main` works after each pull request; the pull request lists of the sub-layer pages are the one build order.
 2. **LA-D2.** The lint rule comes in LA1 PR1 (shipped with PR2) with the file list `["src/agent/known-secrets.ts"]`. Constraint: each later pull request adds its in-scope files to the list and fixes their sites; no pull request adds an entry to `eslint-suppressions.json`.
 3. **LA-D3.** L3-AC1 runs in LA1 PR10, the first pull request that makes `run agent` write a session file. Constraint: LA1 PR4 makes the redaction rules pass before LA1 PR10.
 4. **LA-D4.** The Project Service moves to the contract in LA4 PR 1. Constraint: it needs no worker change; it gives the Project Service the exit redaction before the worker round; the Workbench keeps `openSession` until the rebase.

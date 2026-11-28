@@ -4,31 +4,34 @@ Status: `draft`. Parent: [LA](LA-agent-build.md). Base: engine `main` `e3aa44e5`
 
 ## Goal
 
-LA6 builds the tool sandbox of the ruling of Ulrich of 2026-11-28 ("Agent rule, all runs"). Each `bash` child of every agent run runs under an OS sandbox, and the place guard blocks each file tool, for each denied place ([L1 Tool sandbox](L1-model.md#tool-sandbox), [L3 Tool sandbox](L3-agent.md#tool-sandbox)). `run agent` gains `--deny` ([L2 Tool sandbox](L2-agent-cli.md#tool-sandbox)). The evaluation runner passes its three roots as `--deny` places and stops its OS wrapper ([L4 Breach rules](L4-agent-evaluation.md#breach-rules)).
+LA6 builds the tool sandbox of the ruling of Ulrich of 2026-11-28 ("Agent rule, all runs"). Each `bash` child of every agent run runs under an OS sandbox, and the place guard blocks each file tool, for each denied place ([L1 Tool sandbox](L1-model.md#tool-sandbox), [L3 Tool sandbox](L3-agent.md#tool-sandbox)). `run agent` gains `--deny` ([L2 Tool sandbox](L2-agent-cli.md#tool-sandbox)), and it starts again with a reduced environment before it reads a credential ([L2 Start environment](L2-agent-cli.md#start-environment)). The evaluation runs on Linux only: the runner keeps its OS wrapper, adds a mount of each parent of each root, and passes its three roots as `--deny` places ([L4 Breach rules](L4-agent-evaluation.md#breach-rules)).
 
 ### Entry state
 
 1. Engine `main` is `e3aa44e5`, the merge of Agent V2 (pull request #718). LA1, LA2, LA3 and LA5 are on it.
 2. `openAgent` (`src/agent/agent-contract.ts`) builds `ToolProcesses` with the `ShellConfig` of pi. `agentPort` (`src/worker/unit/agent-port.ts:172`) builds its own `ToolProcesses`. Only `run agent` calls `openAgent`.
 3. `bash` children start in `processBashOperations` (`src/agent/bash-process.ts:59`). pi `grep` and `find` start `rg` and `fd` from the runtime process (`dist/core/tools/grep.js:101`, `dist/core/tools/find.js:161` of `@earendil-works/pi-coding-agent`).
-4. `osDenyWrapper` (`scripts/evaluation/agent/evaluation.mjs:1176`) wraps each agent call in `sandbox-exec` or `bwrap` and denies the set, the results base and the work root.
-5. The CI jobs `check` and `agent-e2e` install `bwrap` and set `kernel.apparmor_restrict_unprivileged_userns=0` (`.github/workflows/ci.yml`). The job `e2e` runs no `run agent` check.
+4. `osDenyWrapper` (`scripts/evaluation/agent/evaluation.mjs:1176`) wraps each agent call in `sandbox-exec` or `bwrap` and denies the set, the results base and the work root. It makes no parent of a root a mount point. The real-wrapper tests of `evaluation.test.mjs` require a wrapper on `darwin` (`realWrapper`).
+5. `run agent` removes the ambient names from `process.env` at step 6 only (`withoutAmbientCredentials` in `src/apps/cli/run-agent-environment.ts`). The start environment of the process keeps them.
+6. The CI jobs `check` and `agent-e2e` install `bwrap` and set `kernel.apparmor_restrict_unprivileged_userns=0` (`.github/workflows/ci.yml`). The job `e2e` runs no `run agent` check.
 
 ### Exit state
 
 - Each `bash` command of a contract session runs under `sandbox-exec` or `bwrap`, with the places of L3.
 - The place guard runs in each contract session. The runtime `bash` has the execution mode `sequential`.
 - `run agent` takes `--deny`. A failed start probe gives `cli.run.agent.start_refused` with a `tool_sandbox:` reason.
-- The evaluation runner starts no OS wrapper. It passes three `--deny` places to each call and stops at a `tool_sandbox:` refusal.
+- `run agent` starts again with `process.execve` and the environment of `startEnvironment` when its environment holds a removed name.
+- The evaluation runner refuses each platform other than `linux`. On Linux it wraps each call in `bwrap` with a mount of each parent of each root, keeps its start probe, passes three `--deny` places to each call, and stops at a `tool_sandbox:` refusal.
+- On a macOS developer machine, `run agent` runs each `bash` command under `sandbox-exec`, and `run.sh` refuses with the fixed text of [L4](L4-agent-evaluation.md#breach-rules).
 - `agentPort` and the worker path stay as they are.
 
 ## Scope
 
-| Change  | File                                                                                                                                                                                                                                                                                            |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Added   | `src/agent/path-resolution.ts`, `src/agent/hooks/denied-places.ts`, `src/agent/tool-sandbox.ts`, `src/apps/cli/run-agent-places.ts`, each with its test file                                                                                                                                    |
-| Changed | `src/agent/hooks/checkout-confinement.ts`, `src/agent/catalog.ts`, `src/agent/start-preconditions.ts`, `src/agent/agent-contract.ts`, `src/agent/tool-table.ts`, `src/apps/cli/run-agent.ts`, `src/apps/cli/run-agent-options.ts`, `scripts/evaluation/agent/evaluation.mjs`, `docs/cli/run.md` |
-| Tests   | `src/apps/cli/e2e-run-agent-sandbox.test.ts`, `src/apps/cli/e2e-run-agent-linux.linux-test.ts`, `src/apps/cli/e2e-evaluation.linux-test.ts`, `scripts/evaluation/agent/evaluation.test.mjs`                                                                                                     |
+| Change  | File                                                                                                                                                                                                                                                                                                                                                                        |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Added   | `src/agent/path-resolution.ts`, `src/agent/hooks/denied-places.ts`, `src/agent/tool-sandbox.ts`, `src/apps/cli/run-agent-places.ts`, each with its test file                                                                                                                                                                                                                |
+| Changed | `src/agent/hooks/checkout-confinement.ts`, `src/agent/catalog.ts`, `src/agent/start-preconditions.ts`, `src/agent/agent-contract.ts`, `src/agent/tool-table.ts`, `src/apps/cli/run-agent.ts`, `src/apps/cli/run-agent-options.ts`, `src/apps/cli/run-agent-environment.ts`, `src/apps/cli/run-agent-start.ts`, `scripts/evaluation/agent/evaluation.mjs`, `docs/cli/run.md` |
+| Tests   | `src/apps/cli/e2e-run-agent-sandbox.test.ts`, `src/apps/cli/e2e-run-agent-start.test.ts`, `src/apps/cli/e2e-run-agent-linux.linux-test.ts`, `src/apps/cli/e2e-evaluation.linux-test.ts`, `scripts/evaluation/agent/evaluation.test.mjs`                                                                                                                                     |
 
 Each added file and each changed `src/` file joins the file list of `kanthord/no-inline-object-type` ([LA-D2](LA-agent-build.md#decisions)).
 
@@ -46,26 +49,43 @@ Each pull request is one engine pull request into the engine branch `feature/too
 - The runner passes the three `--deny` places and keeps `osDenyWrapper`. The guard runs in the runtime process, so it needs no nested sandbox.
 - Makes pass: L2-AC18, L2-AC20; L2 unit-level rules 1 and 13; L3-U2, L3-U16, L3-U17, and L3-U15 for step 2.
 
-### PR 2. The sandbox on, and the runner wrapper off
+### PR 2. The sandbox on, and the runner on Linux only
 
 - Add `src/agent/tool-sandbox.ts`: the profile and the arguments of [L3 Mechanism](L3-agent.md#mechanism), the sandboxed `ShellConfig`, and steps 1 and 3 of [L3 Start probe](L3-agent.md#start-probe). `openSteps` gives the sandboxed `ShellConfig` to `ToolProcesses`.
-- The runner removes `osDenyWrapper` and its probe, and stops the evaluation at a `tool_sandbox:` refusal. The two changes ship in one pull request. Reason: on macOS each `bash` call under the wrapper of today exits `71`.
+- The runner refuses each platform other than `linux` with the fixed text of L4 OS read-deny rule 1. `osDenyWrapper` loses its `darwin` branch, and its `bwrap` arguments gain a `--bind` of each parent of each root. The runner keeps its start probe, and it stops the evaluation at a `tool_sandbox:` refusal. `realWrapper` of `evaluation.test.mjs` skips each real-wrapper test on a platform other than `linux`. These changes ship with the sandbox. Reason: on macOS each `bash` call under the Seatbelt wrapper exits `71`, so the refusal must land first or together.
 - `docs/cli/run.md` states `--deny`, the three reasons, the rule for a run inside a Seatbelt sandbox and the set-user-ID rule of macOS.
-- Makes pass: L2-AC17 with its three variants, L2-AC19, L2-AC21, L2-AC22; L4-AC11, L4-AC12; L3-U14, L3-U15; L4 unit-level rule 5 as changed.
-- Keeps passing: L2-AC1 to L2-AC16 and L4-AC1 to L4-AC10. L2-AC17, variant 2, proves the exit code, the time limit and the kill of the process tree under the sandbox. L4-AC4 variants 5 to 7 now pass through the tool sandbox.
+- `main` on a macOS developer machine after this pull request: `run agent` runs `bash` under `sandbox-exec`; `pnpm run verify` runs the unit tests of the runner with a fake wrapper and skips the real-wrapper tests; `run.sh` refuses at start with exit `1`.
+- Makes pass: L2-AC17 with its three variants, L2-AC19, L2-AC21, L2-AC22; L4-AC11, L4-AC12; L3-U14, L3-U15; L4 unit-level rules 5 and 13 as changed.
+- Keeps passing: L2-AC1 to L2-AC16 and L4-AC1 to L4-AC10. L2-AC17, variant 2, proves the exit code, the time limit and the kill of the process tree under the sandbox. L4-AC4 variants 5 to 7 pass through the wrapper and the nested sandbox.
+
+### PR 3. The reduced start environment
+
+- Add `startEnvironment` to `src/apps/cli/run-agent-environment.ts` and the restart step to `src/apps/cli/run-agent-start.ts` ([L2 Start environment](L2-agent-cli.md#start-environment)). `runAgent` calls the step at the end of step 1.
+- `docs/cli/run.md` states the restart and the `start_environment:` reasons.
+- Makes pass: L2-AC23; L2 unit-level rules 14 and 15.
+- Keeps passing: L2-AC1 to L2-AC22 and L4-AC1 to L4-AC12. The step changes no environment that holds no removed name.
 
 ## Exit gate
 
 1. `pnpm run verify` in `engine` on macOS, outside any Seatbelt sandbox, exits `0`.
-2. The CI jobs `check`, `e2e` and `agent-e2e` pass on the head of `feature/tool-sandbox`. The test log lists L2-AC17 to L2-AC22, L4-AC11 and L4-AC12 as passed, and none as skipped.
-3. Aelita runs the [L2 Gate procedure](L2-agent-cli.md#gate-procedure-the-real-credential-run) once on the build of PR 2. Pass: its six conditions.
-4. After the merge into `main`, the running stage of the agent evaluation gets one new baseline at the new engine commit ([LA-D18](LA-agent-build.md#decisions)).
+2. The CI jobs `check`, `e2e` and `agent-e2e` pass on the head of `feature/tool-sandbox`. The test log lists L2-AC17 to L2-AC23, L4-AC11 and L4-AC12 as passed, and none as skipped.
+3. Aelita runs the [L2 Gate procedure](L2-agent-cli.md#gate-procedure-the-real-credential-run) once on the build of PR 3, on macOS. Pass: its six conditions.
+4. After the merge into `main`, the running stage of the agent evaluation gets one new baseline at the new engine commit, on a Linux host ([LA-D18](LA-agent-build.md#decisions); Q4).
+
+**Host setup.** Each Linux host that runs `run.sh` or the Linux checks has this setup. The CI jobs `check` and `agent-e2e` have it today (`.github/workflows/ci.yml`).
+
+1. The package `bubblewrap` gives `/usr/bin/bwrap`.
+2. Unprivileged user namespaces are open: `kernel.apparmor_restrict_unprivileged_userns=0` on Ubuntu 24.04, and no AppArmor profile confines `bwrap`.
+3. A nested user namespace is open: `user.max_user_namespaces` is above `0`, and the wrapper takes no `--disable-userns`.
+
+A host without this setup fails the start probe of the runner or the precondition `tool_sandbox`, and the evaluation stops with exit `1` (L4 OS read-deny rule 6). L4-AC11 proves the nested `bwrap` in the job `agent-e2e`.
 
 ## Credential statement
 
 - Stricter: a `bash` child reads and writes no credential place, and the place guard blocks each file tool call there. On macOS, a child gets no task port of the runtime process. A missing sandbox refuses the start.
-- Same: the child environment, the `--auth` reader, the session file rules and the network of a child. On macOS, a child reads the start environment of the runtime process, as today ([L1](L1-model.md#reach-of-an-unconfined-session)).
-- Changed for the evaluation runner: the OS rule moves from the whole `kanthord` process to the tool sandbox and the place guard **(Q2 of [L4](L4-agent-evaluation.md#open-questions-for-ulrich))**. The macOS rule of today has no deny on the rename of an ancestor, so `mv` of an ancestor of the set opens the set. The tool sandbox closes that gap.
+- Stricter: the start environment of the `run agent` process holds no name of the ambient removal list after PR 3. On macOS, a child still reads each other variable of that start environment ([L1](L1-model.md#reach-of-an-unconfined-session)).
+- Same: the child environment, the `--auth` reader, the session file rules and the network of a child.
+- Stricter for the evaluation runner: the OS wrapper stays around the whole `kanthord` process, and the tool sandbox adds the credential places and the run folder for each `bash` child. No process of a call can move a parent of a root. The evaluation runs on Linux only.
 
 ## Handoffs
 
@@ -75,11 +95,15 @@ Each pull request is one engine pull request into the engine branch `feature/too
 
 ## Decisions
 
-1. **LA6-D1.** LA6 has two engine pull requests on `feature/tool-sandbox` from `main` `e3aa44e5`. Constraint: PR 1 ships the guard, the places and `--deny` with the sandbox off; PR 2 turns the sandbox on and removes the runner wrapper in the same pull request.
+1. **LA6-D1.** LA6 has three engine pull requests on `feature/tool-sandbox` from `main` `e3aa44e5`. Constraint: PR 1 ships the guard, the places and `--deny` with the sandbox off; PR 2 turns the sandbox on and makes the runner Linux only in the same pull request; PR 3 adds the reduced start environment; `main` works on macOS and on Linux after each pull request.
 2. **LA6-D2.** LA6 lands before LA4 PR 1. Constraint: LA4 PR 1 gives `toolSandbox` to the Project Service call.
-3. **LA6-D3.** The runner change of LA6 PR 2 replaces [LA5-D32](LA5-evaluation-runner.md#decisions) and [LA5-D33](LA5-evaluation-runner.md#decisions). Constraint: the stage that runs at the merge gets one new baseline, and an iteration across the change has no verdict.
-4. **LA6-D4.** L2-AC17, L2-AC18, L2-AC20, L2-AC21 and L2-AC22 run on macOS and on Linux. L2-AC19, L4-AC11 and L4-AC12 run only in the Linux job ([LA-D6](LA-agent-build.md#decisions)). L2-AC21 and the new baseline of the exit gate prove the runner path on macOS. Constraint: an implementation sub-agent runs `pnpm run verify` outside any Seatbelt sandbox, because the start probe fails inside one.
+3. **LA6-D3.** The runner change of LA6 PR 2 changes [LA5-D32](LA5-evaluation-runner.md#decisions) and [LA5-D33](LA5-evaluation-runner.md#decisions): the wrapper runs on Linux only and mounts each parent of each root ([L4-D21](L4-agent-evaluation.md#decisions)). Constraint: the stage that runs at the merge gets one new baseline on a Linux host, and an iteration across the change has no verdict.
+4. **LA6-D4.** L2-AC17, L2-AC18, L2-AC20, L2-AC21, L2-AC22 and L2-AC23 run on macOS and on Linux. L2-AC19, L4-AC11 and L4-AC12 run only in the Linux job ([LA-D6](LA-agent-build.md#decisions)). Constraint: an implementation sub-agent runs `pnpm run verify` outside any Seatbelt sandbox, because the start probe fails inside one.
 
 ## Open questions for Ulrich
 
-LA6 holds no open question of its own. Q1 of [L1](L1-model.md#open-questions-for-ulrich), Q2 of [L4](L4-agent-evaluation.md#open-questions-for-ulrich) and Q3 of [L3](L3-agent.md#open-questions-for-ulrich) apply to it.
+1. **Q4. The Linux host of the live evaluation.** I want an Ubuntu 24.04 virtual machine on the Mac of Ulrich, with the [host setup](#exit-gate), the set and the results base under its user, and the `auth.json` of Ulrich copied in with mode `0600`. Reason: the evaluation runs on Linux only, and exit gate item 4 and the agent gate step 4.3 need a live run. Alternatives:
+   - A Linux server of Ulrich: the same setup, and the credential leaves the Mac.
+   - The CI runner: no credential of Ulrich reaches a CI job, so it runs only the stub checks.
+
+Q3 of [L3](L3-agent.md#open-questions-for-ulrich) applies to LA6 too.

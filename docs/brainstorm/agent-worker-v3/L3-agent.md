@@ -632,21 +632,21 @@ The runtime gives `ToolProcesses` a sandboxed `ShellConfig`. `ShellConfig` is th
   2. `(deny file-read* file-write* (subpath "<added>"))` for each added place;
   3. `(allow file-read* file-write* (subpath "<open>"))` for each open place inside an added place, and `(allow file-read-metadata (literal "<ancestor>"))` for each ancestor of that open place up to its added place;
   4. `(deny file-read* file-write* (subpath "<place>"))` for each credential directory place and each absent credential place, `(literal "<place>")` for each credential file place;
-  5. `(allow file-read* process-exec (subpath "<pi directory>/bin"))` **(Q1 of [L1](L1-model.md#open-questions-for-ulrich))**;
+  5. `(allow file-read* process-exec (subpath "<pi directory>/bin"))` ([L1-D27](L1-model.md#decisions));
   6. `(deny file-write* (literal "<ancestor>"))` for each ancestor of each denied place, up to `/`;
   7. `(deny mach-priv-task-port (target others))`, then `(allow mach-priv-task-port (target same-sandbox))`.
   - Rule 6 keeps a child from a rename of an ancestor. Without it, `mv` of an ancestor moves a denied place out from under its rule. Under rules 2 to 6, a read, a write, a rename, a symbolic link and a hard link into a denied place fail. A file inside an ancestor stays writable.
   - Rule 7 keeps a child from the task port of each process outside its sandbox. Without it, a debugger in a child attaches to the runtime process and reads the credential in its memory. A debugger still attaches to a process of its own command.
   - Seatbelt matches a rule against the path of the file itself. Another spelling of a path reaches the same rule: an upper-case form, or the form under `/System/Volumes/Data`.
   - Seatbelt refuses the start of a set-user-ID program in a child, for example `/bin/ps` and `sudo`.
-  - No rule of the profile blocks `sysctl kern.procargs2`. A child thus reads the start arguments and the start environment of each process of the OS user ([L1](L1-model.md#reach-of-an-unconfined-session)).
+  - No rule of the profile blocks `sysctl kern.procargs2`. A child thus reads the start arguments and the start environment of each process of the OS user ([L1](L1-model.md#reach-of-an-unconfined-session)). `run agent` starts again with no name of the ambient removal list before it reads a credential ([L2 Start environment](L2-agent-cli.md#start-environment)).
   - The profile escapes each `\` and each `"` of a path.
 - **Linux.** The program is `/usr/bin/bwrap` with these arguments, in this order:
   1. `--dev-bind / / --unshare-pid --proc /proc --die-with-parent`;
   2. `--bind <ancestor> <ancestor>` for each ancestor of each denied place below `/` that lies in no denied place, the shortest path first;
   3. `--tmpfs <added>` for each added place, then `--bind <open> <open>` for each open place inside an added place;
   4. `--tmpfs <place>` for each credential directory place, and `--ro-bind /dev/null <place>` for each credential file place;
-  5. `--ro-bind <pi directory>/bin <pi directory>/bin` **(Q1)**;
+  5. `--ro-bind <pi directory>/bin <pi directory>/bin`;
   6. `--remount-ro <place>` for each `--tmpfs` place;
   7. `--`, then the shell, the shell arguments and the command.
   - A child sees an empty read-only directory at a directory place, and an empty read-only file at a file place. A mount point cannot be renamed or removed (`EBUSY`). Step 2 makes each ancestor a mount point, so a child cannot move a denied place of the host. A move across such a mount point gives `EXDEV`, and `mv` then copies.
@@ -682,7 +682,7 @@ The precondition `tool_sandbox` runs these steps in order. Steps 1 and 3 run onl
 
 - `TOOL_CATALOG` gains the entry `bash` with an empty location list. The guard thus passes `bash`; the sandbox covers it.
 - `ls` of an ancestor of a denied place passes. It lists names, and the guard blocks each read inside the place.
-- The guard checks a path before pi opens it. A process that changes a link between the check and the open defeats the check **(Q2 of [L4](L4-agent-evaluation.md#open-questions-for-ulrich))**. The `sequential` mode removes a parallel `bash` call. On Linux, the PID namespace ends each process of an earlier command. On macOS, a process that left the process group of an earlier command stays ([Mechanism](#mechanism), process tree).
+- The guard checks a path before pi opens it. A process that changes a link between the check and the open defeats the check. The OS wrapper of the evaluation runner covers the whole runtime process ([L4](L4-agent-evaluation.md#breach-rules)), so this race reaches no root of the evaluation. The `sequential` mode removes a parallel `bash` call. On Linux, the PID namespace ends each process of an earlier command. On macOS, a process that left the process group of an earlier command stays ([Mechanism](#mechanism), process tree).
 - The guard does not see a hard link that exists before the run, from outside a directory place to a file inside it. The OS sandbox has the same limit.
 
 ## Redaction
