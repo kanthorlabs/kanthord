@@ -205,7 +205,7 @@ Only Ulrich can do these actions: give the entry of step 4.2; provision the `ant
 
 ## Decisions
 
-1. **LA-D1.** LA has six sub-layers with 27 engine pull requests, then the evaluation set build and the agent gate. Constraint: each pull request is one engine pull request into `feature/agent-v2`; `main` works after each pull request; the pull request lists of the sub-layer pages are the one build order.
+1. **LA-D1.** LA has six sub-layers with 27 engine pull requests, then the evaluation set build and the agent gate. Constraint: each pull request is one engine pull request into `feature/agent-v2`, and for LA6 into `feature/tool-sandbox`; `main` works after each pull request; the pull request lists of the sub-layer pages are the one build order.
 2. **LA-D2.** The lint rule comes in LA1 PR1 (shipped with PR2) with the file list `["src/agent/known-secrets.ts"]`. Constraint: each later pull request adds its in-scope files to the list and fixes their sites; no pull request adds an entry to `eslint-suppressions.json`.
 3. **LA-D3.** L3-AC1 runs in LA1 PR10, the first pull request that makes `run agent` write a session file. Constraint: LA1 PR4 makes the redaction rules pass before LA1 PR10.
 4. **LA-D4.** The Project Service moves to the contract in LA4 PR 1. Constraint: it needs no worker change; it gives the Project Service the exit redaction before the worker round; the Workbench keeps `openSession` until the rebase.

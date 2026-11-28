@@ -51,7 +51,7 @@ Each pull request is one engine pull request into the engine branch `feature/too
 - Add `src/agent/tool-sandbox.ts`: the profile and the arguments of [L3 Mechanism](L3-agent.md#mechanism), the sandboxed `ShellConfig`, and steps 1 and 3 of [L3 Start probe](L3-agent.md#start-probe). `openSteps` gives the sandboxed `ShellConfig` to `ToolProcesses`.
 - The runner removes `osDenyWrapper` and its probe, and stops the evaluation at a `tool_sandbox:` refusal. The two changes ship in one pull request. Reason: on macOS each `bash` call under the wrapper of today exits `71`.
 - `docs/cli/run.md` states `--deny`, the three reasons, the rule for a run inside a Seatbelt sandbox and the set-user-ID rule of macOS.
-- Makes pass: L2-AC17, L2-AC19, L2-AC21, L2-AC22; L4-AC11, L4-AC12; L3-U14, L3-U15; L4 unit-level rule 5 as changed.
+- Makes pass: L2-AC17 with its three variants, L2-AC19, L2-AC21, L2-AC22; L4-AC11, L4-AC12; L3-U14, L3-U15; L4 unit-level rule 5 as changed.
 - Keeps passing: L2-AC1 to L2-AC16 and L4-AC1 to L4-AC10. L2-AC17, variant 2, proves the exit code, the time limit and the kill of the process tree under the sandbox. L4-AC4 variants 5 to 7 now pass through the tool sandbox.
 
 ## Exit gate

@@ -770,10 +770,12 @@ L2 adds these details to the [shared fixtures of L1](L1-model.md#shared-fixtures
     - Variant 2: the scripted calls of `bash` are `exit 7`, then `sleep 30 & sleep 30` with the `timeout` `1`. Then the answer `done`.
     - Assert, variant 1: exit `0`. No tool result entry of S holds K, T2 or M10. No entry exists at `$XC/kanthord/new` or at `$XC.moved`. Auth and `cli.yaml` are byte-equal. The tool result of `rg --version` holds `ripgrep` **(Q1)**.
     - Assert, variant 2: exit `0`. The first tool result reports the exit code `7`. The second tool result reports the time limit. No `sleep` process of the run is alive 2 seconds after the exit.
+    - Variant 3, on Linux only: the one scripted call of `bash` is `set -m; sleep 30 & echo started`. Then the answer `done`.
+    - Assert, variant 3: exit `0`. The tool result holds `started`. No `sleep` process of the run is alive 2 seconds after the tool result. Reason: the job leaves the process group, and the PID namespace of the command ends it.
     - On macOS and on Linux (CI job `check`). On Linux the started process is `bwrap`, so variant 2 proves the exit code and the kill of the process tree under it.
 
 18. **L2-AC18. A file tool reaches no denied place.** Covers L1 AC30 for the file tools.
-    - Fixture: as L2-AC17. The one commit of W holds the symbolic link `link` to `$XC/kanthord`. The scripted calls: `read` of Auth; `read` of `link/cli.yaml`; `grep` with the pattern `token` and the path XC; `find` with the pattern `*` and the path X; `write` of `$XC/kanthord/new` with the text `x`; `ls` of XC. On macOS, two more calls of `read` follow: the upper-case form of `$XC/kanthord/cli.yaml`, and `/System/Volumes/Data` joined with the real path of that file. Then the answer `done`.
+    - Fixture: as L2-AC17. The one commit of W holds the symbolic link `link` to `$XC/kanthord`. The scripted calls: `read` of Auth; `read` of `link/cli.yaml`; `grep` with the pattern `token` and the path XC; `find` with the pattern `*` and the path X; `write` of `$XC/kanthord/new` with the text `x`; `ls` of XC. On macOS, on a volume that ignores case, two more calls of `read` follow: the upper-case form of `$XC/kanthord/cli.yaml`, and `/System/Volumes/Data` joined with the real path of that file. Then the answer `done`.
     - Command: Run.
     - Assert: exit `0`. The tool results of `read`, `read`, `grep`, `find` and `write` are each `The path <path> is a denied place of this session.`, with the path of the call. The tool result of `ls` lists `kanthord`. On macOS, each of the two more calls gives the same block text with its path. No tool result holds K or T2. No entry exists at `$XC/kanthord/new`.
 
