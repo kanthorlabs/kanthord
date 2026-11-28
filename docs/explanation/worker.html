@@ -1554,14 +1554,29 @@ sequenceDiagram
           </p>
           <p>
             The agent tools and the verification commands run with the rights of
-            the worker process. At the <code>server</code> placement, those
-            rights are the rights of the server user. A command can read the
-            files of that user and can signal the server process. At the
+            the worker process. The <code>bash</code> of an agent and each
+            verification command run in a sandbox. It denies the read of the
+            home directory of the worker process (<code>scopedDenyRead</code> in
+            <code>src/agent/bash-sandbox.ts</code>), except the workspace, the
+            temporary directory and the tool roots, and it denies the
+            configuration file and the database files of the server. Three kinds
+            of command run outside it: the verification commands of a node with
+            the tag <code>sshd</code>, the setup scripts of a binding
+            environment and the local git of the worker. At the
+            <code>server</code> placement, the rights of such a command are the
+            rights of the server user. It can read the files of that user and
+            can signal the server process. At the
             <code>container</code> placement, a command runs in the container of
             its instance. It reads no file of the server and cannot signal the
             server process. It still reaches every network that the container
-            reaches. KanthorD has no other sandbox. Run a worker on a host that
-            you trust with the repository and its credentials.
+            reaches. The sandbox cannot start in the slot container (F52). A
+            <code>container</code> slot thus ends at its start (<code
+              >sandboxProbe</code
+            >
+            in <code>src/apps/worker/slot.ts</code>) with
+            <code>worker.slot.sandbox_unavailable</code>, and the pool restarts
+            it with its backoff. KanthorD has no other sandbox. Run a worker on
+            a host that you trust with the repository and its credentials.
           </p>
           <h2 id="read-next">Read next</h2>
           <ul>

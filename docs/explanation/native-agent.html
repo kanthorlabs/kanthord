@@ -1620,11 +1620,23 @@ Binding prompt of repository app:
               content.
             </li>
             <li>
-              <strong>No sandbox.</strong> <code>bash</code> and the file tools
-              run on the host with the rights of the KanthorD process. The tool
-              set of <code>re@1</code> limits what the reviewer can do. The
-              working directory of <code>swe@1</code> is only its default
-              location, not a boundary.
+              <strong>A sandbox for <code>bash</code> only.</strong>
+              <code>bash</code> runs in a sandbox that denies the read of the
+              home directory of the KanthorD user, except the working directory,
+              <code>TMPDIR</code> and the tool roots, and that denies the
+              configuration file of <code>serve --config</code> (<code
+                >scopedDenyRead</code
+              >
+              and <code>hostDenyRead</code> in
+              <code>src/agent/bash-sandbox.ts</code>). The verification commands
+              of the worker run in the same sandbox, except the commands of a
+              node with the tag <code>sshd</code>. The file tools run on the
+              host with the rights of the KanthorD process, and each refuses a
+              path outside the working directory. The tool set of
+              <code>re@1</code> limits what the reviewer can do. A
+              <code>container</code> slot ends at its start with
+              <code>worker.slot.sandbox_unavailable</code> when the sandbox
+              cannot start (F52).
             </li>
             <li>
               <strong>No approval in a Worker execution.</strong> Only the

@@ -2871,13 +2871,34 @@ else
               the agent thus finds no key there. The sandbox also denies the
               write of <code>.git/config</code> and <code>.git/hooks</code> in
               the workspace. It allows only the network hosts of npm, the GitHub
-              assets and the git and API hosts of GitHub, GitLab and Bitbucket.
-              It denies the read of the host credential paths of the server
-              process and of the other instance directories. The sandbox covers
-              <code>bash</code> only. The verification commands and the local
-              git of the worker run outside it. A
+              assets and the git and API hosts of GitHub, GitLab and Bitbucket,
+              and it allows a loopback port. It denies the read of the host
+              credential paths of the server process, of the file of
+              <code>serve --config</code> and of the other instance directories.
+              It also denies the read of the home directory of the server user,
+              except the workspace, <code>TMPDIR</code> and the tool roots: the
+              entries of <code>PATH</code>, the git configuration files and the
+              prefix of <code>node</code>. A command thus reads no
+              <code>~/.git-credentials</code>, <code>~/.netrc</code>,
+              <code>~/.npmrc</code> or <code>~/.claude</code>. Each verification
+              command of a node runs in the same sandbox, with the same deny
+              list. A verification whose sandbox cannot start ends as an
+              infrastructure failure, and no process starts. Three kinds of
+              command run outside the sandbox: the verification commands of a
+              node with the tag <code>sshd</code>, the setup scripts of a
+              binding environment and the local git of the worker. The tag
+              <code>sshd</code> turns the verification sandbox off (<code
+                >verificationSandbox</code
+              >
+              in <code>src/worker/unit/verification.ts</code>), because the
+              suites that start <code>sshd</code> need a Unix socket. It also
+              lets only an instance with that tag claim the node. A
               <code>container</code> placement does not support the
-              <code>bash</code> of <code>swe@1</code>. See
+              <code>bash</code> of <code>swe@1</code>: its slot probes the
+              sandbox at its start and ends with
+              <code>worker.slot.sandbox_unavailable</code> when the sandbox
+              cannot start (F52, <code>sandboxProbe</code> in
+              <code>src/apps/worker/slot.ts</code>). See
               <a href="worker.html#where-a-worker-runs">where a worker runs</a>.
             </li>
             <li>
