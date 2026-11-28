@@ -1569,11 +1569,11 @@ sequenceDiagram
             <code>container</code> placement, a command runs in the container of
             its instance. It reads no file of the server and cannot signal the
             server process. It still reaches every network that the container
-            reaches. The sandbox cannot start in the slot container (F52). A
-            <code>container</code> slot thus ends at its start (<code
-              >sandboxProbe</code
-            >
-            in <code>src/apps/worker/slot.ts</code>) with
+            reaches. F52 is the open design of the container boundary of a
+            worker instance. Until it lands, the bash sandbox cannot start in
+            the slot container. A <code>container</code> slot thus ends at its
+            start (<code>sandboxProbe</code> in
+            <code>src/apps/worker/slot.ts</code>) with
             <code>worker.slot.sandbox_unavailable</code>, and the pool restarts
             it with its backoff. KanthorD has no other sandbox. Run a worker on
             a host that you trust with the repository and its credentials.

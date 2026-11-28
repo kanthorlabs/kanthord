@@ -542,10 +542,10 @@ echo "exit $?"</code></pre>
             base head. When each failed test of the node head also fails on the
             base head, the verdict is <code>base_red</code>, and the node
             passes. Otherwise the node fails. A flaky test counts as failed only
-            when the change set touches a line range of the test, including its
-            helper statements, or a file that the test file imports. An entry
-            with no <code>lines</code> and <code>imports</code> counts when its
-            file is in the change set.
+            when the change set touches a line range of the test, a helper
+            statement of the test, or a file that the test file imports. An
+            entry with no <code>lines</code> and <code>imports</code> counts
+            when its file is in the change set.
           </p>
           <p>
             When the change set of a node changes a gate file, a human merges

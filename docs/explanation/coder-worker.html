@@ -2897,8 +2897,10 @@ else
               <code>bash</code> of <code>swe@1</code>: its slot probes the
               sandbox at its start and ends with
               <code>worker.slot.sandbox_unavailable</code> when the sandbox
-              cannot start (F52, <code>sandboxProbe</code> in
-              <code>src/apps/worker/slot.ts</code>). See
+              cannot start (<code>sandboxProbe</code> in
+              <code>src/apps/worker/slot.ts</code>). F52 is the open design of
+              the container boundary of a worker instance. Until it lands, the
+              bash sandbox cannot start in the slot container. See
               <a href="worker.html#where-a-worker-runs">where a worker runs</a>.
             </li>
             <li>

@@ -1636,7 +1636,9 @@ Binding prompt of repository app:
               <code>re@1</code> limits what the reviewer can do. A
               <code>container</code> slot ends at its start with
               <code>worker.slot.sandbox_unavailable</code> when the sandbox
-              cannot start (F52).
+              cannot start. F52 is the open design of the container boundary of
+              a worker instance. Until it lands, the bash sandbox cannot start
+              in the slot container.
             </li>
             <li>
               <strong>No approval in a Worker execution.</strong> Only the

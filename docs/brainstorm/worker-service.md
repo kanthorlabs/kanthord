@@ -251,7 +251,7 @@ It can read the configuration file, its `master_key` and the database files. Suc
 kanthord accepts this reach at the `server` placement.
 `container` is the contained placement.
 At the `container` placement, the commands run inside the container of the instance. They read no file of the server and cannot signal the server process.
-The sandbox cannot start in the slot container (F52). A `container` slot therefore ends at its start with `worker.slot.sandbox_unavailable`, under [`kanthord serve slot`](worker-service.impl.md#kanthord-serve-slot).
+F52 is the open design of the container boundary of a worker instance. Until it lands, the bash sandbox cannot start in the slot container. A `container` slot therefore ends at its start with `worker.slot.sandbox_unavailable`, under [`kanthord serve slot`](worker-service.impl.md#kanthord-serve-slot).
 Its log, its workspace, its state, its pi tools, its telemetry and its lifecycle stay with the worker unit at every placement.
 At the `server` and the `container` placements, a code failure of one worker unit stops no other instance and no service of the server.
 An uncaught error, a thread exit and a container exit are such failures.
