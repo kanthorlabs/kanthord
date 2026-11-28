@@ -883,12 +883,15 @@
               action performer of the Worker Service reads the required checks
               of the pull request. It requests the merge as a separate write
               only when the head commit is the tested commit and no required
-              check is pending or failed. When the read of the required checks
-              fails or answers an unexpected body, the action performer requests
-              no merge. The <a href="#the-deferred-check">deferred check</a> can
-              then request the merge. The Intake Service merges the pull request
-              with the tested commit as the head guard. A refused merge leaves
-              the pull request open for a human.
+              check is pending or failed. A head with no check run waits up to
+              300 s for the first check run, as
+              <a href="#required-checks">Required checks</a> states. When the
+              read of the required checks fails or answers an unexpected body,
+              the action performer requests no merge. The
+              <a href="#the-deferred-check">deferred check</a> can then request
+              the merge. The Intake Service merges the pull request with the
+              tested commit as the head guard. A refused merge leaves the pull
+              request open for a human.
             </li>
           </ul>
           <p>
@@ -913,6 +916,19 @@
             ruleset requires also fails the check. KanthorD removes each name of
             <code>ignored_checks</code> from the union. A required check with no
             run and no status is pending.
+          </p>
+          <p>
+            KanthorD reads every page of the check runs of the head commit. It
+            reads at most 30 pages of 100 runs, and it reads no check answer for
+            a head with more pages (<code>#listCheckRuns</code> in
+            <code>src/repository/github.ts</code>). A new head holds no check
+            run for a short time. KanthorD therefore waits for the first check
+            run: for 300 s from the last update of the pull request
+            (<code>CHECK_SETTLE_MS</code>), a head with no check run and no
+            commit status is pending with the name
+            <code>kanthord/no-check-yet</code>. A landing with
+            <code>kanthord</code> merges only after that name leaves. After 300
+            s, a head that holds no check has no check to wait for.
           </p>
           <div class="table-wrap">
             <table>
@@ -960,6 +976,14 @@
                   <td>
                     No check run of the name exists, and the newest commit
                     status is <code>pending</code>, or no status
+                  </td>
+                  <td>Pending</td>
+                </tr>
+                <tr>
+                  <td>
+                    The head holds no check run and no commit status, and the
+                    pull request changed less than 300 s ago. The name is
+                    <code>kanthord/no-check-yet</code>
                   </td>
                   <td>Pending</td>
                 </tr>

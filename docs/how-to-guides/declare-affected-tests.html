@@ -291,10 +291,13 @@
                 <tr>
                   <td><code>version</code></td>
                   <td>
-                    <code>1</code>, <code>2</code> or <code>3</code>. Version 2
-                    adds the optional <code>floor</code>. Version 3 adds the
-                    optional <code>lines</code> and <code>imports</code> of a
-                    <code>flaky</code> entry.
+                    <code>1</code>, <code>2</code>, <code>3</code> or
+                    <code>4</code>. Version 2 adds the optional
+                    <code>floor</code>. Version 3 adds the optional
+                    <code>lines</code> and <code>imports</code> of a
+                    <code>flaky</code> entry. Version 4 makes
+                    <code>lines</code> a list of ranges. The KanthorD selector
+                    writes version 4 for every report.
                   </td>
                 </tr>
                 <tr>
@@ -328,9 +331,19 @@
                   <td><code>flaky</code></td>
                   <td>
                     The test id of each test that failed and then passed in the
-                    second run of its file. In a version 3 report, an entry can
-                    also hold <code>lines</code> and <code>imports</code>.
-                    <code>lines</code> is the first and last line of the test.
+                    second run of its file. In a version 3 or version 4 report,
+                    an entry can also hold <code>lines</code> and
+                    <code>imports</code>. In version 3, <code>lines</code> is
+                    the first and last line of the test as one
+                    <code>{ start, end }</code>. In version 4,
+                    <code>lines</code> is a list of such ranges: the range of
+                    the test and the range of each helper statement of the test.
+                    A helper statement is a top-level <code>before</code>,
+                    <code>beforeEach</code>, <code>after</code> or
+                    <code>afterEach</code> call, and each top-level variable,
+                    function, class or enum that the test, such a call or
+                    another helper statement reads. A change to a helper
+                    statement of the test file thus counts the test.
                     <code>imports</code> is the files that the test file
                     imports. An entry holds both keys or neither. The KanthorD
                     selector looks for the first part of the test name in the
@@ -529,9 +542,10 @@ echo "exit $?"</code></pre>
             base head. When each failed test of the node head also fails on the
             base head, the verdict is <code>base_red</code>, and the node
             passes. Otherwise the node fails. A flaky test counts as failed only
-            when the change set touches the test or a file that the test file
-            imports. An entry with no <code>lines</code> and
-            <code>imports</code> counts when its file is in the change set.
+            when the change set touches a line range of the test, including its
+            helper statements, or a file that the test file imports. An entry
+            with no <code>lines</code> and <code>imports</code> counts when its
+            file is in the change set.
           </p>
           <p>
             When the change set of a node changes a gate file, a human merges
