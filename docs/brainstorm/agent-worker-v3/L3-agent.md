@@ -639,7 +639,7 @@ The runtime gives `ToolProcesses` a sandboxed `ShellConfig`. `ShellConfig` is th
   - Rule 7 keeps a child from the task port of each process outside its sandbox. Without it, a debugger in a child attaches to the runtime process and reads the credential in its memory. A debugger still attaches to a process of its own command.
   - Seatbelt matches a rule against the path of the file itself. Another spelling of a path reaches the same rule: an upper-case form, or the form under `/System/Volumes/Data`.
   - Seatbelt refuses the start of a set-user-ID program in a child, for example `/bin/ps` and `sudo`.
-  - No rule of the profile blocks `sysctl kern.procargs2`. A child thus reads the start arguments and the start environment of each process of the OS user ([L1](L1-model.md#reach-of-an-unconfined-session)). `run agent` starts again with no name of the ambient removal list before it reads a credential ([L2 Start environment](L2-agent-cli.md#start-environment)).
+  - No rule of the profile blocks `sysctl kern.procargs2`. A child thus reads the start arguments and the start environment of each process of the OS user ([L1](L1-model.md#reach-of-an-unconfined-session)). `run agent` starts again with only the kept names before it reads a credential ([L2 Start environment](L2-agent-cli.md#start-environment)).
   - The profile escapes each `\` and each `"` of a path.
 - **Linux.** The program is `/usr/bin/bwrap` with these arguments, in this order:
   1. `--dev-bind / / --unshare-pid --proc /proc --die-with-parent`;

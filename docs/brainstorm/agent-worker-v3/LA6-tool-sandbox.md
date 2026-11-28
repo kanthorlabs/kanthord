@@ -20,7 +20,7 @@ LA6 builds the tool sandbox of the ruling of Ulrich of 2026-11-28 ("Agent rule, 
 - Each `bash` command of a contract session runs under `sandbox-exec` or `bwrap`, with the places of L3.
 - The place guard runs in each contract session. The runtime `bash` has the execution mode `sequential`.
 - `run agent` takes `--deny`. A failed start probe gives `cli.run.agent.start_refused` with a `tool_sandbox:` reason.
-- `run agent` starts again with `process.execve` and the environment of `startEnvironment` when its environment holds a removed name.
+- `run agent` starts again with `process.execve` and the environment of `startEnvironment` when its environment holds a name outside the kept names.
 - The evaluation runner refuses each platform other than `linux`. On Linux it wraps each call in `bwrap` with a mount of each parent of each root, keeps its start probe, passes three `--deny` places to each call, and stops at a `tool_sandbox:` refusal.
 - On a macOS developer machine, `run agent` runs each `bash` command under `sandbox-exec`, and `run.sh` refuses with the fixed text of [L4](L4-agent-evaluation.md#breach-rules).
 - `agentPort` and the worker path stay as they are.
@@ -63,7 +63,7 @@ Each pull request is one engine pull request into the engine branch `feature/too
 - Add `startEnvironment` to `src/apps/cli/run-agent-environment.ts` and the restart step to `src/apps/cli/run-agent-start.ts` ([L2 Start environment](L2-agent-cli.md#start-environment)). `runAgent` calls the step at the end of step 1.
 - `docs/cli/run.md` states the restart and the `start_environment:` reasons.
 - Makes pass: L2-AC23; L2 unit-level rules 14 and 15.
-- Keeps passing: L2-AC1 to L2-AC22 and L4-AC1 to L4-AC12. The step changes no environment that holds no removed name.
+- Keeps passing: L2-AC1 to L2-AC22 and L4-AC1 to L4-AC12. The Run fixture sets only `HOME`, `TMPDIR`, `XDG_STATE_HOME` and `PATH`, all kept names, so these checks run with no restart on Linux. A shell of a developer holds other names, so a run by hand restarts once.
 
 ## Exit gate
 
@@ -83,7 +83,7 @@ A host without this setup fails the start probe of the runner or the preconditio
 ## Credential statement
 
 - Stricter: a `bash` child reads and writes no credential place, and the place guard blocks each file tool call there. On macOS, a child gets no task port of the runtime process. A missing sandbox refuses the start.
-- Stricter: the start environment of the `run agent` process holds no name of the ambient removal list after PR 3. On macOS, a child still reads each other variable of that start environment ([L1](L1-model.md#reach-of-an-unconfined-session)).
+- Stricter: the start environment of the `run agent` process holds only the kept names after PR 3. No other variable of the shell reaches the run, pi or a provider library, a Node setting included. On macOS, a child still reads the kept names, and the start environment of each other process of the OS user ([L1](L1-model.md#reach-of-an-unconfined-session)).
 - Same: the child environment, the `--auth` reader, the session file rules and the network of a child.
 - Stricter for the evaluation runner: the OS wrapper stays around the whole `kanthord` process, and the tool sandbox adds the credential places and the run folder for each `bash` child. No process of a call can move a parent of a root. The evaluation runs on Linux only.
 
