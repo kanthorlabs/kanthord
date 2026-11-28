@@ -55,7 +55,7 @@ It holds the agent catalog, the agent configuration, the runtime of a native age
 - An agent holds a Workbench session only when `tools.operation` is not empty (OT1). `pe@1` and `guard@1` hold none.
 - A human changes no list. Only a change of the catalog changes a list.
 - The `bash` of an agent runs in a sandbox, in a Workbench session and in a Worker execution. The [bash sandbox](agent.impl.md#the-bash-sandbox) limits the files that a command reads and writes and the hosts that it reaches. A call of `bash` fails when no sandbox is available.
-- The sandbox covers `bash` only. A file tool refuses a path outside the working directory. A verification command and the local git of a worker run outside the sandbox.
+- The sandbox covers `bash` and each verification command of a worker. A file tool refuses a path outside the working directory. The local git of a worker, the setup scripts of a binding environment and the verification commands of a node with the tag `sshd` run outside the sandbox.
 - A command of `bash` receives no variable whose name starts with `EVAL_`.
 - An [operation tool](agent.vocabulary.md#operation-tool) runs with the identity of the human who sent the last message.
 

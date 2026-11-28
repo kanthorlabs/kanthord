@@ -788,6 +788,7 @@ The Gateway Service source sits under `src/gateway/` of the `engine` repository.
 - `src/gateway/` and `src/kernel/test-identity.ts` are the only importers of `src/kernel/caller-mint.ts`.
 
 `static/openapi/` of that repository holds the emitted OpenAPI directory, and the released package ships the `static` directory.
+The `apps` repository holds a copy of the index and the fragments in `test/openapi/` (A4). `scripts/openapi-copy.mjs` of `apps` writes the copy and `test/openapi/engine-commit`, which records the engine commit of the copy. `scripts/mock-contract.test.mjs` of `apps` validates each answer of the mock daemon against the copy. The root repository moves the `engine` and `apps` pointers together, so that `apps/test/openapi/` equals `engine/static/openapi.yaml` and `engine/static/openapi/` at the committed pointers. The copy at the pointers holds the fields and the values of the follow-on 2 engine changes: `earlier_report` in `execution.review_round.get` and the class `probe_failed` in `project.environment.list` and `project.binding.environment.rebuild`.
 A test file sits beside its source as `*.test.ts`.
 `node --test` runs the tests.
 `tsrs -p tsconfig.build.json --checkers 2` builds into `dist/`.

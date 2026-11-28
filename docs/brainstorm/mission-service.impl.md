@@ -721,9 +721,10 @@ The route at the insert:
 | `mission.finding.create`             | `POST /api/mission/node/:node_id/finding`                        | `human`                       | `Finding`                                             |
 | `mission.finding.update`             | `PATCH /api/mission/finding/:finding_id`                         | `human`                       | `Finding`                                             |
 
-- `ReviewRound` (`reviewRoundSchema`) holds `round`, `final`, `review_base`, `findings`, `unblock_reason` and `earlier_verdicts`. `round` is the round of the next assessment of the claimed attempt.
+- `ReviewRound` (`reviewRoundSchema`) holds `round`, `final`, `review_base`, `findings`, `unblock_reason`, `earlier_verdicts` and `earlier_report`. `round` is the round of the next assessment of the claimed attempt.
 - `unblock_reason` is `mission_attempt.unblock_reason` of the claimed attempt, or null.
 - `earlier_verdicts` holds one `EarlierVerdict` (`earlierVerdictSchema`) for each execution assessment of an attempt before the claimed attempt, in `sequence` order: `{ attempt, round, result, rationale, findings }`. `findings` holds each finding of that assessment, open or not. An `examine` claim answers both fields too.
+- `earlier_report` is the inline text of the newest evidence with the subject `CODER_REPORT_SUBJECT` of the node, of any attempt, or null (`newestCoderReportOfNode` of `src/mission/coder-report.ts`). The read answers it for every claim, also at attempt 1.
 - `final` is true when `round - 1 >= mission.rework_limit` or the attempt holds a request evidence.
 - `review_base` is `TestedInput | null`: the tested input of the latest earlier base round of the attempt.
 - `findings` lists each finding of the attempt with `route: fix` and `status: open`, in the order of the list, with `id`. An `examine` claim answers `findings: []` and `review_base: null`.

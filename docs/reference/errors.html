@@ -147,6 +147,16 @@
                   </td>
                 </tr>
                 <tr>
+                  <td><code>system.database.reset.unowned_table</code></td>
+                  <td>
+                    A table has the prefix of an unchanged service, and no
+                    migration text of that service creates it. Drop each table
+                    that the diagnostic names, or restore the migration text,
+                    then run <code>kanthord upgrade --reset-changed</code>
+                    again.
+                  </td>
+                </tr>
+                <tr>
                   <td><code>system.config.master_key_mismatch</code></td>
                   <td>
                     <code>master_key</code> does not match the database. Restore
@@ -844,6 +854,14 @@ details:         {"id":"credential_01K6ZB3Q8X2M4N5P6R7S8T9V0W"}</code></pre>
                   <td>
                     The rows are <code>path</code>, <code>service</code> and one
                     row <code>table</code> for each dependent table.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>system.database.reset.unowned_table</code></td>
+                  <td>
+                    The rows are <code>path</code>, one row
+                    <code>service</code> for each service that holds an unowned
+                    table and one row <code>table</code> for each unowned table.
                   </td>
                 </tr>
                 <tr>

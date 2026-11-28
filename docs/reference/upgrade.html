@@ -171,9 +171,10 @@
               it writes anything. A schema that differs fails with
               <code>system.database.migration.schema_mismatch</code> before it
               writes anything. With <code>--reset-changed</code>, the command
-              finds the changed services of each file instead, and it checks the
-              reset refusals of each file with a changed service. Then check
-              that <code>master_key</code> matches <code>kanthord.db</code>. A
+              checks the unowned tables of each file, finds the changed services
+              of each file instead, and checks the reset refusals of each file
+              with a changed service. Then check that
+              <code>master_key</code> matches <code>kanthord.db</code>. A
               mismatch fails with
               <code>system.config.master_key_mismatch</code> before it writes
               anything.
@@ -319,8 +320,20 @@ config_version: 1 -&gt; 3</code></pre>
             <li>Start the server.</li>
           </ol>
           <p>
-            The reset refuses two cases before it writes anything. A changed
-            migration text of the <code>custody</code> service fails with
+            A service counts as changed only when one of its own objects
+            differs: an object of its migration text is absent or has other SQL,
+            or an object on one of its tables differs. A table that has the
+            prefix of a service and that no migration text of the service
+            creates is no change.
+          </p>
+          <p>
+            The reset refuses three cases before it writes anything. A table
+            with the prefix of an unchanged service that no migration text of
+            that service creates fails with
+            <code>system.database.reset.unowned_table</code> and names each such
+            table. Drop the table or restore the migration text, then run the
+            command again. A changed migration text of the
+            <code>custody</code> service fails with
             <code>system.database.reset.custody_refused</code>, because the
             reset never drops a custody table. A table of another service that
             references a table that the reset drops fails with

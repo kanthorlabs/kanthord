@@ -243,12 +243,15 @@ A registration at every placement holds a machine identity with the same project
 It meets the same refusals.
 The code of the worker unit reaches no store, no service internal and no configuration of the server.
 The agent tools and the verification commands run as the OS user of their host process.
-At the `server` placement, that user is the user of the server.
-Those commands can therefore read the files of that user and can signal the server process.
-They can read the configuration file, its `master_key` and the database files. A command can therefore open every credential and sign a token of the server.
+The `bash` tool and each verification command run in the [bash sandbox](agent.impl.md#the-bash-sandbox). The sandbox denies the read of the home directory, except the workspace, `TMPDIR` and the tool roots, and it denies the configuration file of the server and the database files.
+Three kinds of command run outside the sandbox: the verification commands of a node with the tag `sshd`, the setup scripts of a binding environment and the local git of the worker. See [the verifications](worker-service.impl.md#the-verifications).
+At the `server` placement, the OS user of a command is the user of the server.
+A command outside the sandbox can therefore read the files of that user and can signal the server process.
+It can read the configuration file, its `master_key` and the database files. Such a command can therefore open every credential and sign a token of the server.
 kanthord accepts this reach at the `server` placement.
 `container` is the contained placement.
 At the `container` placement, the commands run inside the container of the instance. They read no file of the server and cannot signal the server process.
+F52 is the open design of the container boundary of a worker instance. Until it lands, the bash sandbox cannot start in the slot container. A `container` slot therefore ends at its start with `worker.slot.sandbox_unavailable`, under [`kanthord serve slot`](worker-service.impl.md#kanthord-serve-slot).
 Its log, its workspace, its state, its pi tools, its telemetry and its lifecycle stay with the worker unit at every placement.
 At the `server` and the `container` placements, a code failure of one worker unit stops no other instance and no service of the server.
 An uncaught error, a thread exit and a container exit are such failures.
