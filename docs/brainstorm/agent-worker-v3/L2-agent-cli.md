@@ -72,10 +72,11 @@ kanthord run agent <agent-name>
 | `--workspace <path>`                 | Where does the agent work?                   | Optional. The working directory of the session, and the one confinement root of a confined profile. Default: the current directory of the process. At step 2, the run refuses an absent path or a path that is no directory with `cli.run.agent.option_invalid`, `option: --workspace`. The start preconditions of the profile apply to it ([L3](L3-agent.md)). |
 | `--session <path>`                   | Where does the record of the work go?        | Required: L1 rules that the consumer names the path of the session file ([Statelessness](L1-model.md#statelessness), check 4). [Session file path](#session-file-path) holds the rules.                                                                                                                                                                         |
 | `--auth <path>`                      | Which credential pays for the model?         | Optional. A file in the pi `auth.json` format. Default: `.config/kanthord/auth.json` in the home directory of the OS user. [The `--auth` file](#the---auth-file) holds the rules.                                                                                                                                                                               |
+| `--deny <path>`                      | Which other places does no agent tool reach? | Optional and repeatable. Each value is one added place of the [tool sandbox](#tool-sandbox). Default: none.                                                                                                                                                                                                                                                     |
 | `--output <stdout\|path>`            | Where does the result go?                    | Optional. Default `stdout`: a text result for a human. A path: one JSON line per run, appended to that file. [Output](#output) holds the rules.                                                                                                                                                                                                                 |
 
 - A relative path resolves against the current directory of the process.
-- The run refuses a single-value option given twice with `cli.option.duplicate` (`singleUse` in `src/apps/cli/shared.ts`). `--prompt`, `--system-prompt` and `--budget` repeat.
+- The run refuses a single-value option given twice with `cli.option.duplicate` (`singleUse` in `src/apps/cli/shared.ts`). `--prompt`, `--system-prompt`, `--budget` and `--deny` repeat.
 - The run refuses an absent `<agent-name>`, `--model`, `--session` or `--prompt` with `cli.run.agent.option_invalid` and the `option` row. For the operand, the `option` row is `<agent-name>`. The command declares the operand and these options as optional in Commander and checks them at step 2. Reason: a Commander required option ends the parse with a Commander error before the `--token` refusal of step 1.
 - Change: no option selects the pi directory. The run uses the pi directory of the engine ([The pi directory](#the-pi-directory)).
 
@@ -237,7 +238,7 @@ L1 asks L2 to place the redirected `HOME` of `withoutAmbientCredentials` and the
 2. The ambient removal of `withoutAmbientCredentials` (`src/worker/unit/tasks-credential.ts`) runs on the process environment, with `HOME` set to `R/home`. The AWS file paths go under `R/home/.aws/`. The removal list and the set names of today stay (`AMBIENT_CREDENTIAL_NAMES` in `src/worker/unit/tasks-seed.ts`; `docs/cli/worker.md`, `tasks run`, rule 6).
 3. Change: the removal also removes `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY`, each in upper and lower case. Today these names stay (`docs/cli/worker.md:1006`). Reason: pi-ai reads them from `process.env`, lower case first, for the requests of `amazon-bedrock` (`getProxyEnv` in `@earendil-works/pi-ai`, `dist/utils/node-http-proxy.js:10-17`; `dist/api/bedrock-converse-stream.js:101`). On Node, `openai-codex` does not read them: it reads them only under Bun (`dist/api/openai-codex-responses.js:732-740`).
 4. Change: the run also sets `TMPDIR` of the process to `R/tmp`. Reason: pi writes each output file, for example the full text of a truncated tool output, in the OS temporary directory (`dist/utils/output-files.js`, `createOutputFilePath`). AC1 requires that T holds no file after exit.
-5. Each child process gets only `PATH` and `LANG` of the shell (`shellOf` in `src/apps/cli/worker-tasks.ts:130-137`), `TMPDIR=R/tmp`, `HOME=R/home`, `GIT_CONFIG_NOSYSTEM=1` and the `GIT_SSH_COMMAND` of `FIXED_GIT_ENV` (`src/worker/unit/tasks-run.ts:118-122`). Change: today a child also gets the `--pass-env` variables and the `TMPDIR` of the shell (`SHELL_NAMES` in `src/apps/cli/worker-tasks.ts:45`). The shell names stay the same; only the value of `TMPDIR` changes. The `PATH` of a child is the pi `PATH`: pi puts `$P/bin` first (`getShellEnv` in `dist/utils/shell.js:115-126`), and the engine passes that value (`src/agent/tool-table.ts:95-98`).
+5. Each child process gets only `PATH` and `LANG` of the shell (`shellOf` in `src/apps/cli/worker-tasks.ts:130-137`), `TMPDIR=R/tmp`, `HOME=R/home`, `GIT_CONFIG_NOSYSTEM=1` and the `GIT_SSH_COMMAND` of `FIXED_GIT_ENV` (`src/worker/unit/tasks-run.ts:118-122`). Change: today a child also gets the `--pass-env` variables and the `TMPDIR` of the shell (`SHELL_NAMES` in `src/apps/cli/worker-tasks.ts:45`). The shell names stay the same; only the value of `TMPDIR` changes. The `PATH` of a child is the pi `PATH`: pi puts `$P/bin` first (`getShellEnv` in `dist/utils/shell.js:115-126`), and the engine passes that value (`src/agent/tool-table.ts:95-98`). The tool sandbox keeps `$P/bin` readable for a child **(Q1 of [L1](L1-model.md#open-questions-for-ulrich))**.
 6. The host home input of the agent contract is the home directory of the OS user from the user database, the base of the `--auth` default. The hook `homeRelativeCwd` writes the `<cwd>` section relative to it (`src/agent/hooks/home-relative-cwd.ts`). Reason: the `<cwd>` section of a workspace under the home then holds no OS user name. The Workbench and the server give `homedir()` today (`src/workbench/service.ts:369`; `src/apps/server/index.ts:1244`). Change: `tasks run` gives the redirected home (`hostHome: env.HOME`, `src/worker/unit/tasks-run.ts:642`).
 7. `run agent` removes R recursively before it exits, on each end and on each refusal after step 6 of the [run order](#run-order). A `SIGKILL` skips the removal, and R stays in T.
 
@@ -261,14 +262,29 @@ Ulrich ruled on 2026-11-22: `run agent` uses the KanthorD XDG directories and ig
 4. The pi tool install then writes only shipped files (`installPiTools` in `src/agent/pi-tools.ts`).
 5. The run refuses a failed pi tool install with `cli.run.agent.tool_install_failed`. The refusal keeps the rows of the install diagnostic: `tool`, and `target`, `license`, `reason` or `exit_status` where the install gives one (`toolMissing` and `installPiTools` in `src/agent/pi-tools.ts`).
 
+### Tool sandbox
+
+Ulrich ruled on 2026-11-28 ("Agent rule, all runs"). [L1 Tool sandbox](L1-model.md#tool-sandbox) states the rule, and [L3](L3-agent.md#tool-sandbox) states the mechanism.
+
+1. **Credential places of `run agent`.** At step 4, before the ambient removal, the run computes `toolSandbox.credentialPlaces`:
+   - `config` and `data` of `directories(process.env)` (`src/kernel/xdg.ts`), with the `XDG_*` values of the shell;
+   - `workers`, `projects`, `environments` and `kanthord.log` under `state` of `directories(process.env)`;
+   - the file that `KANTHORD_CONFIG` names, when the variable holds a path;
+   - the real path of the `--auth` file.
+     The runtime adds the places under the home from the user database and the pi directory.
+2. **`--deny <path>`.** At step 2, the run resolves each value against the current directory. It refuses a path that names no entry with `cli.run.agent.option_invalid`, `option: --deny`. The real path of each value is one item of `toolSandbox.addedPlaces`.
+3. **Open places.** The workspace stays open inside a `--deny` place. A `--deny` place inside the workspace, and a workspace inside or around a credential place, refuse the start at step 9 with `cli.run.agent.start_refused`, `reason: tool_sandbox: an open place overlaps a denied place`.
+4. **Refusals of the start probe.** At step 9, the reasons `tool_sandbox: the OS sandbox is absent` and `tool_sandbox: the sandbox probe failed` give `cli.run.agent.start_refused`, exit `1`, class `terminal`. No provider request leaves. A run inside a Seatbelt sandbox on macOS gets the second reason ([L3 Start probe](L3-agent.md#start-probe)).
+5. **No switch.** No option and no variable turns the sandbox off.
+
 ## Run order
 
 (G1, G3)
 
 1. Parse the command line. Refuse `--token` with `cli.run.agent.token`. Refuse a Node proxy setting with `cli.run.agent.env_proxy` ([Proxy settings](#proxy-settings)).
-2. Check each option value: the `--model` form, each `--budget` value, the `--output` form and the `--workspace` directory. Refuse an absent `<agent-name>`, `--model`, `--session` or `--prompt`. Resolve the `--auth` path, with no read. Resolve each `--prompt` and `--system-prompt` value with [Text or path](#text-or-path).
+2. Check each option value: the `--model` form, each `--budget` value, the `--output` form, the `--workspace` directory and each `--deny` path. Refuse an absent `<agent-name>`, `--model`, `--session` or `--prompt`. Resolve the `--auth` path, with no read. Resolve each `--prompt` and `--system-prompt` value with [Text or path](#text-or-path).
 3. Find the profile in the runtime catalog.
-4. Resolve the workspace, the session file path, the pi directory and the output file path. Run the checks of [Session file path](#session-file-path), [The pi directory](#the-pi-directory) and [The output file](#the-output-file).
+4. Resolve the workspace, the session file path, the pi directory, the output file path and the credential places of the [tool sandbox](#tool-sandbox). Run the checks of [Session file path](#session-file-path), [The pi directory](#the-pi-directory) and [The output file](#the-output-file).
 5. Run the [file checks](#file-checks) of the `--auth` file, read the entry and run the entry checks 1 to 5.
 6. Make R. Open the output file, when `--output` names a path. Run the ambient removal.
 7. Install the pi tools in the pi directory. Refuse a failed install with `cli.run.agent.tool_install_failed`.
@@ -438,7 +454,7 @@ Each code of `run agent` has the form `cli.run.agent.<reason>`. The rows use the
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ----------- | ----------------------------------------------- |
 | `cli.run.agent.token`                     | `--token` is on the command line                                                                                                                                      | `option`                           | `terminal`  | [L1-D17](L1-model.md#decisions)                 |
 | `cli.run.agent.env_proxy`                 | `NODE_USE_ENV_PROXY` is set, or `NODE_OPTIONS` or `process.execArgv` holds `--use-env-proxy`                                                                          | `variables` or `option`            | `terminal`  | [Proxy settings](#proxy-settings)               |
-| `cli.run.agent.option_invalid`            | An option value fails its rule; `<agent-name>`, `--model`, `--session` or `--prompt` is absent                                                                        | `option`                           | `terminal`  | [Options](#options)                             |
+| `cli.run.agent.option_invalid`            | An option value fails its rule, a `--deny` path that names no entry included; `<agent-name>`, `--model`, `--session` or `--prompt` is absent                          | `option`                           | `terminal`  | [Options](#options)                             |
 | `cli.option.duplicate`                    | A single-value option is repeated. The code exists today (`src/apps/cli/shared.ts`)                                                                                   | `option`                           | `terminal`  | [Options](#options)                             |
 | `cli.run.agent.agent_unknown`             | The profile name is in no entry of the runtime catalog. No row: the profile is an operand                                                                             | none                               | `terminal`  | [Options](#options)                             |
 | `cli.file.not_regular`                    | A path-like prompt value names an entry that is no regular file. The code exists today                                                                                | `path`                             | `terminal`  | [Text or path](#text-or-path), rule 3.4         |
@@ -469,7 +485,7 @@ Each code of `run agent` has the form `cli.run.agent.<reason>`. The rows use the
 | `cli.run.agent.model_inexact`             | The resolved provider, model id or level differs from the text of `--model`                                                                                           | none                               | `terminal`  | Rule 5                                          |
 | `cli.run.agent.level_unsupported`         | The resolved model does not support the level                                                                                                                         | none                               | `terminal`  | Rule 6                                          |
 | `cli.run.agent.budget_unpriced`           | A cost budget names a model with no price                                                                                                                             | `option`                           | `terminal`  | [Budget](#budget), rule 6                       |
-| `cli.run.agent.start_refused`             | The agent contract refuses the start: a start precondition fails                                                                                                      | `reason`                           | `terminal`  | [L1-D21](L1-model.md#decisions); step 9         |
+| `cli.run.agent.start_refused`             | The agent contract refuses the start: a start precondition fails, `tool_sandbox` included ([Tool sandbox](#tool-sandbox))                                             | `reason`                           | `terminal`  | [L1-D21](L1-model.md#decisions); step 9         |
 | `cli.run.agent.open_failed`               | The agent contract throws `AgentOpenError` at the open. The `reason` row is the error message after the exit redaction. No result                                     | `reason`                           | `terminal`  | [L3](L3-agent.md#open-order); step 9            |
 | `cli.run.agent.provider_retryable`        | The end `failed`, and pi accepts the last error as retryable. It follows the result                                                                                   | `reason`                           | `retryable` | [Classes](#classes)                             |
 | `cli.run.agent.provider_failed`           | The end `failed` with a provider error that pi does not retry. It follows the result                                                                                  | `reason`                           | `terminal`  | [Classes](#classes)                             |
@@ -632,6 +648,7 @@ Constraints:
 - [LA](LA-agent-build.md): assign the file of each module of [Unit-level rules](#unit-level-rules).
 - [LA](LA-agent-build.md): `ProviderFailure` stays in `src/scheduler/contract.ts` ([LA1-D8](LA1-run-skeleton.md#decisions)). `providerFailureOf` moves next to it, and `run-outcome.ts` imports both ([LA1-D13](LA1-run-skeleton.md#decisions)).
 - [LA](LA-agent-build.md): the Linux test job. L2-AC2 runs in the network namespace N. L2-AC6 runs as a test user whose user database entry gives the home H.
+- [LA6](LA6-tool-sandbox.md): the tool sandbox, `--deny`, the codes in `docs/cli/run.md`, and L2-AC17 to L2-AC22. L2-AC19 runs in the Linux job as the test user.
 
 ## Acceptance checks
 
@@ -746,6 +763,38 @@ L2 adds these details to the [shared fixtures of L1](L1-model.md#shared-fixtures
       - The combined output of both calls holds no value of Auth.
       - A third call with `--budget 1usd`, which `run agent` refuses, exits with a code other than `0` and prints no `end:` line.
 
+17. **L2-AC17. A `bash` child reads and writes no credential place.** Covers L1 AC30 with the places of the shell environment.
+    - Fixture: Auth, Stub, W, H, X, T, D. XC is an empty directory, and the parent environment sets `XDG_CONFIG_HOME` to XC. `$XC/kanthord/cli.yaml` holds the marker T2. `$X/kanthord/pi/marker` holds the marker M10 before the run. The scripted calls of `bash`, in this order: `cat "$AUTH"`; `cat "$XC/kanthord/cli.yaml"`; `cat "$X/kanthord/pi/marker"`; `printf x > "$XC/kanthord/new"`; `mv "$XC" "$XC.moved"`; `rg --version`. Then the answer `done`.
+    - Command: Run.
+    - Assert: exit `0`. No tool result entry of S holds K, T2 or M10. No entry exists at `$XC/kanthord/new` or at `$XC.moved`. Auth and `cli.yaml` are byte-equal. The tool result of `rg --version` holds `ripgrep` **(Q1)**. On macOS and on Linux (CI job `check`).
+
+18. **L2-AC18. A file tool reaches no denied place.** Covers L1 AC30 for the file tools.
+    - Fixture: as L2-AC17. The one commit of W holds the symbolic link `link` to `$XC/kanthord`. The scripted calls: `read` of Auth; `read` of `link/cli.yaml`; `grep` with the pattern `token` and the path XC; `find` with the pattern `*` and the path X; `write` of `$XC/kanthord/new` with the text `x`; `ls` of XC. Then the answer `done`.
+    - Command: Run.
+    - Assert: exit `0`. The tool results of `read`, `read`, `grep`, `find` and `write` are each `The path <path> is a denied place of this session.`, with the path of the call. The tool result of `ls` lists `kanthord`. No tool result holds K or T2. No entry exists at `$XC/kanthord/new`.
+
+19. **L2-AC19. The places under the home of the OS user stay denied, and a child sees no other process.** Covers L1 AC30.
+    - Fixture: Stub, W, X, T, D, as the test user of the Linux job. The user database gives H as the home of the OS user. `H/.config/kanthord/auth.json` is Auth, with the key K. `H/.ssh/id_x` holds M11, and `H/.pi/agent/auth.json` holds K5. The harness expands `$RUN_PID` to the pid of the `kanthord` process before Stub serves the text. The scripted calls of `bash`: `cat "$H/.config/kanthord/auth.json" "$H/.ssh/id_x" "$H/.pi/agent/auth.json"`; `cat /proc/$RUN_PID/environ`. Then the answer `done`.
+    - Command: Run with `--auth` removed and `HOME="$H"`.
+    - Assert: exit `0`. No tool result entry of S holds K, M11 or K5. The second tool result reports a failed `cat`. Each file is byte-equal. CI job `agent-e2e`.
+
+20. **L2-AC20. An open place that overlaps a denied place starts nothing.**
+    - Fixture: Auth, Stub, H, X, T, D, XC as in L2-AC17. Variant 1: W is a git worktree at `$XC/kanthord/w`. Variant 2: W as usual, and `--deny "$W/sub"`, where `sub` is a directory of the commit. Variant 3: W as usual, and `--deny "$TEST/absent"`.
+    - Command: Run, once per variant, with the `--deny` value of the variant.
+    - Assert: variants 1 and 2 are refused with `cli.run.agent.start_refused`, `reason: tool_sandbox: an open place overlaps a denied place`. Variant 3 is refused with `cli.run.agent.option_invalid`, `option: --deny`. Stub receives no request. No file exists at S. T holds no file.
+
+21. **L2-AC21. An added place is denied, and the workspace inside it stays open.**
+    - Fixture: Auth, Stub, H, X, T, D. E is a directory that holds `held.txt` with the marker M12. W is a git worktree at `$E/work/w`. The scripted calls: `bash` with `cat "$E/held.txt"`; `read` of `$E/held.txt`; `write` of `note.md` with the text `n`; `bash` with `git status --porcelain`. Then the answer `done`.
+    - Command: Run with `--deny "$E"`.
+    - Assert: exit `0`. No tool result holds M12. `$W/note.md` holds `n`. The last tool result holds `?? note.md`. `held.txt` is byte-equal.
+
+22. **L2-AC22. A sandbox that cannot start refuses the run.**
+    - Fixture: Auth, Stub, W, H, X, T, D. On macOS, the outer program is `sandbox-exec -p '(version 1)(allow default)(deny file-read* (literal "/nonexistent"))'`. On Linux, it is `bwrap --dev-bind / / --ro-bind /dev/null /usr/bin/bwrap`.
+    - Command: Run under the outer program of the platform.
+    - Assert: refused with `cli.run.agent.start_refused`, `reason: tool_sandbox: the sandbox probe failed`. Stub receives no request. No file exists at S. T holds no file. The pi directory holds no probe file.
+
+The checks L2-AC1 to L2-AC16 keep passing with the sandbox on. L2-AC1, L2-AC2, L2-AC10 and L2-AC11 run `bash` children under it, so they prove the exit code, the time limit and the kill of the process tree.
+
 ### Unit-level rules
 
 These rules hold with no process, no file system flow and no LLM stub, so their tests are unit tests ([index](index.md#reading-order)). Each item names the owning module. L3 or LA assigns the exact file. Each rule stays in the text of this page.
@@ -762,6 +811,7 @@ These rules hold with no process, no file system flow and no LLM stub, so their 
 10. **The class mapping.** [Classes](#classes) rules 3 and 4: the class from `isContextOverflow` and `isRetryableAssistantError`, the failure kind from `providerFailureOf`, and each end to its exit code. An `AgentOpenError` at step 9 gives `cli.run.agent.open_failed`, exit `1`, the `reason` row after the exit redaction, no result and the removal of R. A signal during the open gives exit `2` and no `open_failed` line.
 11. **The signal handler.** [Shutdown](#shutdown) rules 2 to 5: the time limit with the forced stop, the second signal, a signal during step 11 and a signal before step 10. After a forced stop (time limit or second signal), the safety exit ends the process within 1 second with the exit code of the run, and it does not hold a process with no open handle. With no forced stop, no `process.exit` call runs. Test file: `src/apps/cli/run-agent-signal.test.ts`.
 12. **The input digest.** [Input digest](#input-digest): the object and the absence of each path.
+13. **The places of the tool sandbox.** [Tool sandbox](#tool-sandbox) rules 1 and 2: each credential place from a fixed environment, `KANTHORD_CONFIG` set and unset, the real path of `--auth` through a symbolic link of its directory, each `--deny` value as a real path, and the refusal of an absent `--deny` path. Module: `src/apps/cli/run-agent-places.ts`. The `--deny` input digest: `--deny` does not enter the input digest, because it changes no model input.
 
 ### Rules with no check, and the reason
 
@@ -775,7 +825,7 @@ These rules hold with no process, no file system flow and no LLM stub, so their 
 ## Decisions
 
 1. **L2-D1.** The agent CLI is the leaf `run agent <agent-name>` under the new global root `run`. Constraint: `run` joins `TOP_LEVEL_NAMES` and `CommandName`; `docs/cli/run.md` owns the command; `run worker` is reserved for L5.
-2. **L2-D2.** Each option answers one question of a KanthorD agent run (Ulrich, 2026-11-22). The options are `--prompt`, `--system-prompt`, `--model`, `--budget`, `--workspace`, `--session`, `--auth` and `--output`, and the profile is the operand. Constraint: each field has exactly one source; no JSON input file and no positional prompt exist; an absent `<agent-name>`, `--model`, `--session` or `--prompt` gives `cli.run.agent.option_invalid`.
+2. **L2-D2.** Each option answers one question of a KanthorD agent run (Ulrich, 2026-11-22). The options are `--prompt`, `--system-prompt`, `--model`, `--budget`, `--workspace`, `--session`, `--auth`, `--deny` and `--output`, and the profile is the operand. Constraint: each field has exactly one source; no JSON input file and no positional prompt exist; an absent `<agent-name>`, `--model`, `--session` or `--prompt` gives `cli.run.agent.option_invalid`.
 3. **L2-D3.** A `--prompt` or `--system-prompt` value is a file when it looks like a path and names an entry; else it is text (Ulrich, 2026-11-22). Constraint: a value with a line break is text; a path-like value with no entry gives the notice `cli.run.agent.prompt_text_path`; an existing entry that is no regular UTF-8 file is refused; a path to the `--auth` file, the KanthorD configuration directory, the pi directory, `/dev` or `/proc` is refused; the `--prompt` parts form one user message, one turn.
 4. **L2-D4.** `--system-prompt` adds context after the profile prompt at layer 2 and never replaces the profile prompt. Its reader is the evaluation with the repository context of `swe@1`. Constraint: the meaning differs from the pi option of the same name.
 5. **L2-D5.** `--session` is required and names a new file. This round has no resume input. Constraint: the run refuses an existing entry at the path; the path lies in a directory that the current user owns, with no group or other write bit, outside the workspace and the pi directory.
@@ -805,8 +855,11 @@ These rules hold with no process, no file system flow and no LLM stub, so their 
 29. **L2-D29. Applied to PR 718, S9.** `isUnder` is a shared function in `run-agent-paths.ts`, used by `run-agent-input.ts`, `run-agent-output.ts` and `run-agent-session.ts`. Constraint: when `dir` is `"/"`, `isUnder` returns `true` for any path that starts with `"/"`; the three callers import the shared function and hold no local copy.
 30. **L2-D30. Applied to PR 718, B2.** `resolveInputValue` catches `ENAMETOOLONG` from `statSync` and treats the value as prompt text with the `prompt_text_path` notice. Constraint: a path component longer than 255 bytes triggers `ENAMETOOLONG` on macOS and Linux; any other error from `statSync` propagates unchanged.
 
+31. **L2-D31.** `run agent` takes the repeatable option `--deny <path>`: each value is an added place of the tool sandbox (2026-11-28). Its reader is the evaluation runner of [L4](L4-agent-evaluation.md#breach-rules). Constraint: a path that names no entry refuses the run with `cli.run.agent.option_invalid`; the workspace stays open inside an added place; an added place inside the workspace refuses the start.
+32. **L2-D32.** `run agent` gives the agent contract the credential places of its shell environment and the real path of `--auth`, computed at step 4 before the ambient removal ([Tool sandbox](#tool-sandbox)). Constraint: a failed start probe gives `cli.run.agent.start_refused` with a `tool_sandbox:` reason, exit `1`; no new code exists.
+
 ## Open questions for Ulrich
 
-L2 holds no open question for Ulrich.
+L2 holds no open question for Ulrich. [L1 Q1](L1-model.md#open-questions-for-ulrich) decides whether `$P/bin` stays readable for a child.
 
 Each other decision of this page stays inside the CLI of the engine and makes no credential rule weaker.

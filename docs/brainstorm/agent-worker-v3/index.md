@@ -19,7 +19,7 @@ This set designs the next agent and worker of KanthorD. It starts from the direc
 1. Read [L1](L1-model.md) first. It fixes the actors, the boundaries, the tool ownership rule and the credential flow.
 2. Read [L2](L2-agent-cli.md), then [L3](L3-agent.md), for the agent CLI and then the agent.
 3. Read [L4](L4-agent-evaluation.md) after L3, for the agent evaluation.
-4. Read [LA](LA-agent-build.md) after L4, for the build plan of the agent and its evaluation. Then read its sub-layers in order: [LA1](LA1-run-skeleton.md), [LA2](LA2-credential-boundary.md), [LA3](LA3-run-ends.md), [LA4](LA4-consumer-migration.md) and [LA5](LA5-evaluation-runner.md). Each sub-layer ends with end-to-end checks.
+4. Read [LA](LA-agent-build.md) after L4, for the build plan of the agent and its evaluation. Then read its sub-layers in order: [LA1](LA1-run-skeleton.md), [LA2](LA2-credential-boundary.md), [LA3](LA3-run-ends.md), [LA4](LA4-consumer-migration.md), [LA5](LA5-evaluation-runner.md) and [LA6](LA6-tool-sandbox.md). Each sub-layer ends with end-to-end checks.
 5. Read L5, then L6, for the worker CLI and then the worker. Then read L7, for the worker evaluation.
 6. Read LB last, for the build plan of the worker and its evaluation.
 
@@ -60,6 +60,7 @@ The status set is `planned` (no file yet), `draft`, `reviewed` and `accepted`. A
 | LA3   | [LA3-run-ends.md](LA3-run-ends.md)                       | The run ends                 | Build the start preconditions, the cost budget, the retryable class and the signal handler                                               | R7             | `draft`    |
 | LA4   | [LA4-consumer-migration.md](LA4-consumer-migration.md)   | The consumer migration       | Move the Project Service onto the agent contract and delete `tasks run`                                                                  | R7             | `draft`    |
 | LA5   | [LA5-evaluation-runner.md](LA5-evaluation-runner.md)     | The evaluation runner        | Build the runner of L4                                                                                                                   | R7             | `draft`    |
+| LA6   | [LA6-tool-sandbox.md](LA6-tool-sandbox.md)               | The tool sandbox             | Build the OS sandbox of each `bash` child, the place guard, `--deny` and the runner change                                               | R6, R7         | `draft`    |
 | L5    | `L5-worker-cli.md`                                       | The worker CLI               | Specify the CLI that runs a worker against a KanthorD server                                                                             | R5, R6, R8     | `planned`  |
 | L6    | `L6-worker.md`                                           | The worker                   | Specify `coder@1`, the worker layer, the link to the line and the server                                                                 | R3, R4, R6, R8 | `planned`  |
 | L7    | `L7-worker-evaluation.md`                                | The worker evaluation        | Specify the worker-level checks against a local KanthorD server, the review cases and the successor of the Worker V2 eval set            | R5             | `planned`  |
@@ -80,6 +81,10 @@ L4 links this file of a later layer.
 
 - `LA2-credential-boundary.md`
 
+L3 links this file of a later layer.
+
+- `LA6-tool-sandbox.md`
+
 L2 links this anchor of a later file.
 
 - `L4-agent-evaluation.md#one-evaluation-run`
@@ -88,7 +93,7 @@ L2 links this anchor of a later file.
 
 ## Open rulings
 
-[L1](L1-model.md#open-questions-for-ulrich) holds no open question for Ulrich. [L2](L2-agent-cli.md#open-questions-for-ulrich) holds no open question for Ulrich. [L3](L3-agent.md#open-questions-for-ulrich) holds no open question for Ulrich. [L4](L4-agent-evaluation.md#open-questions-for-ulrich) holds no open question for Ulrich. [LA](LA-agent-build.md#open-questions-for-ulrich) holds no open question for Ulrich. Each layer marks a place that depends on a ruling with **(Q<n>)**.
+[L1](L1-model.md#open-questions-for-ulrich) holds Q1, the pi tools in the pi directory. [L2](L2-agent-cli.md#open-questions-for-ulrich) holds no open question for Ulrich. [L3](L3-agent.md#open-questions-for-ulrich) holds Q3, the sandbox library at the Workbench rebase. [L4](L4-agent-evaluation.md#open-questions-for-ulrich) holds Q2, the file tools of an evaluation call. [LA](LA-agent-build.md#open-questions-for-ulrich) holds no open question for Ulrich. Each layer marks a place that depends on a ruling with **(Q<n>)**.
 
 ## Glossary
 
