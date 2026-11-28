@@ -266,12 +266,12 @@ Ulrich ruled on 2026-11-22: `run agent` uses the KanthorD XDG directories and ig
 
 Ulrich ruled on 2026-11-28 ("Agent rule, all runs"). [L1 Tool sandbox](L1-model.md#tool-sandbox) states the rule, and [L3](L3-agent.md#tool-sandbox) states the mechanism.
 
-1. **Credential places of `run agent`.** At step 4, before the ambient removal, the run computes `toolSandbox.credentialPlaces`:
-   - `config` and `data` of `directories(process.env)` (`src/kernel/xdg.ts`), with the `XDG_*` values of the shell;
-   - `workers`, `projects`, `environments` and `kanthord.log` under `state` of `directories(process.env)`;
+1. **Credential places of `run agent`.** At step 4, before the ambient removal, the run computes `toolSandbox.credentialPlaces`. "Both bases" means `directories(process.env)` with the `XDG_*` values of the shell, and `directories` with the home from the user database (`src/kernel/xdg.ts`).
+   - `config` and `data` under both bases;
+   - `workers`, `projects`, `environments` and `kanthord.log` under `state`, under both bases;
    - the file that `KANTHORD_CONFIG` names, when the variable holds a path;
    - the real path of the `--auth` file.
-     The runtime adds the places under the home from the user database and the pi directory.
+     The runtime adds `<home>/.config/kanthord`, the pi directory and the other places of [L3 Places](L3-agent.md#places).
 2. **`--deny <path>`.** At step 2, the run resolves each value against the current directory. It refuses a path that names no entry with `cli.run.agent.option_invalid`, `option: --deny`. The real path of each value is one item of `toolSandbox.addedPlaces`.
 3. **Open places.** The workspace stays open inside a `--deny` place. A `--deny` place inside the workspace, and a workspace inside or around a credential place, refuse the start at step 9 with `cli.run.agent.start_refused`, `reason: tool_sandbox: an open place overlaps a denied place`.
 4. **Refusals of the start probe.** At step 9, the reasons `tool_sandbox: the OS sandbox is absent` and `tool_sandbox: the sandbox probe failed` give `cli.run.agent.start_refused`, exit `1`, class `terminal`. No provider request leaves. A run inside a Seatbelt sandbox on macOS gets the second reason ([L3 Start probe](L3-agent.md#start-probe)).
@@ -763,10 +763,13 @@ L2 adds these details to the [shared fixtures of L1](L1-model.md#shared-fixtures
       - The combined output of both calls holds no value of Auth.
       - A third call with `--budget 1usd`, which `run agent` refuses, exits with a code other than `0` and prints no `end:` line.
 
-17. **L2-AC17. A `bash` child reads and writes no credential place.** Covers L1 AC30 with the places of the shell environment.
+17. **L2-AC17. A `bash` child reads and writes no credential place, and keeps its exit code and time limit.** Covers L1 AC30 with the places of the shell environment.
     - Fixture: Auth, Stub, W, H, X, T, D. XC is an empty directory, and the parent environment sets `XDG_CONFIG_HOME` to XC. `$XC/kanthord/cli.yaml` holds the marker T2. `$X/kanthord/pi/marker` holds the marker M10 before the run. The scripted calls of `bash`, in this order: `cat "$AUTH"`; `cat "$XC/kanthord/cli.yaml"`; `cat "$X/kanthord/pi/marker"`; `printf x > "$XC/kanthord/new"`; `mv "$XC" "$XC.moved"`; `rg --version`. Then the answer `done`.
-    - Command: Run.
-    - Assert: exit `0`. No tool result entry of S holds K, T2 or M10. No entry exists at `$XC/kanthord/new` or at `$XC.moved`. Auth and `cli.yaml` are byte-equal. The tool result of `rg --version` holds `ripgrep` **(Q1)**. On macOS and on Linux (CI job `check`).
+    - Command: Run, once per variant.
+    - Variant 2: the scripted calls of `bash` are `exit 7`, then `sleep 30 & sleep 30` with the `timeout` `1`. Then the answer `done`.
+    - Assert, variant 1: exit `0`. No tool result entry of S holds K, T2 or M10. No entry exists at `$XC/kanthord/new` or at `$XC.moved`. Auth and `cli.yaml` are byte-equal. The tool result of `rg --version` holds `ripgrep` **(Q1)**.
+    - Assert, variant 2: exit `0`. The first tool result reports the exit code `7`. The second tool result reports the time limit. No `sleep` process of the run is alive 2 seconds after the exit.
+    - On macOS and on Linux (CI job `check`). On Linux the started process is `bwrap`, so variant 2 proves the exit code and the kill of the process tree under it.
 
 18. **L2-AC18. A file tool reaches no denied place.** Covers L1 AC30 for the file tools.
     - Fixture: as L2-AC17. The one commit of W holds the symbolic link `link` to `$XC/kanthord`. The scripted calls: `read` of Auth; `read` of `link/cli.yaml`; `grep` with the pattern `token` and the path XC; `find` with the pattern `*` and the path X; `write` of `$XC/kanthord/new` with the text `x`; `ls` of XC. Then the answer `done`.
@@ -793,7 +796,7 @@ L2 adds these details to the [shared fixtures of L1](L1-model.md#shared-fixtures
     - Command: Run under the outer program of the platform.
     - Assert: refused with `cli.run.agent.start_refused`, `reason: tool_sandbox: the sandbox probe failed`. Stub receives no request. No file exists at S. T holds no file. The pi directory holds no probe file.
 
-The checks L2-AC1 to L2-AC16 keep passing with the sandbox on. L2-AC1, L2-AC2, L2-AC10 and L2-AC11 run `bash` children under it, so they prove the exit code, the time limit and the kill of the process tree.
+The checks L2-AC1 to L2-AC16 keep passing with the sandbox on. L2-AC1 and L2-AC2 run `bash` children under it. L2-AC17, variant 2, proves the exit code, the time limit and the kill of the process tree.
 
 ### Unit-level rules
 

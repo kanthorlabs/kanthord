@@ -48,11 +48,11 @@ Each pull request is one engine pull request into the engine branch `feature/too
 
 ### PR 2. The sandbox on, and the runner wrapper off
 
-- Add `src/agent/tool-sandbox.ts`: the profile and the arguments of [L3 Mechanism](L3-agent.md#mechanism), the sandboxed `ShellConfig`, and steps 1, 3 and 4 of [L3 Start probe](L3-agent.md#start-probe). `openSteps` gives the sandboxed `ShellConfig` to `ToolProcesses`.
+- Add `src/agent/tool-sandbox.ts`: the profile and the arguments of [L3 Mechanism](L3-agent.md#mechanism), the sandboxed `ShellConfig`, and steps 1 and 3 of [L3 Start probe](L3-agent.md#start-probe). `openSteps` gives the sandboxed `ShellConfig` to `ToolProcesses`.
 - The runner removes `osDenyWrapper` and its probe, and stops the evaluation at a `tool_sandbox:` refusal. The two changes ship in one pull request. Reason: on macOS each `bash` call under the wrapper of today exits `71`.
 - `docs/cli/run.md` states `--deny`, the three reasons and the rule for a run inside a Seatbelt sandbox.
 - Makes pass: L2-AC17, L2-AC19, L2-AC21, L2-AC22; L4-AC11, L4-AC12; L3-U14, L3-U15; L4 unit-level rule 5 as changed.
-- Keeps passing: L2-AC1 to L2-AC16 and L4-AC1 to L4-AC10. L2-AC1, L2-AC2, L2-AC10 and L2-AC11 run `bash` under the sandbox and prove the exit code, the time limit and the kill of the process tree. L4-AC4 variants 5 to 7 now pass through the tool sandbox.
+- Keeps passing: L2-AC1 to L2-AC16 and L4-AC1 to L4-AC10. L2-AC17, variant 2, proves the exit code, the time limit and the kill of the process tree under the sandbox. L4-AC4 variants 5 to 7 now pass through the tool sandbox.
 
 ## Exit gate
 
@@ -69,7 +69,7 @@ Each pull request is one engine pull request into the engine branch `feature/too
 
 ## Handoffs
 
-- [LA4](LA4-consumer-migration.md#pr-1-the-project-service-on-the-contract): LA4 PR 1 gives the Project Service call of `openAgent` a `toolSandbox`, with the KanthorD places of the server environment in `credentialPlaces`.
+- [LA4](LA4-consumer-migration.md#pr-1-the-project-service-on-the-contract): LA4 PR 1 gives the Project Service call of `openAgent` a `toolSandbox` ([LA4 Credentials](LA4-consumer-migration.md#credentials)).
 - L6 and LB: the worker path gives `toolSandbox` on the port `agent.open` ([L3 To L6](L3-agent.md#to-l6), item 11). The Docker worker host gives `bwrap` its user namespaces.
 - The Workbench rebase maps `hostDenyRead` onto `credentialPlaces` ([L3 Workbench `bash`](L3-agent.md#workbench-bash)).
 
@@ -78,7 +78,7 @@ Each pull request is one engine pull request into the engine branch `feature/too
 1. **LA6-D1.** LA6 has two engine pull requests on `feature/tool-sandbox` from `main` `e3aa44e5`. Constraint: PR 1 ships the guard, the places and `--deny` with the sandbox off; PR 2 turns the sandbox on and removes the runner wrapper in the same pull request.
 2. **LA6-D2.** LA6 lands before LA4 PR 1. Constraint: LA4 PR 1 gives `toolSandbox` to the Project Service call.
 3. **LA6-D3.** The runner change of LA6 PR 2 replaces [LA5-D32](LA5-evaluation-runner.md#decisions) and [LA5-D33](LA5-evaluation-runner.md#decisions). Constraint: the stage that runs at the merge gets one new baseline, and an iteration across the change has no verdict.
-4. **LA6-D4.** Each check of the tool sandbox runs on macOS and on Linux, except L2-AC19, which needs the test user of the Linux job. Constraint: an implementation sub-agent runs `pnpm run verify` outside any Seatbelt sandbox, because the start probe fails inside one.
+4. **LA6-D4.** L2-AC17, L2-AC18, L2-AC20, L2-AC21 and L2-AC22 run on macOS and on Linux. L2-AC19, L4-AC11 and L4-AC12 run only in the Linux job ([LA-D6](LA-agent-build.md#decisions)). L2-AC21 and the new baseline of the exit gate prove the runner path on macOS. Constraint: an implementation sub-agent runs `pnpm run verify` outside any Seatbelt sandbox, because the start probe fails inside one.
 
 ## Open questions for Ulrich
 
