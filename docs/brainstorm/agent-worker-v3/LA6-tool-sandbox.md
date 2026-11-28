@@ -63,7 +63,7 @@ Each pull request is one engine pull request into the engine branch `feature/too
 - Add `startEnvironment` to `src/apps/cli/run-agent-environment.ts` and the restart step to `src/apps/cli/run-agent-start.ts` ([L2 Start environment](L2-agent-cli.md#start-environment)). `runAgent` calls the step at the end of step 1.
 - `docs/cli/run.md` states the restart and the `start_environment:` reasons.
 - Makes pass: L2-AC23; L2 unit-level rules 14 and 15.
-- Keeps passing: L2-AC1 to L2-AC22 and L4-AC1 to L4-AC12. The Run fixture sets only `HOME`, `TMPDIR`, `XDG_STATE_HOME` and `PATH`, all kept names, so these checks run with no restart on Linux. A shell of a developer holds other names, so a run by hand restarts once.
+- Keeps passing: L2-AC1 to L2-AC22 and L4-AC1 to L4-AC12. A restart keeps the process id, the arguments and each kept name. The Run fixture sets only kept names: `HOME`, `TMPDIR`, `XDG_STATE_HOME` and `PATH`. No earlier check needs another name to reach the run.
 
 ## Exit gate
 

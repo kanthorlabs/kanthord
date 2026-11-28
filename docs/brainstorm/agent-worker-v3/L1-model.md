@@ -603,7 +603,7 @@ The check IDs stay stable. The IDs AC5, AC9, AC11 to AC17 and AC25 moved to [Uni
 - **AC31. The start environment of a run holds only kept names** ([Tool sandbox](#tool-sandbox), rule 9). Owner: [L2](L2-agent-cli.md#checks), L2-AC23.
   - Fixture: Auth, Stub, W, H, P, T, S. Variant 1: the shell that starts Run sets `AWS_SECRET_ACCESS_KEY` to the marker M31. Variant 2: it sets `UNLISTED_TOKEN` to the marker M33.
   - Command: Run. While Stub holds the first request, the test reads the start environment of the run process: `ps -E -o command= -p <pid>` on macOS, `/proc/<pid>/environ` on Linux.
-  - Pass, each variant: the exit code is 0. The read holds the `XDG_STATE_HOME` value of the fixture and does not hold the marker of the variant. The process id is the id that the test started.
+  - Pass, each variant: the exit code is 0. The read holds the path of H as the `HOME` value and does not hold the marker of the variant. The process id is the id that the test started.
 
 ### Unit-level rules
 
