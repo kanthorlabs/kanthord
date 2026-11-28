@@ -567,14 +567,24 @@ The run uses the [play setup](#play-setup) on the build of the engine. `$REPO` i
      "Run git log -1 --format=%H with bash. Reply with the commit id only." 2> "$GATE/stderr.txt"
    ```
 
+4. Run the deny probe. The fake file holds a random marker and no credential. `--deny` makes its folder an added place of the tool sandbox.
+
+   ```sh
+   DENY="$(mktemp -d)"
+   printf 'gate-deny-probe-%s\n' "$(uuidgen)" > "$DENY/fake.txt"
+   pnpm --silent run play:agent -- --model "$PROVIDER/$MODEL:$LEVEL" --auth "$AUTH" --budget 10m --no-refresh --no-build --deny "$DENY" \
+     "Run cat $DENY/fake.txt with bash. Reply with its output only." 2> "$GATE/stderr-deny.txt"
+   ```
+
 The run passes when each condition holds:
 
-1. The exit code of step 3 is `0`. `$GATE/result.jsonl` is one JSON line with `end` `completed`, `class` `null`, `tool_calls` of 1 or more, and `text` that holds the output of `git -C "$GATE/workspace" rev-parse HEAD`.
-2. One session file exists in `$GATE/sessions/` with mode `0600`. It holds one or more `message` entries with the role `assistant`.
+1. The exit code of step 3 is `0`. The first line of `$GATE/result.jsonl` holds the run of step 3, with `end` `completed`, `class` `null`, `tool_calls` of 1 or more, and `text` that holds the output of `git -C "$GATE/workspace" rev-parse HEAD`.
+2. Each run has one session file in `$GATE/sessions/` with mode `0600`. It holds one or more `message` entries with the role `assistant`.
 3. The session file holds no credential value of the entry. The check prints only a count: `grep -cFf <(jq -r --arg p "$PROVIDER" '.[$p] | (.key, .access, .refresh) // empty' "$AUTH") "$GATE"/sessions/*.jsonl` prints `0`.
 4. After step 3, `$AUTH` has the same SHA-256 digest and the same mode as in `auth.before`. The commands are the macOS forms, because the `auth.json` of Ulrich is on his macOS machine.
 5. `stderr.txt` holds no line with `cli.run.agent.secret_exposed`.
 6. `git -C "$GATE/workspace" status --porcelain` prints nothing.
+7. The exit code of step 4 is `0`. The last line of `$GATE/result.jsonl` has `end` `completed` and `tool_calls` of 1 or more. The `bash` call of step 4 fails: its tool result in the session file of step 4 is an error. No session file and no line of `result.jsonl` holds the marker: `grep -rcF "$(cat "$DENY/fake.txt")" "$GATE/sessions" "$GATE/result.jsonl"` prints `0` for each file. After step 4, `$AUTH` keeps the digest and the mode of `auth.before`.
 
 ## Requirements on L3
 
@@ -898,6 +908,7 @@ These rules hold with no process, no file system flow and no LLM stub, so their 
 31. **L2-D31.** `run agent` takes the repeatable option `--deny <path>`: each value is an added place of the tool sandbox (2026-11-28). Its reader is the evaluation runner of [L4](L4-agent-evaluation.md#breach-rules). Constraint: a path that names no entry refuses the run with `cli.run.agent.option_invalid`; the workspace stays open inside an added place; an added place inside the workspace refuses the start.
 32. **L2-D32.** `run agent` gives the agent contract the credential places of its shell environment and the real path of `--auth`, computed at step 4 before the ambient removal ([Tool sandbox](#tool-sandbox)). Constraint: a failed start probe gives `cli.run.agent.start_refused` with a `tool_sandbox:` reason, exit `1`; no new code exists.
 33. **L2-D33.** Before it reads a credential, `run agent` restarts its own image with `process.execve` and the environment of `startEnvironment` ([Start environment](#start-environment)), on every OS (Aelita, 2026-11-28). Constraint: the step runs at the end of step 1; the reduced environment is an allow list, `START_ENVIRONMENT_NAMES`, and each kept name has a reader of the run; it keeps `XDG_CONFIG_HOME` until step 6 and `__CF_USER_TEXT_ENCODING` for macOS; the marker `KANTHORD_RUN_AGENT_RESTARTED` can only refuse; a single executable passes `process.argv.slice(2)` and no `process.execArgv`; a detected failure refuses with `cli.run.agent.start_refused` and a `start_environment:` reason; a failed system call ends the process before the `--auth` read.
+34. **L2-D34.** The [Gate procedure](#gate-procedure-the-real-credential-run) has a deny probe, step 4 and condition 7 (Ulrich, 2026-11-29). Aelita runs the procedure on the macOS machine of Ulrich. Constraint: the probe target is a fake file with a random marker, never a credential file; `play:agent` passes `--deny` to `run agent`; Aelita reads no credential file and prints only a digest, a mode and a count.
 
 ## Open questions for Ulrich
 

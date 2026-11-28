@@ -30,7 +30,7 @@ LA6 builds the tool sandbox of the ruling of Ulrich of 2026-11-28 ("Agent rule, 
 | Change  | File                                                                                                                                                                                                                                                                                                                                                                        |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Added   | `src/agent/path-resolution.ts`, `src/agent/hooks/denied-places.ts`, `src/agent/tool-sandbox.ts`, `src/apps/cli/run-agent-places.ts`, each with its test file                                                                                                                                                                                                                |
-| Changed | `src/agent/hooks/checkout-confinement.ts`, `src/agent/catalog.ts`, `src/agent/start-preconditions.ts`, `src/agent/agent-contract.ts`, `src/agent/tool-table.ts`, `src/apps/cli/run-agent.ts`, `src/apps/cli/run-agent-options.ts`, `src/apps/cli/run-agent-environment.ts`, `src/apps/cli/run-agent-start.ts`, `scripts/evaluation/agent/evaluation.mjs`, `docs/cli/run.md` |
+| Changed | `src/agent/hooks/checkout-confinement.ts`, `src/agent/catalog.ts`, `src/agent/start-preconditions.ts`, `src/agent/agent-contract.ts`, `src/agent/tool-table.ts`, `src/apps/cli/run-agent.ts`, `src/apps/cli/run-agent-options.ts`, `src/apps/cli/run-agent-environment.ts`, `src/apps/cli/run-agent-start.ts`, `scripts/evaluation/agent/evaluation.mjs`, `scripts/play-run-agent.mjs`, `docs/cli/run.md` |
 | Tests   | `src/apps/cli/e2e-run-agent-sandbox.test.ts`, `src/apps/cli/e2e-run-agent-start.test.ts`, `src/apps/cli/e2e-run-agent-linux.linux-test.ts`, `src/apps/cli/e2e-evaluation.linux-test.ts`, `scripts/evaluation/agent/evaluation.test.mjs`                                                                                                                                     |
 
 Each added file and each changed `src/` file joins the file list of `kanthord/no-inline-object-type` ([LA-D2](LA-agent-build.md#decisions)).
@@ -62,6 +62,7 @@ Each pull request is one engine pull request into the engine branch `feature/too
 
 - Add `startEnvironment` to `src/apps/cli/run-agent-environment.ts` and the restart step to `src/apps/cli/run-agent-start.ts` ([L2 Start environment](L2-agent-cli.md#start-environment)). `runAgent` calls the step at the end of step 1.
 - `docs/cli/run.md` states the restart and the `start_environment:` reasons.
+- `scripts/play-run-agent.mjs` takes the repeatable option `--deny` and passes each value to `run agent` ([L2-D34](L2-agent-cli.md#decisions)).
 - Makes pass: L2-AC23; L2 unit-level rules 14 and 15.
 - Keeps passing: L2-AC1 to L2-AC22 and L4-AC1 to L4-AC12. A restart keeps the process id, the arguments and each kept name. The Run fixture sets only kept names: `HOME`, `TMPDIR`, `XDG_STATE_HOME` and `PATH`. No earlier check needs another name to reach the run.
 
@@ -69,7 +70,7 @@ Each pull request is one engine pull request into the engine branch `feature/too
 
 1. `pnpm run verify` in `engine` on macOS, outside any Seatbelt sandbox, exits `0`.
 2. The CI jobs `check`, `e2e` and `agent-e2e` pass on the head of `feature/tool-sandbox`. The test log lists L2-AC17 to L2-AC23, L4-AC11 and L4-AC12 as passed, and none as skipped.
-3. Aelita runs the [L2 Gate procedure](L2-agent-cli.md#gate-procedure-the-real-credential-run) once on the build of PR 3, on macOS. Pass: its six conditions.
+3. Aelita runs the [L2 Gate procedure](L2-agent-cli.md#gate-procedure-the-real-credential-run) once on the build of PR 3, on macOS. Pass: its seven conditions ([L2-D34](L2-agent-cli.md#decisions)).
 4. After the merge into `main`, the running stage of the agent evaluation gets one new baseline at the new engine commit, on the Linux server of LA6-D5 ([LA-D18](LA-agent-build.md#decisions)).
 
 **Host setup.** Each Linux host that runs `run.sh` or the Linux checks has this setup. The CI jobs `check` and `agent-e2e` have it today (`.github/workflows/ci.yml`).
