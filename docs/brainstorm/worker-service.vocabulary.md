@@ -449,7 +449,7 @@ A test id is `{ file, name }`: the test file and the full name of the test, with
 ## Foundry
 
 The Foundry is the component of the Worker Service that runs the `tasks` phase of a node execution.
-It takes a prepared input and makes local material. A Foundry host injects its tools: the worker host or the CLI host.
+It takes a prepared input and makes local material. The worker host, the only Foundry host, injects its tools.
 Display name: Worker Foundry.
 The set of functions is closed and it holds three values: `foundryImplement`, `foundryEvaluation` and `foundryExamine`.
 Execution 1 of "Add password reset" calls `foundryImplement` once, and that call runs the three tasks and the release gate.
@@ -460,13 +460,11 @@ In the model of [Agent V2 and Worker V3](agent-worker-v3/L1-model.md#worker), th
 
 A Foundry host is the code that calls a `tasks` function of the Foundry.
 The term differs from [host](#host), which names the system that runs the instances of a worker.
-The set is closed and it holds two values.
+The set is closed and it holds one value.
 
 - **worker host**, which calls the Foundry from `runChain` inside an execution
-- **CLI host**, which calls the Foundry from `kanthord worker tasks run` on one machine
 
-Both Foundry hosts run the same code. The Foundry does not know which one calls it.
-In the model of [Agent V2 and Worker V3](agent-worker-v3/L1-model.md#worker), the term for the worker host of this page is "the worker host". The CLI host leaves the model in V3: the offline mode, `kanthord worker tasks` and the replay go. The code keeps the names.
+In the model of [Agent V2 and Worker V3](agent-worker-v3/L1-model.md#worker), the term for the worker host of this page is "the worker host". The code keeps the name.
 
 ## host tool
 
@@ -480,13 +478,13 @@ The set of kinds is closed and it holds two values.
 
 An agent tool is a pi tool that the model calls in a turn. The Foundry never calls it.
 `swe@1` of Execution 1 calls the agent tool `evidence-upload` to upload a screenshot of the reset form.
-In the worker host, the call uploads the file to the server. In the CLI host, the call copies the file to `uploads/` of the output folder.
+In the worker host, the call uploads the file to the server.
 
 ## Foundry port
 
 A Foundry port is a typed function of the Foundry host that step code calls outside a model turn.
 After task "Add reset token expiry" passes, the step `unit_record.put` calls the Foundry port `unitRecords.put`.
-The worker host sends `worker.execution.unit_record.put`. The CLI host appends the record to `outbox.json`.
+The worker host sends `worker.execution.unit_record.put`.
 
 ## capability
 

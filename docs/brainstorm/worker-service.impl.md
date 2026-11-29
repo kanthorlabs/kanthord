@@ -1484,28 +1484,6 @@ The driver spawns the runtime client with `detached: true`, so a terminal signal
 - The adapter refuses the execution with `worker.runtime.setup_refused`, whose `details.reason` is `credential_revision_mismatch`, when the `credential_id` of the handover item differs from the `credential_id` of the answer.
 - Tests cover each source, the pinned revision after a rotation, the validation against the pinned metadata, an absent pin, a revoked pin, each other refusal, the proof of the path identity, the absence of a secret and the absence of a new pin. Tests cover a pinned instruction commit after the base moves, an absent prompt pin, a failed span write and a retried read.
 
-## The seed export
-
-`worker.execution.seed.get` is a `human` read of `unary` lifetime at `GET /api/worker/execution/:execution_id/seed`, with the access policy of `scheduler.execution.get`. It declares `mutation: false` and the default 30 s timeout. It has no CLI leaf.
-
-It answers `{ claim, setup, revision, heads }` for any execution of a node that is not `Completed`, `Discarded` or retired:
-
-- `claim` from the execution row, with the stored `created_at` and `expired_at`.
-- `setup` composed as `execution.setup.get` composes it: the pinned agent selections, the prompt commits of the attempt, the templates, the stored environment of each binding and the unit records of the node.
-- `revision`: the pinned node revision, read in-process through the Mission contract.
-- `heads`, for each binding, in this order: the newest `Head commit of the node branch` evidence of the execution; else the newest such evidence of an earlier execution on the same node branch; else the prompt pin commit of the attempt; else the current head of the base branch, read through the server SSH access. `evidence.head` runs only in a released `finish`, so after a stop or a budget end the next execution of the node branch gets an older evidence, the pin or the base. Two exports can thus differ. The seed file is the fixed artifact of an eval run.
-
-The route writes nothing. It composes the prompt in memory, makes no environment claim, and reads the pinned credential metadata and the SSH public key with no running-claim check and no revision drain. A revoked pinned revision answers the revoked code. The seed of an ended execution holds its final pushed head and reflects the current bindings, policies and placement.
-
-It answers no credential, no SSH identity and no handover key. The route and the seed writer remove `containerEnv`, `remoteEnv` and `build.args` from each `setup.repositories[].environment.document`. It holds no value of `containerEnv`, `remoteEnv` or the process environment.
-
-| HTTP | Code                                | Condition                                                                                         |
-| ---- | ----------------------------------- | ------------------------------------------------------------------------------------------------- |
-| 409  | `worker.execution.seed_unavailable` | The node is `Completed`, `Discarded` or retired; its unit records are deleted at that transition. |
-| 404  | `scheduler.execution.not_found`     | No execution with that id exists.                                                                 |
-
-Tests cover the composed setup equal to `execution.setup.get` for a live execution, the refusal of a closed node and the absence of any credential, SSH identity or handover key.
-
 ## Configuration
 
 - The Worker Service owns the section `worker` of the configuration file that [architecture.impl.md](architecture.impl.md#the-sections-of-the-file) rules.
@@ -1757,20 +1735,6 @@ The progress rule:
 - The `worker.task` span that the stop ends carries `kanthord.stop.reason`, `kanthord.stop.rule`, `kanthord.stop.count`, `kanthord.stop.limit` and, after a verification, `kanthord.stop.verification.passed`.
 - A work turn with `changed` false adds nothing. The verification of the unit decides.
 
-## The capture hook
-
-When the operator sets `KANTHORD_CAPTURE_TASKS=1` for the worker process, `runChain` calls the capture hook once after the last node of the `start` phase of `implement`. A server instance inherits the variable from the server process: the thread placement and the container placement both forward it. With the variable unset, `runChain` makes no capture call. The hook writes a capture directory `captures/<execution_id>/` in the data directory of the instance with mode `0700`. The hook is not a chain node, so the golden chain file does not change.
-
-The capture directory holds:
-
-- `seed.json` (mode `0600`) with `claim`, `setup`, `revision`, `heads`, `prior`, `affectedTests`, `plan` and `elapsed_ms`.
-
-`heads` is the head of each checkout after `base.refresh`. It can be a local merge commit that no remote holds. A `--tree` source of such a seed holds that commit and a local branch named as the base branch.
-
-The hook writes no key that holds a path of the host or a live object: `checkouts`, `gitPaths`, `setupEntries`, `setupPending`, `setupInstruction`, `baseHead`, `memo` and `agent`. The hook writes no credential, no `ssh_identities`, no handover key, no agent session and no value of `containerEnv`, `remoteEnv` or the process environment. The hook removes `containerEnv`, `remoteEnv` and `build.args` from each `setup.repositories[].environment.document`. It refuses a symbolic link as the capture folder or as `seed.json`, and writes `seed.json` through a new temporary file and a rename.
-
-A capture failure logs `tasks capture failed` and does not stop the execution. The instance deletes the capture directory with the instance data. A test of the hook asserts no credential, no SSH identity, no handover key and no value of `containerEnv`, `remoteEnv` or the process environment.
-
 ## The further-work release
 
 - A budget end always releases with `further_work: true`. Only the release gate releases with `further_work: false`.
@@ -1839,7 +1803,7 @@ The steps for each checkout:
 
 - Invariant I: `branch.head` is the node branch, `branch.oid` equals `checkout.head`, no `u` line, no `?` line, and no operation path exists. No entry has an index-side change, apart from a gitlink entry whose three modes are `160000`. A worktree-side change of a conversion-only path holds.
 - A submodule with `ignore = all` keeps an unchanged turn: status lists nothing, `git diff --cached --raw` hides its gitlink, so the gate makes no commit, and invariant I accepts the staged gitlink.
-- Status reads: `git status --porcelain=v2 --branch --no-ahead-behind -z --untracked-files=all` runs once before G1 and once in G8. `workspace.node` resolves `gitPaths` with one `git rev-parse --git-path` per checkout. The Foundry receives them in `ImplementInput.gitPaths`, and the standalone tasks run resolves them in `prepareTrees`.
+- Status reads: `git status --porcelain=v2 --branch --no-ahead-behind -z --untracked-files=all` runs once before G1 and once in G8. `workspace.node` resolves `gitPaths` with one `git rev-parse --git-path` per checkout. The Foundry receives them in `ImplementInput.gitPaths`.
 - Git processes per checkout per turn: unchanged 1; changed 6, or 5 with no `M` path; agent committed 9, or 8 with no `M` path. A conversion-only path adds 1.
 - Parallel run: all checkouts run rows G1 to G3 in parallel. The gate collects all branch results first, then calls `run.stop` once with the code of the lowest-index violation (section 2, rule 6 and section 5.3 rule 4). A violation restores every checkout to `before`.
 - A turn with `changed` true sets the unchanged-turn counter to zero.
@@ -2675,7 +2639,6 @@ The pi session entries of an execution become its transcript telemetry, as the [
 - A step that a budget end cancels writes `budget_end` with status `Ok`. A cancelled step of a parallel branch beside a budget end also writes `budget_end`. A stop writes `stop` with status `Error`.
 - A final step (`execution.release`, `assessment.submit`) writes a zero-length `worker.step` span. The phase span ends before the call, so every span ends before the release flush.
 - The checkpoint and the push of a budget end run under the `on_exit` phase span.
-- The CLI host `worker tasks run` opens the tasks phase span around the Foundry walk.
 - Each stop that is not `revoked` writes one `worker.phase` span `on_stop` with one zero-length `worker.step` span `execution.release(stop)`, outcome `stop`, before `releaseStop` flushes. This also holds for a stop before the end of `prepare` and for a setup refusal. When the `onStop` nodes ran, the step uses their `on_stop` phase span as parent. Else `executionBoundary` opens the `on_stop` phase span for the step.
 - The start of an `agent.turn` span holds `kanthord.prompt.template`: the `PromptTemplate` value of the instruction that drove the turn. It also holds `kanthord.prompt.template.digest`, the sha-256 hex digest of the source template, and `kanthord.prompt.work.digest`, the `WorkPrompt.digest` that `renderWorkPrompt` computes. The digest names the rendered work prompt before the redaction.
 - Before the worker sends an entry, it applies the sensitive text rule set to its copy. The secrets of every credential of the execution are the known secrets. Each finding becomes `<redacted:RULE>`.
@@ -2744,26 +2707,26 @@ The Foundry is one function per chain: `foundryImplement`, `foundryEvaluation` a
 The Foundry depends only on its input and on the host tools that the Foundry host injects.
 It constructs no client, no transport and no resource, and it does not know its Foundry host.
 The Foundry makes a side effect only through a host tool.
-Section 2 of the chain design holds the types and the rules of the Foundry. Sections 5.4, 5.5 and 5.7 hold the credential rules, the agent tooling and the CLI host.
-In the model of [Agent V2 and Worker V3](agent-worker-v3/L1-model.md#worker), the term for the Foundry is "the line". The term for the worker host below is "the worker host". The CLI host leaves the model in V3: the offline mode, `kanthord worker tasks` and the replay go. The code keeps the names `foundry-*.ts`, `FoundryHost` and the port types.
+Section 2 of the chain design holds the types and the rules of the Foundry. Sections 5.4 and 5.5 hold the credential rules and the agent tooling.
+In the model of [Agent V2 and Worker V3](agent-worker-v3/L1-model.md#worker), the term for the Foundry is "the line". The term for the worker host below is "the worker host". [L1-D23](agent-worker-v3/L1-model.md#decisions) removes the CLI host with `kanthord worker tasks` and the replay. The code keeps the names `foundry-*.ts`, `FoundryHost` and the port types.
 
 Each term has one meaning.
 
-| Term          | Meaning                                                                                                                                 |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Foundry       | The `tasks` function of a chain and the steps that it runs.                                                                             |
-| Foundry host  | The code that calls a `tasks` function. The set is closed: the worker host (`runChain`) and the CLI host (`kanthord worker tasks run`). |
-| host tool     | An agent tool or a Foundry port.                                                                                                        |
-| agent tool    | A pi tool that the model calls in a turn. `evidence-upload` and `link_update_list` are agent tools. The Foundry never calls one.        |
-| Foundry port  | A typed function of the Foundry host that step code calls outside a model turn.                                                         |
-| capability    | One pi extension factory (`InlineExtension`) of the Foundry host that registers agent tools or MCP servers.                             |
-| guard         | A pi extension factory that the shared session open `agentPort` adds to each session that it opens.                                     |
-| host resource | A long-running object of the Foundry host that runs beside `tasks`: the claim watch, the credential store and the SSH access.           |
+| Term          | Meaning                                                                                                                          |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Foundry       | The `tasks` function of a chain and the steps that it runs.                                                                      |
+| Foundry host  | The code that calls a `tasks` function. The set is closed: the worker host (`runChain`).                                         |
+| host tool     | An agent tool or a Foundry port.                                                                                                 |
+| agent tool    | A pi tool that the model calls in a turn. `evidence-upload` and `link_update_list` are agent tools. The Foundry never calls one. |
+| Foundry port  | A typed function of the Foundry host that step code calls outside a model turn.                                                  |
+| capability    | One pi extension factory (`InlineExtension`) of the Foundry host that registers agent tools or MCP servers.                      |
+| guard         | A pi extension factory that the shared session open `agentPort` adds to each session that it opens.                              |
+| host resource | A long-running object of the Foundry host that runs beside `tasks`: the claim watch, the credential store and the SSH access.    |
 
 The Foundry ports are `EvidencePort`, `UnitRecordPort`, `RepositoryPort`, `ReleaseTreePort`, `AgentPort`, `SecretPort` and `LogPort`, plus the `SpanRecorder` for the step spans.
 `EvidencePort`, `UnitRecordPort`, `RepositoryPort`, `AgentPort` and `ReleaseTreePort.take` answer `PortResult`. `releaseTrees.give`, `secrets.redact`, `log` and the `SpanRecorder` do not.
 A chain gets only the ports that its steps call.
-The worker host implements each port over the worker transport, the git remote and the tree pool. The CLI host implements each port over the output folder and the local mirror.
+The worker host implements each port over the worker transport, the git remote and the tree pool.
 The Foundry host owns the retry, the idempotency key, the execution proof and the `expired_at` bound of each port call.
 A `tasks` step returns its stop as a value, and the worker host stores it with `ExecutionRun.halt`.
 The walker of a `tasks` function catches an unknown error and returns the end kind `failed` with the result. The worker host maps the error with `run.stopOf`.
@@ -2783,65 +2746,5 @@ Build order. Each layer passes the full suite of the `engine` repository and the
 3. Stops as values.
 4. The boundary of the Foundry: the three `tasks` functions, the `ports` declaration of each step, the `build()` rules and the module test.
 5. The capabilities and the guards.
-6. The CLI host.
 
 [HANDOFF.md](HANDOFF.md) holds the check of each layer and the open items.
-
-## Standalone tasks run
-
-The `worker tasks` group holds three commands. `seed` holds the remote flags of the engine CLI. `run` and `compare` are local commands that need no configuration file of the server and open no database.
-
-```
-kanthord worker tasks run <seed-folder>
-  (--replay <turns.jsonl> | --credential-stdin)
-  [--tree <binding_id>=<path>]...
-  [--pass-env <name>]...
-  [--model <provider>/<model>] [--reasoning <level>]
-  [--system-prompt <file>] [--templates <folder>]
-  [--unit <unit_id>]... [--budget-turns <count>] [--budget-wall <duration>]
-  [--skip-release-gate]
-  [--output <folder>] [--force]
-  [--verify]
-
-kanthord worker tasks seed <execution_id> --output <folder> [--force]
-
-kanthord worker tasks compare <output-a> <output-b>
-```
-
-- `--credential-stdin` reads one JSON object from standard input after the option, seed and output folder checks and before the output folder or any child process exists, so no secret reaches the command line. The object holds `provider_id`, `credential` and, for a provider with routing metadata, `metadata` ([design.md §5.7](worker-execution-refactor/design.md#57-standalone-tasks-run)). Exactly one of `--replay` and `--credential-stdin` is required.
-- `--output` of `run` defaults to `./tasks-run-<execution_id>`. An existing folder fails unless `--force` is set. `--force` replaces only an empty folder or a run folder, which holds both `result.json` and `state/`.
-- On success, `run` prints one JSON line with the output folder, the end kind and the exit code.
-- The help text and the command page state that `env.setup`, the verification commands and agent `bash` run on the host with its network.
-- The seed `setup` takes an optional `unit_records`; an absent field means none. A seed `plan` decides the pending units, and the run then reads no `unit_records`.
-- A local run answers `worker.execution.unit_record.put` and appends `{ operation: "worker.execution.unit_record.put", body }` to `outbox.json`.
-- `metrics.json` holds `conflicts`: one entry for each conflict turn with `file_count`, `model_turns`, `end` and `release_owner_failed` (`true`, `false` or `null`).
-- `compare` prints differences in route, end, commits, unit results and `metrics.json`. It fails with `cli.worker.tasks.seed_mismatch` when the seed digests of the two runs differ.
-
-Files read by `run`: `<seed-folder>/seed.json`, each `--tree` path, `--replay` file, `--system-prompt` file, each file of `--templates`, and with `--verify` in replay mode the `outbox.json` and the checkouts under `state/` of the recorded folder. Files written by `run`: the output folder and its contents. Files read by `seed`: none. Files written by `seed`: `<output>/seed.json`; `--force` replaces only an empty folder or a folder that holds only `seed.json`, and a symbolic link is refused. Files read by `compare`: `result.json`, `context.json`, `metrics.json` and the checkouts under `state/checkouts/` of each folder. `compare` accepts only full hex commit ids as heads and runs `git log` with `--end-of-options` and the check 8 git settings; any other head fails with `cli.worker.tasks.option_invalid`.
-
-| Exit code | Condition                                                                                                                                                                       |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0         | `run`: the phase completed or exited with a budget end, and each `--verify` check passed; `seed`, `compare`: success                                                            |
-| 1         | a diagnostic before or after the output folder exists: an invalid seed, option, folder, tree, unit or standard input, an invalid or diverged replay, or another handled failure |
-| 2         | `run`: the phase stopped, or SIGINT cancelled it with the stop `worker_stopped`                                                                                                 |
-| 4         | `run`: the phase completed or exited, and a `--verify` check failed                                                                                                             |
-| 5         | `run`: the `tasks` function ended with `failed`, an unknown error                                                                                                               |
-
-Exit code 3 stays reserved for `worker.instance.superseded` of `serve worker`.
-
-| HTTP  | Code                                   | Condition                                                                                                                                                                                                                                                                                                                                                              |
-| ----- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| local | `cli.worker.tasks.seed_invalid`        | `seed.json` fails its schema, a binding has no tree source, the seed lacks a key that the phase reads, or `setup` lacks `prompt.final` or `templates` and the matching option is absent                                                                                                                                                                                |
-| local | `cli.worker.tasks.tree_invalid`        | a `--tree` path is no git repository, or a clone lacks the seed head or `origin/<base_branch>`                                                                                                                                                                                                                                                                         |
-| local | `cli.worker.tasks.option_invalid`      | a `--pass-env` name is unset, fixed (`PATH`, `LANG`, `TMPDIR`, `HOME`), removed by `childEnvironment` or an ambient credential or endpoint variable; the replay output folder equals, contains or lies inside the folder of the `--replay` file by real path; or another option value is invalid                                                                       |
-| local | `cli.worker.tasks.mode_invalid`        | neither or both of `--replay` and `--credential-stdin`, or `--model`, `--reasoning`, `--unit`, `--budget-turns`, `--budget-wall` or `--skip-release-gate` with `--replay`                                                                                                                                                                                              |
-| local | `cli.worker.tasks.credential_invalid`  | standard input is a terminal, it holds no valid credential of the effective provider, its `metadata` differs from the seed agent metadata, or the pi directory holds an `auth.json`                                                                                                                                                                                    |
-| local | `cli.worker.tasks.credential_expiring` | an `oauth` access token expires before the wall deadline plus 5 minutes                                                                                                                                                                                                                                                                                                |
-| local | `cli.worker.tasks.unit_unknown`        | a `--unit` names no unit of the plan                                                                                                                                                                                                                                                                                                                                   |
-| local | `cli.worker.tasks.output_exists`       | the output folder exists and `--force` is absent, or `--force` names a folder that is not empty and is not a run folder                                                                                                                                                                                                                                                |
-| local | `cli.worker.tasks.replay_invalid`      | the `--replay` file is absent, has another version, holds an invalid line, a request with no answer, an answer with no request or a doubled tool call id; its `seed_digest` differs from the seed (field `seed_digest`); or a `--system-prompt` or `--templates` option is missing, extra or has another digest than the header (field `system_prompt` or `templates`) |
-| local | `cli.worker.tasks.replay_diverged`     | a model request differs from the recorded request outside the drift rule, a request or an open-world tool call has no record, the replay reaches an answer that the writer redaction marked, or a completed replay leaves a record unused; fields `turn`, `reason` and `step`                                                                                          |
-| local | `cli.worker.tasks.seed_mismatch`       | `compare` got two runs of different seeds                                                                                                                                                                                                                                                                                                                              |
-| local | `cli.worker.tasks.internal_error`      | the `tasks` function ended with `failed`; the diagnostic holds no error text of a tool or of git                                                                                                                                                                                                                                                                       |
-
-The command is the CLI host of [the Foundry](#the-foundry). No Foundry port reads the server, so the command has no stop code for a server read.

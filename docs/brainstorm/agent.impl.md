@@ -960,7 +960,7 @@ The worker writes seven attributes at the end of the `agent.session` span (`engi
 | `kanthord.session.thinking_kept`       | `thinking_kept`                                                                                      |
 
 - The workbench logs one record `sensitive text redacted` at each `closeAgent`, with the same seven fields, when a count is above 0. The counts do not reset. Each record holds the totals of the redaction object.
-- `env@1` logs the same record after `drive` returns or throws.
+- `env@1` logs one record `sensitive text redacted` after `drive` returns or throws, when a field is above 0. The record holds the seven fields of `AgentRedactionSummary` of `engine/src/agent/redaction.ts`: `output_found_count` and `output_found_rules` in place of `compaction_residual` and `thinking_kept`.
 - No attribute or log field holds a value, a marker index, a tag, a length or a digest of a value.
 
 ### Errors
