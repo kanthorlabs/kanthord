@@ -641,7 +641,7 @@ The runtime gives `ToolProcesses` a sandboxed `ShellConfig`. `ShellConfig` is th
   - Seatbelt refuses the start of a set-user-ID program in a child, for example `/bin/ps` and `sudo`.
   - No rule of the profile blocks `sysctl kern.procargs2`. A child thus reads the start arguments and the start environment of each process of the OS user ([L1](L1-model.md#reach-of-an-unconfined-session)). `run agent` starts again with only the kept names before it reads a credential ([L2 Start environment](L2-agent-cli.md#start-environment)).
   - The profile escapes each `\` and each `"` of a path.
-- **Linux.** The program is `/usr/bin/bwrap` with these arguments, in this order:
+- **Linux.** The program is `/usr/bin/bwrap`. Its command line holds `--args 3`, the shell, the shell arguments and the command. File descriptor 3 holds these arguments, each with a NUL end, in this order:
   1. `--dev-bind / / --unshare-pid --proc /proc --die-with-parent`;
   2. `--bind <ancestor> <ancestor>` for each ancestor of each denied place below `/` that lies in no denied place, the shortest path first;
   3. `--tmpfs <added>` for each added directory place and `--ro-bind /dev/null <added>` for each added file place, then `--bind <open> <open>` for each open place inside an added place;
@@ -649,7 +649,8 @@ The runtime gives `ToolProcesses` a sandboxed `ShellConfig`. `ShellConfig` is th
   - A denied place that lies inside another denied place gets no mount and no `--remount-ro` of its own. Reason: the mount of the outer place hides it, and a later mount of the outer place hides an earlier inner mount, so its `--remount-ro` fails. Example: the evaluation set lies inside `$XDG_DATA_HOME/kanthord`;
   5. `--ro-bind <pi directory>/bin <pi directory>/bin`;
   6. `--remount-ro <place>` for each `--tmpfs` place;
-  7. `--`, then the shell, the shell arguments and the command.
+  7. `--`.
+  - `bwrap` stays as PID 1 of the sandbox, so a child reads its command line in `/proc/1/cmdline`. The places are on descriptor 3, so that command line names no place. `bwrap` closes descriptor 3 before the command starts. The mount table of the child (`/proc/self/mountinfo`) still lists each mount point.
   - A child sees an empty read-only directory at a directory place, and an empty read-only file at a file place. A mount point cannot be renamed or removed (`EBUSY`). Step 2 makes each ancestor a mount point, so a child cannot move a denied place of the host. A move across such a mount point gives `EXDEV`, and `mv` then copies.
   - `--unshare-pid` and the new `/proc` hide each process outside the sandbox. A child cannot read `/proc/<pid>/environ` or `/proc/<pid>/mem` of the runtime process.
   - `bwrap` needs an existing mount point, so an absent place gets no mount on Linux. A child can then create it. The runtime creates no directory of the user for a mount, because a run changes no file of `HOME` ([L1 AC1](L1-model.md#checks)). On macOS the deny of an absent place also denies its creation.
@@ -1255,6 +1256,7 @@ No change is open. L3-D28 to L3-D36 and L3-D42 to L3-D45 record the changes that
 54. **L3-D54.** The runtime `bash` runs with the execution mode `sequential`. Constraint: a batch with a `bash` call runs one call at a time; the rule keeps the place guard from a link that a parallel command changes.
 
 55. **L3-D55.** KanthorD has one sandbox mechanism: the tool sandbox of `main` (Ulrich, 2026-11-29). Constraint: the Workbench and the worker move onto it at the rebase and drop `@anthropic-ai/sandbox-runtime`; the tool sandbox grows each rule of `bashSandbox` that the rebase needs, at the strength of the branch; the rebase belongs to the Workbench owner.
+56. **L3-D56.** On Linux, the tool sandbox passes the `bwrap` arguments on file descriptor 3 (`--args 3`). Constraint: the command line of `bwrap` holds no place; `ShellConfig.descriptorArgs` carries the arguments; the start probe uses the same descriptor; the macOS form keeps the profile on the command line.
 
 ## Open questions for Ulrich
 
