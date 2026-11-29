@@ -27,11 +27,11 @@ LA6 builds the tool sandbox of the ruling of Ulrich of 2026-11-28 ("Agent rule, 
 
 ## Scope
 
-| Change  | File                                                                                                                                                                                                                                                                                                                                                                        |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Added   | `src/agent/path-resolution.ts`, `src/agent/hooks/denied-places.ts`, `src/agent/tool-sandbox.ts`, `src/apps/cli/run-agent-places.ts`, each with its test file                                                                                                                                                                                                                |
-| Changed | `src/agent/hooks/checkout-confinement.ts`, `src/agent/catalog.ts`, `src/agent/start-preconditions.ts`, `src/agent/agent-contract.ts`, `src/agent/tool-table.ts`, `src/apps/cli/run-agent.ts`, `src/apps/cli/run-agent-options.ts`, `src/apps/cli/run-agent-environment.ts`, `src/apps/cli/run-agent-start.ts`, `scripts/evaluation/agent/evaluation.mjs`, `docs/cli/run.md` |
-| Tests   | `src/apps/cli/e2e-run-agent-sandbox.test.ts`, `src/apps/cli/e2e-run-agent-start.test.ts`, `src/apps/cli/e2e-run-agent-linux.linux-test.ts`, `src/apps/cli/e2e-evaluation.linux-test.ts`, `scripts/evaluation/agent/evaluation.test.mjs`                                                                                                                                     |
+| Change  | File                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Added   | `src/agent/path-resolution.ts`, `src/agent/hooks/denied-places.ts`, `src/agent/tool-sandbox.ts`, `src/apps/cli/run-agent-places.ts`, each with its test file                                                                                                                                                                                                                                              |
+| Changed | `src/agent/hooks/checkout-confinement.ts`, `src/agent/catalog.ts`, `src/agent/start-preconditions.ts`, `src/agent/agent-contract.ts`, `src/agent/tool-table.ts`, `src/apps/cli/run-agent.ts`, `src/apps/cli/run-agent-options.ts`, `src/apps/cli/run-agent-environment.ts`, `src/apps/cli/run-agent-start.ts`, `scripts/evaluation/agent/evaluation.mjs`, `scripts/play-run-agent.mjs`, `docs/cli/run.md` |
+| Tests   | `src/apps/cli/e2e-run-agent-sandbox.test.ts`, `src/apps/cli/e2e-run-agent-start.test.ts`, `src/apps/cli/e2e-run-agent-linux.linux-test.ts`, `src/apps/cli/e2e-evaluation.linux-test.ts`, `scripts/evaluation/agent/evaluation.test.mjs`                                                                                                                                                                   |
 
 Each added file and each changed `src/` file joins the file list of `kanthord/no-inline-object-type` ([LA-D2](LA-agent-build.md#decisions)).
 
@@ -62,6 +62,7 @@ Each pull request is one engine pull request into the engine branch `feature/too
 
 - Add `startEnvironment` to `src/apps/cli/run-agent-environment.ts` and the restart step to `src/apps/cli/run-agent-start.ts` ([L2 Start environment](L2-agent-cli.md#start-environment)). `runAgent` calls the step at the end of step 1.
 - `docs/cli/run.md` states the restart and the `start_environment:` reasons.
+- `scripts/play-run-agent.mjs` takes the repeatable option `--deny` and passes each value to `run agent` ([L2-D34](L2-agent-cli.md#decisions)).
 - Makes pass: L2-AC23; L2 unit-level rules 14 and 15.
 - Keeps passing: L2-AC1 to L2-AC22 and L4-AC1 to L4-AC12. A restart keeps the process id, the arguments and each kept name. The Run fixture sets only kept names: `HOME`, `TMPDIR`, `XDG_STATE_HOME` and `PATH`. No earlier check needs another name to reach the run.
 
@@ -69,13 +70,13 @@ Each pull request is one engine pull request into the engine branch `feature/too
 
 1. `pnpm run verify` in `engine` on macOS, outside any Seatbelt sandbox, exits `0`.
 2. The CI jobs `check`, `e2e` and `agent-e2e` pass on the head of `feature/tool-sandbox`. The test log lists L2-AC17 to L2-AC23, L4-AC11 and L4-AC12 as passed, and none as skipped.
-3. Aelita runs the [L2 Gate procedure](L2-agent-cli.md#gate-procedure-the-real-credential-run) once on the build of PR 3, on macOS. Pass: its six conditions.
+3. Aelita runs the [L2 Gate procedure](L2-agent-cli.md#gate-procedure-the-real-credential-run) once on the build of PR 3, on macOS. Pass: its seven conditions ([L2-D34](L2-agent-cli.md#decisions)).
 4. After the merge into `main`, the running stage of the agent evaluation gets one new baseline at the new engine commit, on the Linux server of LA6-D5 ([LA-D18](LA-agent-build.md#decisions)).
 
 **Host setup.** Each Linux host that runs `run.sh` or the Linux checks has this setup. The CI jobs `check` and `agent-e2e` have it today (`.github/workflows/ci.yml`).
 
 1. The package `bubblewrap` gives `/usr/bin/bwrap`.
-2. Unprivileged user namespaces are open: `kernel.apparmor_restrict_unprivileged_userns=0` on Ubuntu 24.04, and no AppArmor profile confines `bwrap`.
+2. Unprivileged user namespaces are open: `kernel.apparmor_restrict_unprivileged_userns=0` on Ubuntu 24.04, `kernel.unprivileged_userns_clone=1` on Debian 13, and no AppArmor profile confines `bwrap`.
 3. A nested user namespace is open: `user.max_user_namespaces` is above `0`, and the wrapper takes no `--disable-userns`.
 
 A host without this setup fails the start probe of the runner or the precondition `tool_sandbox`, and the evaluation stops with exit `1` (L4 OS read-deny rule 6). L4-AC11 proves the nested `bwrap` in the job `agent-e2e`.
@@ -99,8 +100,9 @@ A host without this setup fails the start probe of the runner or the preconditio
 2. **LA6-D2.** LA6 lands before LA4 PR 1. Constraint: LA4 PR 1 gives `toolSandbox` to the Project Service call.
 3. **LA6-D3.** The runner change of LA6 PR 2 changes [LA5-D32](LA5-evaluation-runner.md#decisions) and [LA5-D33](LA5-evaluation-runner.md#decisions): the wrapper runs on Linux only and mounts each parent of each root ([L4-D21](L4-agent-evaluation.md#decisions)). Constraint: the stage that runs at the merge gets one new baseline on a Linux host, and an iteration across the change has no verdict.
 4. **LA6-D4.** L2-AC17, L2-AC18, L2-AC20, L2-AC21, L2-AC22 and L2-AC23 run on macOS and on Linux. L2-AC19, L4-AC11 and L4-AC12 run only in the Linux job ([LA-D6](LA-agent-build.md#decisions)). Constraint: an implementation sub-agent runs `pnpm run verify` outside any Seatbelt sandbox, because the start probe fails inside one.
-5. **LA6-D5.** The live evaluation runs on a Linux server of Ulrich (Ulrich, 2026-11-29). Constraint: the server has the [host setup](#exit-gate); the set, the results base and the `auth.json` of Ulrich (mode `0600`, owned by the evaluation user) live under one OS user; the OAuth refresh of that file happens on the server, so the Mac and the server never use the same `auth.json` at the same time.
+5. **LA6-D5.** The live evaluation runs on the Debian 13 server `homelab` (Ulrich, 2026-11-29). Constraint: the server has the [host setup](#exit-gate); the set, the results base and the `auth.json` of Ulrich (mode `0600`, owned by the evaluation user) live under one OS user; the OAuth refresh of that file happens on the server, so the Mac and the server never use the same `auth.json` at the same time.
+6. **LA6-D6.** PR 1 implements the places this way. Constraint: `contractGuards(input, profile, parts)` takes `{ pinHook, places }`; the open places are the roots, `cwd`, and `HOME` and `TMPDIR` of `childEnvironment`; the runtime places use `userInfo().homedir` and `piAgentDirectory()`; step 2 compares real paths as text, and an added place equal to an open place refuses the start; `KANTHORD_CONFIG` is a place when its value is not empty; `agent-contract.ts` re-exports `realPlace` for `run-agent-places.ts`, so the ESLint boundary rule stays; the runner passes `--deny` for the set, the results base and the work base on each run call and each judge call.
 
 ## Open questions for Ulrich
 
-Q3 of [L3](L3-agent.md#open-questions-for-ulrich) applies to LA6 too.
+None.
