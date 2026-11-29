@@ -646,6 +646,7 @@ The runtime gives `ToolProcesses` a sandboxed `ShellConfig`. `ShellConfig` is th
   2. `--bind <ancestor> <ancestor>` for each ancestor of each denied place below `/` that lies in no denied place, the shortest path first;
   3. `--tmpfs <added>` for each added directory place and `--ro-bind /dev/null <added>` for each added file place, then `--bind <open> <open>` for each open place inside an added place;
   4. `--tmpfs <place>` for each credential directory place, and `--ro-bind /dev/null <place>` for each credential file place;
+  - A denied place that lies inside another denied place gets no mount and no `--remount-ro` of its own. Reason: the mount of the outer place hides it, and a later mount of the outer place hides an earlier inner mount, so its `--remount-ro` fails. Example: the evaluation set lies inside `$XDG_DATA_HOME/kanthord`;
   5. `--ro-bind <pi directory>/bin <pi directory>/bin`;
   6. `--remount-ro <place>` for each `--tmpfs` place;
   7. `--`, then the shell, the shell arguments and the command.
