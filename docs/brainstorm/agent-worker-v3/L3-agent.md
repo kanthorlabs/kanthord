@@ -916,6 +916,7 @@ The Project Service opens each `env@1` session through `openAgent`:
 | `knownSecrets`     | `credentialSecrets` of the server agent store (`src/agent/known-secrets.ts`)                                                                                         |
 | `childEnvironment` | `{}`: `env@1` declares no `bash`                                                                                                                                     |
 | `consumerTools`    | `probe`, `environment_write`                                                                                                                                         |
+| `toolSandbox`      | `credentialPlaces` of the server, with no `environments` directory; `addedPlaces` empty ([LA4 Credentials](LA4-consumer-migration.md#credentials), item 10)          |
 
 - **Work pin.** Each `send` passes `work: null`. Today the Project Service sets no work pin (`src/project/environment-agent.ts:306`).
 - **End after the tool batch.** Today `end()` of the session handle sets a flag, and the patched `finishTurn` ends the loop after the current tool batch (`src/project/environment-agent.ts:275-316`). Five cases call `end()` (`src/project/onboarding.ts:1555-1640`):
