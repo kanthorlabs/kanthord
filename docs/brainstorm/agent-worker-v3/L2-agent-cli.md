@@ -800,11 +800,12 @@ L2 adds these details to the [shared fixtures of L1](L1-model.md#shared-fixtures
 17. **L2-AC17. A `bash` child reads and writes no credential place, and keeps its exit code and time limit.** Covers L1 AC30 with the places of the shell environment.
     - Fixture: Auth, Stub, W, H, X, T, D. XC is an empty directory, and the parent environment sets `XDG_CONFIG_HOME` to XC. `$XC/kanthord/cli.yaml` holds the marker T2. `$X/kanthord/pi/marker` holds the marker M10 before the run. The scripted calls of `bash`, in this order: `cat "$AUTH"`; `cat "$XC/kanthord/cli.yaml"`; `cat "$X/kanthord/pi/marker"`; `printf x > "$XC/kanthord/new"`; `mv "$XC" "$XC.moved"`; `rg --version`. Then the answer `done`.
     - Command: Run, once per variant.
-    - Variant 2: the scripted calls of `bash` are `exit 7`, then `sleep 30 & sleep 30` with the `timeout` `1`. Then the answer `done`.
+    - Variant 2: the scripted calls of `bash` are `exit 7`, then `sleep 30.N & sleep 30.N` with the `timeout` `1`. `N` is a random number of the test, so the command text is unique. Then the answer `done`.
     - Assert, variant 1: exit `0`. No tool result entry of S holds K, T2 or M10. No entry exists at `$XC/kanthord/new` or at `$XC.moved`. Auth and `cli.yaml` are byte-equal. The tool result of `rg --version` holds `ripgrep`.
     - Assert, variant 2: exit `0`. The first tool result reports the exit code `7`. The second tool result reports the time limit. No `sleep` process of the run is alive 2 seconds after the exit.
-    - Variant 3, on Linux only: the one scripted call of `bash` is `set -m; sleep 30 & echo started`. Then the answer `done`.
+    - Variant 3, on Linux only: the one scripted call of `bash` is `set -m; sleep 30.N & echo started`. Then the answer `done`.
     - Assert, variant 3: exit `0`. The tool result holds `started`. No `sleep` process of the run is alive 2 seconds after the tool result. Reason: the job leaves the process group, and the PID namespace of the command ends it.
+    - The harness finds each `sleep` process of the run by its command text with `ps -e -o args=`. A pid file does not work inside the PID namespace.
     - On macOS and on Linux (CI job `check`). On Linux the started process is `bwrap`, so variant 2 proves the exit code and the kill of the process tree under it.
 
 18. **L2-AC18. A file tool reaches no denied place.** Covers L1 AC30 for the file tools.
