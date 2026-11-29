@@ -644,7 +644,7 @@ The runtime gives `ToolProcesses` a sandboxed `ShellConfig`. `ShellConfig` is th
 - **Linux.** The program is `/usr/bin/bwrap` with these arguments, in this order:
   1. `--dev-bind / / --unshare-pid --proc /proc --die-with-parent`;
   2. `--bind <ancestor> <ancestor>` for each ancestor of each denied place below `/` that lies in no denied place, the shortest path first;
-  3. `--tmpfs <added>` for each added place, then `--bind <open> <open>` for each open place inside an added place;
+  3. `--tmpfs <added>` for each added directory place and `--ro-bind /dev/null <added>` for each added file place, then `--bind <open> <open>` for each open place inside an added place;
   4. `--tmpfs <place>` for each credential directory place, and `--ro-bind /dev/null <place>` for each credential file place;
   5. `--ro-bind <pi directory>/bin <pi directory>/bin`;
   6. `--remount-ro <place>` for each `--tmpfs` place;
@@ -660,7 +660,7 @@ The runtime gives `ToolProcesses` a sandboxed `ShellConfig`. `ShellConfig` is th
 
 The precondition `tool_sandbox` runs these steps in order. Steps 1 and 3 run only for a profile that declares `bash`. The first failure refuses the start with its reason. It sends no provider request, and it runs before pi loads.
 
-1. The platform is `darwin` with `/usr/bin/sandbox-exec`, or `linux` with `/usr/bin/bwrap`. The runtime reads no `PATH` for the program. Else the reason is `tool_sandbox: the OS sandbox is absent`.
+1. The platform is `darwin` with `/usr/bin/sandbox-exec`, or `linux` with `/usr/bin/bwrap`. The runtime reads no `PATH` for the program, and it checks only that the program exists. Else the reason is `tool_sandbox: the OS sandbox is absent`. A program that exists but cannot run fails step 3.
 2. No open place lies inside a credential place or holds one, and no added place lies inside an open place. Else the reason is `tool_sandbox: an open place overlaps a denied place`.
 3. The runtime writes a probe file with a random token D in the pi directory, and a probe file with a random token O in `TMPDIR` of the child environment. Each file has mode `0600`. It runs `/bin/sh -c` with one command that prints both files, through the sandbox program and the sandbox arguments of each `bash` command. Reason: the precondition runs before pi loads, so the shell of pi is not known yet. The probe passes when the command output holds O and does not hold D. It removes both files. The deadline is `RUNTIME_SETUP_DEADLINE_MS`. Else the reason is `tool_sandbox: the sandbox probe failed`.
 
