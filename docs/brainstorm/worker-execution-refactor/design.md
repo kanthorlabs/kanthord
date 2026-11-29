@@ -84,7 +84,7 @@ Code facts:
 
   Reason: layers 1 to 3 each change one file group (`turn-gate.ts` and `local-git.ts`, `done-record.ts`, `execution-run.ts`) and give the cost cut that the EM asks for with no runner. Layer 4 then ports verified behavior, and the golden file keeps section 4 equal to the code.
 
-- **D31 (own idea): run the `tasks` phase as a standalone local command through the Foundry ports and the agent tools of D32.** The command uses production step code with no step of its own. No `tasks` step holds placement logic or imports a transport constructor; placement lives only in the Foundry host. The command adds one production behavior: the capture hook of section 5.7. Reason: a developer runs and replays the core of an execution on one machine with no server access and can change one variable and compare the result.
+- **D31 (own idea): run the `tasks` phase as a standalone local command through the Foundry ports and the agent tools of D32.** Removed by [L1-D23](../agent-worker-v3/L1-model.md#decisions) (LA4 PR 2): `kanthord worker tasks run`, `tasks seed`, `tasks compare`, the replay, `--credential-stdin`, the CLI host, the capture hook with `KANTHORD_CAPTURE_TASKS` and `worker.execution.seed.get`. The command uses production step code with no step of its own. No `tasks` step holds placement logic or imports a transport constructor; placement lives only in the Foundry host. The command adds one production behavior: the capture hook of section 5.7. Reason: a developer runs and replays the core of an execution on one machine with no server access and can change one variable and compare the result.
 
 - **D32 (EM ruling 2026-11-17): the Foundry is the core of a node execution. It is a custom framework on pi-coding-agent.** D32 extends the Foundry boundary of D31 to all three chains. The standalone command of D31 covers only `implement`.
   - A Foundry host calls one function of the Foundry per chain: `foundryImplement`, `foundryEvaluation` or `foundryExamine`. The Foundry does not know its Foundry host.
@@ -365,17 +365,17 @@ The node walker runs each step through `runStep`: opens `worker.step`, runs the 
 
 The Foundry is one function per chain. One call runs the whole `tasks` phase of section 4, with the rework rounds inside. No step of `tasks` moves to another phase. Each side effect of a step is a call of a host tool, at the same place in the step.
 
-| Term          | Meaning                                                                                                              |
-| ------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Foundry       | The `tasks` function of a chain and the steps that it runs.                                                          |
-| Foundry host  | The code that calls a `tasks` function: the worker host (`runChain`) or the CLI host (`kanthord worker tasks run`).  |
-| host tool     | An agent tool or a Foundry port. The Foundry makes a side effect only through a host tool.                           |
-| agent tool    | A pi tool that the model calls in a turn (`evidence-upload`, `link_update_list`). The Foundry never calls it.        |
-| Foundry port  | A typed function of the Foundry host that step code calls outside a model turn.                                      |
-| capability    | One pi extension factory (`InlineExtension`) of the Foundry host that registers agent tools or MCP servers.          |
-| guard         | A pi extension factory that `agentPort` adds to each session that it opens.                                          |
-| host resource | A long-running object of the Foundry host that runs beside `tasks`: `claim.watch`, `credential.store`, `ssh.access`. |
-| side effect   | A call to a kanthord server, a git remote, a tree pool, the credential custody or an LLM provider.                   |
+| Term          | Meaning                                                                                                                          |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Foundry       | The `tasks` function of a chain and the steps that it runs.                                                                      |
+| Foundry host  | The code that calls a `tasks` function: the worker host (`runChain`). L1-D23 removes the CLI host (`kanthord worker tasks run`). |
+| host tool     | An agent tool or a Foundry port. The Foundry makes a side effect only through a host tool.                                       |
+| agent tool    | A pi tool that the model calls in a turn (`evidence-upload`, `link_update_list`). The Foundry never calls it.                    |
+| Foundry port  | A typed function of the Foundry host that step code calls outside a model turn.                                                  |
+| capability    | One pi extension factory (`InlineExtension`) of the Foundry host that registers agent tools or MCP servers.                      |
+| guard         | A pi extension factory that `agentPort` adds to each session that it opens.                                                      |
+| host resource | A long-running object of the Foundry host that runs beside `tasks`: `claim.watch`, `credential.store`, `ssh.access`.             |
+| side effect   | A call to a kanthord server, a git remote, a tree pool, the credential custody or an LLM provider.                               |
 
 ```ts
 type PortResult<T> =
@@ -1543,6 +1543,8 @@ Every span keeps today's name and attributes. The table names the owning step of
 A reader finds the turns of a task as the `agent.turn` descendants of its `worker.task` span, not as its direct children.
 
 ### 5.7 Standalone tasks run
+
+Removed by [L1-D23](../agent-worker-v3/L1-model.md#decisions) (LA4 PR 2): `kanthord worker tasks run`, `tasks seed`, `tasks compare`, the replay, `--credential-stdin`, the CLI host, the capture hook with `KANTHORD_CAPTURE_TASKS` and `worker.execution.seed.get`.
 
 `kanthord worker tasks run` runs the `tasks` phase of an `implement` execution on one machine with no server call during the phase. The command uses the production step code of `tasks` unchanged: no `tasks` step imports a transport constructor or a client constructor. The command is the CLI host. It builds a `FoundryHost<ImplementPorts>` and an `ImplementInput`, and it calls `foundryImplement(input, host)` (section 2). Each side effect flows through a Foundry port or an agent tool of the CLI host. `kanthord worker tasks compare` and `kanthord worker tasks seed` are companion commands. The command adds one production behavior: the capture hook below.
 
