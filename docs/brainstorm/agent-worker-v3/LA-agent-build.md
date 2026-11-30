@@ -145,7 +145,7 @@ The set lies in `<data>/evaluation/agent/`, outside the engine repository ([L4 L
 | The `anthropic` entry in `<home>/.config/kanthord/auth.json`                                                                                                                                               | Ulrich                          | [L4 Credential](L4-agent-evaluation.md#credential), rule 7                                                          |
 
 - The case authors start during LA5 PR 4 ([LA-D12](#decisions)). The set repository gets its first commit after LA5 PR 5 merges, when the hook `scan` and the command `validate` exist.
-- The backend dev cases are new todoapp tasks from the set commit `11e52a3` ([LA-D23](#decisions)). The backend held-out cases are new todoapp tasks. The frontend cases come from the synthetic React and Tailwind fixture ([L4 Evaluation set](L4-agent-evaluation.md#evaluation-set)).
+- From the set commit `11e52a3`, the backend dev cases are new todoapp tasks ([LA-D23](#decisions), [LA-D24](#decisions)). The backend held-out cases are new todoapp tasks. The frontend cases come from the synthetic React and Tailwind fixture ([L4 Evaluation set](L4-agent-evaluation.md#evaluation-set)).
 - The pre-commit hook of the set runs `node <engine worktree>/scripts/evaluation/agent/evaluation.mjs scan` with no file, so it reads the staged content. The engine worktree holds a current `pnpm run build`.
 - `scan` reads no object inside `repo.bundle`. So before each set commit, the set author runs `scan` over `git log --all -p --binary` of each bundle. No match is allowed.
 - Each commit of a case repository has the author and the committer `Kanthor Eval <eval@kanthorlabs.invalid>`, also for a base commit of a seed chain. A rewrite of a commit keeps its tree, its message and its dates, and `case.json` names the new commit.
@@ -238,10 +238,11 @@ Only Ulrich can do these actions: give the entry of step 4.2; provision the `ant
     - The dev author replaces a case with an `overlap` line, and the blind author checks the new case again. The held-out case does not change.
     - When a task changes a contract that an existing test asserts, `task.md` states the changed contract. `fail_to_pass` runs the updated hidden copy of that test, and `pass_to_pass` does not run that test file.
     - `validate` exits `0` for each case. `shared/` and `shared.sha256` do not change.
-24. **LA-D24.** The set author replaces the stage 2 dev cases d05 to d10 before the first iteration (2026-11-30). The A/A pair `s2-b5` and `s2-b6` (engine `43438314`, set `11e52a3`) puts these 6 cases at the ceiling of [L4 Iteration](L4-agent-evaluation.md#iteration), rule 6. Constraint:
+24. **LA-D24.** The set author replaces the stage 2 dev cases d05 to d10 before the first iteration (2026-11-30). These cases are at the ceiling of [L4 Iteration](L4-agent-evaluation.md#iteration), rule 6. Constraint:
     - d01 to d04 do not change.
     - d05 stays `backend`, and d06 to d10 stay `frontend`. Each new case follows the constraints of [LA-D23](#decisions).
-    - The new set commit gets one A/A pair. The first evaluation of the pair is the baseline and becomes the parent of the first iteration.
+    - The set commit with the replacement cases gets one A/A pair. The first evaluation of that pair is the baseline and becomes the parent of the first iteration.
+    - The set `11e52a3` and its A/A pair `s2-b5` and `s2-b6` are not the parent of any iteration.
     - Ulrich sets the noise threshold of stage 2 from the A/A line of that pair.
 
 ## Open questions for Ulrich
