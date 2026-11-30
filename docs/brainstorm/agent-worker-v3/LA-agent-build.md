@@ -244,14 +244,14 @@ Only Ulrich can do these actions: give the entry of step 4.2; provision the `ant
     - The set commit with the replacement cases gets one A/A pair. The first evaluation of that pair is the baseline and becomes the parent of the first iteration.
     - The set `11e52a3` and its A/A pair `s2-b5` and `s2-b6` are not the parent of any iteration.
     - Ulrich sets the noise threshold of stage 2 from the A/A line of that pair.
-25. **LA-D25.** The set author replaces the stage 2 dev cases d02 and d06 to d10 on top of the set commit `9059e7b` before the first iteration (2026-12-01). These cases are at the ceiling of [L4 Iteration](L4-agent-evaluation.md#iteration), rule 6, over the pair `s2-b7` and `s2-b8`. Constraint:
+25. **LA-D25.** The set author replaces the stage 2 dev cases d02 and d06 to d10 before the first iteration (2026-12-01). The new cases build on the set commit `9059e7b`. These cases are at the ceiling of [L4 Iteration](L4-agent-evaluation.md#iteration), rule 6, over the pair `s2-b7` and `s2-b8`. Constraint:
     - d01, d03, d04 and d05 do not change.
     - d02 stays `backend`, and d06 to d10 stay `frontend`. Each new case follows the constraints of [LA-D23](#decisions).
-    - Each new case changes an existing contract or the shape of existing state, so that the agent updates several existing files and keeps the base tests passing.
+    - Each new case changes an existing contract or the shape of existing state. The task needs edits in several existing files.
     - The set commit with the replacement cases gets one A/A pair. The first evaluation of that pair is the baseline and becomes the parent of the first iteration.
     - The set `9059e7b` and its A/A pair `s2-b7` and `s2-b8` are not the parent of any iteration.
     - Ulrich sets the noise threshold of stage 2 from the A/A line of that pair.
-    - When more than half of the dev cases of that pair are at the ceiling again, Ulrich decides the next step.
+    - When more than half of the dev cases of that pair are at the ceiling, the set author does not apply rule 6. Ulrich decides the next step.
 
 ## Open questions for Ulrich
 
