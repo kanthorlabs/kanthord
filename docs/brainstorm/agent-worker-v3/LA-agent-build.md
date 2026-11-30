@@ -235,9 +235,9 @@ Only Ulrich can do these actions: give the entry of step 4.2; provision the `ant
     - Each `frontend` case uses the Taskboard fixture commit `128994f`, with the budgets `35m` and `0.6usd`.
     - A blind author confirms that no new case shares a task with a held-out case. The blind author is a separate sub-agent. It is not the dev author and not the held-out author, and it changes no prompt.
     - The blind author reports one line for each new case: `overlap` or `no-overlap`, with no other text.
+    - The dev author replaces a case with an `overlap` line, and the blind author checks the new case again. The held-out case does not change.
     - When a task changes a contract that an existing test asserts, `task.md` states the changed contract. `fail_to_pass` runs the updated hidden copy of that test, and `pass_to_pass` does not run that test file.
     - `validate` exits `0` for each case. `shared/` and `shared.sha256` do not change.
-    - The start gate can close at `cap_usd` 15 before the last run ([L4 Cost arithmetic](L4-agent-evaluation.md#cost-arithmetic)). Then Ulrich raises `cap_usd`, and the same evaluation id resumes.
 
 ## Open questions for Ulrich
 
