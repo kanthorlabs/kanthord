@@ -265,7 +265,7 @@ Only Ulrich can do these actions: give the entry of step 4.2; provision the `ant
     - In stage 2, a new baseline of [LA-D17](#decisions) or [LA-D18](#decisions) runs twice with the same prompt. The second run uses `--replicate <first id>`. The two evaluations become the first parent and the second parent.
 
 27. **LA-D27.** Stage 2 starts its iterations on the set commit `81b5050` (Ulrich, 2026-12-01). The commit adds a scope sentence to the `task.md` of d02 on top of `ae7f42d` ([LA-D17](#decisions)). Constraint:
-    - The baseline of [LA-D17](#decisions) runs twice: `s2-b11`, then `s2-b12` with `--replicate s2-b11`. The set `81b5050` gets no other A/A pair.
+    - The baseline of [LA-D17](#decisions) runs twice: `s2-b11`, then `s2-b12` with `--replicate s2-b11`. The set `81b5050` gets no A/A pair.
     - The first parent of the first iteration is `s2-b11`, and the second parent is `s2-b12`. This replaces the parents `s2-b9` and `s2-b10` of [LA-D26](#decisions).
     - For the rest of stage 2, [L4 Iteration](L4-agent-evaluation.md#iteration), rule 6 does not apply. The dev cases at the ceiling stay in the dev set.
     - [LA-D19](#decisions) applies to each target aspect.
