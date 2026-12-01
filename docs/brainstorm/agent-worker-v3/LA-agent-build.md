@@ -253,7 +253,7 @@ Only Ulrich can do these actions: give the entry of step 4.2; provision the `ant
     - Ulrich sets the noise threshold of stage 2 from the A/A line of that pair.
     - When more than half of the dev cases of that pair are at the ceiling, the set author does not apply rule 6. Ulrich decides the next step.
 26. **LA-D26.** Stage 2 keeps noise(a) = max(2, flips(parent, a)) and noise = max(2, flips(parent)) on the set commit `ae7f42d` (Ulrich, 2026-12-01). The A/A pair is `s2-b9` and `s2-b10`. Constraint:
-    - The parents of the first iteration are `s2-b9` and `s2-b10`. The first evaluation of each iteration uses `s2-b9` as its parent.
+    - The parents of the first iteration are `s2-b9` and `s2-b10`. The first evaluation of the first iteration uses `s2-b9` as its parent, and the confirm evaluation uses `s2-b10`.
     - A `keep` stands only when a second evaluation of the same prompt commit also gives `keep` against the other evaluation of the parent prompt.
     - A `revert` in the first evaluation needs no second evaluation.
     - The two evaluations of a kept prompt commit are the two parents of the next iteration.
