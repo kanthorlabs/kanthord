@@ -186,7 +186,10 @@ Step 4.3 runs on the engine `feature/agent-v2` after LA5 PR 5 and the set build,
    - `run.sh --evaluation s1-g<k> --stage 1 --set held-out`
    - `report.sh --evaluation s1-g<k>`
    - Pass: the gate line shows the pass share of `backend` and of `frontend` at or above `gate_share`, and no A9 breach. A failed gate returns to item 3. After a gate with no verdict, Ulrich decides the next step.
-5. **Stage 2.** Items 2 to 4 with `--stage 2` and the ids `s2-*`.
+5. **Stage 2.** Items 2 to 4 with `--stage 2` and the ids `s2-*`. Each iteration n of stage 2 follows [LA-D26](#decisions):
+   - `run.sh --evaluation s2-i<n> --stage 2 --set dev --parent <first parent> --aspect <A1..A7|A9> --hypothesis "<text>"`, then `report.sh --evaluation s2-i<n>`.
+   - When that report gives `keep`, `run.sh --evaluation s2-i<n>c` runs with the same prompt commit, aspect and hypothesis and `--parent <second parent>`, then `report.sh --evaluation s2-i<n>c`.
+   - Pass of one iteration: the two reports give `keep`.
 6. **Merge.** Each kept change of `eval/swe-1` merges into the engine `feature/agent-v2` through one pull request.
 
 Only Ulrich can do these actions: give the entry of step 4.2; provision the `anthropic` entry; set the noise threshold after each A/A line; raise `cap_usd`; decide after a gate with no verdict.
@@ -252,11 +255,13 @@ Only Ulrich can do these actions: give the entry of step 4.2; provision the `ant
     - The set `9059e7b` and its A/A pair `s2-b7` and `s2-b8` are not the parent of any iteration.
     - Ulrich sets the noise threshold of stage 2 from the A/A line of that pair.
     - When more than half of the dev cases of that pair are at the ceiling, the set author does not apply rule 6. Ulrich decides the next step.
-26. **LA-D26.** Stage 2 keeps noise(a) = max(2, flips(parent, a)) and noise = max(2, flips(parent)) on the set commit `ae7f42d` (Ulrich, 2026-12-01). The A/A pair is `s2-b9` and `s2-b10`. Constraint:
-    - The parents of the first iteration are `s2-b9` and `s2-b10`. The first evaluation of the first iteration uses `s2-b9` as its parent, and the confirm evaluation uses `s2-b10`.
-    - A `keep` stands only when a second evaluation of the same prompt commit also gives `keep` against the other evaluation of the parent prompt.
-    - A `revert` in the first evaluation needs no second evaluation.
-    - The two evaluations of a kept prompt commit are the two parents of the next iteration.
+26. **LA-D26.** Stage 2 keeps noise(a) = max(2, flips(parent, a)) and noise = max(2, flips(parent)) on the set commit `ae7f42d` ([L4 Iteration](L4-agent-evaluation.md#iteration), rule 5) (Ulrich, 2026-12-01). The A/A pair is `s2-b9` and `s2-b10`. Constraint:
+    - Each stage 2 iteration has a first parent and a second parent. The first evaluation runs against the first parent. The confirm evaluation runs the same prompt commit against the second parent.
+    - The first parent of the first iteration is `s2-b9`, and the second parent is `s2-b10`. This replaces the single parent of [LA-D22](#decisions), [LA-D24](#decisions) and [LA-D25](#decisions).
+    - Each evaluation uses the noise of its own parent.
+    - A `revert` of the first evaluation gives `revert`, with no confirm evaluation. A `revert` of the confirm evaluation gives `revert`.
+    - A `keep` of the two evaluations gives `keep`. The first evaluation and the confirm evaluation of the kept prompt commit become the first parent and the second parent of the next iteration.
+    - In stage 2, a new baseline of [LA-D17](#decisions) or [LA-D18](#decisions) runs twice with the same prompt. The two evaluations become the first parent and the second parent.
 
 ## Open questions for Ulrich
 
