@@ -264,6 +264,12 @@ Only Ulrich can do these actions: give the entry of step 4.2; provision the `ant
     - A `keep` of the two evaluations gives `keep`. The first evaluation and the confirm evaluation of the kept prompt commit become the first parent and the second parent of the next iteration.
     - In stage 2, a new baseline of [LA-D17](#decisions) or [LA-D18](#decisions) runs twice with the same prompt. The second run uses `--replicate <first id>`. The two evaluations become the first parent and the second parent.
 
+27. **LA-D27.** Stage 2 starts its iterations on the set commit `81b5050`, with 6 of 10 dev cases at the ceiling (Ulrich, 2026-12-01). The set commit `81b5050` adds a scope sentence to the `task.md` of d02 on top of `ae7f42d` ([LA-D17](#decisions)). Constraint:
+    - The A/A pair is `s2-b11` and `s2-b12`. The first parent of the first iteration is `s2-b11`, and the second parent is `s2-b12`. This replaces the parents `s2-b9` and `s2-b10` of [LA-D26](#decisions).
+    - Stage 2 does not apply [L4 Iteration](L4-agent-evaluation.md#iteration), rule 6. The set author replaces no dev case at the ceiling in stage 2.
+    - The noise rule of LA-D26 stays.
+    - The set `ae7f42d` and its pair `s2-b9` and `s2-b10` are not the parent of any iteration.
+
 ## Open questions for Ulrich
 
 None.
