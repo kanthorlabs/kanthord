@@ -31,7 +31,7 @@ LA and LB are build plans. They hold build steps and a gate, and no acceptance c
 
 ## Round order
 
-Ulrich set this order on 2026-11-22, and renumbered the layer chain on the same day: L1, L2, L3, L4, LA, L5, L6, L7, LB. The worker work starts only after the agent gate passes.
+Ulrich set this order on 2026-11-22, and renumbered the layer chain on the same day: L1, L2, L3, L4, LA, L5, L6, L7, LB. The worker build (LB) starts only after the agent gate passes. The design pages L5, L6 and L7 start on 2026-12-02, during stage 2 of the agent evaluation (Ulrich, 2026-12-02).
 
 1. L1, the model. Status `accepted`.
 2. L2, the agent CLI. Then L3, the agent. Then L4, the agent evaluation (Ulrich, 2026-11-22). Status of L2, L3 and L4: `accepted`. Ulrich accepted L3 and L4, and the L1 changes of L4, on 2026-11-22.
@@ -61,7 +61,7 @@ The status set is `planned` (no file yet), `draft`, `reviewed` and `accepted`. A
 | LA4   | [LA4-consumer-migration.md](LA4-consumer-migration.md)   | The consumer migration       | Move the Project Service onto the agent contract and delete `tasks run`                                                                  | R7             | `draft`    |
 | LA5   | [LA5-evaluation-runner.md](LA5-evaluation-runner.md)     | The evaluation runner        | Build the runner of L4                                                                                                                   | R7             | `draft`    |
 | LA6   | [LA6-tool-sandbox.md](LA6-tool-sandbox.md)               | The tool sandbox             | Build the OS sandbox of each `bash` child, the place guard, `--deny`, the start environment and the runner change                        | R6, R7         | `draft`    |
-| L5    | `L5-worker-cli.md`                                       | The worker CLI               | Specify the CLI that runs a worker against a KanthorD server                                                                             | R5, R6, R8     | `planned`  |
+| L5    | [L5-worker-cli.md](L5-worker-cli.md)                     | The worker CLI               | Specify the CLI that runs a worker against a KanthorD server                                                                             | R5, R6, R8     | `draft`    |
 | L6    | `L6-worker.md`                                           | The worker                   | Specify `coder@1`, the worker layer, the link to the line and the server                                                                 | R3, R4, R6, R8 | `planned`  |
 | L7    | `L7-worker-evaluation.md`                                | The worker evaluation        | Specify the worker-level checks against a local KanthorD server, the review cases and the successor of the Worker V2 eval set            | R5             | `planned`  |
 | LB    | `LB-worker-build.md`                                     | The worker build plan        | Specify the build steps of the worker and its evaluation after the agent gate, and the worker gate with the evaluation run of L7         | R7             | `planned`  |
