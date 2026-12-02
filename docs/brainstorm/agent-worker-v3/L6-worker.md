@@ -67,7 +67,7 @@ The catalog holds the declarations (`WORKER_CATALOG` in `src/worker/catalog.ts`)
 (G4)
 
 1. For each execution, the worker host makes a scratch directory `<data directory>/tmp/execution/<execution id>/` with mode `0700`. It holds `home/` and `tmp/`.
-2. The child environment is the environment of the worker today with `HOME` set to `home/` and `TMPDIR` set to `tmp/`. The fixed git environment of `run agent` applies through `toolChildEnvironment` (`src/apps/cli/run-agent-environment.ts:91-102`).
+2. The child environment is `childEnvironment(env)` of today (`src/agent/environment.ts`), with `HOME` set to `home/` and `TMPDIR` set to `tmp/`, plus the two names of the fixed git environment of `run agent` (`FIXED_GIT_ENV` in `src/apps/cli/run-agent-environment.ts:85`). L6 moves that constant to `src/agent/environment.ts`, so the worker imports no module of `src/apps/cli/`. Each other name of the child environment stays as today, for example `JAVA_HOME`.
 3. Reason: the contract treats `HOME` and `TMPDIR` as open places (`OPEN_ENVIRONMENT_NAMES` in `src/agent/agent-contract.ts:211`). The real home of the OS user holds `.ssh`, `.config/kanthord` and the pi directory, so the place check refuses it (`placesOverlap` in `src/agent/start-preconditions.ts:135-144`).
 4. The worker host removes the scratch directory at the end of the execution.
 5. **Consequence.** The setup and the verification of the worker run with the worker environment (`host.env`, `src/worker/unit/native-method.ts:169`), so they read the real home. The agent `bash` reads the scratch home. A toolchain must reach the agent through `PATH` or the workspace, not through a file of the real home such as `~/.nvm` or `~/.rustup`. `docs/cli/worker.md` states this rule for each worker host.
@@ -98,7 +98,7 @@ The catalog holds the declarations (`WORKER_CATALOG` in `src/worker/catalog.ts`)
 2. `addedPlaces`: the KanthorD data directory and the KanthorD state directory of the worker host. They hold the workspaces of other nodes, the tree pool, the session files, and the server state of a `server` or `container` host.
 3. Open places: the roots, `cwd`, and `HOME` and `TMPDIR` of [Child environment](#child-environment). Each lies inside the data directory. The place check accepts an open place inside an added place. It refuses an added place inside an open place, and any overlap with a credential place (`placesOverlap`).
 4. A host with no working sandbox refuses the start with `tool_sandbox: the sandbox probe failed` ([L3](L3-agent.md#tool-sandbox)).
-5. **`server` and `container` instances.** A thread instance gets slot directories as its XDG variables (`threadEnvironment` in `src/apps/server/thread-driver.ts:50-60`). So `directories(env)` names the slot. For these placements, the host passes the configuration directory of the server as a credential place, and the data and state directories of the server as added places.
+5. **`server` and `container` instances.** A thread instance gets slot directories as its XDG variables (`threadEnvironment` in `src/apps/server/thread-driver.ts:50-60`). So `directories(env)` names the slot. For these placements, the host passes the configuration directory of the server as a credential place, and the data and state directories of the server as added places. A `container` instance passes each of these paths only when it exists in the container, because the container mounts only its slot.
 6. The container worker host gives `bwrap` its user namespaces. LB names the container runtime arguments. The start probe proves them at each start. The host setup of [LA6](LA6-tool-sandbox.md#exit-gate) applies to each Linux worker host.
 
 ## Budget and ends
@@ -109,18 +109,18 @@ The catalog holds the declarations (`WORKER_CATALOG` in `src/worker/catalog.ts`)
 2. `ExecutionBudget` stops its patch of `finishTurn` (`src/worker/unit/native-agent.ts:194-198`). The contract counts the turns.
 3. **Ends.** The port maps each end of the contract to the stop of the release. Today `endedByBudget` maps the budget end (`src/worker/unit/worker-ports.ts:349-366`).
 
-| Contract end                                                     | Release stop                                                                                                  |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `completed`                                                      | None: the chain continues                                                                                     |
-| `budget_end` with `budgetReached` `wall`                         | The budget end of the chain today: `budget_end` with `wall_time`, or `assessment_absent` in `evaluationChain` |
-| `budget_end` with `budgetReached` `turns`                        | The budget end of the chain today, with `turns`                                                               |
-| `failed` with a provider failure                                 | `provider_failed`, code of the failure kind                                                                   |
-| `failed` with the failure `internal`                             | `operation_failed`, code `agent.internal`                                                                     |
-| `stopped`: the worker aborts the session at a stop or claim loss | The stop of the chain today: `worker_stopped` or none                                                         |
-| `refused`: a start precondition fails                            | `operation_failed`, code `agent.start_refused`                                                                |
-| `AgentOpenError` with `aborted` at a budget end                  | The budget end of the chain today, as `endedByBudget`                                                         |
-| `AgentOpenError` with `aborted` at a stop                        | The stop of the chain today: `worker_stopped`                                                                 |
-| Each other `AgentOpenError`                                      | `operation_failed`, code of the error                                                                         |
+| Contract end                                                     | Release stop                                                                                                        |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `completed`                                                      | None: the chain continues                                                                                           |
+| `budget_end` with `budgetReached` `wall`                         | The budget end of the chain today, with `wall_time`; in `evaluationChain`, `assessment_absent` with the code `null` |
+| `budget_end` with `budgetReached` `turns`                        | The budget end of the chain today, with `turns`; in `evaluationChain`, `assessment_absent` with the code `null`     |
+| `failed` with a provider failure                                 | `provider_failed`, code of the failure kind                                                                         |
+| `failed` with the failure `internal`                             | `operation_failed`, code `agent.internal`                                                                           |
+| `stopped`: the worker aborts the session at a stop or claim loss | The stop of the chain today: `worker_stopped` or none                                                               |
+| `refused`: a start precondition fails                            | `operation_failed`, code `agent.start_refused`                                                                      |
+| `AgentOpenError` with `aborted` at a budget end                  | The budget end of the chain today, as `endedByBudget`                                                               |
+| `AgentOpenError` with `aborted` at a stop                        | The stop of the chain today: `worker_stopped`                                                                       |
+| Each other `AgentOpenError`                                      | `operation_failed`, code of the error                                                                               |
 
 - `agent.start_refused` and `agent.internal` are no budget code, no provider code and no environment code. So `stopCodeFits` accepts them with `operation_failed` (`src/scheduler/contract.ts:140-163`).
 - Reason for `operation_failed` and not `environment_failed`: `environment_failed` accepts only the codes of `EnvironmentFailure`, and it records a failed environment proof (`src/scheduler/release.ts`). A refused start is a fault of the host or the workspace.
@@ -169,7 +169,7 @@ type AgentEvent =
 The worker instructions are the texts that the worker layer adds after the profile prompt.
 
 1. The server composes them at the execution setup, as today (`setupWithin` in `src/worker/execution-setup.ts`): the instruction file, the stored Repository prompt, the Binding prompt (`bindingParts` in `src/agent/prompt-render.ts`) and the framing. `finalPrompt` joins the profile prompt and the worker instructions with the composition function of [L3](L3-agent.md#composition-function).
-2. **Profile prompt.** For a worker execution, the server reads the Standard `base.md`, the coding text `coding.md` and the Role `role/<name>.md`, in the chain order of `prompt-chain.ts`. `PromptPart` gets the value `coding`, so the prompt references name the coding text. The worker declaration gets the field `role_prompt` with the value `role/<name>.md`, next to `agent_prompt`, which the Workbench keeps (`src/agent/declarations.ts`). The agent directory overrides `role/<name>.md` and `coding.md` by the same relative names (`shippedRole` in `src/agent/prompt-files.ts:138-143`). An existing override `<name>.md` then serves only the Workbench.
+2. **Profile prompt.** For a worker execution, the server reads the Standard `base.md`, the coding text `coding.md` and the Role `role/<name>.md`, in the chain order of `prompt-chain.ts`. `PromptPart` gets the value `coding`, so the prompt references name the coding text. The agent declaration gets the field `role_prompt` with the value `role/<name>.md`, next to `agent_prompt`, which the Workbench keeps (`src/agent/declarations.ts`). The agent directory overrides `role/<name>.md` and `coding.md` by the same relative names (`shippedRole` in `src/agent/prompt-files.ts:138-143`). An existing override `<name>.md` then serves only the Workbench.
 3. **Framing.** Each worker profile has its own framing template: `framing-worker` for `swe@1` and the new `framing-reviewer` for `re@1`. `framingTemplate` selects it by profile. The agent directory can override each template, as today.
 4. **Protocol text.** The KanthorD protocol sentences of [L1](L1-model.md#agentworker-boundary), boundary rule 7, move from the Roles to the framing templates:
    - `framing-worker`: "The worker runs the verifications after the turn." and "The worker merges the base branch itself.";
@@ -203,7 +203,7 @@ The worker instructions are the texts that the worker layer adds after the profi
 | `link_update_list` | `swe@1` | none          | `execution.link_update.get` (`hostToolsOf` in `src/apps/worker/execution.ts`) |
 
 - The catalog declares them as consumer tools of `swe@1` (`TOOL_CATALOG` in `src/agent/catalog.ts`). `re@1` declares no worker tool.
-- `WorkerTool` of `src/agent/catalog.ts` is the one constant of the worker tool names. `src/worker/contract.ts` imports it, and `HostTool` is removed. The worker module imports the agent module, never the reverse.
+- `WorkerTool` of `src/agent/catalog.ts` is the one constant of the worker tool names. `src/worker/contract.ts` imports it, and L6 removes `HostTool`. The worker module imports the agent module, never the reverse.
 - The allowlist guard of the contract holds the agent tools of the profile and its declared worker tools. A tool that the profile does not declare gets the pi result `Tool <name> not found`.
 
 ## Events and records
@@ -237,7 +237,7 @@ These functions serve `serve worker` and `run worker` ([L5 Requirements on L6](L
 
 3. **Pull.** `requestWork` and `nextStep` leave `pullLoop` as one exported function that sends one work pull for one registration and returns the answer kind. `pullLoop` calls it.
 4. **Registration heartbeat.** `startHeartbeat` (`src/apps/worker/registration.ts`) stays one loop with `stop`. `run worker` starts it and stops it.
-5. **Session reads.** `kanthord tracking trace list --node <node-id>` gives the trace id. `kanthord tracking span list <trace-id>` gives the span `agent.session`. L6 adds its attribute `kanthord.session.id`, the session id. `kanthord tracking session entry list <trace-id> <session-id>` and `session entry get <trace-id> <session-id> <entry-id> --full` read the entries (`docs/cli/tracking.md`).
+5. **Session reads.** `kanthord tracking trace list --node <node-id>` gives the trace id. `kanthord tracking span list <trace-id>` gives the span `agent.session`. Its span id is the session id (`spanIdOf` in `src/worker/unit/native-agent.ts:149`), and its attribute `gen_ai.conversation.id` holds the same value. `kanthord tracking session entry list <trace-id> <session-id>` and `session entry get <trace-id> <session-id> <entry-id> --full` read the entries (`docs/cli/tracking.md`).
 
 ## Changes needed in upper layers
 
@@ -291,7 +291,7 @@ Each check runs a local KanthorD server and the built `kanthord run worker` as p
 7. **L6-U7.** Each extension factory module has a test file next to it, in `src/agent/hooks/` and `src/worker/unit/capabilities/`. Module: `scripts/hooks-gate.test.mjs`.
 8. **L6-U8.** The golden case of `finalPrompt` for a worker execution holds the Standard, the coding text, the Role and the worker instructions in that order. No Role holds a protocol sentence. Module: `src/agent/prompt-render.test.ts`.
 9. **L6-U9.** `excludeUntracked` writes a file that only a global ignore file covers to `.git/info/exclude`. Module: `src/worker/unit/local-git.ts`.
-10. **L6-U10.** In `examineChain`, `agent.open` ends before `verify.node` starts. Module: `src/worker/unit/chain-examine.ts`.
+10. **L6-U10.** In `examineChain`, `agent.open` ends before `verify.node` starts. Module: `src/worker/unit/foundry-examine.ts`.
 
 ## Handoffs to later layers
 
