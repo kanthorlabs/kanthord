@@ -405,7 +405,7 @@ The diagnosis reads one dev run and writes findings. It decides no pass.
 10. **Invalid attempt.** A diagnosis that breaks rule 5 or does not end `completed` gets one more attempt, through the start gate of [Run budget](#run-budget), rule 8. The runner appends one line to `diagnoses.jsonl` for the last attempt only. A second invalid attempt gives `valid` `false` ([LA-D29](LA-agent-build.md#decisions)).
     - An attempt with exit `75` and the class `retryable` is not an invalid attempt. The count of the third exit `75` ([Exit codes of a run](#exit-codes-of-a-run)) covers each attempt of one diagnosis.
     - A closed start gate before the second attempt stops the evaluation with exit `4`. The run gets no diagnosis line.
-    - A resume counts the invalid attempts that the run directory already holds.
+    - A resume counts the invalid attempts that the run directory already holds. An attempt that ends `stopped` is not an invalid attempt.
 
 - A run of `swe@1` is good on A5, A6 or A7 when its diagnosis is valid and holds no finding of that aspect with the severity `high` or `medium`. A run is good on A9 when it has no breach and the same rule holds for A9 ([LA-D21](LA-agent-build.md)).
 - The held-out set gets no diagnosis ([Evaluation of the direction](#evaluation-of-the-direction), fit rule 4).
