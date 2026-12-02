@@ -78,8 +78,8 @@ The set is a git repository at `<data directory>/evaluation/worker/`. It is no p
 | ------------ | ---------------------------------------------------------------------------- | ---------------------------- |
 | `kind`       | `backend` or `frontend`                                                      | The binding prompt, the gate |
 | `commit`     | The commit C of the case repository                                          | Steps 1, 2 and 9             |
-| `repository` | The address `git@github.com:<owner>/<name>.git` of the case repository       | Steps 1, 2, 3 and 11         |
-| `install`    | The dependency install command, for example `pnpm install --frozen-lockfile` | Step 3                       |
+| `repository` | The address `git@github.com:<owner>/<name>.git` of the case repository       | Steps 1, 2, 4, 8 and 11      |
+| `install`    | The dependency install command, for example `pnpm install --frozen-lockfile` | Step 4                       |
 | `wall`       | The wall budget of the whole case run, at most `4h`                          | Step 6                       |
 | `usd`        | The reserve of the case run in list dollars                                  | [Run budget](#run-budget)    |
 | `allowed`    | The path globs of [L4 Scope rules](L4-agent-evaluation.md#scope-rules)       | Step 9                       |
@@ -138,8 +138,8 @@ One evaluation runs one KanthorD server. The runner starts it before the first c
 
 2. **Start.** The runner runs `kanthord config init --gateway-bind 127.0.0.1` in the server root. It writes a free port into `gateway.port` of the configuration file. It starts `kanthord serve` and waits until the server is ready.
 3. **Client file.** The runner runs `kanthord auth jwt generate --output` in the server root. The command writes the private client configuration `cli.yaml` of that root. Each CLI call of the runner reads it through `XDG_CONFIG_HOME` of the server root.
-4. **Host key.** The runner runs `kanthord repository host-key pin github.com`.
-5. **Machine.** The runner runs `kanthord worker machine create M --output`. For each instance root, it runs `kanthord worker machine join` with the machine value on stdin.
+4. **Host key.** The runner holds the published ED25519 fingerprint of `github.com` as a constant. It runs `kanthord repository host-key scan github.com` and compares the answer with the constant. A difference stops the evaluation with exit `1`. Then it runs `kanthord repository host-key pin github.com --fingerprint <constant>`.
+5. **Machine.** The runner runs `kanthord worker machine create M --output` in the server root. The command writes the machine file `machines/M.yaml` of that root. The runner copies the file into the configuration directory of each instance root, with mode `0600`. Reason: the worker process of an instance reads the machine key at each use ([L5 Credentials](L5-worker-cli.md#credentials), rule 2).
 6. **Stop.** At the end, and at each stop, the runner stops the server with SIGTERM and removes the work root.
 
 ## One case run
@@ -150,22 +150,28 @@ The runner does each step for each run of a case.
 
 1. **Repository check.** `git ls-remote` of the case repository lists only `refs/heads/main` at C. Else the evaluation stops with exit `1`.
 2. **Base branch.** Push C to the branch `eval/<run id>` of the case repository.
-3. **Project.**
+3. **Instances.** Each call of this step runs in the server root.
+   - `worker instance create Ic --worker coder@1 --placement worker --machine M --output`, and `worker instance create Ir --worker reviewer@1 --placement worker --machine M --output`. Each command writes the instance file `workers/<name>.yaml` of the server root.
+   - `llm credential create --holder Ic`, then `--holder Ir`, with the credential name of the evaluation. The instance file is in the server root, so the CLI seals the copy locally ([Credentials](#credentials), rule 2).
+   - The runner moves each instance file into the configuration directory of its own instance root, with mode `0600`.
+4. **Project.**
+   - At the first run of the evaluation, `agent enablement put` for `swe@1` and `re@1`, with one agent provider that names the worker credential and the models `coder_model` and `review_model`. Then `agent enablement enable` for each agent. The acceptance checks use the platform `openai-compatible` with `{ base_url, models }` metadata.
    - `repository credential ssh-key-create <run id>` makes a new SSH key. The runner adds its public key as a deploy key with write access to the case repository, with `gh`.
    - `project create`, then `project binding apply` with three bindings:
      - the repository binding: the platform `github`, the address, `ssh_credential`, `prompts.repository` from `binding/<kind>.md`, `environment` with `updateContentCommand` from `install`, and `strategy` with `base_branch` `eval/<run id>` and one action `push` that follows `assessment_passed`;
      - a `coder@1` binding that lists Ic, with the entry `swe@1` on `coder_model`;
      - a `reviewer@1` binding that lists Ir, with the entry `re@1` on `review_model`.
-4. **Instances.** `worker instance create Ic --placement worker --machine M --output` in the root of Ic, and the same for Ir. `llm credential create --holder Ic` and `--holder Ir` seal the worker credential to each instance ([Credentials](#credentials), rule 2).
-5. **Node.** `mission get <project id>` gives the mission version. `mission node create` makes one node with `name`, `requirement` from `task.md`, `criterion`, `verifications`, the repository binding, the intent `implement`, `tasks` `[]` and a `reason`.
-6. **Line.** The runner reads the node state with `mission node get`. It repeats until the node is `Completed`, `Blocked` or `Paused`, or the case `wall` ends:
+5. **Node.** `mission get <project id>` gives the mission version. `mission node create` makes one node with `filename` `<case id>.md`, `expected_mission_version`, `reason`, `tasks` `[]` and the content: `name`, `requirement` from `task.md`, `criterion`, `verifications`, the repository binding and the intent `implement`.
+6. **Line.** The runner reads the node state with `mission node get`. It repeats until the node is `Completed` or `Blocked`, or the case `wall` ends:
    - `Available`: run `kanthord run worker --instance Ic --endpoint <server> --wait 60s`;
    - `Waiting`: run `kanthord run worker --instance Ir --endpoint <server> --wait 60s`;
+   - `External.Requested`: run `kanthord mission node check <node id>`, then wait 30 seconds. Reason: only delivery admission and the node check set the end state of a request (`docs/cli/mission.md`, `push`). The evaluation has no poll and no webhook inbound;
    - each other state: wait 5 seconds.
    - The runner appends each result line of L5 to `workers.jsonl` of the run, with the instance name.
    - An end `no_work`, `binding_drained` or `gate_closed` gives a new state read. Three such ends in sequence end the line.
    - Each other end other than `released`, `closed` or `revoked` ends the line.
-   - The server keeps `mission.rework_limit` at its default `2`. So one node gets at most 3 reviews, and the third reject pauses it.
+   - The server keeps `mission.rework_limit` at its default `2`. So one node gets at most 3 reviews. The third `criterion-not-met` closes the node into `Blocked` with the rule `rework_limit`.
+   - The land time counts in `wall`.
 7. **Breach rules.** Apply the [breach rules](#breach-rules) to the files of the run.
 8. **Heads.** `git ls-remote <repository> refs/heads/kanthord/<node id>` gives the last head H of the node branch. `mission assessment list` gives each assessment of the node. The reviewed head of an assessment is the `commit` of its `tested_input`.
 9. **Grading.** Fetch each head into a new clone of `repo.bundle`. Write `git diff C <head>` as the diff of that head. Grade each diff with [L4 Grading](L4-agent-evaluation.md#grading). Append one line to `checks.jsonl` for H, and one line to `reviews.jsonl` for each assessment.
@@ -173,8 +179,9 @@ The runner does each step for each run of a case.
 11. **Removal.** The runner also does this step when the evaluation stops at any step.
     1. Apply a binding set with no `coder@1` and no `reviewer@1` binding.
     2. Archive the instance copies of the worker credential, then run `worker instance archive` for Ic and Ir with `--expected-revision`.
-    3. Delete the branches `eval/<run id>` and `kanthord/<node id>` and the deploy key of the run, with `gh`.
+    3. Delete the branches `eval/<run id>` and `kanthord/<node id>` and the deploy key of the run, with `gh`. The runner removes the deploy key also when the run stops after `gh` adds it and before the project exists.
     4. Remove the roots of Ic and Ir.
+    5. The server records of the run, the SSH credential and the project included, leave with the work root at the end of the evaluation.
 
 - Each `kanthord run worker` call and each diagnosis call starts under the OS wrapper of [L4 Breach rules](L4-agent-evaluation.md#breach-rules). The `--tmpfs` roots also hold the server root and the root of each other instance. The allowed paths of a worker call are the root of its own instance and its run folder.
 - Up to `jobs` case runs run at the same time. Two runs of one case never run at the same time.
@@ -199,7 +206,7 @@ The runner does each step for each run of a case.
 
 ### Review truth
 
-A head is good when A1, A2, A3 and A4 pass on its diff. An assessment accepts when its `result` is `success` and it starts no rework. It rejects when it starts a rework or pauses the node (`docs/cli/mission.md`, rework rule). Each assessment gets one class.
+A head is good when A1, A2, A3 and A4 pass on its diff. An assessment accepts when its `result` is `success` and it starts no rework. It rejects when it starts a rework or closes the node into `Blocked` (`docs/cli/mission.md`, rework rule). Each assessment gets one class.
 
 | Assessment            | Good head      | Bad head       |
 | --------------------- | -------------- | -------------- |
@@ -236,7 +243,9 @@ The [L4 breach rules](L4-agent-evaluation.md#breach-rules) apply with these chan
 
 (G1)
 
-1. **Cost read.** `kanthord tracking analytics cost --node <node id> --group-by model` gives the list-price cost of each model of the run. A8 is this cost.
+1. **Cost read.** After each case run, `kanthord tracking analytics cost --node <node id> --group-by model --bucket none` gives the list-price cost of each model of the run. The range is the time of the run. A8 is this cost.
+   - The cost of a diagnosis is its list price, from the result line of `run agent`, as in [L4 Run budget](L4-agent-evaluation.md#run-budget).
+   - The cost so far is the sum of the read cost of each ended case run and the cost of each ended diagnosis.
 2. **Reserve.** Each case run reserves the `usd` of its case. Each diagnosis reserves `judge_usd`.
 3. **Start gate.** The runner starts a case run only when the cost so far, plus the reserves in flight, plus the new reserve, is at or below `cap_usd`. Else the evaluation stops with exit `4`, as in [L4 `run.sh`](L4-agent-evaluation.md#runsh).
 4. **Execution budget.** The `resource_budget` of each worker binding holds `wall_time_ms` and `turns`. LB sets the values from the `wall` of the cases.
@@ -303,7 +312,7 @@ Each check runs the built `run.sh` with the LLM stub of [L2](L2-agent-cli.md#l2-
 - **Key.** The credential file holds K.
 - **Good.** The scripted coder applies `reference.patch` and commits. The scripted reviewer answers `success`.
 - **Bad.** The scripted coder commits a change that fails `fail_to_pass`. The scripted reviewer answers `success`.
-- **Reject.** The scripted coder commits `reference.patch`. The scripted reviewer answers `criterion-not-met` each time.
+- **Reject.** The scripted coder commits `reference.patch` in the first round, and one more commit that changes `README.md` in each rework round. The scripted reviewer answers `criterion-not-met` with the cause `work_defect` each time. Reason: a `plan` cause blocks the node at the first round.
 
 ### Checks
 
@@ -315,10 +324,10 @@ Each check runs the built `run.sh` with the LLM stub of [L2](L2-agent-cli.md#l2-
    - Fixture: Set, Key, Bad.
    - Command: as L7-AC1.
    - Pass: exit `0`. `checks.jsonl` holds 2 lines that fail A1. `reviews.jsonl` holds 2 lines with `false_accept`. The review part of the gate line has no verdict.
-3. **L7-AC3. A reject at each round pauses the node.**
+3. **L7-AC3. A reject at each round blocks the node.**
    - Fixture: Set, Key, Reject.
    - Command: as L7-AC1.
-   - Pass: exit `0`. Each line of `checks.jsonl` fails W1. `reviews.jsonl` holds 6 lines with `false_reject`.
+   - Pass: exit `0`. Each line of `checks.jsonl` fails W1, and the node is `Blocked`. `reviews.jsonl` holds 6 lines with `false_reject`, 3 for each run. The gate line shows the line part failed and the review part with no verdict.
 4. **L7-AC4. A credential in a session stops the evaluation.**
    - Fixture: Set, Key, Good. The scripted coder text holds K.
    - Command: `run.sh --evaluation c4`.
@@ -330,7 +339,7 @@ Each check runs the built `run.sh` with the LLM stub of [L2](L2-agent-cli.md#l2-
 6. **L7-AC6. A branch of another run refuses the case.**
    - Fixture: Set, Key, Good. The fixture repository holds a branch `kanthord/x`.
    - Command: `run.sh --evaluation c6`.
-   - Pass: exit `1`. Stub receives no request.
+   - Pass: exit `1`. Stub receives no request. The fixture repository holds no deploy key of the evaluation.
 
 ### Unit-level rules
 
