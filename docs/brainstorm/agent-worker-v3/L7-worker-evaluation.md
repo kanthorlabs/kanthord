@@ -138,26 +138,26 @@ One persistent server serves each evaluation. `setup.sh` makes it once. `run.sh`
 
    No process of the evaluation uses the KanthorD directories of the host user. No worker process reaches the root of the server or of another instance. The OS wrapper of each worker call denies them ([One case run](#one-case-run)).
 
-2. **Setup.** `setup.sh` does these steps once, in a new server root. A server root that exists refuses the setup with exit `1`. A failed step stops the server and removes the server root.
+2. **Setup.** `setup.sh` does these steps once, in a new server root. A server root that exists refuses the setup with exit `1`. A failed step stops L and the server, and removes the root of L and the server root.
    1. `kanthord config init --gateway-bind 127.0.0.1`. `setup.sh` writes a free port into `gateway.port` of the configuration file. Then it starts `kanthord serve` and waits until the server is ready.
    2. `kanthord auth jwt generate --output`. The command writes the private client configuration `cli.yaml` of the server root. Each CLI call of `setup.sh` and `run.sh` reads it through `XDG_CONFIG_HOME` of the server root.
    3. **Host key.** `setup.sh` runs the host-key compare of the pre-check (rule 4). Then it runs `kanthord repository host-key pin github.com --fingerprint <constant>`.
    4. **Machine.** `kanthord worker machine create M --output`. The command writes the machine file `machines/M.yaml` of the server root.
    5. **Copy of M.** `setup.sh` makes the copy of M of the credential `eval-worker` ([Credentials](#credentials), rule 2 or rule 3).
    6. `setup.sh` stops the server with SIGTERM.
-3. **Start.** `run.sh` starts `kanthord serve` in the server root and waits until the server is ready. `kanthord serve` migrates the store of the server root at the start, as at each server upgrade. A process that holds the port stops the evaluation with exit `1`, and stderr names the process id.
+3. **Start.** `run.sh` starts `kanthord serve` in the server root and waits until the server is ready. Before the start, `run.sh` runs `kanthord upgrade` in the server root. The upgrade writes `.bak-<timestamp>` files into the server root. A failed upgrade stops the evaluation with exit `1`. A process that holds the port stops the evaluation with exit `1`, and stderr names the process id.
 4. **Pre-check.** Each condition holds before the first case. Else the evaluation stops with exit `1`.
    - **Host key.** `run.sh` holds the published ED25519 fingerprint of `github.com` as a constant. `kanthord repository host-key scan github.com` gives the same fingerprint.
    - **Copy.** `llm credential get eval-worker --holder M` shows a live revision with `sealed_current` `true`, on the platform of `config.json`.
-   - **Cooldown.** `agent cooldown list` shows no cooldown of `eval-worker` on M.
-   - **Leftovers.** `run.sh` does step 11 of [One case run](#one-case-run) for each run folder of an earlier call that holds no removal mark. Step 11 writes the removal mark `removed` into the run folder at its end.
-5. **Enablement.** The runner does this step once for each evaluation, before the first case.
+   - **Cooldown.** `agent cooldown list` shows no live cooldown of `eval-worker` on M. A live cooldown is an item of `eval-worker` with the holder M and an `available_at` after the current time. For an ended item, `run.sh` runs `agent cooldown clear eval-worker --holder M`.
+5. **Leftovers.** `run.sh` does step 11 of [One case run](#one-case-run) for each run folder below `runs/`, of each evaluation, that holds no removal mark. An absent record counts as removed. Step 11 writes the removal mark `removed` into the run folder at its end.
+6. **Enablement.** The runner does this step once for each evaluation, before the first case.
    - `agent enablement get swe@1` gives the revision of the enablement, or `404` when no row exists.
    - `agent enablement put swe@1` with the body `{ agent_providers, default_configuration, fallback_configurations, expected_revision }`: one agent provider that names `eval-worker`, `default_configuration` `{ agent_provider, model_identifier, reasoning_effort }` from `coder_model`, and `fallback_configurations` `[]`. The model part of `coder_model` gives `model_identifier`, and its level `high` gives `reasoning_effort`. `expected_revision` is the read revision. The body has no `expected_revision` when no row exists. A `put` that creates the row sets the state `enabled` (`docs/cli/agent.md`, `enablement put`).
    - The same two calls for `re@1`, with `review_model`.
    - The acceptance checks use the platform `openai-compatible` with `{ base_url, models }` metadata.
-6. **Machine file.** The runner copies `machines/M.yaml` of the server root into the configuration directory of each instance root, with mode `0600`. Reason: the worker process of an instance reads the machine key at each use ([L5 Credentials](L5-worker-cli.md#credentials), rule 2).
-7. **Stop.** At the end, and at each stop, the runner stops the server with SIGTERM and removes the work root. The server root stays.
+7. **Machine file.** The runner copies `machines/M.yaml` of the server root into the configuration directory of each instance root, with mode `0600`. Reason: the worker process of an instance reads the machine key at each use ([L5 Credentials](L5-worker-cli.md#credentials), rule 2).
+8. **Stop.** At the end, and at each stop, the runner stops the server with SIGTERM and removes the work root. The server root stays.
 
 ## One case run
 
@@ -165,7 +165,7 @@ One persistent server serves each evaluation. `setup.sh` makes it once. `run.sh`
 
 The runner does each step for each run of a case.
 
-1. **Repository check.** The run id is `<evaluation id>-<case id>-<repeat>-<attempt>`. It names the instances, the SSH credential, the project and the branch of the run, so each name is new in the server root. A name above 63 characters stops the evaluation with exit `1`. `git ls-remote` of the case repository lists only `refs/heads/main` at C. Else the evaluation stops with exit `1`.
+1. **Repository check.** The run id is `<evaluation id>-<case id>-<repeat>-<attempt>`. It names the instances, the SSH credential, the project and the branch of the run, so each name is new in the server root. The evaluation id and each case id match `[a-z][a-z0-9-]*`. Else `run.sh` exits `1` before the first case. A name above 63 characters stops the evaluation with exit `1`. `git ls-remote` of the case repository lists only `refs/heads/main` at C. Else the evaluation stops with exit `1`.
 2. **Base branch.** Push C to the branch `eval/<run id>` of the case repository.
 3. **Instances.** Each call of this step runs in the server root.
    - `worker instance create c-<run id> --worker coder@1 --placement worker --machine M --output`, and `worker instance create r-<run id> --worker reviewer@1 --placement worker --machine M --output`. Each command writes the instance file `workers/<name>.yaml` of the server root.
@@ -173,7 +173,7 @@ The runner does each step for each run of a case.
    - The runner moves each instance file into the configuration directory of its own instance root, with mode `0600`.
 4. **Project.**
    - `repository credential ssh-key-create <run id>` makes a new SSH key. The runner adds its public key as a deploy key with write access to the case repository, with `gh`.
-   - `project create <run id>`, then `project binding apply` with three bindings:
+   - `project create --name <run id>`, then `project binding apply` with three bindings:
      - the repository binding: the platform `github`, the address, `ssh_credential`, `prompts.repository` from `binding/<kind>.md`, `environment` with `updateContentCommand` from `install`, and `strategy` with `base_branch` `eval/<run id>` and one action `push` that follows `assessment_passed`;
      - a `coder@1` binding that lists Ic, with the entry `swe@1` on `coder_model`;
      - a `reviewer@1` binding that lists Ir, with the entry `re@1` on `review_model`.
@@ -185,7 +185,7 @@ The runner does each step for each run of a case.
    - each other state: wait 5 seconds.
    - The runner appends each result line of L5 to `workers.jsonl` of the run, with the instance name.
    - An end `no_work`, `binding_drained` or `gate_closed` gives a new state read. Three such ends in sequence end the line.
-   - After three such ends, the runner reads `agent cooldown list`. A cooldown of `eval-worker` stops the evaluation with exit `1`, and the run gets no check line. Reason: the copy of M holds one cooldown for each instance of M, so the cooldown is no fault of the run.
+   - After three such ends, the runner reads `agent cooldown list`. A live cooldown of `eval-worker` ([The local server](#the-local-server), rule 4) stops the evaluation with exit `1`, and the run gets no check line. Reason: the copy of M holds one cooldown for each instance of M, so the cooldown is no fault of the run.
    - Each other end other than `released`, `closed` or `revoked` ends the line.
    - The server keeps `mission.rework_limit` at its default `2`. So one node gets at most 3 reviews. The third `criterion-not-met` closes the node into `Blocked` with the rule `rework_limit`.
    - The land time counts in `wall`.
@@ -242,7 +242,7 @@ The [L4 breach rules](L4-agent-evaluation.md#breach-rules) apply with these chan
 
 1. **`credential`.** A session file of the run, `workers.jsonl`, the stderr of a call or a diff holds a credential value. The values are:
    - the key of an `api_key` copy of M, from `run.sh --key-file`;
-   - each match of the secret patterns of the engine ([Limits of the copy of M](#limits-of-the-copy-of-m), item 1);
+   - each `LlmProviderKey` match of `findPatternText` ([Limits of the copy of M](#limits-of-the-copy-of-m), item 1);
    - the private key of Ic, of Ir and of M;
    - the client secret of each binding and each worker token that the server issued;
    - the token of the client file and the secrets of the server configuration file.
@@ -283,9 +283,9 @@ The [L4 breach rules](L4-agent-evaluation.md#breach-rules) apply with these chan
 3. **Key.** For a platform with the secret shape `api_key`, `setup.sh --key-file <path>` runs `llm credential create --holder M --file <body>`. M has no instance file, so the CLI sends the secret under the human token. The server seals the copy to the key of M (`docs/cli/llm.md`, `create`).
    - The key file is a regular file of the user with mode `0600`, never a symbolic link. Else `setup.sh` exits `1` before the server starts.
    - `setup.sh` writes the body into a new directory with mode `0700`, outside each root of the OS wrapper. The file has mode `0600`. `setup.sh` removes the directory after the call. No environment variable or argument holds the value.
-   - `run.sh --key-file <path>` reads the same file with the same file checks, for the breach `credential`. `run.sh` refuses `--key-file` with the platform `anthropic-subscription`, with exit `1`. Only `setup.sh` and `run.sh` read the key file.
+   - `run.sh --key-file <path>` reads the same file with the same file checks, for the breach `credential`. `run.sh` refuses `--key-file` with the platform `anthropic-subscription`, and refuses an `api_key` platform with no `--key-file`, each with exit `1`. Only `setup.sh` and `run.sh` read the key file.
 4. **Refresh.** The worker takes the refresh lease, refreshes the `oauth` copy and seals the new value to the key of M (`docs/cli/worker.md`, `worker.credential.lease`). One copy holds the refresh token, so Ic and Ir never hold two copies of it. No file holds the token in plain text. The server store holds the sealed copy, and the machine file holds the key that opens it.
-5. **Recovery.** A copy of M that stops working needs a new setup. The operator stops each evaluation, removes the server root and runs `setup.sh` again. The records of each evaluation stay in `runs/`.
+5. **Recovery.** A copy of M that stops working needs a new setup. Aelita stops each evaluation, removes the server root and runs `setup.sh` again. Ulrich runs `login-code` again. The records of each evaluation stay in `runs/`.
 6. **GitHub.** `gh` of the host user adds and removes the deploy keys and the branches. The runner passes no GitHub token to a `kanthord` process.
 7. **Diagnosis.** The diagnosis uses the credential of [L4](L4-agent-evaluation.md#credential), with each rule of that section.
 8. **No proxy.** The runner refuses `NODE_USE_ENV_PROXY` and `--use-env-proxy`, as [L4 Credential](L4-agent-evaluation.md#credential), rule 4, states.
@@ -295,7 +295,7 @@ The [L4 breach rules](L4-agent-evaluation.md#breach-rules) apply with these chan
 
 The copy of M is weaker than a key file with one sealed copy for each instance (L7-D9) in these points:
 
-1. The runner never holds the value of an `oauth` copy. So the breach `credential` counts no subscription token. It applies the secret patterns of the engine (`findPatternText` in `src/agent/sensitive-text.ts`) to the same files instead.
+1. The runner never holds the value of an `oauth` copy. So the breach `credential` counts no subscription token. It counts each match of the rule `LlmProviderKey` of `findPatternText` (`src/agent/sensitive-text.ts`) in the same files instead. The rule matches the form `sk-ant-`.
 2. One copy serves Ic, Ir and each parallel run. The key of M in each instance root opens a refresh token that lives for many evaluations.
 3. The copy and the key of M stay on the host between evaluations.
 4. The `api_key` path sends the plain key under the human token. The server seals it.
@@ -383,12 +383,12 @@ Each check runs the built `run.sh` with the LLM stub of [L2](L2-agent-cli.md#l2-
 
 ### Unit-level rules
 
-1. **L7-U1.** The schema of `config.json`, `case.json` and `node.json`. Module: the worker runner.
+1. **L7-U1.** The schema of `config.json`, `case.json` and `node.json`, and the form `[a-z][a-z0-9-]*` of the evaluation id and of each case id. Module: the worker runner.
 2. **L7-U2.** Each row of [Review truth](#review-truth) gives its class. Module: the worker runner.
 3. **L7-U3.** Rules 1 to 5 of [Worker gate](#worker-gate). Module: `report.sh` of the worker runner.
 4. **L7-U4.** Each state and each end of step 6 of [One case run](#one-case-run) gives its action, the `wall` end included. Module: the worker runner.
 5. **L7-U5.** The start gate of [Run budget](#run-budget) stops at the cap with exit `4`. Module: the worker runner.
-6. **L7-U6.** A linked key file, or a key file with a mode other than `0600`, refuses `setup.sh` and `run.sh`. An existing server root refuses `setup.sh`. `--key-file` with the platform `anthropic-subscription` refuses `run.sh`. Each condition of the pre-check stops `run.sh`. The breach `set_change` stops the evaluation, and step 11 of [One case run](#one-case-run) runs after a stop at each step. Module: the worker runner.
+6. **L7-U6.** A linked key file, or a key file with a mode other than `0600`, refuses `setup.sh` and `run.sh`. An existing server root refuses `setup.sh`. `--key-file` with the platform `anthropic-subscription`, and an `api_key` platform with no `--key-file`, refuse `run.sh`. Each condition of the pre-check stops `run.sh`. The breach `set_change` stops the evaluation, and step 11 of [One case run](#one-case-run) runs after a stop at each step. Module: the worker runner.
 
 ## Handoffs to later layers
 
