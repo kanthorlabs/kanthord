@@ -1,6 +1,6 @@
 # L6: The worker
 
-Status: `draft`.
+Status: `reviewed`.
 
 Back to the [index](index.md). The terms follow the [glossary](index.md#glossary). [L1](L1-model.md) is the model that this page satisfies. [L3](L3-agent.md) is the agent contract that the worker calls. [L5](L5-worker-cli.md) is the worker CLI that this page serves. Each KanthorD path starts at `engine/`. The code of today is engine `43438314`.
 
