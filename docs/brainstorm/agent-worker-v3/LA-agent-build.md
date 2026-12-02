@@ -271,6 +271,12 @@ Only Ulrich can do these actions: give the entry of step 4.2; provision the `ant
     - [LA-D19](#decisions) applies to each target aspect.
     - The noise rule of [LA-D26](#decisions) stays.
     - The set `ae7f42d` and its A/A pair `s2-b9` and `s2-b10` are not the parent of any iteration.
+28. **LA-D28.** Stage 2 starts its iterations on the set commit `3506c6c` (Ulrich, 2026-12-02). Three set fixes of the todoapp base for d01 to d05 follow `81b5050` ([LA-D17](#decisions)): the shutdown race (`fdae391`), the retry of a child start on `EADDRINUSE` in the tests (`72ca9f1`), and the login timing test on process CPU time (`ed39ec7`, `3506c6c`). The base of d01 to d05 is `7cc101a`. Constraint:
+    - A test that fails only under load is a defect. The set author finds its root cause and fixes it before a baseline (Ulrich, 2026-12-02).
+    - The baseline of [LA-D17](#decisions) runs twice: `s2-b15`, then `s2-b16` with `--replicate s2-b15`, on an idle host. The set `3506c6c` gets no A/A pair.
+    - The first parent of the first iteration is `s2-b15`, and the second parent is `s2-b16`. This replaces the parents `s2-b11` and `s2-b12` of [LA-D27](#decisions).
+    - The evaluation `s2-b13` is void. It started on `fdae391` before the port fix and stopped after 42 seconds.
+    - Each other constraint of [LA-D27](#decisions) stays.
 
 ## Open questions for Ulrich
 
