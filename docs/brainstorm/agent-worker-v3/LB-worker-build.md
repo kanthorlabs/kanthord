@@ -195,7 +195,7 @@ The gate runs on the engine `feature/worker-v3` after LB4 PR 2 and the set build
 
 ### Gate step B.3. The worker evaluation
 
-1. Ulrich provisions the 8 case repositories. Aelita runs `scripts/evaluation/worker/setup.sh` once, and Ulrich gives the login code ([L7 Credentials](L7-worker-evaluation.md#credentials), rule 2). A later evaluation reuses the server root.
+1. Ulrich provisions the 8 case repositories. Aelita runs `scripts/evaluation/worker/setup.sh` once. Ulrich opens the login address and runs `login-code` ([L7 Credentials](L7-worker-evaluation.md#credentials), rule 2). A later evaluation reuses the server root.
 2. Command: `scripts/evaluation/worker/run.sh --evaluation w-<k>`, then `report.sh --evaluation w-<k>`.
 3. Pass: the gate line of the report gives the pass of [L7 Worker gate](L7-worker-evaluation.md#worker-gate).
 4. A failed gate gives findings. LB adds a fix pull request for each finding to the sub-layer that owns the code, then runs steps B.1 to B.3 again with the next `k`.
@@ -205,7 +205,7 @@ The gate runs on the engine `feature/worker-v3` after LB4 PR 2 and the set build
 1. The engine `feature/worker-v3` merges into the engine `main` through one pull request.
 2. The root `feature/worker-v3` moves the pointer and merges into the root `main`.
 
-Only Ulrich can do these actions: give the login code of `setup.sh`; approve each case of the worker set; provision the case repositories and the fixture repository; raise `cap_usd`; decide after a gate with no verdict.
+Only Ulrich can do these actions: run `login-code` for `setup.sh`; approve each case of the worker set; provision the case repositories and the fixture repository; raise `cap_usd`; decide after a gate with no verdict.
 
 ## Handoffs to later layers
 
