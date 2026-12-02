@@ -1,6 +1,6 @@
 # The worker build plan
 
-Status: `draft`. Base: engine `main` after the agent gate.
+Status: `reviewed`. Base: engine `main` after the agent gate.
 
 Back to the [index](index.md). The terms follow the [glossary](index.md#glossary). LB builds [L5](L5-worker-cli.md), [L6](L6-worker.md) and [L7](L7-worker-evaluation.md). [LA](LA-agent-build.md) is the build plan that comes before it. Each KanthorD path starts at `engine/`. The code of today is engine `43438314`.
 
@@ -19,7 +19,7 @@ LB is a build plan. It holds no acceptance check of its own ([index](index.md#re
 (G1)
 
 - LB starts after the agent gate passes ([index](index.md#round-order), step 4). The kept prompt changes of the agent evaluation are in the engine `main` first ([LA gate step 4.3](LA-agent-build.md#gate-step-43-the-agent-evaluation), item 6).
-- The base of LB is the engine `main` commit after that merge. The design pages cite the engine at `43438314`. LB1 PR 1 checks each cited line again at the base.
+- The base of LB is the engine `main` commit after that merge and after the pull request of [CI trigger](#ci-trigger). The design pages cite the engine at `43438314`. LB1 PR 1 checks each cited line again at the base.
 - Today the worker opens each session through `agentPort` (`src/worker/unit/agent-port.ts`) and `openSessionRuntime` (`src/agent/agent-session.ts:256`). No `run worker` exists. No worker evaluation runner exists.
 
 ## How each pull request ships
@@ -71,15 +71,15 @@ Each pull request adds one part of [L6 Contract additions](L6-worker.md#contract
 
 ### LB2 Worker on the contract
 
-| PR   | Change                                                                                                                                                                                                                                                          | Rules and checks                                      |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| PR 1 | [Worker instructions](L6-worker.md#worker-instructions): `role_prompt`, the `PromptPart` value `coding`, and the templates `framing-worker` and `framing-reviewer` with the protocol text. The PR changes no file of `static/prompt/role/` and no old Role file | L6-U8; L3-U3                                          |
-| PR 2 | [Child environment](L6-worker.md#child-environment), [Roots](L6-worker.md#roots) and the places of [Tool sandbox](L6-worker.md#tool-sandbox). See the PR 2 items                                                                                                | L6-U9, L6-U10; `chain-golden.txt`                     |
-| PR 3 | The arguments of a `container` instance for the tool sandbox. See [Container arguments](#container-arguments)                                                                                                                                                   | `container-live.test.ts` on the evaluation host       |
-| PR 4 | The switch: [the port `agent.open`](L6-worker.md#the-port-agentopen) calls `openAgent`. See the PR 4 items                                                                                                                                                      | L6-U2, L6-U7; L1 U13, worker part; `chain-golden.txt` |
-| PR 5 | `WorkerTool` is the one constant of the worker tool names. The PR removes `HostTool`                                                                                                                                                                            | L6-U1                                                 |
-| PR 6 | The removal: the PR deletes `src/worker/unit/agent-port.ts`, `openSessionRuntime` and its test                                                                                                                                                                  | The worker checks of today                            |
-| PR 7 | The PR moves the repository fixture to a shared test-support module, and adds the check of the full-entry read                                                                                                                                                  | L6-AC1                                                |
+| PR   | Change                                                                                                                                                                                                                                                          | Rules and checks                                                                                                                          |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| PR 1 | [Worker instructions](L6-worker.md#worker-instructions): `role_prompt`, the `PromptPart` value `coding`, and the templates `framing-worker` and `framing-reviewer` with the protocol text. The PR changes no file of `static/prompt/role/` and no old Role file | L6-U8; L3-U3                                                                                                                              |
+| PR 2 | [Child environment](L6-worker.md#child-environment), [Roots](L6-worker.md#roots) and the places of [Tool sandbox](L6-worker.md#tool-sandbox). See the PR 2 items                                                                                                | L6-U9, L6-U10; `chain-golden.txt`                                                                                                         |
+| PR 3 | The arguments of a `container` instance for the tool sandbox. See [Container arguments](#container-arguments)                                                                                                                                                   | `container-live.test.ts` on the evaluation host                                                                                           |
+| PR 4 | The switch: [the port `agent.open`](L6-worker.md#the-port-agentopen) calls `openAgent`. See the PR 4 items                                                                                                                                                      | L6-U2, L6-U7; L1 U13, worker part; `chain-golden.txt`; the copy write and the read of the copy in `src/worker/unit/session-store.test.ts` |
+| PR 5 | `WorkerTool` is the one constant of the worker tool names. The PR removes `HostTool`                                                                                                                                                                            | L6-U1                                                                                                                                     |
+| PR 6 | The removal: the PR deletes `src/worker/unit/agent-port.ts`, `openSessionRuntime` and its test                                                                                                                                                                  | The worker checks of today                                                                                                                |
+| PR 7 | The PR moves the repository fixture to a shared test-support module, and adds the check of the full-entry read                                                                                                                                                  | L6-AC1                                                                                                                                    |
 
 - **PR 2 items.**
   - The scratch `HOME` and `TMPDIR`, and `FIXED_GIT_ENV` in `src/agent/environment.ts`.
@@ -100,7 +100,7 @@ Each pull request adds one part of [L6 Contract additions](L6-worker.md#contract
 #### Container arguments
 
 - Today a `container` instance runs with `--cap-drop=ALL`, `--security-opt=no-new-privileges` and `--read-only` (`src/apps/server/container-runtime.ts`). `bwrap` of the tool sandbox runs `--unshare-pid --proc /proc` (`src/agent/tool-sandbox.ts`). It needs the user namespace calls, `mount`, `umount2` and `pivot_root`. The image needs `bwrap`.
-- PR 3 is a measured pull request. It runs `container-live.test.ts` with the start probe of the tool sandbox on the evaluation host, with rootless Podman. It names each argument that the probe needs, and it adds only those arguments.
+- PR 3 is a measured pull request. It runs `container-live.test.ts` with the start probe of the tool sandbox on the evaluation host, with rootless Podman. It names each argument that the probe needs, and it adds only those arguments. It also names the test image with `bwrap` and its build command.
 - A Docker `container` instance refuses each session with the probe failure until a measured pull request names its arguments.
 - **Limits.** No argument adds `--privileged`, `CAP_SYS_ADMIN`, `seccomp=unconfined` or `apparmor=unconfined`. A seccomp profile is the default profile of the runtime plus the calls that the probe needs. `docs/cli/worker.md` states the image requirement for `bwrap`.
 - When the probe cannot pass within the limits, a `container` instance refuses each session with `tool_sandbox: the sandbox probe failed` ([L6 Tool sandbox](L6-worker.md#tool-sandbox), rule 4). PR 3 then records the measured result in `HANDOFF.md` and in `docs/cli/worker.md`, and PR 4 ships with that refusal.
@@ -184,7 +184,7 @@ The gate runs on the engine `feature/worker-v3` after LB4 PR 2 and the set build
 
 1. Command: `pnpm run verify` in `engine`. Then run `gh workflow run ci --ref feature/worker-v3` and read that run. The event `workflow_dispatch` passes `--full` to `scripts/suite-pass.mjs`.
 2. Pass: `pnpm run verify` exits `0`. The jobs `check`, `e2e` and `agent-e2e` pass. The test log lists each of these ids as passed, and none as skipped: L1 AC18; L5-AC1 to AC6; L6-AC1 to AC4; L4-AC1 to AC12.
-3. Command: `KANTHORD_TEST_CONTAINER_IMAGE=<image> pnpm run test:container` on the evaluation host. Pass: exit `0`, and the test log shows the start probe of the tool sandbox as passed, or as the refusal of [Container arguments](#container-arguments).
+3. Command: `KANTHORD_TEST_CONTAINER_IMAGE=<the test image of LB2 PR 3> pnpm run test:container` on the evaluation host. Pass: exit `0`, and the test log shows the start probe of the tool sandbox as passed, or as the refusal of [Container arguments](#container-arguments).
 
 ### Gate step B.2. The L7 checks
 
