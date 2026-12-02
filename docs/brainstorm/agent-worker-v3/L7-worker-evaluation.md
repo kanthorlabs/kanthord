@@ -156,7 +156,7 @@ The runner does each step for each run of a case.
    - The runner moves each instance file into the configuration directory of its own instance root, with mode `0600`.
 4. **Project.**
    - **Enablement.** The runner does this item once for each evaluation, under a lock of the runner. The first run that reaches this item does it, and each other run waits until it ends. Reason: the credential of the evaluation exists only after the first copy, and two `put` calls conflict.
-     - `agent enablement put swe@1` with the body `{ agent_providers, default_configuration, fallback_configurations }`: one agent provider that names the worker credential, `default_configuration` with `coder_model`, and `fallback_configurations` `[]`.
+     - `agent enablement put swe@1` with the body `{ agent_providers, default_configuration, fallback_configurations }`: one agent provider that names the worker credential, `default_configuration` `{ agent_provider, model_identifier, reasoning_effort }` from `coder_model`, and `fallback_configurations` `[]`. The model part of `coder_model` gives `model_identifier`, and its level `high` gives `reasoning_effort`.
      - `agent enablement put re@1` with the same body and `review_model`.
      - The body has no `expected_revision`, because the agent holds no enablement row. A `put` that creates the row sets the state `enabled` (`docs/cli/agent.md`, `enablement put`).
      - The acceptance checks use the platform `openai-compatible` with `{ base_url, models }` metadata.
