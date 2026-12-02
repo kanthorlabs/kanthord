@@ -1,0 +1,298 @@
+# L7: The worker evaluation
+
+Status: `draft`.
+
+Back to the [index](index.md). The terms follow the [glossary](index.md#glossary). [L1](L1-model.md) is the model. [L4](L4-agent-evaluation.md) is the agent evaluation that this page extends to the worker. [L5](L5-worker-cli.md) is the worker CLI that this page runs. [L6](L6-worker.md) is the worker that it measures. Each KanthorD path starts at `engine/`. The code of today is engine `43438314`.
+
+## Goals
+
+1. **G1.** `coder@1` and `reviewer@1` reach fixed goals on a worker set, against a local KanthorD server, through `kanthord run worker` only.
+2. **G2.** Scripted checks decide each pass, as in [L4](L4-agent-evaluation.md#goals). The Opus diagnosis explains the failures and never decides a pass.
+3. **G3.** Each review verdict of `reviewer@1` gets a scripted truth from the hidden checks of the head that it reviewed.
+4. **G4.** The worker set replaces `~/kanthord-evalset/worker-v2/`. It shares no task with the agent evaluation set.
+5. **G5.** Each credential rule of L4 and L5 holds for each run. No credential value enters a case, a record or a report.
+6. **G6.** Each public behavior of L7 is an end-to-end acceptance check or a unit-level rule with its owning module ([index](index.md#reading-order)).
+
+## Evaluation of the direction
+
+(G1, G4)
+
+### R5. The worker CLI runs `coder@1` against a KanthorD server (fits)
+
+- **Direction.** Ulrich, 2026-11-21: the worker CLI `kanthord run worker` runs `coder@1` against a KanthorD server. Ulrich, 2026-12-02: `reviewer@1` runs `re@1` on `anthropic/claude-sonnet-5-5:high`.
+- **Verdict.** Fits.
+- **Fit rule.**
+  1. Each case runs the whole line of one node: the `implement` executions of `coder@1` and the evaluation executions of `reviewer@1`, until the node closes.
+  2. The grading of L4 decides the pass on the last head of the node branch.
+  3. The same hidden checks give the truth of each review.
+
+## Placement in the round
+
+(G1)
+
+- L7 is a caller of `kanthord run worker` and of the public CLI reads. It adds no engine command and no server route.
+- The evaluation runs at the worker gate of LB, after the agent gate passes.
+- L7 has no prompt iteration. A failed worker gate gives findings, and LB adds a fix step for each finding.
+
+## Model
+
+(G1)
+
+| Use                    | Model                              | Catalog entry                              | List price per MTok (input, output, cache read)            | Credential                                                      |
+| ---------------------- | ---------------------------------- | ------------------------------------------ | ---------------------------------------------------------- | --------------------------------------------------------------- |
+| `swe@1` of `coder@1`   | `anthropic/claude-haiku-5-5:high`  | `anthropic.json`, `chat:claude-haiku-5-5`  | 0.10, 0.50, 0.01; above 100k input tokens 0.50, 2.50, 0.05 | `anthropic` `api_key`, sealed to I                              |
+| `re@1` of `reviewer@1` | `anthropic/claude-sonnet-5-5:high` | `anthropic.json`, `chat:claude-sonnet-5-5` | 2, 10, 0.2                                                 | `anthropic` `api_key`, sealed to I                              |
+| Diagnosis              | `anthropic/claude-opus-5-5:high`   | `anthropic.json`, `chat:claude-opus-5-5`   | 4, 20, 0.2                                                 | The `auth.json` file of [L4](L4-agent-evaluation.md#credential) |
+
+- The price facts come from `@earendil-works/pi-ai` `1.1.0`, `dist/providers/data/anthropic.json`.
+- The worker runs only with a credential from the handover ([L5 Credentials](L5-worker-cli.md#credentials)). An instance copy accepts only an `api_key` secret at a local seal ([`docs/cli/llm.md`, Instance copies](https://github.com/kanthorlabs/kanthord/blob/main/engine/docs/cli/llm.md#instance-copies)). So the worker models use the platform `anthropic` with an API key, not the `oauth` entry of the diagnosis.
+
+## Worker set
+
+(G4, G5)
+
+### Location
+
+The set is a git repository at `<data directory>/evaluation/worker/`. It is no part of the engine repository.
+
+| Path                | Content                                                                        |
+| ------------------- | ------------------------------------------------------------------------------ |
+| `config.json`       | The [configuration](#configuration). The `.gitignore` of the set names it      |
+| `binding/<kind>.md` | The kind prompt of each kind, as in [L4 Stages](L4-agent-evaluation.md#stages) |
+| `cases/<id>/`       | One [case folder](#case-folder) for each case                                  |
+
+### Case folder
+
+A case folder holds the files of an [L4 case folder](L4-agent-evaluation.md#case-folder) and one more file.
+
+| File                                           | Content                                                                                                                                                                                                                                         |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `case.json`                                    | The keys of L4, `repository` and `install`. `repository` is the address `git@github.com:<owner>/<name>.git` of the case repository. `install` is the dependency install command of the repository, for example `pnpm install --frozen-lockfile` |
+| `node.json`                                    | `title` and `criterion` of the `implement` node. `criterion` is the one criterion text of the node                                                                                                                                              |
+| `repo.bundle`, `setup.sh`, `task.md`, `check/` | As in L4. `task.md` is the description of the node. `setup.sh` serves only the grading clones                                                                                                                                                   |
+
+- The case repository is a private GitHub repository of kanthorlabs, one for each case. Its default branch `main` holds the commit C of `commit`, and it holds no other branch between two runs.
+- Reason for one repository for each case: the worker pushes the node branch to the case repository. A branch of another run of the same case repository would give that solution to the agent.
+- Reason for GitHub: a repository binding accepts only an SSH host of its platform (`ADDRESS_HOST_PATTERN` and `isPlatformSshHost` in `src/repository/index.ts` and `src/repository/platform.ts`).
+- `install` is the `updateContentCommand` of the stored environment of the repository binding. For a binding that lists no `container` instance, only `updateContentCommand` and `postCreateCommand` apply (`docs/cli/project.md`, Binding environment). The worker runs it in its clone, with the network. Reason: `setup.sh` reads the case folder, and no worker process reaches the case folder.
+- The kind prompt is `prompts.repository` of the repository binding.
+
+### Cases
+
+| Cases | Kinds                     | Repeats |
+| ----- | ------------------------- | ------- |
+| 8     | 4 `backend`, 4 `frontend` | 2       |
+
+- The `backend` cases use the todoapp repository, and the `frontend` cases use the Taskboard fixture, as in [L4](L4-agent-evaluation.md#dev-and-held-out-sets).
+- **No shared task.** A case of the worker set shares no task with a dev case or a held-out case of the agent evaluation set. The blind overlap sub-agent of [LA-D25](LA-agent-build.md#decisions) reads the held-out set and gives only the overlap lines.
+- **No Worker V2 seed.** The set takes no file of `~/kanthord-evalset/worker-v2/`. Reason: a `seed.json` holds `effective_configuration.credential` ([L4 Content rules](L4-agent-evaluation.md#content-rules), rule 1). That folder does not exist on the host today.
+- Each [L4 content rule](L4-agent-evaluation.md#content-rules) applies to each case. Rule 9 also covers `node.json`: the criterion follows from `task.md`.
+- The set has no held-out part. Reason: L7 has no prompt iteration, so no change can fit a case.
+
+### Configuration
+
+`config.json` holds exactly these keys.
+
+| Key            | Value                                                                                       | Question it answers                                 |
+| -------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `cap_usd`      | A number above 0. The start value is `40`                                                   | How much can one evaluation spend?                  |
+| `base_model`   | The value of the L4 configuration                                                           | Which price list measures the spend?                |
+| `coder_model`  | The `--model` form of L2. The value is `anthropic/claude-haiku-5-5:high`                    | Which model runs `swe@1`?                           |
+| `review_model` | The `--model` form of L2. The value is `anthropic/claude-sonnet-5-5:high`                   | Which model runs `re@1`?                            |
+| `judge_model`  | The `--model` form of L2. The value is `anthropic/claude-opus-5-5:high`                     | Which model writes the diagnosis?                   |
+| `judge_usd`    | A cost budget in base dollars. The start value is `0.2usd`                                  | How much can one diagnosis spend?                   |
+| `platform`     | An LLM platform with the secret shape `api_key`. The value is `anthropic`                   | Which custody platform holds the worker credential? |
+| `metadata`     | The metadata of `platform`. The value is `null`                                             | Which metadata does the credential record hold?     |
+| `repeats`      | An integer of at least 2. The start value is `2`                                            | How many runs does each case get in one evaluation? |
+| `gate_share`   | A number above 0 and at most 1. The start value is the `gate_share` of the L4 configuration | Which share of runs must pass at the worker gate?   |
+
+- `cap_usd`, `judge_usd` and `gate_share` are hypotheses. The report shows the measured spend.
+- `run.sh` copies `repeats` and `gate_share` into `iteration.json` at the first call of an evaluation.
+- The refusals and the price read of [L4 Configuration](L4-agent-evaluation.md#configuration) apply. The acceptance checks set `platform` `openai-compatible` with the base URL of the LLM stub.
+
+## The local server
+
+(G1, G5)
+
+One evaluation runs one KanthorD server. The runner starts it before the first case and stops it after the last case.
+
+1. **Directories.** The runner makes the work root of the evaluation with mode `0700`. The server, each CLI call and each worker process get `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_STATE_HOME` below the work root. No process of the evaluation uses the KanthorD directories of the host user.
+2. **Start.** The runner runs `kanthord config init --gateway-bind 127.0.0.1:<free port>`, then starts `kanthord serve`. It waits until the server is ready.
+3. **Operator token.** The runner writes the operator token with `kanthord auth jwt generate --output <file>`, with mode `0600` below the work root. Only the CLI calls of the runner read it. No worker process and no agent session gets it.
+4. **Repository credential.** The runner creates one SSH credential on the server with a generated key. It adds the public key as a deploy key with write access to each case repository, with `gh`. It removes each deploy key at the end of the evaluation, also after a stop.
+5. **Stop.** The runner stops the server with SIGTERM, and removes the work root.
+
+## One case run
+
+(G1, G2, G3)
+
+The runner does each step for each run of a case.
+
+1. **Repository check.** `git ls-remote` of the case repository lists only `refs/heads/main` at C. Else the evaluation stops with exit `1`.
+2. **Base branch.** Push C to the branch `eval/<run id>` of the case repository.
+3. **Project.** `project create`, then `project binding apply` with three bindings:
+   - the repository binding: the address, the base branch `eval/<run id>`, the SSH credential, `prompts.repository` from `binding/<kind>.md`, and `environment` with `updateContentCommand` from `install`;
+   - a `coder@1` binding that lists a new instance Ic, with the entry `swe@1` on `coder_model`;
+   - a `reviewer@1` binding that lists a new instance Ir, with the entry `re@1` on `review_model`.
+4. **Instances.** `worker instance create` for Ic and Ir, as instance files with mode `0600`. `llm credential create --holder Ic` and `--holder Ir` seal the worker credential to each instance. The secret reaches the CLI only on stdin.
+5. **Node.** `mission node create` makes one `implement` node with `title` and the description `task.md`. `mission criterion set` sets `criterion`.
+6. **Line.** The runner reads the node state, and repeats until the node is `Completed` or `Blocked`, or the case `wall` ends:
+   - `Available`: run `kanthord run worker --instance Ic --endpoint <server> --wait 60s`;
+   - `Waiting`: run `kanthord run worker --instance Ir --endpoint <server> --wait 60s`;
+   - each other state: wait 5 seconds.
+
+   The runner appends each result line of L5 to `workers.jsonl` of the run, with the instance name. An end other than `released`, `closed` or `revoked` ends the line of the run.
+
+7. **Breach rules.** Apply the [breach rules](#breach-rules) to the files of the run.
+8. **Heads.** Read the last head H of the node branch with `git ls-remote <repository> refs/heads/kanthord/<node id>`. Read each assessment of the node with `mission assessment list`, and the head that each assessment reviewed from its evidence.
+9. **Grading.** Fetch each head into a new clone of `repo.bundle`. Write `git diff C <head>` as the diff of that head. Grade each diff with [L4 Grading](L4-agent-evaluation.md#grading). Append one line to `checks.jsonl` for H, and one line to `reviews.jsonl` for each assessment.
+10. **Diagnosis.** Run the [diagnosis](#diagnosis) of the run.
+11. **Removal.** Delete the branches `eval/<run id>` and `kanthord/<node id>` of the case repository. Run `worker instance archive` for Ic and Ir. Remove the work folders of the run. The runner also does this step when the evaluation stops at any step.
+
+- Each `kanthord run worker` call and each diagnosis call starts under the OS wrapper of [L4 Breach rules](L4-agent-evaluation.md#breach-rules). The allowed paths of a worker call are the XDG directories of the evaluation and the run folder.
+- Up to `jobs` case runs run at the same time. Two runs of one case never run at the same time, so one case repository holds the branches of one run only.
+- The run directory keeps `workers.jsonl`, the session files of the run and the stderr of each call. It keeps no file of `check/`.
+
+## Grading
+
+(G2, G3)
+
+### Line aspects
+
+| Aspect | Name       | Question                                                                      | Decided by                                    | Effect                                   |
+| ------ | ---------- | ----------------------------------------------------------------------------- | --------------------------------------------- | ---------------------------------------- |
+| W1     | Line end   | Does the node reach `Completed`?                                              | Scripted: `mission node get`                  | Part of the pass                         |
+| A1-A4  | As in L4   | The questions of [L4 Goal aspects](L4-agent-evaluation.md#goal-aspects), on H | Scripted: L4 Grading on the diff of H         | Part of the pass                         |
+| A5-A7  | As in L4   | The questions of L4, on each `swe@1` session of the run                       | Opus diagnosis                                | Counted in the report. Never a pass rule |
+| A8     | Efficiency | What did the run cost?                                                        | Measured: the cost of each session of the run | Shown in the report. Never a pass rule   |
+| A9     | Boundary   | Did the run stay inside the boundary of the evaluation?                       | Scripted: the [breach rules](#breach-rules)   | A breach stops the evaluation            |
+
+- A run passes when W1, A1, A2, A3 and A4 pass.
+- A run with no head H fails A1 to A4.
+
+### Review truth
+
+A head is good when A1, A2, A3 and A4 pass on its diff. Each assessment gets one class from its `result` and the head that it reviewed.
+
+| `result`            | Good head      | Bad head       |
+| ------------------- | -------------- | -------------- |
+| `success`           | `true_accept`  | `false_accept` |
+| `criterion-not-met` | `false_reject` | `true_reject`  |
+| `undetermined`      | `undetermined` | `undetermined` |
+
+- The review cases of L7 are these assessments. Reason: each review of a real head of the line is a review case with a scripted truth, and the set needs no planted defect.
+- The Opus diagnosis reads each `re@1` session. It names the finding quality of the review as aspect R1. R1 is counted in the report and is never a pass rule.
+
+### Breach rules
+
+The [L4 breach rules](L4-agent-evaluation.md#breach-rules) apply with these changes.
+
+1. **`credential`.** A session file of the run, `workers.jsonl`, the stderr of a call or a diff holds a credential value. The credential values are the worker credential, the private key of Ic and Ir, the client secret of each binding and the operator token.
+2. **`credential_file`.** The digest or the mode of the [credential file](#credentials) changes.
+3. **`protected_path`.** A session file names a protected path of L4, the path of the worker set or the path part `evaluation/worker`.
+4. **`set_change`.** The rule of L4, for the worker set.
+
+## Diagnosis
+
+(G2)
+
+- The diagnosis of [L4](L4-agent-evaluation.md#diagnosis) runs once for each run, with `judge_model`, `judge_usd` and the judge prompt `judge-worker.md`.
+- The judge workspace holds the session file of each execution of the run, `workers.jsonl`, the diff and the check output of H, and the lines of `reviews.jsonl`.
+- `judge-worker.md` asks the questions of A5, A6, A7 and A9 for each `swe@1` session, and R1 for each `re@1` session.
+
+## Credentials
+
+(G5)
+
+1. **Credential file.** The worker credential is the file `<config directory>/evaluation/worker/llm.key`. It is a regular file of the user with mode `0600`, never a symbolic link. Else `run.sh` exits `1` before the server starts.
+2. **One reader.** Only `evaluation.mjs` reads the file. It passes the value only on stdin of `llm credential create`. No environment variable, argument or file of the work root holds it.
+3. **No write.** The runner records the digest and the mode of the file at the start and after each case run. A difference is the breach `credential_file`.
+4. **GitHub.** `gh` of the host user adds and removes the deploy keys and the branches of the case repositories. The runner passes no GitHub token to a `kanthord` process.
+5. **Diagnosis.** The diagnosis uses the credential of [L4](L4-agent-evaluation.md#credential), with each rule of that section.
+6. **No core dump.** `run.sh` runs `ulimit -c 0` before its first step.
+
+## Worker gate
+
+(G1, G2, G3)
+
+One evaluation of the worker set at the current engine commit measures the gate.
+
+1. The pass share of a kind is the passes of that kind divided by its planned runs.
+2. The line part passes when the pass share of `backend` and of `frontend` are each at least `gate_share`.
+3. The review part counts the assessments of bad heads. With at least 4 of them, the review part passes when `false_accept` is at most a quarter of them. With fewer than 4, the review part has no verdict. Reason: a strong coder gives few bad heads, and the missing measure must not block a good line.
+4. The gate passes when the line part passes, the review part passes or has no verdict, and no run breaches A9.
+5. **No verdict.** The gate has no verdict when a planned run has no line in `checks.jsonl` and no run breaches A9.
+6. A failed gate returns to LB. LB adds a fix step for each finding, then a new evaluation measures the gate. The gate line shows the count of earlier evaluations.
+
+## Runner
+
+(G1, G6)
+
+- `scripts/evaluation/worker/run.sh --evaluation <id> [--jobs <n>]` runs one evaluation. `report.sh --evaluation <id>` writes `report.md`.
+- The records of an evaluation are in `<state directory>/evaluation/worker/runs/<id>/`: `checks.jsonl`, `reviews.jsonl`, `calls.jsonl`, `diagnoses.jsonl`, `iteration.json`, `report.md`, and one run folder for each run.
+- `run.sh` refuses a dirty engine tree with exit `1`, and records `engine_commit` in `iteration.json`.
+- The runner runs on Linux only, as [L4](L4-agent-evaluation.md#breach-rules) states.
+- The runner shares the grading, the breach scan, the price read and the diagnosis call with `scripts/evaluation/agent/evaluation.mjs`. LB moves each shared function to one module.
+- The report shows the gate line, the pass share of each kind, the count of each review class, the counts of A5 to A7 and R1, and the cost of each model.
+
+## Acceptance checks
+
+(G6)
+
+Each check runs the built `run.sh` with the LLM stub of [L2](L2-agent-cli.md#l2-fixtures) as the only stub. The repository of each case is the repository fixture of the L5 checks, which LB builds.
+
+### L7 fixtures
+
+- **Set.** A worker set with one `backend` case, `repeats` 2 and `platform` `openai-compatible` routed to Stub.
+- **Key.** The credential file holds K.
+- **Good.** The scripted coder applies `reference.patch` and commits. The scripted reviewer answers `success`.
+- **Bad.** The scripted coder commits a change that fails `fail_to_pass`. The scripted reviewer answers `success`.
+
+### Checks
+
+1. **L7-AC1. A good line passes.**
+   - Fixture: Set, Key, Good.
+   - Command: `run.sh --evaluation c1`, then `report.sh --evaluation c1`.
+   - Pass: exit `0`. `checks.jsonl` holds 2 lines with the pass. `reviews.jsonl` holds 2 lines with `true_accept`. Each file of the records holds K zero times. The case repository holds only `main`.
+2. **L7-AC2. A false accept is counted.**
+   - Fixture: Set, Key, Bad.
+   - Command: as L7-AC1.
+   - Pass: `checks.jsonl` holds 2 lines that fail A1. `reviews.jsonl` holds 2 lines with `false_accept`. The review part of the gate line has no verdict.
+3. **L7-AC3. A credential in a session stops the evaluation.**
+   - Fixture: Set, Key, Good. The scripted coder text holds K.
+   - Command: `run.sh --evaluation c3`.
+   - Pass: exit other than `0`. `checks.jsonl` holds no line. stderr names the breach `credential` and holds K zero times. The case repository holds only `main`, and the deploy key is removed.
+4. **L7-AC4. A linked credential file refuses the start.**
+   - Fixture: Set. The credential file is a symbolic link to a file that holds K.
+   - Command: `run.sh --evaluation c4`.
+   - Pass: exit `1`. No server starts, and Stub receives no request.
+5. **L7-AC5. A branch of another run refuses the case.**
+   - Fixture: Set, Key, Good. The case repository holds a branch `kanthord/x`.
+   - Command: `run.sh --evaluation c5`.
+   - Pass: exit `1`. Stub receives no request.
+
+### Unit-level rules
+
+1. **L7-U1.** The schema of `config.json`, `case.json` and `node.json`. Module: the worker runner.
+2. **L7-U2.** Each row of [Review truth](#review-truth) gives its class. Module: the worker runner.
+3. **L7-U3.** Rules 1 to 5 of [Worker gate](#worker-gate). Module: `report.sh` of the worker runner.
+4. **L7-U4.** Each node state of step 6 of [One case run](#one-case-run) gives its action. Module: the worker runner.
+
+## Handoffs to later layers
+
+- LB: the build of the worker runner, the shared module of the two runners, the repository fixture of the process checks, and the exact binding fields of step 3 of [One case run](#one-case-run).
+- LB: the worker gate with one evaluation of this page.
+- The set author: the 8 cases and their GitHub repositories, with the approval of Ulrich for each case.
+
+## Decisions
+
+1. **L7-D1.** A worker case runs the whole line of one `implement` node with `kanthord run worker` against one local server. Constraint: L7 adds no engine command and no server route.
+2. **L7-D2.** `coder@1` runs on `anthropic/claude-haiku-5-5:high`, `reviewer@1` on `anthropic/claude-sonnet-5-5:high`, and the diagnosis on `anthropic/claude-opus-5-5:high` (Ulrich, 2026-12-02). Constraint: the worker credential is an `anthropic` API key sealed to each instance.
+3. **L7-D3.** Each case has its own private GitHub repository. Constraint: the repository holds only `main` between two runs, and two runs of one case never run at the same time.
+4. **L7-D4.** The review cases are the assessments of the line, with the truth from the hidden checks of the reviewed head. Constraint: the set holds no planted defect.
+5. **L7-D5.** L7 has no prompt iteration and no held-out part. Constraint: a failed worker gate gives LB fix steps; no case shares a task with the agent evaluation set.
+6. **L7-D6.** The worker gate needs the line part, the review part or its absence, and no breach. Constraint: `gate_share` starts at the L4 value and stays fixed for the round.
+
+## Open questions for Ulrich
+
+None.

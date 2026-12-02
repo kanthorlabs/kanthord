@@ -236,7 +236,7 @@ Each check runs the built `kanthord run worker` as a process against a local Kan
 
 - **Server.** A local KanthorD server, a project and one binding of `coder@1` that lists the instance I.
 - **I.** A new worker instance from `worker instance create`, as an instance file with mode `0600`. Each check has its own I.
-- **Stub.** The LLM stub of [L2](L2-agent-cli.md#l2-fixtures). The custody of the server holds the key K as the `openai-compatible` credential of `swe@1`, routed to Stub and sealed to I.
+- **Stub.** The LLM stub of [L2](L2-agent-cli.md#l2-fixtures). The custody of the server holds the key K as the `openai-compatible` credential of `swe@1`, and of `re@1` for a `reviewer@1` binding, routed to Stub and sealed to I.
 - **E.** One claimable `implement` execution of `coder@1`. The scripted answers make the coder commit one file and end its turn. The scripted `bash` call prints `env`.
 - **Run.** `kanthord run worker --instance I --endpoint <server>`.
 - **Reads.** `kanthord scheduler execution get <E>` gives `claim_state`, `ended_at` and `stop` of E (`docs/cli/scheduler.md`). `kanthord scheduler execution list <project-id> --node <node-id>` lists the executions of the node of E. `kanthord worker registration list` gives the registrations of the binding.
