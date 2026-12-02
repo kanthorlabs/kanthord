@@ -145,7 +145,7 @@ One persistent server serves each evaluation. `setup.sh` makes it once. `run.sh`
    4. **Machine.** `kanthord worker machine create M --output`. The command writes the machine file `machines/M.yaml` of the server root.
    5. **Copy of M.** `setup.sh` makes the copy of M of the credential `eval-worker` ([Credentials](#credentials), rule 2 or rule 3).
    6. `setup.sh` stops the server with SIGTERM.
-3. **Start.** `run.sh` starts `kanthord serve` in the server root and waits until the server is ready. Before the start, `run.sh` runs `kanthord upgrade` in the server root. The upgrade writes `.bak-<timestamp>` files into the server root. A failed upgrade stops the evaluation with exit `1`. A process that holds the port stops the evaluation with exit `1`, and stderr names the process id.
+3. **Start.** `run.sh` runs `kanthord upgrade` in the server root. The upgrade writes `.bak-<timestamp>` files into the server root. A failed upgrade stops the evaluation with exit `1`. Then `run.sh` starts `kanthord serve` in the server root and waits until the server is ready. A process that holds the port stops the evaluation with exit `1`, and stderr names the process id.
 4. **Pre-check.** Each condition holds before the first case. Else the evaluation stops with exit `1`.
    - **Host key.** `run.sh` holds the published ED25519 fingerprint of `github.com` as a constant. `kanthord repository host-key scan github.com` gives the same fingerprint.
    - **Copy.** `llm credential get eval-worker --holder M` shows a live revision with `sealed_current` `true`, on the platform of `config.json`.
@@ -185,7 +185,7 @@ The runner does each step for each run of a case.
    - each other state: wait 5 seconds.
    - The runner appends each result line of L5 to `workers.jsonl` of the run, with the instance name.
    - An end `no_work`, `binding_drained` or `gate_closed` gives a new state read. Three such ends in sequence end the line.
-   - After three such ends, the runner reads `agent cooldown list`. A live cooldown of `eval-worker` ([The local server](#the-local-server), rule 4) stops the evaluation with exit `1`, and the run gets no check line. Reason: the copy of M holds one cooldown for each instance of M, so the cooldown is no fault of the run.
+   - After three such ends, the runner reads `agent cooldown list`. A live cooldown of `eval-worker` ([The local server](#the-local-server), rule 4) stops the evaluation with exit `1`, and the run gets no check line. Reason: each instance of M shares the one cooldown of the copy of M, so the cooldown is no fault of the run.
    - Each other end other than `released`, `closed` or `revoked` ends the line.
    - The server keeps `mission.rework_limit` at its default `2`. So one node gets at most 3 reviews. The third `criterion-not-met` closes the node into `Blocked` with the rule `rework_limit`.
    - The land time counts in `wall`.
