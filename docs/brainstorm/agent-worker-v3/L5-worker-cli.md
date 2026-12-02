@@ -1,6 +1,6 @@
 # L5: The worker CLI
 
-Status: `draft`.
+Status: `reviewed`.
 
 Back to the [index](index.md). The terms follow the [glossary](index.md#glossary). [L1](L1-model.md) is the model that this page satisfies. [L2](L2-agent-cli.md) is the sibling command `run agent`. Each KanthorD path starts at `engine/`. The code of today is engine `43438314`.
 
@@ -114,7 +114,7 @@ The answers follow `nextStep` of `src/apps/worker/pull-loop.ts`. The pacing is t
 | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | A claim                                                                                  | Go to step 10                                                                                                                                   |
 | No work                                                                                  | Before the wait deadline: wait for the next pull with the backoff, then go to step 8. Else end with `no_work`                                   |
-| `gateway.registration.required`                                                          | Register the binding again, then go to step 8                                                                                                   |
+| `gateway.registration.required`                                                          | Register the binding again, then go to step 8. The next pull is a retry pull                                                                    |
 | An indeterminate answer, a status of 500 or more, or `gateway.jwt.connection_superseded` | Wait with the backoff and pull again, also after the wait deadline. Reason: the server can hold a committed claim, and the next pull returns it |
 | Another refusal with a status below 500                                                  | End with `failed` and the code of the refusal                                                                                                   |
 | An answer that fails its schema                                                          | End with `failed` and `gateway.client.answer_invalid`                                                                                           |
@@ -136,14 +136,14 @@ The answers follow `nextStep` of `src/apps/worker/pull-loop.ts`. The pacing is t
 
 - The retry of `SETUP_UNAVAILABLE` stops after 300 seconds. `run worker` then ends with `failed` and the code of the last refusal.
 - A retry pull returns the same execution while its row stays unended. The server can end that row during the retry, with a revocation or a stop order (`revoke` in `src/scheduler/settlement.ts`).
-- When a retry pull answers no work, `run worker` ends with `revoked`. `execution_id` holds the first execution.
+- When a retry pull answers no work, `run worker` ends with `revoked`. `execution_id` holds the first execution, and `reason` and `code` are `null`.
 - When a retry pull commits a claim of another execution, `run worker` hosts that execution as the claim of the run. `execution_id` holds the hosted execution. Reason: the claim is committed, and only this process can host it before its lease ends.
 
 ## Shutdown
 
 (G1, G2)
 
-1. A SIGINT or SIGTERM before step 4 sends the registration ends the command with exit `2`, no result and no registration.
+1. When a SIGINT or SIGTERM comes before step 4 sends the registration, `run worker` exits `2` with no result and no registration.
 2. A signal while step 4 waits for the registration answer takes effect after the answer. `run worker` then ends with `stopped` (rule 6), as `serve worker` deregisters after the answer.
 3. The first SIGINT or SIGTERM after the registration answer stops further pulls and aborts the outstanding pull, as for `serve worker`.
 4. With a live execution, `run worker` pushes the coder checkpoint and releases the execution with `worker_stopped`. A review ends with no assessment.
@@ -165,7 +165,7 @@ Aelita decision: the exit values. They keep the codes of `run agent` and `serve 
 | `released`         | The release of the execution, with or without a `stop`                                                                                                                                           | Yes        | Yes    | `0`  |
 | `closed`           | The closure of the execution                                                                                                                                                                     | Yes        | Yes    | `0`  |
 | `revoked`          | The server revoked the claim                                                                                                                                                                     | Yes        | Yes    | `0`  |
-| `stopped`          | SIGINT or SIGTERM after step 4                                                                                                                                                                   | Yes        | Yes    | `2`  |
+| `stopped`          | SIGINT or SIGTERM after step 4 sends the registration                                                                                                                                            | Yes        | Yes    | `2`  |
 | `version_mismatch` | `worker.version.mismatch`: `run worker` releases a live execution with `worker_stopped`, as `serve worker` does                                                                                  | Yes        | Yes    | `5`  |
 | `superseded`       | A later process took the connection                                                                                                                                                              | No         | Yes    | `3`  |
 | `ended`            | The execution ended with no release and no closure                                                                                                                                               | No         | Yes    | `5`  |
@@ -174,7 +174,7 @@ Aelita decision: the exit values. They keep the codes of `run agent` and `serve 
 | `binding_drained`  | The hosted binding became `draining` or left the answer before a claim                                                                                                                           | Yes        | Yes    | `6`  |
 | `gate_closed`      | The claim gate stayed closed until the wait deadline                                                                                                                                             | Yes        | Yes    | `7`  |
 
-- A refusal or a failure at steps 1 to 4, a signal before step 4, a second signal, and a Commander syntax error exit `1` or `2` with no result.
+- A refusal or a failure at steps 1 to 4, a signal before step 4 sends the registration, a second signal, and a Commander syntax error exit `1` or `2` with no result.
 - `ended` and `failed` keep the registration, as `serve worker` does at `gateway.client.answer_invalid` and at an end with no release (`src/apps/worker/unit.ts`). Reason: a later process of the instance resumes the registration and its claim.
 - A failed deregistration keeps the end and sets `deregistered` to `false` in the result. The exit code then becomes `5`, and stderr holds the code of the failure.
 - A release with a `stop` exits `0`. The server records the stop, and the `code` of the result names it.
@@ -197,7 +197,7 @@ Aelita decision: the exit values. They keep the codes of `run agent` and `serve 
 | `reason`       | The `reason` of the record `execution ended` for `ended`, `revoked` and `released` with a `stop`; else `null` |
 | `code`         | The code of the record `execution ended`, or the code of `failed`; else `null`                                |
 | `deregistered` | `true` after a successful deregistration; else `false`                                                        |
-| `duration_ms`  | The time from the start of step 5 to the result                                                               |
+| `duration_ms`  | The time from the registration answer of step 4 to the result                                                 |
 
 - `reason` and `code` hold no secret. The record `execution ended` removes secrets today (`docs/cli/other.md`, section `serve worker`).
 - The result holds no agent content. The server keeps the session entries of the execution.
@@ -258,9 +258,9 @@ Each check runs the built `kanthord run worker` as a process against a local Kan
    - Command: Run, then SIGTERM after Stub receives the first request.
    - Pass: exit `2`. The result has `end` `stopped` and `execution_id` E. The read of E shows `claim_state` `finished` and `stop.reason` `worker_stopped`. The registration list holds no live registration of I.
 4. **L5-AC4. A binding count other than 1 refuses the run.**
-   - Fixture: Server, I. Variant 1: a second binding lists I. Variant 2: no binding lists I.
+   - Fixture: Server, I, E. Variant 1: a second binding lists I. Variant 2: no binding lists I.
    - Command: Run.
-   - Pass: refusal with `cli.run.worker.binding_count`, with `details` `2` in variant 1 and `0` in variant 2. The registration list holds no registration of I. The execution list of the node is empty.
+   - Pass: refusal with `cli.run.worker.binding_count`, with `details` `2` in variant 1 and `0` in variant 2. The registration list holds no registration of I. The execution list of the node of E is empty.
 5. **L5-AC5. A later process supersedes the run and takes over the execution.**
    - Fixture: Server, I, Stub, E. Stub holds the first answer.
    - Command: Run. After Stub receives the first request, start a second Run with the same I. Wait for the exit of the first process. Then let Stub answer each request.
