@@ -277,6 +277,10 @@ Only Ulrich can do these actions: give the entry of step 4.2; provision the `ant
     - The first parent of the first iteration is `s2-b15`, and the second parent is `s2-b16`. This replaces the parents `s2-b11` and `s2-b12` of [LA-D27](#decisions).
     - The evaluation `s2-b13` is void and is not the parent of any iteration.
     - Each other constraint of [LA-D27](#decisions) stays: rule 6 does not apply, [LA-D19](#decisions) applies, and the noise rule of [LA-D26](#decisions) stays.
+29. **LA-D29.** An invalid diagnosis gets one more attempt ([L4 Diagnosis](L4-agent-evaluation.md#diagnosis), rule 10) (Ulrich, 2026-12-02). Constraint:
+    - The runner change is a change of [LA-D18](#decisions). After `s2-i2` and its confirm, the baseline runs twice at the new engine commit, and the two evaluations become the parents of the next iteration.
+    - `s2-i2` repeats the prompt change of `s2-i1` with the parent `s2-b15`. It needs `keep` and a confirm `keep` ([LA-D26](#decisions)).
+    - The verdicts of `s2-i1`, `s2-i1c` and `s2-i2` stay as the runner of their time gave them.
 
 ## Open questions for Ulrich
 

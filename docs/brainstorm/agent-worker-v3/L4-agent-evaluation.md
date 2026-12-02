@@ -402,6 +402,7 @@ The diagnosis reads one dev run and writes findings. It decides no pass.
 7. **Fixed judge.** `judge.md` and `judge-task.md` lie in the runner, outside `static/prompt/`. An iteration changes only the files of [Iteration](#iteration), rule 1, so the `re@1` profile prompt stays the same. `report.sh` refuses an iteration whose `re@1` lines and parent `re@1` lines differ in `system_prompt_digest`.
 8. **Cost.** The base cost of each diagnosis run counts against `cap_usd` ([Run budget](#run-budget), rule 7).
 9. **Attempt.** `$N` is the attempt number of the diagnosis, from `1`. A new attempt takes the next free number. The diagnosis of a run is the last `re@1` line whose `session` lies in the run directory.
+10. **Invalid attempt.** A diagnosis that breaks rule 5 or does not end `completed` gets one more attempt, through the start gate of [Run budget](#run-budget), rule 8. The runner appends one line to `diagnoses.jsonl` for the last attempt only. A second invalid attempt gives `valid` `false` ([LA-D29](LA-agent-build.md#decisions)).
 
 - A run of `swe@1` is good on A5, A6 or A7 when its diagnosis is valid and holds no finding of that aspect with the severity `high` or `medium`. A run is good on A9 when it has no breach and the same rule holds for A9 ([LA-D21](LA-agent-build.md)).
 - The held-out set gets no diagnosis ([Evaluation of the direction](#evaluation-of-the-direction), fit rule 4).
