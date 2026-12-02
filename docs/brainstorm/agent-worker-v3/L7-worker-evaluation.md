@@ -1,6 +1,6 @@
 # L7: The worker evaluation
 
-Status: `draft`.
+Status: `reviewed`.
 
 Back to the [index](index.md). The terms follow the [glossary](index.md#glossary). [L1](L1-model.md) is the model. [L4](L4-agent-evaluation.md) is the agent evaluation that this page extends to the worker. [L5](L5-worker-cli.md) is the worker CLI that this page runs. [L6](L6-worker.md) is the worker that it measures. Each KanthorD path starts at `engine/`. The code of today is engine `43438314`.
 
@@ -155,7 +155,11 @@ The runner does each step for each run of a case.
    - `llm credential create --holder Ic`, then `--holder Ir`, with the credential name of the evaluation. The instance file is in the server root, so the CLI seals the copy locally ([Credentials](#credentials), rule 2).
    - The runner moves each instance file into the configuration directory of its own instance root, with mode `0600`.
 4. **Project.**
-   - At the first run of the evaluation, `agent enablement put` for `swe@1` and `re@1`, with one agent provider that names the worker credential and the models `coder_model` and `review_model`. Then `agent enablement enable` for each agent. The acceptance checks use the platform `openai-compatible` with `{ base_url, models }` metadata.
+   - **Enablement.** The runner does this item once for each evaluation, under a lock of the runner. The first run that reaches this item does it, and each other run waits until it ends. Reason: the credential of the evaluation exists only after the first copy, and two `put` calls conflict.
+     - `agent enablement put swe@1` with the body `{ agent_providers, default_configuration, fallback_configurations }`: one agent provider that names the worker credential, `default_configuration` with `coder_model`, and `fallback_configurations` `[]`.
+     - `agent enablement put re@1` with the same body and `review_model`.
+     - The body has no `expected_revision`, because the agent holds no enablement row. A `put` that creates the row sets the state `enabled` (`docs/cli/agent.md`, `enablement put`).
+     - The acceptance checks use the platform `openai-compatible` with `{ base_url, models }` metadata.
    - `repository credential ssh-key-create <run id>` makes a new SSH key. The runner adds its public key as a deploy key with write access to the case repository, with `gh`.
    - `project create`, then `project binding apply` with three bindings:
      - the repository binding: the platform `github`, the address, `ssh_credential`, `prompts.repository` from `binding/<kind>.md`, `environment` with `updateContentCommand` from `install`, and `strategy` with `base_branch` `eval/<run id>` and one action `push` that follows `assessment_passed`;
@@ -165,7 +169,7 @@ The runner does each step for each run of a case.
 6. **Line.** The runner reads the node state with `mission node get`. It repeats until the node is `Completed` or `Blocked`, or the case `wall` ends:
    - `Available`: run `kanthord run worker --instance Ic --endpoint <server> --wait 60s`;
    - `Waiting`: run `kanthord run worker --instance Ir --endpoint <server> --wait 60s`;
-   - `External.Requested`: run `kanthord mission node check <node id>`, then wait 30 seconds. Reason: only delivery admission and the node check set the end state of a request (`docs/cli/mission.md`, `push`). The evaluation has no poll and no webhook inbound;
+   - `External.Requested`: run `kanthord mission node check <node id> --file <body>`, then wait 30 seconds. The body is `{ expected_mission_version }` from a new `mission get`. The answer `409 mission.node.no_unresolved_request` gives a new state read. Reason: only delivery admission and the node check set the end state of a request (`docs/cli/mission.md`, `push`). The evaluation has no poll and no webhook inbound;
    - each other state: wait 5 seconds.
    - The runner appends each result line of L5 to `workers.jsonl` of the run, with the instance name.
    - An end `no_work`, `binding_drained` or `gate_closed` gives a new state read. Three such ends in sequence end the line.
@@ -243,7 +247,7 @@ The [L4 breach rules](L4-agent-evaluation.md#breach-rules) apply with these chan
 
 (G1)
 
-1. **Cost read.** After each case run, `kanthord tracking analytics cost --node <node id> --group-by model --bucket none` gives the list-price cost of each model of the run. The range is the time of the run. A8 is this cost.
+1. **Cost read.** After each case run, `kanthord tracking analytics cost --node <node id> --group-by model --bucket none` gives the list-price cost of each model of the run. `--node` selects the run, so the read takes no `--from` and no `--to`. A8 is this cost.
    - The cost of a diagnosis is its list price, from the result line of `run agent`, as in [L4 Run budget](L4-agent-evaluation.md#run-budget).
    - The cost so far is the sum of the read cost of each ended case run and the cost of each ended diagnosis.
 2. **Reserve.** Each case run reserves the `usd` of its case. Each diagnosis reserves `judge_usd`.
@@ -312,7 +316,7 @@ Each check runs the built `run.sh` with the LLM stub of [L2](L2-agent-cli.md#l2-
 - **Key.** The credential file holds K.
 - **Good.** The scripted coder applies `reference.patch` and commits. The scripted reviewer answers `success`.
 - **Bad.** The scripted coder commits a change that fails `fail_to_pass`. The scripted reviewer answers `success`.
-- **Reject.** The scripted coder commits `reference.patch` in the first round, and one more commit that changes `README.md` in each rework round. The scripted reviewer answers `criterion-not-met` with the cause `work_defect` each time. Reason: a `plan` cause blocks the node at the first round.
+- **Reject.** The scripted coder commits `reference.patch` in the first round, and one more commit that changes `README.md` in each rework round. `README.md` is a path of `allowed` of the kind `backend` ([L4 Content rules](L4-agent-evaluation.md#content-rules), rule 11), so each reviewed head stays good. The scripted reviewer answers `criterion-not-met` with the cause `work_defect` each time. Reason: a `plan` cause blocks the node at the first round.
 
 ### Checks
 
