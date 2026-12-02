@@ -124,7 +124,7 @@ Each pull request adds one part of [L6 Contract additions](L6-worker.md#contract
 | PR   | Change                                                                                                                                                                                                      | Rules and checks                            |
 | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
 | PR 1 | The grading, the breach scan, the price read and the diagnosis call move from `scripts/evaluation/agent/evaluation.mjs` to `scripts/evaluation/shared/`. The agent runner imports them. No behavior changes | L4-AC1 to AC12 stay green                   |
-| PR 2 | `scripts/evaluation/worker/`: `run.sh`, `report.sh`, `evaluation.mjs`, `evaluation.test.mjs`, `evaluation.host-test.mjs` and `judge-worker.md` of [L7](L7-worker-evaluation.md)                             | L7-U1 to U6; the test file of L7-AC1 to AC6 |
+| PR 2 | `scripts/evaluation/worker/`: `setup.sh`, `run.sh`, `report.sh`, `evaluation.mjs`, `evaluation.test.mjs`, `evaluation.host-test.mjs` and `judge-worker.md` of [L7](L7-worker-evaluation.md)                 | L7-U1 to U6; the test file of L7-AC1 to AC6 |
 
 - Each PR adds its new test files to the test lists of `package.json` and to the file list of the job `check` in `.github/workflows/ci.yml`. The format and lint lists of `package.json` get each new script file.
 - `evaluation.host-test.mjs` holds L7-AC1 to AC6. CI does not run it ([L7-D8](L7-worker-evaluation.md#decisions)). Worker gate step B.2 runs it.
@@ -189,13 +189,13 @@ The gate runs on the engine `feature/worker-v3` after LB4 PR 2 and the set build
 ### Gate step B.2. The L7 checks
 
 1. Ulrich provisions the fixture repository and the `gh` login of the evaluation host.
-2. The test file uses its own XDG root for each check. It never reads or writes the credential file of step B.3.
+2. The test file uses its own state directory for each check. It never reads or writes the server root of step B.3.
 3. Command: `node --test scripts/evaluation/worker/evaluation.host-test.mjs` on the evaluation host.
 4. Pass: exit `0`, and the log lists L7-AC1 to AC6 as passed.
 
 ### Gate step B.3. The worker evaluation
 
-1. Ulrich provisions the credential file `llm.key` ([L7 Credentials](L7-worker-evaluation.md#credentials), rule 1) and the 8 case repositories.
+1. Ulrich provisions the 8 case repositories. Aelita runs `scripts/evaluation/worker/setup.sh` once, and Ulrich gives the login code ([L7 Credentials](L7-worker-evaluation.md#credentials), rule 2). A later evaluation reuses the server root.
 2. Command: `scripts/evaluation/worker/run.sh --evaluation w-<k>`, then `report.sh --evaluation w-<k>`.
 3. Pass: the gate line of the report gives the pass of [L7 Worker gate](L7-worker-evaluation.md#worker-gate).
 4. A failed gate gives findings. LB adds a fix pull request for each finding to the sub-layer that owns the code, then runs steps B.1 to B.3 again with the next `k`.
@@ -205,7 +205,7 @@ The gate runs on the engine `feature/worker-v3` after LB4 PR 2 and the set build
 1. The engine `feature/worker-v3` merges into the engine `main` through one pull request.
 2. The root `feature/worker-v3` moves the pointer and merges into the root `main`.
 
-Only Ulrich can do these actions: provision `llm.key`; approve each case of the worker set; provision the case repositories and the fixture repository; raise `cap_usd`; decide after a gate with no verdict.
+Only Ulrich can do these actions: give the login code of `setup.sh`; approve each case of the worker set; provision the case repositories and the fixture repository; raise `cap_usd`; decide after a gate with no verdict.
 
 ## Handoffs to later layers
 
