@@ -21,7 +21,7 @@ This set designs the next agent and worker of KanthorD. It starts from the direc
 3. Read [L4](L4-agent-evaluation.md) after L3, for the agent evaluation.
 4. Read [LA](LA-agent-build.md) after L4, for the build plan of the agent and its evaluation. Then read its sub-layers in order: [LA1](LA1-run-skeleton.md), [LA2](LA2-credential-boundary.md), [LA3](LA3-run-ends.md), [LA4](LA4-consumer-migration.md), [LA5](LA5-evaluation-runner.md) and [LA6](LA6-tool-sandbox.md). Each sub-layer ends with end-to-end checks.
 5. Read L5, then L6, for the worker CLI and then the worker. Then read L7, for the worker evaluation.
-6. Read LB last, for the build plan of the worker and its evaluation.
+6. Read LB last, for the build plan of the worker and its evaluation. Then read its sub-layer [LB5](LB5-legacy-cleanup.md).
 
 The layers go from the overall to the details. Each CLI layer comes before the core layer that serves it, so the core satisfies the contract that the CLI states. When a core layer needs a change to that contract, the change goes to the CLI layer first. LA and LB give the build order, which is a separate order.
 
@@ -65,6 +65,7 @@ The status set is `planned` (no file yet), `draft`, `reviewed` and `accepted`. A
 | L6    | [L6-worker.md](L6-worker.md)                             | The worker                   | Specify `coder@1`, the worker layer, the link to the line and the server                                                                 | R3, R4, R6, R8 | `reviewed` |
 | L7    | [L7-worker-evaluation.md](L7-worker-evaluation.md)       | The worker evaluation        | Specify the worker-level checks against a local KanthorD server, the review cases and the successor of the Worker V2 eval set            | R5             | `reviewed` |
 | LB    | [LB-worker-build.md](LB-worker-build.md)                 | The worker build plan        | Specify the build steps of the worker and its evaluation after the agent gate, and the worker gate with the evaluation run of L7         | R7             | `reviewed` |
+| LB5   | [LB5-legacy-cleanup.md](LB5-legacy-cleanup.md)           | The legacy cleanup           | Delete the legacy open path of the worker after the switch of `agent.open`, with gates that prove no reader is left                      | R7             | `reviewed` |
 
 L1 links these anchors of later files. Each later file keeps the heading of each anchor.
 
