@@ -331,6 +331,7 @@ Ulrich ruled the secret guard on 2026-12-03 ([L1-D29](#decisions)). The model ne
    - The LLM output: the assistant text, the thinking, the tool call arguments and the compaction summary. KanthorD does not modify a response of the LLM, so the guard does not block it.
    - A changed or split secret, for example `bash` with `rev` or `bash` with `cut -c 5-15`, or a part shorter than `KNOWN_PART_MIN_CHARACTERS`.
    - The content of an image.
+   - The name of a tool call, and its copy in `toolName` of the tool result. The model writes the name, so it is LLM output.
    - A key of an object in a tool input or a tool result, and the text that a `toJSON` method of a `details` value gives. No tool of today gives such a shape.
    - The full output file of `bash`. pi writes it to the temporary directory of the runtime process (`dist/utils/output-files.js:16`). A `read` of that file goes through the guard as each other `read` does.
    - **Finding in LLM output.** At `message_end` of an `assistant` message, the guard scans the LLM output for a known secret and changes nothing. A finding gives a warning to the consumer with the rule and the count, never the value. The warning tells the human to rotate that key (Ulrich, 2026-12-03).
