@@ -722,8 +722,8 @@ export function sessionSecrets(source: KnownSecrets): KnownSecrets;
   - A read of the source that fails throws, so the scan blocks.
 - `findSecret` reads the wrapper first. A read that fails throws.
 - It walks each string of `value` (`mapSensitiveStrings`) and gives the first finding of the known-secret matcher (`knownMatcher`), then of the pattern rules (`findPatternText`), of `src/agent/sensitive-text.ts`. The exemptions of the rule set stay. Inside `structuredContent`, it also walks the structural keys, for example `id` and `type`: `FREE_KEYS` of `sensitive-text.ts` holds `structuredContent`.
-- It skips an `env_assignment` or a `connection_secret` finding when the exact name `PWD` or `OLDPWD` starts the line, after the line prefix of the `env_assignment` rule. These names hold directories, and the shell sets them in each process ([LA7-D11](LA7-secret-guard.md#decisions); Ulrich, 2026-12-03). The rule set of `sensitive-text.ts` does not change.
-  - A `connection_secret` finding in the middle of a line stays, for example after `;` in `Server=x;PWD=<value>`.
+- It skips an `env_assignment` or a `connection_secret` finding when the exact name `PWD` or `OLDPWD` starts the line: after only spaces, an optional `<file>:<line>:` prefix of `grep` and an optional `export ` or `- `. These names hold directories, and the shell sets them in each process ([LA7-D11](LA7-secret-guard.md#decisions); Ulrich, 2026-12-03). The rule set of `sensitive-text.ts` does not change.
+  - A finding in the middle of a line stays, for example after `;` in `Server=x;PWD=<value>` or `Server=x;Uid=u:1:PWD=<value>`.
   - For a skipped finding, `findSecret` scans the text of the finding alone and gives its first finding. So `PWD=<JWT>` still gives `jwt`.
 - It gives no value, no position and no count of a finding.
 - A text above `SENSITIVE_SCAN_MAX_CHARACTERS` throws (`src/agent/sensitive-text.ts:971-972`). Each caller treats a throw as a finding.
