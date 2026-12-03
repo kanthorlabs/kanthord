@@ -165,12 +165,16 @@ Step 4.3 runs on the engine `feature/agent-v2` after LA5 PR 5 and the set build,
 1. Command: `pnpm run verify` in `engine` on macOS. Then read the scheduled CI run of the engine `main` after LA4 PR 3. The schedule event passes `--full` to `scripts/suite-pass.mjs`, so the jobs `check` and `e2e` skip no recorded pass.
 2. Pass: `pnpm run verify` exits `0`. The jobs `check`, `e2e` and `agent-e2e` of that run pass. The name of each end-to-end test starts with its check id. The test log of the three jobs lists each of these ids as passed, and none as skipped: L1 AC20, AC28 and AC29; L2-AC1 to AC23; L3-AC1 to AC5; L4-AC1 to AC12.
 
+Result (2026-12-03): step 4.1 passes on the engine `main` `f863078c`, the build of LA4 PR 3 plus #739 and #740. `pnpm run verify` on macOS exits `0`: 6812 tests, 0 fail, 20 skipped. The scheduled CI run 47009510613 passes the jobs `check` (6527 tests, 0 fail, 10 skipped), `e2e` (285 tests, 0 skipped) and `agent-e2e` (31 tests, 0 skipped). Each listed id is the start of a test name. The one listed test with a skip condition is L2-AC17 variant 3, which skips off Linux; the CI runs on Linux.
+
 ### Gate step 4.2. The real-credential run
 
 1. Ulrich gives the pi provider id, the model id and the level of an entry in his pi `auth.json`.
 2. Aelita runs the commands of [L2 Gate procedure](L2-agent-cli.md#gate-procedure-the-real-credential-run) with those values.
-3. Pass: the six conditions of that procedure.
+3. Pass: the seven conditions of that procedure.
 4. Step 4.2 runs twice: first at the end of [LA1](LA1-run-skeleton.md#exit-gate), then again in the final gate on the build of LA4 PR 3.
+
+Result (2026-12-03): the final step 4.2 passes on the engine `main` `f863078c`. Entry: the `anthropic` `oauth` entry of `~/.config/kanthord/auth.json`, model `anthropic/claude-sonnet-5-5:medium`. Each of the seven conditions holds. Step 3 ends `completed` with 1 tool call and the commit id of the workspace. In step 4 the `bash` call gives an error result (`Operation not permitted`), and no file holds the marker.
 
 ### Gate step 4.3. The agent evaluation
 
