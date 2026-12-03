@@ -29,7 +29,7 @@ LA7 starts after the checks of LA1 to LA6 pass. Before PR 1, tag the engine `mai
 - `AgentRun` has no `redactionSummary()`. The Project Service logs no redaction line, and `drive` throws for `refused`.
 - `run agent` maps the end `refused` to exit `1`, the class `terminal`, the result line and `cli.run.agent.message_refused`.
 - `outputFinding` and each part of `redaction.ts` that only the contract path read are gone.
-- The open paths of today hold the interim module as at `la7-base` (L3-U13).
+- The open paths of today hold the interim module as at `la7-base` (L3-U13). One change reaches them: `FREE_KEYS` of `sensitive-text.ts` holds `structuredContent` (PR 1), so the interim redaction also scans the structural keys inside `structuredContent`. That change is stricter.
 
 ## Scope
 
@@ -69,7 +69,7 @@ Each part in this table has a reader on an open path of today. LA7 does not chan
 | `createRedaction`, `SessionRedaction` with `text`, `modelOutput`, `counts`, `refresh` and the restore and redaction members; `RestoreReason`; `REDACTION_TABLE_MAX` (`src/agent/redaction.ts`) | `sessionParts` (`src/agent/agent-session.ts:134-141`); the three hooks; `modelOutput` in `src/worker/unit/native-agent.ts:242` | LB2 PR 4 for `modelOutput`; the Workbench rebase for the rest     |
 | `redactionSummary`, `RedactionSummary`, `redactionObserved`, `REDACTION_LOG_MESSAGE` (`src/agent/redaction.ts:68-95`, `:139`)                                                                  | `src/workbench/service.ts:507-518`; `src/worker/unit/native-agent.ts:115-121`                                                  | LB2 PR 4 for the worker reader; the Workbench rebase for the rest |
 | `src/agent/redaction-test-support.ts`, `src/agent/redaction.test.ts` less the cases of PR 3                                                                                                    | The tests of the interim module and `src/agent/pinned-layers.test.ts`                                                          | The Workbench rebase                                              |
-| `src/agent/sensitive-text.ts`, unchanged                                                                                                                                                       | `findSecret`; the interim module; `findPatternText` in `scripts/evaluation/agent/evaluation.mjs:42`                            | Stays                                                             |
+| `src/agent/sensitive-text.ts`, unchanged except `structuredContent` in `FREE_KEYS` (PR 1)                                                                                                      | `findSecret`; the interim module; `findPatternText` in `scripts/evaluation/agent/evaluation.mjs:42`                            | Stays                                                             |
 
 ### Pages
 
