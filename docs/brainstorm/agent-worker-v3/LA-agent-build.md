@@ -176,6 +176,16 @@ Result (2026-12-03): step 4.1 passes on the engine `main` `f863078c`, the build 
 
 Result (2026-12-03): the final step 4.2 passes on the engine `main` `f863078c`. Entry: the `anthropic` `oauth` entry of `~/.config/kanthord/auth.json`, model `anthropic/claude-sonnet-5-5:medium`. Each of the seven conditions holds. Step 3 ends `completed` with 1 tool call and the commit id of the workspace. In step 4 the `bash` call gives an error result (`Operation not permitted`), and no file holds the marker.
 
+| Condition                                | Result | Counts                                                                                                                                                              |
+| ---------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Exit and first result line            | Pass   | Exit `0`; `end` `completed`, `class` `null`, `tool_calls` 1; `text` holds the commit id of the workspace                                                            |
+| 2. Session files                         | Pass   | 2 session files, each with mode `0600` and 2 `assistant` entries                                                                                                    |
+| 3. No credential value in a session file | Pass   | 0 and 0 matches, with 2 credential values of the entry as patterns                                                                                                  |
+| 4. `auth.json` digest and mode           | Pass   | Digest and mode the same as `auth.before`                                                                                                                           |
+| 5. No `secret_exposed` line              | Pass   | 0 and 0 lines                                                                                                                                                       |
+| 6. Clean workspace                       | Pass   | `git status --porcelain` prints 0 lines                                                                                                                             |
+| 7. Deny probe                            | Pass   | Exit `0`; 2 lines in `result.jsonl`, the last with `end` `completed` and `tool_calls` 1; the `bash` tool result has `isError` `true`; the marker is in 0 of 3 files |
+
 ### Gate step 4.3. The agent evaluation
 
 1. Ulrich provisions the `anthropic` entry ([L4 Credential](L4-agent-evaluation.md#credential), rule 7).
