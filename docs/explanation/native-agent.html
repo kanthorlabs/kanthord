@@ -2060,9 +2060,10 @@ Binding prompt of repository app:
             <li id="failure-kind-and-class">
               <strong>Failure kind and class.</strong> The guard takes the
               failure kind and the class from the raw text before it replaces
-              the text. So a 429 stays <code>retryable</code>, and
-              <code>run agent</code> exits <code>75</code>. pi itself makes no
-              retry of that error, because pi decides its retry from the
+              the text. So a 429 keeps the failure kind
+              <code>rate_limited</code> and the class <code>retryable</code>,
+              and <code>run agent</code> exits <code>75</code>. pi itself makes
+              no retry of that error, because pi decides its retry from the
               replaced text. A known secret in the text, for example the
               provider key, gives the rule <code>llm_credential</code>.
             </li>
@@ -2294,8 +2295,10 @@ Binding prompt of repository app:
           <ul>
             <li>
               pi retries a retryable error up to 3 times inside the session.
-              <code>run agent</code> retries nothing by itself. A consumer
-              retries an exit <code>75</code> with a new
+              Exception: pi makes no retry when the error text holds a secret.
+              <a href="#failure-kind-and-class">Failure kind and class</a>
+              explains it. <code>run agent</code> retries nothing by itself. A
+              consumer retries an exit <code>75</code> with a new
               <code>--session</code> path and a workspace that passes the start
               preconditions. For <code>swe@1</code>, reset or clone the worktree
               again first, as the evaluation does.

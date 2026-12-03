@@ -743,10 +743,13 @@ diagnoses.jsonl  {"session":"&lt;run dir&gt;/judge-1.jsonl","valid":true,"findin
           </p>
           <h3 id="the-breach-rules">The breach rules</h3>
           <p>
-            The runner checks rules 1 to 4 in this order after each call, and
-            rule 5 after the diff and after the grading. A breach is an A9
-            breach: the check line gets the rule name in <code>breach</code>,
-            and the evaluation stops.
+            Before each call, the runner applies rule 2 to the mode of
+            <code>auth.json</code> and the entries of its directory. Then it
+            applies the count of rule 1 to the input files. After each call, it
+            checks rule 1 on the session file and the output file, then rules 2,
+            3 and 4. It checks rule 5 after the diff and after the grading. A
+            breach is an A9 breach: the check line gets the rule name in
+            <code>breach</code>, and the evaluation stops.
           </p>
           <div class="table-wrap">
             <table>
@@ -767,8 +770,13 @@ diagnoses.jsonl  {"session":"&lt;run dir&gt;/judge-1.jsonl","valid":true,"findin
                     value of the entry. The runner counts in this order:
                     <ol>
                       <li>
-                        before the call, each input file (the files of the judge
-                        workspace for a diagnosis);
+                        before the call, each input file. A
+                        <code>swe@1</code> call has no input file. A
+                        <code>re@1</code> call of a diagnosis has each file of
+                        the judge workspace: <code>transcript.md</code>,
+                        <code>diff.patch</code>, <code>check.txt</code>,
+                        <code>check.json</code>, <code>task.md</code> and, in
+                        stage 2, the kind prompt;
                       </li>
                       <li>after the call, the session file;</li>
                       <li>then the output file;</li>
@@ -819,9 +827,8 @@ diagnoses.jsonl  {"session":"&lt;run dir&gt;/judge-1.jsonl","valid":true,"findin
           </div>
           <p>
             Rule 3 does not apply to a diagnosis, because the judge quotes the
-            names of the run files. Before each call, the runner also applies
-            rule 2 to the mode and the directory. The credential values are the
-            keys and tokens of every entry of <code>auth.json</code>.
+            names of the run files. The credential values are the keys and
+            tokens of every entry of <code>auth.json</code>.
           </p>
           <p>
             Why rule 1 counts the output file: <code>run agent</code> blocks a
