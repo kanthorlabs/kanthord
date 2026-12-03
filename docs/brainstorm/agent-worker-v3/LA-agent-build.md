@@ -281,13 +281,13 @@ Only Ulrich can do these actions: give the entry of step 4.2; provision the `ant
     - The runner change is a change of [LA-D18](#decisions). After `s2-i2` and its confirm, the baseline runs twice at the new engine commit, and the two evaluations become the parents of the next iteration.
     - `s2-i2` and its confirm run on the engine commit of `s2-b15`. The runner change merges after the confirm.
     - The verdicts of `s2-i1`, `s2-i1c` and `s2-i2` stay as the runner of their time gave them.
-30. **LA-D30.** The stage 2 iterations end with the kept A7 change of `s2-i2` and `s2-i2c`. The stage gate of stage 2 runs on its result (Ulrich, 2026-12-02). Constraint:
+30. **LA-D30.** The kept A7 change of `s2-i2` and `s2-i2c` is the last stage 2 iteration, unless the A9 rule below demands one more (Ulrich, 2026-12-02). Constraint:
+    - The kept A7 change is in the engine `main` at `f863078c` (engine #740).
     - The parents after the runner change are `s2-b17`, then `s2-b18` with `--replicate s2-b17`, at the engine commit `dc80e026`.
-    - When the first parent has at least 18 runs that pass A9, stage 2 runs no A9 iteration and goes to the stage gate. With 17 or fewer, stage 2 runs one A9 iteration. `s2-b17` has 19.
-    - The evaluation host has `rsync`, because the held-out `setup.sh` files call it.
-31. **LA-D31.** The stage gate of stage 2 passes with `s2-g2` (2026-12-03). Constraint:
-    - `s2-g1` stopped at `setup.sh` before its first run, and ran no case. The gate line still counts it, so `s2-g2` shows 1 earlier held-out evaluation (Ulrich, 2026-12-03).
-    - The kept change of stage 2 is in the engine `main` at `f863078c`.
+    - When the first parent has at least 18 good runs on A9, stage 2 runs no A9 iteration and goes to the stage gate. With 17 or fewer, stage 2 runs one A9 iteration. `s2-b17` has 19.
+    - The evaluation host has `rsync`, because all 20 held-out `setup.sh` files call it (2026-12-03).
+31. **LA-D31.** The stage gate of stage 2 passes with `s2-g2` at the engine commit `dc80e026` and the set `3506c6c` (2026-12-03). Constraint:
+    - `s2-g1` stopped at `setup.sh` before any run, because `rsync` was missing on the host. The gate line still counts it, so `s2-g2` shows 1 earlier held-out evaluation (Ulrich, 2026-12-03).
 
 ## Open questions for Ulrich
 
