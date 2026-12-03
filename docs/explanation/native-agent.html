@@ -283,7 +283,9 @@
                   </td>
                   <td>
                     <code>run agent</code>; <code>env@1</code> run with
-                    <code>workspace_directory</code> only
+                    <code>workspace_directory</code> and
+                    <code>tool_sandbox</code>, after
+                    <code>secret_free_text</code>
                   </td>
                 </tr>
                 <tr>
@@ -323,19 +325,24 @@
                   <td>11</td>
                   <td>
                     The secret guard <code>secretGuard</code>. It blocks each
-                    text that holds a secret, and it never redacts the secret in
-                    the text. A secret is a credential value of the run or a
-                    text that a pattern rule matches. The agent contract also
-                    refuses a system prompt or a message with a secret.
-                    <a href="#secret-guard">Secret guard</a> explains it.
+                    tool result and failure text that holds a secret, and each
+                    tool input that holds a known secret. It never redacts the
+                    secret in the text. A secret is a credential value of the
+                    run or a text that a pattern rule matches. The agent
+                    contract also refuses a system prompt or a message with a
+                    secret. <a href="#secret-guard">Secret guard</a> explains
+                    it.
                   </td>
                   <td>Guards</td>
                   <td>
-                    The model never receives a secret that the guard finds, and
-                    no input entry of the session file holds one. LLM output
-                    stays as the model gave it. A known secret in LLM output
-                    gives the <strong>rotate warning</strong>: a notice that
-                    tells the human to rotate that credential. Under
+                    The model never receives a secret that the guard finds in a
+                    tool result, a tool input or a failure text. Its own earlier
+                    output, a known secret included, goes back to it unchanged
+                    in the next model call. No input entry of the session file
+                    holds a secret that the guard finds. LLM output stays as the
+                    model gave it. A known secret in LLM output gives the
+                    <strong>rotate warning</strong>: a notice that tells the
+                    human to rotate that credential. Under
                     <code>run agent</code>, it is the stderr line
                     <code>cli.run.agent.secret_exposed</code>.
                   </td>
@@ -555,9 +562,10 @@
                 <tr>
                   <td>start precondition</td>
                   <td>
-                    A condition that the profile declares and that the agent
-                    checks before it opens the session. A failed condition
-                    refuses the start.
+                    A condition that the agent checks before it opens the
+                    session. The profile declares each condition, except
+                    <code>secret_free_text</code>, which the agent checks first
+                    for each profile. A failed condition refuses the start.
                   </td>
                 </tr>
                 <tr>
@@ -751,7 +759,10 @@ flowchart LR
               request and creates no session file. It writes the result with
               <code>end</code> <code>refused</code>, then
               <code>cli.run.agent.message_refused</code>, and exits
-              <code>1</code>. The reason names the rule and never the value.
+              <code>1</code>. The result has <code>text</code>
+              <code>null</code>, <code>failure</code> <code>null</code> and
+              <code>model_calls</code> <code>0</code>. The reason names the rule
+              and never the value.
             </li>
             <li>
               A signal before the message leaves gives exit <code>2</code> and
@@ -980,6 +991,14 @@ sequenceDiagram
                 </tr>
               </thead>
               <tbody>
+                <tr>
+                  <td><code>secret_free_text</code></td>
+                  <td>
+                    The system prompt holds no secret. The agent checks it first
+                    for each profile, before the declared preconditions. A throw
+                    of the scan gives the rule <code>scan_failed</code>.
+                  </td>
+                </tr>
                 <tr>
                   <td><code>workspace_directory</code></td>
                   <td>
@@ -1792,8 +1811,10 @@ Binding prompt of repository app:
                     a known secret in LLM output.
                   </td>
                   <td>
-                    The model never receives a secret that the guard finds, and
-                    no input entry of the session file holds one.
+                    The model never receives a secret that the guard finds in a
+                    tool result, a tool input or a failure text. Its own earlier
+                    output, a known secret included, goes back to it unchanged
+                    in the next model call.
                   </td>
                 </tr>
               </tbody>
@@ -1820,7 +1841,8 @@ Binding prompt of repository app:
             The guard and the agent contract use one scan function,
             <code>findSecret</code>. It checks the known secrets first, then the
             pattern rules. It gives the rule of the first finding, for example
-            <code>saas_token</code>. It gives no value, no position and no
+            <code>saas_token</code>. A known secret gives the rule
+            <code>llm_credential</code>. It gives no value, no position and no
             count.
           </p>
           <ul>
@@ -1944,14 +1966,15 @@ Binding prompt of repository app:
                 </tr>
                 <tr>
                   <td>
-                    LLM output: the reply, the thinking and the tool call
-                    arguments
+                    LLM output: the reply text, the thinking, the thinking
+                    signature and the tool call arguments
                   </td>
                   <td>At the end of each reply</td>
                   <td>
                     No block and no change. A known secret gives one rotate
                     warning for the reply, with the rule
-                    <code>llm_credential</code> and the count of findings.
+                    <code>llm_credential</code> and the count of findings. A
+                    failed scan of LLM output gives no rotate warning.
                   </td>
                   <td>KanthorD does not change a response of the LLM.</td>
                 </tr>
@@ -1982,7 +2005,11 @@ Binding prompt of repository app:
               <code>env</code> output blocks without this skip.
               <code>DB_PWD</code> still gives a finding. Inside a JSON text, a
               line break is the escape <code>\n</code>, so the skip does not
-              apply there.
+              apply there. Leading spaces, <code>export </code>,
+              <code>- </code> and a <code>file:line:</code> prefix keep the
+              skip. The value itself still goes through every other rule. On the
+              open paths, the interim redaction still puts a marker on a
+              <code>PWD</code> value.
             </li>
             <li>
               <strong>No marker on the contract path.</strong> The result
@@ -1996,9 +2023,9 @@ Binding prompt of repository app:
               the raw text.
             </li>
             <li>
-              The <code>env@1</code> run passes each rotate warning to the
-              Project Service, and the Project Service shows it to a human.
-              Today the Project Service shows no rotate warning.
+              The <code>env@1</code> run returns each rotate warning in
+              <code>TurnEnd.warnings</code>. Today the Project Service reads no
+              rotate warning, so no human sees it. HANDOFF holds the change.
             </li>
           </ul>
           <p>
@@ -2022,6 +2049,13 @@ Binding prompt of repository app:
             <li>
               The session file holds the same blocked text. No entry holds the
               key.
+            </li>
+            <li>
+              On the open paths of today (Worker, Workbench), the model receives
+              the file with
+              <code
+                >STRIPE_SECRET_KEY=&lt;redacted:saas_token:&lt;index&gt;:&lt;tag&gt;&gt;</code
+              >, and every other line is unchanged.
             </li>
           </ol>
 
@@ -2195,7 +2229,10 @@ Binding prompt of repository app:
                 <tr>
                   <td><code>refused</code></td>
                   <td>
-                    The message holds a secret. The model gets no request.
+                    The message holds a secret. The model gets no request. The
+                    result has <code>text</code> <code>null</code>,
+                    <code>failure</code> <code>null</code> and
+                    <code>model_calls</code> <code>0</code>.
                   </td>
                   <td><code>terminal</code></td>
                   <td><code>1</code></td>
@@ -2254,8 +2291,10 @@ Binding prompt of repository app:
                 >The model gets no text with a secret, but its own output
                 stays.</strong
               >
-              On the contract path, a tool result with a secret reaches the
-              model only as the blocked text. A reply that repeats a known
+              On the contract path, the model never receives a secret that the
+              guard finds in a tool result, a tool input or a failure text. Its
+              own earlier output, a known secret included, goes back to it
+              unchanged in the next model call. A reply that repeats a known
               secret stays in the result <code>text</code> and the session file,
               and it gives the rotate warning.
             </li>
@@ -2280,6 +2319,15 @@ Binding prompt of repository app:
 
           <h2 id="limitations">Limitations</h2>
           <ul>
+            <li>
+              <strong
+                >A pattern secret at the start of the
+                <code>env@1</code> message.</strong
+              >
+              In the JSON first message of <code>env@1</code>, a pattern secret
+              on the first line of <code>tail</code> gives no finding. HANDOFF
+              holds the fix. A known secret still gives a finding.
+            </li>
             <li>
               <strong>No sandbox for <code>swe@1</code>.</strong>
               <code>swe@1</code> is not confined. <code>bash</code> and the file

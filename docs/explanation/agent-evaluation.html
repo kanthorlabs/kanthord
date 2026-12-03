@@ -693,17 +693,20 @@ diagnoses.jsonl  {"session":"&lt;run dir&gt;/judge-1.jsonl","valid":true,"findin
               set or <code>scan_failed</code>. A count above
               <code>0</code> gives <code>valid</code> <code>false</code>, and
               the diagnosis gets no further attempt. The line holds the count in
-              <code>blocked</code>.
+              <code>blocked</code>. The line holds no findings. As each invalid
+              diagnosis, it counts as good on A5, A6, A7 and A9 in a parent, and
+              as not good in a new evaluation.
             </li>
           </ol>
           <p>
-            Why rule 5: <code>re@1</code> runs through <code>run agent</code>,
-            so the secret guard of the contract path applies to it. A
-            <code>read</code> of <code>transcript.md</code> or
-            <code>diff.patch</code> that holds a pattern finding gives the judge
-            the blocked text in place of the file. A judge that did not read a
-            file gives findings with no evidence of that file. The next attempt
-            reads the same file, so the runner does not try again.
+            Why the runner counts blocked tool results: <code>re@1</code> runs
+            through <code>run agent</code>, so the secret guard of the contract
+            path applies to it. A <code>read</code> of
+            <code>transcript.md</code> or <code>diff.patch</code> that holds a
+            pattern finding gives the judge the blocked text in place of the
+            file. A judge that did not read a file gives findings with no
+            evidence of that file. The next attempt reads the same file, so the
+            runner does not try again.
             <a href="native-agent.html#secret-guard">Secret guard</a> explains
             the blocked text.
           </p>
