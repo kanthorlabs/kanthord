@@ -762,11 +762,22 @@ diagnoses.jsonl  {"session":"&lt;run dir&gt;/judge-1.jsonl","valid":true,"findin
                   <td>1</td>
                   <td><code>credential</code></td>
                   <td>
-                    The session file or the <code>--output</code> file of the
-                    call holds a credential value of the entry. The runner
-                    counts the session file first, then the output file, before
-                    it appends the result line to <code>results.jsonl</code>. A
-                    count above <code>0</code> appends no result line.
+                    An input file, the session file or the
+                    <code>--output</code> file of the call holds a credential
+                    value of the entry. The runner counts in this order:
+                    <ol>
+                      <li>
+                        before the call, each input file (the files of the judge
+                        workspace for a diagnosis);
+                      </li>
+                      <li>after the call, the session file;</li>
+                      <li>then the output file;</li>
+                      <li>
+                        then it appends the result line to
+                        <code>results.jsonl</code>.
+                      </li>
+                    </ol>
+                    A count above <code>0</code> appends no result line.
                   </td>
                 </tr>
                 <tr>
@@ -809,9 +820,8 @@ diagnoses.jsonl  {"session":"&lt;run dir&gt;/judge-1.jsonl","valid":true,"findin
           <p>
             Rule 3 does not apply to a diagnosis, because the judge quotes the
             names of the run files. Before each call, the runner also applies
-            rule 2 to the mode and the directory, and rule 1 to each input file
-            of a diagnosis. The credential values are the keys and tokens of
-            every entry of <code>auth.json</code>.
+            rule 2 to the mode and the directory. The credential values are the
+            keys and tokens of every entry of <code>auth.json</code>.
           </p>
           <p>
             Why rule 1 counts the output file: <code>run agent</code> blocks a

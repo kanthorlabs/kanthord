@@ -279,7 +279,7 @@
                   <td>Agent contract</td>
                   <td>
                     <code>swe@1</code> never starts on a dirty or wrong
-                    directory, and the refusal costs no model call.
+                    directory, and the start refusal costs no model call.
                   </td>
                   <td>
                     <code>run agent</code>; <code>env@1</code> run with
@@ -487,10 +487,13 @@
             to open a session, and it stays until its consumer moves to the
             contract. The open paths of today are the Worker execution
             (<code>openSessionRuntime</code>) and the Workbench session
-            (<code>openSession</code>). Rows 13, 14, 15 and 17 apply only to
-            <code>run agent</code>, because they are options and outputs of the
-            CLI. The build plan moves the Worker onto the contract with the
-            worker layer, and the Workbench at the rebase of its branch.
+            (<code>openSession</code>). A worker process runs each Worker
+            execution, and no CLI command starts one. The command
+            <code>kanthord worker tasks run</code> no longer exists. Rows 13,
+            14, 15 and 17 apply only to <code>run agent</code>, because they are
+            options and outputs of the CLI. The build plan moves the Worker onto
+            the contract with the worker layer, and the Workbench at the rebase
+            of its branch.
           </p>
 
           <h2 id="the-words-you-need">The words you need</h2>
@@ -565,7 +568,24 @@
                     A condition that the agent checks before it opens the
                     session. The profile declares each condition, except
                     <code>secret_free_text</code>, which the agent checks first
-                    for each profile. A failed condition refuses the start.
+                    for each profile. A failed condition gives a start refusal.
+                  </td>
+                </tr>
+                <tr>
+                  <td>input refusal</td>
+                  <td>
+                    A failed check of the CLI input before the open, for example
+                    an invalid option or an existing session file. It gives exit
+                    <code>1</code> and no result line.
+                  </td>
+                </tr>
+                <tr>
+                  <td>start refusal</td>
+                  <td>
+                    A failed start precondition. Under <code>run agent</code>,
+                    it gives <code>cli.run.agent.start_refused</code>, exit
+                    <code>1</code> and no result line. It is not the end
+                    <code>refused</code>.
                   </td>
                 </tr>
                 <tr>
@@ -609,8 +629,8 @@
                   <td>open path</td>
                   <td>
                     An older open of a session that stays until its consumer
-                    moves to the contract: the Worker execution and the
-                    Workbench session.
+                    moves to the contract: the Worker execution, which a worker
+                    process runs, and the Workbench session.
                   </td>
                 </tr>
                 <tr>
@@ -639,8 +659,11 @@
                   <td>
                     How a run stopped: <code>completed</code>,
                     <code>budget_end</code>, <code>stopped</code>,
-                    <code>failed</code> or <code>refused</code>.
+                    <code>failed</code> or <code>refused</code>. The end
                     <code>refused</code> means that the message holds a secret.
+                    It writes a result line, then
+                    <code>cli.run.agent.message_refused</code>. It is not a
+                    start refusal.
                   </td>
                 </tr>
                 <tr>
@@ -731,32 +754,36 @@
 %%{init: {"theme": "base", "themeVariables": {"background": "#f5f5f5", "primaryColor": "#ffffff", "primaryTextColor": "#2d3142", "primaryBorderColor": "#4f5d75", "secondaryColor": "#ececec", "tertiaryColor": "#f5f5f5", "lineColor": "#4f5d75", "edgeLabelBackground": "#f5f5f5", "fontFamily": "system-ui, sans-serif", "fontSize": "14px"}, "flowchart": {"htmlLabels": true, "useMaxWidth": false, "nodeSpacing": 28, "rankSpacing": 44}}}%%
 flowchart LR
     accTitle: The life of one run agent call
-    accDescr: The call checks its input. A failed check is a refusal with exit 1 and no result. Then it opens the session. A system prompt with a secret, a failed start precondition or a failed open is also exit 1 with no result. Then the call sends the message. A message with a secret gives the end refused with exit 1, one result and no model call. Else the session runs one turn. The turn ends completed (exit 0), budget_end (exit 4), stopped (exit 2), failed terminal (exit 5) or failed retryable (exit 75). Each of these six ends writes one result.
-    checks(["Input checks"]) -- "a check fails" --&gt; refused(["Refused&lt;br/&gt;exit 1, no result"])
+    accDescr: The call checks its input. A failed check is an input refusal with exit 1 and no result. Then it opens the session. A start refusal, for example a system prompt with a secret, or a failed open is also exit 1 with no result. A signal before the message leaves gives exit 2 and no result. Then the call sends the message. A message with a secret gives the end refused with exit 1, one result and no model call. Else the session runs one turn. The turn ends completed (exit 0), budget_end (exit 4), stopped (exit 2), failed terminal (exit 5) or failed retryable (exit 75). A second signal during the abort wait gives exit 2 and no result. Each other end writes one result.
+    checks(["Input checks"]) -- "a check fails" --&gt; refused(["Input refusal or start refusal&lt;br/&gt;exit 1, no result"])
     checks -- "all pass" --&gt; opening["Open the session&lt;br/&gt;secret_free_text, start preconditions"]
     opening -- "start_refused or open_failed" --&gt; refused
+    opening -- "a signal before the send" --&gt; nosignal(["exit 2, no result"])
     opening -- "opened" --&gt; sending["Send the message&lt;br/&gt;scan for a secret"]
     sending -- "the message holds a secret" --&gt; msgrefused(["refused&lt;br/&gt;exit 1, one result"])
     sending -- "no secret" --&gt; running["One turn&lt;br/&gt;model calls and tool calls"]
     running -- "the model ends the turn" --&gt; completed(["completed&lt;br/&gt;exit 0"])
     running -- "wall or usd limit" --&gt; budget(["budget_end&lt;br/&gt;exit 4"])
     running -- "SIGINT or SIGTERM" --&gt; stopped(["stopped&lt;br/&gt;exit 2"])
+    running -- "a second signal during the abort wait" --&gt; nosignal
     running -- "terminal failure" --&gt; terminal(["failed, terminal&lt;br/&gt;exit 5"])
     running -- "retryable failure" --&gt; retryable(["failed, retryable&lt;br/&gt;exit 75"])
           </pre>
           <ul>
             <li>
-              A refusal writes no result and exit <code>1</code>. A refusal
-              after the run directory exists, for example a failed start
-              precondition, also removes the run directory. No model request
-              leaves before the session opens, so a refusal costs nothing. A
-              system prompt with a secret is such a refusal: the start
-              precondition <code>secret_free_text</code> fails.
+              An input refusal and a start refusal write no result and exit
+              <code>1</code>. A refusal after the run directory exists, for
+              example a start refusal, also removes the run directory. No model
+              request leaves before the session opens, so a refusal costs
+              nothing. A system prompt with a secret gives a start refusal: the
+              start precondition <code>secret_free_text</code> fails.
             </li>
             <li>
-              The end <code>refused</code> is not such a refusal. The session
+              The end <code>refused</code> is not a start refusal. The session
               opens, and then the message holds a secret. The run sends no model
-              request and creates no session file. It writes the result with
+              request and creates no session file. Why: pi creates the session
+              file only at the first user or assistant message, and the refused
+              message never reaches pi. It writes the result with
               <code>end</code> <code>refused</code>, then
               <code>cli.run.agent.message_refused</code>, and exits
               <code>1</code>. The result has <code>text</code>
@@ -977,9 +1004,9 @@ sequenceDiagram
           </div>
           <p>
             The agent contract checks the start preconditions of the profile
-            before it opens the session. A failed precondition refuses the start
-            with a reason that starts with its id. Under
-            <code>run agent</code>, the refusal is
+            before it opens the session. A failed precondition is a start
+            refusal, with a reason that starts with its id. Under
+            <code>run agent</code>, the start refusal is
             <code>cli.run.agent.start_refused</code> with exit <code>1</code>.
           </p>
           <div class="table-wrap">
@@ -1734,6 +1761,14 @@ Binding prompt of repository app:
             secret guard is last, so no other handler changes a text after its
             scan.
           </p>
+          <p>
+            The system prompt pin is not a pi extension, so it is not in this
+            order. After the open, the contract wraps the stream function of the
+            session. So the pin runs at each model call, after the
+            <code>context</code> handlers of the guards and just before the
+            provider request. It puts the system prompt first when the request
+            lacks it.
+          </p>
           <div class="table-wrap">
             <table>
               <thead>
@@ -1877,7 +1912,7 @@ Binding prompt of repository app:
                   <td>The system prompt</td>
                   <td>At the open, before the start preconditions</td>
                   <td>
-                    The open is refused with the start precondition
+                    A start refusal with the start precondition
                     <code>secret_free_text</code> and the reason
                     <code
                       >secret_free_text: the system prompt contains possible
@@ -1912,13 +1947,15 @@ Binding prompt of repository app:
                   <td>A tool input</td>
                   <td>Before the tool runs, for each string of the input</td>
                   <td>
-                    The guard blocks the call, and the tool does not run. The
-                    model receives
+                    The guard blocks the call, and the tool does not run. pi
+                    turns the block into a tool result with
+                    <code>isError</code> <code>true</code> and this text:
                     <code
                       >blocked: the input holds a value of a known credential:
                       &lt;rule&gt;. No tool receives this value.</code
                     >
-                    This scan checks the known secrets only.
+                    The model receives that error result. This scan checks the
+                    known secrets only.
                   </td>
                   <td>
                     No tool receives a credential of the run, in every tool. The
@@ -1957,7 +1994,8 @@ Binding prompt of repository app:
                       >blocked: the failure reason contains possible sensitive
                       data: &lt;rule&gt;.</code
                     >
-                    The failure kind and the class come from the raw text.
+                    <a href="#failure-kind-and-class">Failure kind and class</a>
+                    explains the class and the retry.
                   </td>
                   <td>
                     A provider error text comes from the request or the
@@ -2005,11 +2043,13 @@ Binding prompt of repository app:
               <code>env</code> output blocks without this skip.
               <code>DB_PWD</code> still gives a finding. Inside a JSON text, a
               line break is the escape <code>\n</code>, so the skip does not
-              apply there. Leading spaces, <code>export </code>,
-              <code>- </code> and a <code>file:line:</code> prefix keep the
-              skip. The value itself still goes through every other rule. On the
-              open paths, the interim redaction still puts a marker on a
-              <code>PWD</code> value.
+              apply there. A <code>PWD=&lt;path&gt;</code> line in a JSON text
+              gives the rule <code>env_assignment</code>, or
+              <code>connection_secret</code> for a path under 8 characters.
+              Leading spaces, <code>export </code>, <code>- </code> and a
+              <code>file:line:</code> prefix keep the skip. The value itself
+              still goes through every other rule. On the open paths, the
+              interim redaction still puts a marker on a <code>PWD</code> value.
             </li>
             <li>
               <strong>No marker on the contract path.</strong> The result
@@ -2017,10 +2057,14 @@ Binding prompt of repository app:
               model gave it, a known secret included. So rotate the credential
               when the rotate warning appears.
             </li>
-            <li>
-              pi does not retry a provider error whose text holds a secret,
-              because it sees only the blocked text. The class still comes from
-              the raw text.
+            <li id="failure-kind-and-class">
+              <strong>Failure kind and class.</strong> The guard takes the
+              failure kind and the class from the raw text before it replaces
+              the text. So a 429 stays <code>retryable</code>, and
+              <code>run agent</code> exits <code>75</code>. pi itself makes no
+              retry of that error, because pi decides its retry from the
+              replaced text. A known secret in the text, for example the
+              provider key, gives the rule <code>llm_credential</code>.
             </li>
             <li>
               The <code>env@1</code> run returns each rotate warning in
@@ -2051,8 +2095,8 @@ Binding prompt of repository app:
               key.
             </li>
             <li>
-              On the open paths of today (Worker, Workbench), the model receives
-              the file with
+              On the open paths of today, a Worker execution or a Workbench
+              session, the model receives the file with
               <code
                 >STRIPE_SECRET_KEY=&lt;redacted:saas_token:&lt;index&gt;:&lt;tag&gt;&gt;</code
               >, and every other line is unchanged.
@@ -2067,8 +2111,15 @@ Binding prompt of repository app:
             redaction stays until each consumer moves to the contract. It puts a
             marker
             <code>&lt;redacted:&lt;rule&gt;:&lt;index&gt;:&lt;tag&gt;&gt;</code>
-            in place of each secret. It has no secret guard and no end
-            <code>refused</code>. Its guards run in this order:
+            in place of each secret. The marker parts have these meanings.
+            <code>&lt;rule&gt;</code> is the rule of the finding.
+            <code>&lt;index&gt;</code> is the number of the value in the
+            redaction table of the session, with <code>a</code> to
+            <code>j</code> for 0 to 9. <code>&lt;tag&gt;</code> is 16 letters
+            from <code>a</code> to <code>p</code> that identify the session: a
+            hash of the session id and a random part. The open paths have no
+            secret guard and no end <code>refused</code>. Their guards run in
+            this order:
           </p>
           <div class="table-wrap">
             <table>
@@ -2304,10 +2355,10 @@ Binding prompt of repository app:
               refused; it never falls back to a near model.
             </li>
             <li>
-              <strong>A refusal costs nothing.</strong> Each refusal, each
-              failed start precondition and the end <code>refused</code> come
-              before the first provider request. So a dirty worktree or a task
-              text with a secret refuses <code>swe@1</code> at no cost.
+              <strong>A refusal costs nothing.</strong> Each input refusal, each
+              start refusal and the end <code>refused</code> come before the
+              first provider request. So a dirty worktree or a task text with a
+              secret refuses <code>swe@1</code> at no cost.
             </li>
             <li>
               <strong>The agent calls no KanthorD server.</strong> A child
