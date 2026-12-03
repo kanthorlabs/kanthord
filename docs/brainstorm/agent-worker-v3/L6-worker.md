@@ -154,19 +154,79 @@ L6 adds these parts to the contract, because the worker is the first consumer th
 The contract emits these events through `observe`. Each value passes `exitValue` first. The contract forwards no `message_update`.
 
 ```ts
-type AgentEvent =
-  | { type: "session"; id: string; file: string; formatVersion: number }
-  | { type: "entry"; entry: SessionEntry }
-  | { type: "turn_start"; turn: number }
-  | { type: "turn_end"; turn: number; usage: Usage; stopReason: string }
-  | {
-      type: "message_end";
-      role: "user" | "assistant" | "toolResult";
-      entryId: string;
-    }
-  | { type: "tool_start"; toolCallId: string; name: string; entryId: string }
-  | { type: "tool_end"; toolCallId: string; name: string; isError: boolean };
+export enum AgentEventType {
+  Session = "session",
+  Entry = "entry",
+  TurnStart = "turn_start",
+  TurnEnd = "turn_end",
+  MessageEnd = "message_end",
+  ToolStart = "tool_start",
+  ToolEnd = "tool_end",
+}
+
+export enum AgentMessageRole {
+  User = "user",
+  Assistant = "assistant",
+  ToolResult = "toolResult",
+}
+
+export interface SessionEvent {
+  type: AgentEventType.Session;
+  id: string;
+  file: string;
+  formatVersion: number;
+}
+
+export interface EntryEvent {
+  type: AgentEventType.Entry;
+  entry: SessionEntry;
+}
+
+export interface TurnStartEvent {
+  type: AgentEventType.TurnStart;
+  turn: number;
+}
+
+export interface TurnEndEvent {
+  type: AgentEventType.TurnEnd;
+  turn: number;
+  usage: Usage;
+  stopReason: string;
+}
+
+export interface MessageEndEvent {
+  type: AgentEventType.MessageEnd;
+  role: AgentMessageRole;
+  entryId: string;
+}
+
+export interface ToolStartEvent {
+  type: AgentEventType.ToolStart;
+  toolCallId: string;
+  name: string;
+  entryId: string;
+}
+
+export interface ToolEndEvent {
+  type: AgentEventType.ToolEnd;
+  toolCallId: string;
+  name: string;
+  isError: boolean;
+}
+
+export type AgentEvent =
+  | SessionEvent
+  | EntryEvent
+  | TurnStartEvent
+  | TurnEndEvent
+  | MessageEndEvent
+  | ToolStartEvent
+  | ToolEndEvent;
 ```
+
+- Each event is one named interface, and `AgentEventType` is its discriminant. `AgentEvent` is the union of the named interfaces and holds no inline object type.
+- The event of a turn end is `TurnEndEvent`, so its name does not collide with the result `TurnEnd` of the contract.
+- The string values stay those of the pi events, so the trace of `AgentTracer` keeps its names.
 
 - The `entry` event of an assistant message comes before the `tool_start` event of each of its tool calls ([L3 Events](L3-agent.md#events)).
 - `AgentTracer` builds the spans `agent.session`, `agent.turn` and `agent.tool` from these events. Today it reads the pi events `turn_start`, `turn_end`, `message_end`, `tool_execution_start` and `tool_execution_end` (`src/worker/unit/agent-telemetry.ts:207-211`).
