@@ -26,7 +26,7 @@ LA is a build plan. It holds no acceptance check of its own ([index](index.md#re
 (G1, G4)
 
 1. Each pull request is one engine pull request with the base branch `feature/agent-v2`. The engine `feature/agent-v2` starts from `c864130e`.
-2. One implementation sub-agent writes the pull request. Then one review sub-agent reviews the diff and applies each finding with `action:YES`.
+2. One implementation sub-agent writes the pull request. Then one review sub-agent reviews the diff and applies each finding with `action:YES`. From LA7, the review sub-agent is Opus (high) or Fable (high), never another model (Ulrich, 2026-12-03).
 3. Aelita opens the pull request. When CI is green, Aelita merges it into `feature/agent-v2` with a squash merge. When CI fails, a new sub-agent fixes the failure, and CI runs again.
 4. The root branch `feature/agent-v2` holds the design pages. It keeps the submodule pointer at `c864130e` until the engine `feature/agent-v2` merges into the engine `main`. Then it moves the pointer once, with the subject `chore: point to the engine main with Agent V2`. Constraint: the root pre-commit hook (`.githooks/pre-commit`) accepts a submodule pointer only when the submodule is on `main`.
 5. After the agent gate, each `feature/agent-v2` merges into its `main` through one pull request. The root merge comes after the engine merge.
