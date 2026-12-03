@@ -134,9 +134,9 @@
               remove, and sends one message.
             </li>
             <li>
-              The session ends at one of four ends: <code>completed</code>,
-              <code>budget_end</code>, <code>stopped</code> or
-              <code>failed</code>.
+              The session ends at one of five ends: <code>completed</code>,
+              <code>budget_end</code>, <code>stopped</code>,
+              <code>failed</code> or <code>refused</code>.
             </li>
             <li>
               The consumer reads the result, and the session file stays as the
@@ -237,7 +237,7 @@
                   </td>
                   <td>
                     System prompt pin: <code>run agent</code>, Worker,
-                    Workbench. Work pin: Worker only
+                    Workbench, <code>env@1</code> run. Work pin: Worker only
                   </td>
                 </tr>
                 <tr>
@@ -251,7 +251,9 @@
                     A tool of an extension or a nested call cannot reach past
                     the profile.
                   </td>
-                  <td><code>run agent</code>, Worker</td>
+                  <td>
+                    <code>run agent</code>, Worker, <code>env@1</code> run
+                  </td>
                 </tr>
                 <tr>
                   <td>7</td>
@@ -279,7 +281,10 @@
                     <code>swe@1</code> never starts on a dirty or wrong
                     directory, and the refusal costs no model call.
                   </td>
-                  <td><code>run agent</code></td>
+                  <td>
+                    <code>run agent</code>; <code>env@1</code> run with
+                    <code>workspace_directory</code> only
+                  </td>
                 </tr>
                 <tr>
                   <td>9</td>
@@ -317,20 +322,27 @@
                 <tr>
                   <td>11</td>
                   <td>
-                    Redaction: a marker replaces each sensitive value in each
-                    input entry, a tool call that holds a known secret is
-                    blocked, and the result text shows a marker for each known
-                    secret.
+                    The secret guard <code>secretGuard</code>. It blocks each
+                    text that holds a secret, and it never redacts the secret in
+                    the text. A secret is a credential value of the run or a
+                    text that a pattern rule matches. The agent contract also
+                    refuses a system prompt or a message with a secret.
+                    <a href="#secret-guard">Secret guard</a> explains it.
                   </td>
                   <td>Guards</td>
                   <td>
-                    No input entry of the session file holds a known secret, and
-                    the result text shows a marker. Under
-                    <code>run agent</code>, a reply that echoes a secret stays
-                    unchanged and gives
+                    The model never receives a secret that the guard finds, and
+                    no input entry of the session file holds one. LLM output
+                    stays as the model gave it. A known secret in LLM output
+                    gives the <strong>rotate warning</strong>: a notice that
+                    tells the human to rotate that credential. Under
+                    <code>run agent</code>, it is the stderr line
                     <code>cli.run.agent.secret_exposed</code>.
                   </td>
-                  <td>All</td>
+                  <td>
+                    Guard: <code>run agent</code>, <code>env@1</code> run.
+                    Interim redaction with markers: Worker, Workbench
+                  </td>
                 </tr>
                 <tr>
                   <td>12</td>
@@ -461,12 +473,17 @@
             </table>
           </div>
           <p>
-            Today only <code>run agent</code> opens a session through the agent
-            contract (<code>openAgent</code>). A Worker execution, a Workbench
-            session and the <code>env@1</code> run use older open paths. So rows
-            8, 13, 14, 15 and 17 apply only to <code>run agent</code>. The build
-            plan moves the Project Service onto the contract next, the Workbench
-            at the rebase of its branch, and the Worker with the worker layer.
+            The <strong>contract path</strong> is each session that opens
+            through the agent contract (<code>openAgent</code>). Today these are
+            <code>kanthord run agent</code> and the <code>env@1</code> run of
+            the Project Service. An <strong>open path</strong> is an older way
+            to open a session, and it stays until its consumer moves to the
+            contract. The open paths of today are the Worker execution
+            (<code>openSessionRuntime</code>) and the Workbench session
+            (<code>openSession</code>). Rows 13, 14, 15 and 17 apply only to
+            <code>run agent</code>, because they are options and outputs of the
+            CLI. The build plan moves the Worker onto the contract with the
+            worker layer, and the Workbench at the rebase of its branch.
           </p>
 
           <h2 id="the-words-you-need">The words you need</h2>
@@ -566,11 +583,56 @@
                   </td>
                 </tr>
                 <tr>
+                  <td>secret</td>
+                  <td>
+                    A known secret, or a text that a pattern rule matches, for
+                    example a cloud key, a private key or a
+                    <code>PASSWORD=</code> assignment.
+                  </td>
+                </tr>
+                <tr>
+                  <td>contract path</td>
+                  <td>
+                    A session that opens through the agent contract:
+                    <code>run agent</code> and the <code>env@1</code> run.
+                  </td>
+                </tr>
+                <tr>
+                  <td>open path</td>
+                  <td>
+                    An older open of a session that stays until its consumer
+                    moves to the contract: the Worker execution and the
+                    Workbench session.
+                  </td>
+                </tr>
+                <tr>
+                  <td>secret guard</td>
+                  <td>
+                    The guard <code>secretGuard</code> of the contract path. It
+                    blocks a text that holds a secret.
+                  </td>
+                </tr>
+                <tr>
+                  <td>blocked text</td>
+                  <td>
+                    The fixed text that replaces a whole text with a secret. It
+                    names the rule of the finding and never the value.
+                  </td>
+                </tr>
+                <tr>
+                  <td>rotate warning</td>
+                  <td>
+                    A notice to the human that LLM output holds a known secret,
+                    so that credential needs a rotation. It changes no text.
+                  </td>
+                </tr>
+                <tr>
                   <td>end</td>
                   <td>
                     How a run stopped: <code>completed</code>,
-                    <code>budget_end</code>, <code>stopped</code> or
-                    <code>failed</code>.
+                    <code>budget_end</code>, <code>stopped</code>,
+                    <code>failed</code> or <code>refused</code>.
+                    <code>refused</code> means that the message holds a secret.
                   </td>
                 </tr>
                 <tr>
@@ -661,11 +723,13 @@
 %%{init: {"theme": "base", "themeVariables": {"background": "#f5f5f5", "primaryColor": "#ffffff", "primaryTextColor": "#2d3142", "primaryBorderColor": "#4f5d75", "secondaryColor": "#ececec", "tertiaryColor": "#f5f5f5", "lineColor": "#4f5d75", "edgeLabelBackground": "#f5f5f5", "fontFamily": "system-ui, sans-serif", "fontSize": "14px"}, "flowchart": {"htmlLabels": true, "useMaxWidth": false, "nodeSpacing": 28, "rankSpacing": 44}}}%%
 flowchart LR
     accTitle: The life of one run agent call
-    accDescr: The call checks its input. A failed check is a refusal with exit 1 and no result. Then it opens the session. A failed start precondition or a failed open is also exit 1 with no result. An open session runs one turn. The turn ends completed with exit 0, budget_end with exit 4, stopped with exit 2, failed terminal with exit 5 or failed retryable with exit 75. Each of these five ends writes one result.
+    accDescr: The call checks its input. A failed check is a refusal with exit 1 and no result. Then it opens the session. A system prompt with a secret, a failed start precondition or a failed open is also exit 1 with no result. Then the call sends the message. A message with a secret gives the end refused with exit 1, one result and no model call. Else the session runs one turn. The turn ends completed (exit 0), budget_end (exit 4), stopped (exit 2), failed terminal (exit 5) or failed retryable (exit 75). Each of these six ends writes one result.
     checks(["Input checks"]) -- "a check fails" --&gt; refused(["Refused&lt;br/&gt;exit 1, no result"])
-    checks -- "all pass" --&gt; opening["Open the session&lt;br/&gt;start preconditions"]
+    checks -- "all pass" --&gt; opening["Open the session&lt;br/&gt;secret_free_text, start preconditions"]
     opening -- "start_refused or open_failed" --&gt; refused
-    opening -- "opened" --&gt; running["One turn&lt;br/&gt;model calls and tool calls"]
+    opening -- "opened" --&gt; sending["Send the message&lt;br/&gt;scan for a secret"]
+    sending -- "the message holds a secret" --&gt; msgrefused(["refused&lt;br/&gt;exit 1, one result"])
+    sending -- "no secret" --&gt; running["One turn&lt;br/&gt;model calls and tool calls"]
     running -- "the model ends the turn" --&gt; completed(["completed&lt;br/&gt;exit 0"])
     running -- "wall or usd limit" --&gt; budget(["budget_end&lt;br/&gt;exit 4"])
     running -- "SIGINT or SIGTERM" --&gt; stopped(["stopped&lt;br/&gt;exit 2"])
@@ -677,7 +741,17 @@ flowchart LR
               A refusal writes no result and exit <code>1</code>. A refusal
               after the run directory exists, for example a failed start
               precondition, also removes the run directory. No model request
-              leaves before the session opens, so a refusal costs nothing.
+              leaves before the session opens, so a refusal costs nothing. A
+              system prompt with a secret is such a refusal: the start
+              precondition <code>secret_free_text</code> fails.
+            </li>
+            <li>
+              The end <code>refused</code> is not such a refusal. The session
+              opens, and then the message holds a secret. The run sends no model
+              request and creates no session file. It writes the result with
+              <code>end</code> <code>refused</code>, then
+              <code>cli.run.agent.message_refused</code>, and exits
+              <code>1</code>. The reason names the rule and never the value.
             </li>
             <li>
               A signal before the message leaves gives exit <code>2</code> and
@@ -690,8 +764,9 @@ flowchart LR
               <code>0</code>), <code>budget_end</code> (exit <code>4</code>),
               <code>stopped</code> (exit <code>2</code>),
               <code>failed</code> with the class <code>terminal</code> (exit
-              <code>5</code>) and <code>failed</code> with the class
-              <code>retryable</code> (exit <code>75</code>).
+              <code>5</code>), <code>failed</code> with the class
+              <code>retryable</code> (exit <code>75</code>) and
+              <code>refused</code> (exit <code>1</code>).
             </li>
             <li>
               A Worker execution and a Workbench session have their own life.
@@ -719,7 +794,7 @@ flowchart LR
 %%{init: {"theme": "base", "themeVariables": {"background": "#f5f5f5", "primaryColor": "#f5f5f5", "primaryTextColor": "#2d3142", "actorBkg": "#f5f5f5", "actorBorder": "#4f5d75", "actorTextColor": "#2d3142", "actorLineColor": "#bfc0c0", "signalColor": "#4f5d75", "signalTextColor": "#2d3142", "noteBkgColor": "#ececec", "noteBorderColor": "#bfc0c0", "noteTextColor": "#2d3142", "activationBkgColor": "#fbeae1", "activationBorderColor": "#eb6c36"}, "themeCSS": "&amp; { background-color: #f5f5f5; }", "sequence": {"mirrorActors": false, "useMaxWidth": false}}}%%
 sequenceDiagram
     accTitle: One run of kanthord run agent swe@1
-    accDescr: The developer starts the command. The CLI checks the options, the session path, the pi directory and the auth file. It makes a run directory, removes the ambient credentials and installs the pi tools. It builds the model runtime with no network call and resolves the model. It composes the system prompt and calls openAgent. The agent runtime checks the start preconditions and opens a pi session with the guards. The CLI sends one message. pi calls the provider and runs tools until the turn ends. The agent runtime kills the tool processes and closes the session. The CLI removes the run directory, appends the result line and exits 0.
+    accDescr: The developer starts the command. The CLI checks the options, the session path, the pi directory and the auth file. It makes a run directory, removes the ambient credentials and installs the pi tools. It builds the model runtime with no network call and resolves the model. It composes the system prompt and calls openAgent. The agent runtime scans the system prompt for a secret and checks the start preconditions. It opens a pi session with the guards, the secret guard last. The CLI sends one message, and the agent runtime scans it for a secret. pi calls the provider and runs tools until the turn ends. The secret guard scans each tool input and each tool result. The agent runtime kills the tool processes and closes the session. The CLI removes the run directory, appends the result line and exits 0.
     autonumber
     participant D as Developer
     participant C as run agent (CLI)
@@ -731,14 +806,15 @@ sequenceDiagram
     C-&gt;&gt;C: Make the run directory,&lt;br/&gt;remove ambient credentials
     C-&gt;&gt;C: Build the model runtime, resolve the model,&lt;br/&gt;compose the system prompt
     C-&gt;&gt;A: openAgent(input)
-    A-&gt;&gt;A: Start preconditions
-    A-&gt;&gt;P: Open the session with the guards
+    A-&gt;&gt;A: secret_free_text,&lt;br/&gt;start preconditions
+    A-&gt;&gt;P: Open the session with the guards,&lt;br/&gt;secretGuard last
     C-&gt;&gt;A: send(prompt)
+    A-&gt;&gt;A: Scan the message for a secret
     A-&gt;&gt;P: prompt
     loop Until the turn ends
         P-&gt;&gt;L: Model call
         L--&gt;&gt;P: Reply and tool calls
-        P-&gt;&gt;P: Guards, then tools
+        P-&gt;&gt;P: Guards, then tools,&lt;br/&gt;secretGuard scans each result
     end
     A-&gt;&gt;A: Kill tool processes, close the session
     A--&gt;&gt;C: Turn end: completed
@@ -789,15 +865,20 @@ sequenceDiagram
               no context part. It calls <code>openAgent</code>.
             </li>
             <li>
-              The agent runtime checks the three start preconditions of
-              <code>swe@1</code> on <code>~/work/app</code>. Then it opens the
-              pi session with the guards and the session file
-              <code>~/runs/fix-1.jsonl</code>.
+              The agent runtime scans the system prompt for a secret
+              (<code>secret_free_text</code>). Then it checks the start
+              preconditions of <code>swe@1</code> on <code>~/work/app</code>. It
+              opens the pi session with the guards and the session file
+              <code>~/runs/fix-1.jsonl</code>. The secret guard is the last
+              guard.
             </li>
             <li>
               The CLI sends the text of <code>task.md</code> as one user
-              message. pi calls the model and runs the tool calls until the
-              model ends the turn. The guards check each tool call first.
+              message. The agent runtime scans it for a secret first, then gives
+              it to pi. pi calls the model and runs the tool calls until the
+              model ends the turn. The guards check each tool call first. The
+              secret guard also scans each tool result before the model and the
+              session file get it.
             </li>
             <li>
               The turn ends <code>completed</code>. The runtime kills each live
@@ -809,7 +890,7 @@ sequenceDiagram
               <code>~/runs/results.jsonl</code> and exits <code>0</code>. The
               line holds <code>end</code> <code>completed</code>,
               <code>class</code> <code>null</code>, the cost, the counts, the
-              digests and the last reply text.
+              digests and the last reply text as the model gave it.
             </li>
           </ol>
           <p>
@@ -976,7 +1057,7 @@ sequenceDiagram
                     <code>openSessionRuntime</code> through the agent port
                   </td>
                   <td><code>openSession</code></td>
-                  <td><code>openSession</code></td>
+                  <td><code>openAgent</code> (the agent contract)</td>
                 </tr>
                 <tr>
                   <td>Profiles</td>
@@ -1025,14 +1106,14 @@ sequenceDiagram
                   <td>Yes</td>
                   <td>No</td>
                   <td>No</td>
-                  <td>No</td>
+                  <td>Yes</td>
                 </tr>
                 <tr>
                   <td>Tool allowlist guard</td>
                   <td>Yes</td>
                   <td>Yes</td>
                   <td>No</td>
-                  <td>No</td>
+                  <td>Yes</td>
                 </tr>
                 <tr>
                   <td>Confinement</td>
@@ -1046,7 +1127,7 @@ sequenceDiagram
                   <td>Yes</td>
                   <td>Yes</td>
                   <td>Yes</td>
-                  <td>No</td>
+                  <td>Yes</td>
                 </tr>
                 <tr>
                   <td>Work pin</td>
@@ -1056,11 +1137,21 @@ sequenceDiagram
                   <td>No</td>
                 </tr>
                 <tr>
-                  <td>LLM output in the session file</td>
-                  <td>Unchanged, with a warning for a known secret</td>
-                  <td>Redacted</td>
-                  <td>Redacted</td>
-                  <td>Redacted</td>
+                  <td>Secret handling</td>
+                  <td>The secret guard blocks</td>
+                  <td>The interim redaction puts a marker</td>
+                  <td>The interim redaction puts a marker</td>
+                  <td>The secret guard blocks</td>
+                </tr>
+                <tr>
+                  <td>LLM output</td>
+                  <td>
+                    Unchanged in the result and the session file, with the
+                    rotate warning for a known secret
+                  </td>
+                  <td>A marker replaces each known secret</td>
+                  <td>A marker replaces each known secret</td>
+                  <td>Unchanged; no reader of the rotate warning today</td>
                 </tr>
                 <tr>
                   <td>Extra tools</td>
@@ -1105,11 +1196,19 @@ sequenceDiagram
             </table>
           </div>
           <p>
-            Today a Worker execution, a Workbench session and the
-            <code>env@1</code> run do not use the agent contract, so they have
-            no start preconditions and they redact the LLM output. The build
-            plan moves the Project Service onto the contract next, the Workbench
-            at the rebase of its branch, and the Worker with the worker layer.
+            <code>run agent</code> and the <code>env@1</code> run are on the
+            contract path. So they have the start preconditions and the secret
+            guard, and they keep the LLM output as the model gave it. A Worker
+            execution and a Workbench session are on the open paths of today.
+            They have no start preconditions. The interim redaction puts a
+            marker in place of each secret of an input entry, and of each known
+            secret of the LLM output.
+            <a href="#secret-handling-on-the-open-paths-of-today"
+              >Secret handling on the open paths of today</a
+            >
+            explains the marker. The build plan moves the Worker onto the
+            contract with the worker layer, and the Workbench at the rebase of
+            its branch.
           </p>
 
           <h2 id="the-reviewer-re1">The reviewer re@1</h2>
@@ -1610,13 +1709,17 @@ Binding prompt of repository app:
 
           <h2 id="guards">Guards</h2>
           <p>
-            The agent contract adds these guards to each session, in this order.
-            A consumer cannot remove one.
+            On the contract path, the agent contract adds these guards to each
+            session, in this order. A consumer cannot remove or reorder one. pi
+            runs the handlers of one event in the order of the guards. The
+            secret guard is last, so no other handler changes a text after its
+            scan.
           </p>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
+                  <th>#</th>
                   <th>Guard</th>
                   <th>What it does</th>
                   <th>Why</th>
@@ -1624,11 +1727,13 @@ Binding prompt of repository app:
               </thead>
               <tbody>
                 <tr>
+                  <td>1</td>
                   <td>Home-relative working directory</td>
                   <td>Shows the working directory relative to the home.</td>
                   <td>The prompt holds no user name of the host.</td>
                 </tr>
                 <tr>
+                  <td>2</td>
                   <td>Tool allowlist</td>
                   <td>
                     Blocks a call of a name outside the declared tools, with the
@@ -1643,23 +1748,7 @@ Binding prompt of repository app:
                   </td>
                 </tr>
                 <tr>
-                  <td>Marker restore</td>
-                  <td>
-                    Restores a redaction marker of this run that a pattern rule
-                    made, for example a database password in a file, into the
-                    input of
-                    <code>write</code> and <code>edit</code>. Blocks a call
-                    whose input holds a known secret, a marker in a
-                    <code>bash</code> command, a marker of the LLM credential or
-                    a marker that it cannot restore.
-                  </td>
-                  <td>
-                    The model can write a value that it saw only as a marker
-                    into a file: the real value reaches the file. No tool
-                    receives the LLM credential.
-                  </td>
-                </tr>
-                <tr>
+                  <td>3</td>
                   <td>Checkout confinement (confined profiles)</td>
                   <td>
                     Blocks a file tool whose path leaves the workspace roots,
@@ -1669,6 +1758,23 @@ Binding prompt of repository app:
                   <td>The reviewer reads only the work under review.</td>
                 </tr>
                 <tr>
+                  <td>4</td>
+                  <td>Place guard</td>
+                  <td>
+                    Blocks a file tool whose path is a denied place, with the
+                    reason
+                    <code
+                      >The path &lt;path&gt; is a denied place of this
+                      session.</code
+                    >
+                    The denied places are the credential places, for example the
+                    <code>--auth</code> file and <code>~/.ssh</code>, and each
+                    <code>--deny</code> path.
+                  </td>
+                  <td>A file tool cannot read a credential file.</td>
+                </tr>
+                <tr>
+                  <td>5</td>
                   <td>Pinned layers</td>
                   <td>
                     Before each model call, re-inserts the work prompt when the
@@ -1677,13 +1783,309 @@ Binding prompt of repository app:
                   <td>The task survives a compaction.</td>
                 </tr>
                 <tr>
+                  <td>6</td>
+                  <td>Secret guard (<code>secretGuard</code>)</td>
+                  <td>
+                    Blocks a tool call whose input holds a known secret. Puts
+                    the blocked text in place of a tool result or a provider
+                    error text that holds a secret. Gives the rotate warning for
+                    a known secret in LLM output.
+                  </td>
+                  <td>
+                    The model never receives a secret that the guard finds, and
+                    no input entry of the session file holds one.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            The open paths of today use another guard list with markers.
+            <a href="#secret-handling-on-the-open-paths-of-today"
+              >Secret handling on the open paths of today</a
+            >
+            explains it.
+          </p>
+
+          <h3 id="secret-guard">Secret guard</h3>
+          <p>
+            The secret guard has one rule: block, not redact. When a text holds
+            a secret, the guard puts a fixed <strong>blocked text</strong> in
+            place of the whole text. It never replaces only the secret inside
+            the text. Why: a marker replaces only the part that a rule finds, so
+            the model still receives the rest of the text. A blocked text gives
+            the model no part of a text with a secret.
+          </p>
+          <p>
+            The guard and the agent contract use one scan function,
+            <code>findSecret</code>. It checks the known secrets first, then the
+            pattern rules. It gives the rule of the first finding, for example
+            <code>saas_token</code>. It gives no value, no position and no
+            count.
+          </p>
+          <ul>
+            <li>
+              Under <code>run agent</code>, the known secrets are the credential
+              values of the <code>--auth</code> entry. In the
+              <code>env@1</code> run, they are the key, or the OAuth access and
+              refresh tokens, of the provider credential of the run.
+            </li>
+            <li>
+              The scan reads the known secrets again before each scan, and it
+              keeps each value that it got during the session. Why: a token
+              refresh replaces a value, and the old value stays known.
+            </li>
+          </ul>
+          <p>
+            The contract path scans these texts. The rule of the finding takes
+            the place of <code>&lt;rule&gt;</code>.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Text</th>
+                  <th>When</th>
+                  <th>On a finding</th>
+                  <th>Why</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>The system prompt</td>
+                  <td>At the open, before the start preconditions</td>
+                  <td>
+                    The open is refused with the start precondition
+                    <code>secret_free_text</code> and the reason
+                    <code
+                      >secret_free_text: the system prompt contains possible
+                      sensitive data: &lt;rule&gt;</code
+                    >. Under <code>run agent</code>, this is
+                    <code>cli.run.agent.start_refused</code> with exit
+                    <code>1</code> and no result.
+                  </td>
+                  <td>No model call starts with a secret in the prompt.</td>
+                </tr>
+                <tr>
+                  <td>The message: the text and the work of each send</td>
+                  <td>At each send, before pi gets the text</td>
+                  <td>
+                    The end <code>refused</code> with no model call. The reason
+                    is
+                    <code
+                      >the message contains possible sensitive data:
+                      &lt;rule&gt;</code
+                    >. <code>run agent</code> writes the result, then
+                    <code>cli.run.agent.message_refused</code>, and exits
+                    <code>1</code>. The Project Service ends the
+                    <code>env@1</code> run with that reason, and the failure
+                    stays for the human.
+                  </td>
+                  <td>
+                    pi has no event that refuses a prompt with a reason, so the
+                    contract scans the text before pi gets it.
+                  </td>
+                </tr>
+                <tr>
+                  <td>A tool input</td>
+                  <td>Before the tool runs, for each string of the input</td>
+                  <td>
+                    The guard blocks the call, and the tool does not run. The
+                    model receives
+                    <code
+                      >blocked: the input holds a value of a known credential:
+                      &lt;rule&gt;. No tool receives this value.</code
+                    >
+                    This scan checks the known secrets only.
+                  </td>
+                  <td>
+                    No tool receives a credential of the run, in every tool. The
+                    model writes the input, so a pattern match in it is LLM
+                    output.
+                  </td>
+                </tr>
+                <tr>
+                  <td>A tool result</td>
+                  <td>
+                    After the tool runs: its <code>content</code>, its
+                    <code>details</code> and its <code>structuredContent</code>
+                  </td>
+                  <td>
+                    The model and the session file receive
+                    <code
+                      >blocked: the tool ran, and its output contains possible
+                      sensitive data: &lt;rule&gt;. Do not read this content
+                      again.</code
+                    >
+                    The result is an error with empty <code>details</code>.
+                  </td>
+                  <td>
+                    pi writes <code>details</code> to the session file, so a
+                    secret there also reaches the file.
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    A failure reason, an open error or a provider error text
+                  </td>
+                  <td>Before the consumer or the session file gets it</td>
+                  <td>
+                    The text becomes
+                    <code
+                      >blocked: the failure reason contains possible sensitive
+                      data: &lt;rule&gt;.</code
+                    >
+                    The failure kind and the class come from the raw text.
+                  </td>
+                  <td>
+                    A provider error text comes from the request or the
+                    response, not from the model.
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    LLM output: the reply, the thinking and the tool call
+                    arguments
+                  </td>
+                  <td>At the end of each reply</td>
+                  <td>
+                    No block and no change. A known secret gives one rotate
+                    warning for the reply, with the rule
+                    <code>llm_credential</code> and the count of findings.
+                  </td>
+                  <td>KanthorD does not change a response of the LLM.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li>
+              <strong>A failed scan blocks.</strong> When a scan throws, for
+              example when the read of the known secrets fails, the guard and
+              the contract block with the rule <code>scan_failed</code>. Why: a
+              text that the guard did not scan can hold a secret. Only the scan
+              of the rotate warning gives no block, because the warning changes
+              nothing.
+            </li>
+            <li>
+              <strong>A false positive blocks.</strong> A repository file with a
+              value that a pattern rule matches, but that is no real secret,
+              blocks that <code>read</code> too. Why: the guard cannot tell a
+              real secret from a look-alike, and a block is the safe side.
+            </li>
+            <li>
+              <strong><code>PWD</code> and <code>OLDPWD</code>.</strong> A value
+              under the exact name <code>PWD</code> or <code>OLDPWD</code> at a
+              line start gives no finding. A line start is the start of the text
+              or the point after a real line break. Why: these names hold the
+              current and the previous directory, so each
+              <code>env</code> output blocks without this skip.
+              <code>DB_PWD</code> still gives a finding. Inside a JSON text, a
+              line break is the escape <code>\n</code>, so the skip does not
+              apply there.
+            </li>
+            <li>
+              <strong>No marker on the contract path.</strong> The result
+              <code>text</code> and the session file keep the LLM output as the
+              model gave it, a known secret included. So rotate the credential
+              when the rotate warning appears.
+            </li>
+            <li>
+              pi does not retry a provider error whose text holds a secret,
+              because it sees only the blocked text. The class still comes from
+              the raw text.
+            </li>
+            <li>
+              The <code>env@1</code> run passes each rotate warning to the
+              Project Service, and the Project Service shows it to a human.
+              Today the Project Service shows no rotate warning.
+            </li>
+          </ul>
+          <p>
+            <strong>Example.</strong> A file <code>.env</code> of the workspace
+            holds <code>STRIPE_SECRET_KEY=sk_live_...</code>.
+          </p>
+          <ol>
+            <li>The model calls <code>read</code> on <code>.env</code>.</li>
+            <li>
+              The tool runs. The secret guard finds the rule
+              <code>saas_token</code> in the result.
+            </li>
+            <li>
+              The model receives
+              <code
+                >blocked: the tool ran, and its output contains possible
+                sensitive data: saas_token. Do not read this content
+                again.</code
+              >
+            </li>
+            <li>
+              The session file holds the same blocked text. No entry holds the
+              key.
+            </li>
+          </ol>
+
+          <h3 id="secret-handling-on-the-open-paths-of-today">
+            Secret handling on the open paths of today
+          </h3>
+          <p>
+            On the open paths of today (Worker, Workbench), the interim
+            redaction stays until each consumer moves to the contract. It puts a
+            marker
+            <code>&lt;redacted:&lt;rule&gt;:&lt;index&gt;:&lt;tag&gt;&gt;</code>
+            in place of each secret. It has no secret guard and no end
+            <code>refused</code>. Its guards run in this order:
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Guard</th>
+                  <th>What it does</th>
+                  <th>Why</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>1</td>
+                  <td>Home-relative working directory</td>
+                  <td>Shows the working directory relative to the home.</td>
+                  <td>The prompt holds no user name of the host.</td>
+                </tr>
+                <tr>
+                  <td>2</td>
+                  <td>Marker restore</td>
+                  <td>
+                    Restores a redaction marker of this session that a pattern
+                    rule made, for example a database password in a file, into
+                    the input of <code>write</code> and <code>edit</code>.
+                    Blocks a call whose input holds a known secret, a marker in
+                    a <code>bash</code> command, a marker of the LLM credential
+                    or a marker that it cannot restore.
+                  </td>
+                  <td>
+                    The model can write a value that it saw only as a marker
+                    into a file: the real value reaches the file. No tool
+                    receives the LLM credential.
+                  </td>
+                </tr>
+                <tr>
+                  <td>3</td>
+                  <td>The guards of the consumer</td>
+                  <td>
+                    The Worker adds the tool allowlist, the checkout confinement
+                    of a confined profile, the pinned layers and its
+                    capabilities. The Workbench adds the approval of a change.
+                  </td>
+                  <td>Each consumer keeps its own guards until it moves.</td>
+                </tr>
+                <tr>
+                  <td>4</td>
                   <td>Input redaction</td>
                   <td>
-                    Replaces each sensitive value in a system, user, tool result
-                    and custom entry with a marker
-                    <code
-                      >&lt;redacted:&lt;rule&gt;:&lt;index&gt;:&lt;tag&gt;&gt;</code
-                    >.
+                    Puts a marker in place of each secret in a system, user,
+                    tool result and custom entry.
                   </td>
                   <td>
                     No input entry of the session file holds a secret value, and
@@ -1691,24 +2093,25 @@ Binding prompt of repository app:
                   </td>
                 </tr>
                 <tr>
-                  <td>Output finding</td>
+                  <td>5</td>
+                  <td>Assistant redaction</td>
                   <td>
-                    Keeps each LLM reply unchanged and counts each known secret
-                    in it.
+                    Puts a marker in place of each known secret in the LLM
+                    output and in the compaction summary.
                   </td>
                   <td>
-                    KanthorD does not change LLM output. A secret in a reply
-                    gives the stderr line
-                    <code>cli.run.agent.secret_exposed</code>
-                    with the rule and the count. Rotate that credential.
+                    The session file of the Worker and of the Workbench holds no
+                    known secret.
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
           <p>
-            At the exit, the result text and each failure reason pass the exit
-            redaction: a known secret shows as the redaction marker.
+            The Worker also passes its result text through the redaction, so a
+            known secret shows as a marker there. The build plan moves the
+            Worker to the secret guard with the worker layer, and the Workbench
+            at the rebase of its branch.
           </p>
 
           <h2 id="budget-and-ends">Budget and ends</h2>
@@ -1789,6 +2192,14 @@ Binding prompt of repository app:
                   <td><code>terminal</code></td>
                   <td><code>5</code></td>
                 </tr>
+                <tr>
+                  <td><code>refused</code></td>
+                  <td>
+                    The message holds a secret. The model gets no request.
+                  </td>
+                  <td><code>terminal</code></td>
+                  <td><code>1</code></td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -1834,7 +2245,19 @@ Binding prompt of repository app:
               <strong>No tool receives a known secret.</strong> A
               <code>bash</code> call that holds the token of the
               <code>--auth</code> entry is blocked, also when the model copies
-              the token from a file.
+              the token from a file. On the contract path, the secret guard
+              blocks it, and the model receives the blocked text. On the open
+              paths of today, marker restore blocks it.
+            </li>
+            <li>
+              <strong
+                >The model gets no text with a secret, but its own output
+                stays.</strong
+              >
+              On the contract path, a tool result with a secret reaches the
+              model only as the blocked text. A reply that repeats a known
+              secret stays in the result <code>text</code> and the session file,
+              and it gives the rotate warning.
             </li>
             <li>
               <strong>The agent picks no model.</strong>
@@ -1842,9 +2265,10 @@ Binding prompt of repository app:
               refused; it never falls back to a near model.
             </li>
             <li>
-              <strong>A refusal costs nothing.</strong> Each refusal and each
-              failed start precondition comes before the first provider request.
-              So a dirty worktree refuses <code>swe@1</code> at no cost.
+              <strong>A refusal costs nothing.</strong> Each refusal, each
+              failed start precondition and the end <code>refused</code> come
+              before the first provider request. So a dirty worktree or a task
+              text with a secret refuses <code>swe@1</code> at no cost.
             </li>
             <li>
               <strong>The agent calls no KanthorD server.</strong> A child
