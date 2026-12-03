@@ -9,7 +9,7 @@ Back to the [index](index.md). The terms follow the [glossary](index.md#glossary
 1. **G1.** The worker opens each agent session only through the agent contract of L3, with every guard of the contract. The worker path stops the use of `agentPort`.
 2. **G2.** The page states the worker layer of `coder@1` and `reviewer@1`: the [worker instructions](#worker-instructions), the [worker capabilities](#worker-capabilities) and the [worker tools](#worker-tools).
 3. **G3.** Each item that [L3 To L6](L3-agent.md#to-l6), [L1](L1-model.md#handoffs-to-later-layers) and [L5](L5-worker-cli.md#requirements-on-l6) hand to L6 has one rule on this page.
-4. **G4.** Each credential rule of today keeps its strength or becomes stricter on the worker path.
+4. **G4.** Each credential rule of today keeps its strength or becomes stricter on the worker path. The exception is the weaker rule of the LLM output that Ulrich accepted in [L1-D29](L1-model.md#decisions).
 5. **G5.** Each public behavior of L6 is an end-to-end acceptance check or a unit-level rule with its owning module ([index](index.md#reading-order)).
 
 ## Start point
@@ -66,10 +66,10 @@ The catalog holds the declarations (`WORKER_CATALOG` in `src/worker/catalog.ts`)
 
 (G4)
 
-1. For each execution, the worker host makes a scratch directory `<data directory>/tmp/execution/<execution id>/` with mode `0700`. It holds `home/` and `tmp/`.
+1. For each session, the worker host makes a scratch directory `<data directory>/worker/execution/<execution id>/<session id>/` with mode `0700`, and each directory above it with mode `0700`. It holds `home/` and `tmp/`. Reason: `<data directory>/tmp/` is the `TMPDIR` of the worker process (`src/apps/worker/index.ts:195-197`), so the scratch of the agent stays out of it.
 2. The child environment is `childEnvironment(env)` of today (`src/agent/environment.ts`), with `HOME` set to `home/` and `TMPDIR` set to `tmp/`, plus the two names of the fixed git environment of `run agent` (`FIXED_GIT_ENV` in `src/apps/cli/run-agent-environment.ts:85`). L6 moves that constant to `src/agent/environment.ts`, so the worker imports no module of `src/apps/cli/`. Each other name of the child environment stays as today, for example `JAVA_HOME`.
 3. Reason: the contract treats `HOME` and `TMPDIR` as open places (`OPEN_ENVIRONMENT_NAMES` in `src/agent/agent-contract.ts:211`). The real home of the OS user holds `.ssh`, `.config/kanthord` and the pi directory, so the place check refuses it (`placesOverlap` in `src/agent/start-preconditions.ts:135-144`).
-4. The worker host removes the scratch directory at the end of the execution.
+4. The worker host removes `<data directory>/worker/execution/<execution id>/` at the end of the execution.
 5. **Consequence.** The setup and the verification of the worker run with the worker environment (`host.env`, `src/worker/unit/native-method.ts:169`), so they read the real home. The agent `bash` reads the scratch home. A toolchain must reach the agent through `PATH` or the workspace, not through a file of the real home such as `~/.nvm` or `~/.rustup`. `docs/cli/worker.md` states this rule for each worker host.
 
 ### Roots
@@ -114,23 +114,26 @@ The catalog holds the declarations (`WORKER_CATALOG` in `src/worker/catalog.ts`)
 5. **Wall end of the worker.** The contract timer reads `Date.now()` (`src/agent/run-budget.ts:22-37`). `ExecutionBudget` reads its own monotonic clock (`src/worker/unit/budget.ts:51-57`). So on a `TurnEnd` of `budget_end` with `budgetReached` `wall`, the worker calls `budget.wallDeadlineReached()` before `prompt` or `instruct` returns. Reason: without the call, `exhausted()` can give `false` after a wall end, and the step after the turn takes the path of a completed turn (`src/worker/unit/step-unit-turn.ts:33`, `turn-gate.ts:174`, `base-refresh.ts:344`).
 6. **Ends.** The port maps each end of the contract to the stop of the release. Today `endedByBudget` maps the budget end (`src/worker/unit/worker-ports.ts:349-366`).
 
-| Contract end                                                     | Release stop                                                                                                        |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `completed`                                                      | None: the chain continues                                                                                           |
-| `budget_end` with `budgetReached` `wall`                         | The budget end of the chain today, with `wall_time`; in `evaluationChain`, `assessment_absent` with the code `null` |
-| `budget_end` with `budgetReached` `turns`                        | The budget end of the chain today, with `turns`; in `evaluationChain`, `assessment_absent` with the code `null`     |
-| `failed` with a provider failure                                 | `provider_failed`, code of the failure kind                                                                         |
-| `failed` with the failure `internal`                             | `operation_failed`, code `agent.internal`                                                                           |
-| `stopped`: the worker aborts the session at a stop or claim loss | The stop of the chain today: `worker_stopped` or none                                                               |
-| `refused`: a start precondition fails                            | `operation_failed`, code `agent.start_refused`                                                                      |
-| `AgentOpenError` while the stop signal is aborted                | The stop that `run.failureOf` gives today: the stored stop of the run, `worker_stopped` at a worker stop            |
-| `AgentOpenError` while `budget.exhausted()` holds                | The budget end of the chain today, as `endedByBudget`                                                               |
-| Each other `AgentOpenError`                                      | `operation_failed`, code of the error                                                                               |
+| Contract end                                                        | Release stop                                                                                                        |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `completed`                                                         | None: the chain continues                                                                                           |
+| `budget_end` with `budgetReached` `wall`                            | The budget end of the chain today, with `wall_time`; in `evaluationChain`, `assessment_absent` with the code `null` |
+| `budget_end` with `budgetReached` `turns`                           | The budget end of the chain today, with `turns`; in `evaluationChain`, `assessment_absent` with the code `null`     |
+| `failed` with a provider failure                                    | `provider_failed`, code of the failure kind                                                                         |
+| `failed` with the failure `internal`                                | `operation_failed`, code `agent.internal`                                                                           |
+| `stopped`: the worker aborts the session at a stop or claim loss    | The stop of the chain today: `worker_stopped` or none                                                               |
+| `refused`: a start precondition other than `secret_free_text` fails | `operation_failed`, code `agent.start_refused`                                                                      |
+| `refused` with the precondition `secret_free_text` at the open      | `operation_failed`, code `agent.secret_refused`                                                                     |
+| `refused` of a `send`, and a refusal of `appendCustom`              | `operation_failed`, code `agent.secret_refused`                                                                     |
+| `AgentOpenError` while the stop signal is aborted                   | The stop that `run.failureOf` gives today: the stored stop of the run, `worker_stopped` at a worker stop            |
+| `AgentOpenError` while `budget.exhausted()` holds                   | The budget end of the chain today, as `endedByBudget`                                                               |
+| Each other `AgentOpenError`                                         | `operation_failed`, code of the error                                                                               |
 
-- `agent.start_refused` and `agent.internal` are no budget code, no provider code and no environment code. So `stopCodeFits` accepts them with `operation_failed` (`src/scheduler/contract.ts:140-163`).
+- `agent.start_refused`, `agent.secret_refused` and `agent.internal` are no budget code, no provider code and no environment code. So `stopCodeFits` accepts them with `operation_failed` (`src/scheduler/contract.ts:140-163`).
 - Reason for `operation_failed` and not `environment_failed`: `environment_failed` accepts only the codes of `EnvironmentFailure`, and it records a failed environment proof (`src/scheduler/release.ts`). A refused start is a fault of the host or the workspace.
 - The `detail` of a refused start holds the reason row of L3. The provider receives no request.
-- `chain-golden.txt` lists `operation_failed/agent.start_refused` and `operation_failed/agent.internal` for each `agent.open` step.
+- **Secret refusal.** The `detail` of `agent.secret_refused` holds the `reason` of the refusal: the text and the rule, never the value ([L1 Secret guard](L1-model.md#secret-guard), rule 4). The provider receives no request for the refused text. Reason for a separate code: the refused text is the system prompt, a turn text or a custom entry of the worker. A turn text holds no workspace part, because the worker writes each workspace part to a file ([Worker instructions](#worker-instructions), rule 7). So the refused text comes from the execution setup, the node content or the judgement, and the human removes the secret there.
+- `chain-golden.txt` lists `operation_failed/agent.start_refused`, `operation_failed/agent.secret_refused` and `operation_failed/agent.internal` for each `agent.open` step, and `operation_failed/agent.secret_refused` for each `[LLM]` step, which calls `send`.
 - **Budget end at an open.** `openAgent` wraps each throw in `AgentOpenError` (`src/agent/agent-contract.ts:656-674`). So the match of `endedByBudget` on the raw error (`src/worker/unit/worker-ports.ts:356-361`) never holds after the switch. `AgentOpenError` holds only `code` and `message` (`src/agent/agent-contract.ts:186-191`). So the port reads the state of the stop signal and of the budget, not a field of the error. The stop signal is the signal of `run.operationContext`, as `endedByBudget` today. The rows apply in table order, so the stop row wins when both hold. The stop signal also aborts at `expired_at` of the claim and at each stored stop, `revoked` included (`src/worker/unit/execution-run.ts:177-180`, `:359-363`).
 - **Clock at an open.** The open deadline of the contract is `budget.deadline` on the clock of `Date` (`src/agent/agent-contract.ts:599-604`). Before the port reads `budget.exhausted()`, it calls `budget.wallDeadlineReached()` when `Date.now() >= budget.wallDeadline()`. Reason: an open that ends at its deadline then maps to the budget end, not to `operation_failed`.
 - **Budget end of each open.** `chain-golden.txt` lists the budget end for each `agent.open` step. Change: today the open of `implementChain` (`chain-golden.txt:12`) gets no budget end, because `agentOpenPort` maps the budget end only for a review open (`src/worker/unit/worker-ports.ts:352`). After the switch, an open of `implementChain` at an exhausted budget returns the budget end (`src/worker/unit/step-agent-open.ts:51`), and the chain ends with the budget end of `prepare` (`chain-golden.txt:39`).
@@ -141,17 +144,16 @@ The catalog holds the declarations (`WORKER_CATALOG` in `src/worker/catalog.ts`)
 
 L6 adds these parts to the contract, because the worker is the first consumer that reads them ([L3 To L6](L3-agent.md#to-l6), item 1). `run agent` and the Project Service do not set them, and their behavior does not change.
 
-1. **`extensions`.** An input list of extension factories. The contract adds them at item 7 of the [guard order](L3-agent.md#guard-order): after `pinnedLayersHook` and before `inputRedaction`. So the input redaction sees the final message.
+1. **`extensions`.** An input list of extension factories. The contract adds them at the place of the consumer extensions in the [guard order](L3-agent.md#guard-order): after `pinnedLayersHook` and before `secretGuard`. So the secret guard sees the final tool result and the final message ([L1 Secret guard](L1-model.md#secret-guard), rule 7).
 2. **`RunBudget.turns`.** The contract counts each pi `turn_end`, an error response, an aborted response and a failed run included ([Budget and ends](#budget-and-ends), rule 4). In its `finishTurn`, it returns `{ action: "end" }` when the count plus the current response reaches the limit, as `exhaustedAfterTurn` today (`src/worker/unit/budget.ts:79-81`). At an error or an aborted response at the limit, it starts an abort of the session and does not wait for it inside `finishTurn`. At each `turn_end`, when the count reaches the limit and no end is decided, the contract reaches the limit `turns` and starts an abort of the session. Reason: a failed run calls no `finishTurn` (`dist/agent.js:356-359` of `@earendil-works/pi-agent-core` 1.1.0), and the auto-retry of pi then sends one more request (`dist/core/agent-session.js:1389-1396` of `@earendil-works/pi-coding-agent` 1.1.0). The end is `budget_end` with `budgetReached` `turns`. The `turn_end` event of `observe` carries the count in `turn`.
 3. **Session kind `directory`.** `{ kind: "directory", directory, id }`. The contract calls `SessionManager.create(cwd, directory, { id })`, as `sessionManagerOf` today.
 4. **`TurnEnd.complete`.** `true` when the last assistant message has the stop reason `stop`, holds text that is not blank and holds no tool call, as `isCompleteReply` today (`src/worker/unit/native-agent.ts:94`).
 5. **`observe`.** An input function that receives the [events](#event-set). The constraints of [L3 Events](L3-agent.md#events) apply. The contract calls `observe` synchronously in its pi subscriber and does not await it. pi calls each subscriber before the run goes on (`dist/core/agent-session.js:650-653`, `:749-750` of `@earendil-works/pi-coding-agent` 1.1.0; `dist/agent.js:432-434` of `@earendil-works/pi-agent-core` 1.1.0). `turn_end` comes before `agent_end` (`dist/agent-loop.js:151-152`, `:180-182`; `dist/agent.js:378-379`). So a consumer that changes its state before its first `await` sees each `turn_end` before `send` returns. The contract catches each throw of `observe` and records the failure `internal`. Reason: pi calls the subscriber with no catch, so a throw goes to `handleRunFailure` and gives a second `turn_end` for one response.
-6. **`appendCustom(customType, data)` on `AgentRun`.** It redacts each string of `data` with the known secrets, then calls pi `appendCustomEntry`. pi never sends a `custom` entry to the model.
-7. **Refresh before a failure reason.** Before `send` builds a failure reason, it awaits `redaction.refresh()`: in the catch of a throw (`src/agent/agent-contract.ts:430-433`), at a provider failure (`:371`) and at an extension failure (`:360-361`). Reason: today each of these paths calls `exitText` with the secrets of the start of `send` (`:417`). A token that refreshes inside the failed request then stays in the failure reason. The worker path of today reads the secrets at the failure (`src/worker/unit/native-agent.ts:72`, `:86`). `refresh` ignores an error of the credential store (`src/agent/redaction.ts:293-299`).
+6. **`appendCustom(customType, data)` on `AgentRun`.** It scans each string of `data` with `findSecret` (`src/agent/secret-scan.ts`), as [L1 Secret guard](L1-model.md#secret-guard), rule 4, states for a custom entry. With no finding, it calls pi `appendCustomEntry` and returns `null`. On a finding or a failed scan, pi writes no entry, and `appendCustom` returns `{ rule, reason }`, the shape of `TurnEnd.refusal`. The reason names the custom type and the rule, never the value. pi never sends a `custom` entry to the model.
 
 ### Event set
 
-The contract emits these events through `observe`. Each value passes `exitValue` first. The contract forwards no `message_update`.
+The contract emits these events through `observe`. Each value is the value that pi gives. Each input entry already passed the secret guard, and the LLM output stays as the model gave it ([L1 Session file](L1-model.md#session-file)). The contract forwards no `message_update`.
 
 ```ts
 export enum AgentEventType {
@@ -248,8 +250,15 @@ The worker instructions are the texts that the worker layer adds after the profi
 
 5. **Composed text.** The composed text of a worker execution changes. The order is the Standard, the coding text, the Role, then the worker instructions. A new golden case of `finalPrompt` fixes it. The byte-equal rule of [L3-D8](L3-agent.md#decisions) stays for the Workbench and `env@1` only.
 6. **Old files.** The Workbench reads `static/prompt/swe@1.md` and `re@1.md` through `agent_prompt` (`src/agent/declarations.ts:19,30`). So the old files stay until the Workbench rebase moves the Workbench to the Role files. The worker path no longer reads them. The kept prompt changes of the agent evaluation are in `static/prompt/role/swe@1.md` first ([LA gate step 4.3](LA-agent-build.md#gate-step-43-the-agent-evaluation)).
-7. **Turn texts.** The templates `work`, `task-revision`, `criterion-revision`, `evaluation`, `examine`, `repair` and `conflict` stay worker instructions. `renderWorkPrompt` renders them as today.
-8. **Pinned context.** The worker writes the entry `kanthord.pinned_context` with `appendCustom`, in place of the direct call of pi `appendCustomEntry` (`src/worker/unit/native-agent.ts:270-274`). The trace view of `apps` reads it as today.
+7. **Turn texts.** The templates `work`, `task-revision`, `criterion-revision`, `evaluation`, `examine`, `repair` and `conflict` stay worker instructions. `renderWorkPrompt` renders `work`, and `renderTemplate` renders each other template, as today.
+   - **Workspace parts.** Three turn texts hold parts that come from the workspace or from a review of it:
+     - `task-revision`: the output of the last verification, `{{output}}` (`static/prompt/template/task-revision.md:12`). `taskRevisionInstruction`, `releaseRevisionInstruction` and `affectedRevisionInstruction` render it (`src/worker/unit/judgement.ts:491-540`).
+     - `conflict`: the base changes, `{{base_changes}}` (`static/prompt/template/conflict.md:5`). `conflictInstruction` renders it (`src/worker/unit/base-refresh.ts:69-78`).
+     - `criterion-revision`: the findings of `re@1`, `{{#each findings}}` (`static/prompt/template/criterion-revision.md:5-7`). `criterionRevisionInstruction` renders it (`src/worker/unit/judgement.ts:572-591`).
+   - The worker writes each workspace part to a new file with mode `0600` in `tmp/` of the scratch directory of the session ([Child environment](#child-environment)). The turn text names the absolute path of that file in place of the part. A finding of the secret guard then blocks one `read` of the file, not the execution ([L1 Secret guard](L1-model.md#secret-guard), rule 3).
+   - Reason for `tmp/`: it is the `TMPDIR` of the session, an open place of the place guard ([Tool sandbox](#tool-sandbox), rule 3). It lies outside each root, so the file never joins the commit of the work. The three texts go only to a `swe@1` session of `implementChain`, which has no confinement.
+   - Each other part of a turn text stays in the text. A secret in it refuses the `send` with `agent.secret_refused` ([L6-D11](#decisions)).
+8. **Pinned context.** The worker writes the entry `kanthord.pinned_context` with `appendCustom`, in place of the direct call of pi `appendCustomEntry` (`src/worker/unit/native-agent.ts:270-274`). The trace view of `apps` reads it as today. A refusal of `appendCustom` ends the execution as [Budget and ends](#budget-and-ends), rule 6, states.
 
 ## Worker capabilities
 
@@ -280,14 +289,11 @@ The worker instructions are the texts that the worker layer adds after the profi
 (G1, G3, G4)
 
 1. The worker reads `TurnEnd` in place of `completeReply`, `lastText` and `providerFailure`. It reads the [events](#event-set) in place of a subscription to the pi `AgentSession` (`src/worker/unit/agent-telemetry.ts:410-412`). The worker removes `countTurns` and the alias `modelOutput`.
-2. **Session entries.** The worker records each `entry` event with `sessionEntryRecord` (`src/worker/unit/session-entries.ts`). The entry is the `exitValue`, so the record holds no known secret. The size bound `SESSION_ENTRY_MAX_BYTES` stays.
-3. **Redacted copy.** The pi session file holds the LLM output as the model gave it ([L1](L1-model.md#session-file), R2-H). So no read of the server returns that file. The worker writes each `entry` event whole, one JSON line, to `<session file>.entries.jsonl` next to the session file, with mode `0600`.
-4. **Full-entry read.** `readSessionFileEntry` reads `<session file>.entries.jsonl` and selects by the session id and the entry id (`src/worker/unit/session-store.ts`). The server read of a `server` or `container` instance and the instance read of a `worker` instance both use it (`src/worker/session-read.ts`, `src/apps/worker/session-reads.ts`). A session with no copy, or an entry with no line in the copy, answers as an absent session file does today.
-5. **Copy order.** The worker writes the copy line before it sends the record of the entry. When the write fails, the worker keeps `truncated` as computed and records a telemetry finding. A full read of an entry with no copy line answers as absent.
-6. `docs/cli/tracking.md`, section `session entry get --full`, states that the read gives the redacted entry from the copy. Today it states that the read gives the entry "as pi wrote it" with no redaction.
-7. **`assistantRedaction`.** The worker path no longer calls it after rules 3 and 4. The module stays until the Workbench rebase, because `openSession` of the Workbench uses it ([L3 Exit redaction](L3-agent.md#exit-redaction)).
-8. **Secret warnings.** The worker records each `SecretWarning` of the contract as a telemetry finding. The span attributes of the redaction counts take the names of [L3 Redaction counts](L3-agent.md#redaction-counts).
-9. **Process facts.** The worker removes the span attributes of `ToolProcesses.take` and `takeTimeout`. No reader outside `src/worker/unit` reads them.
+2. **Session entries.** The worker records each `entry` event with `sessionEntryRecord` (`src/worker/unit/session-entries.ts`). The record holds the entry as pi gives it: the worker removes the input `matcher` and the call of `redactValue` (`:127`, `:137`). No input entry holds a secret that the guard finds, and the LLM output stays as the model gave it ([L1 Session file](L1-model.md#session-file)). The size bound `SESSION_ENTRY_MAX_BYTES` stays.
+3. **Full-entry read.** `readSessionFileEntry` reads the pi session file and selects the entry by the execution id, the session id and the entry id, as today (`src/worker/unit/session-store.ts:236-275`). The server read of a `server` or `container` instance and the instance read of a `worker` instance both use it (`src/worker/session-read.ts`, `src/apps/worker/session-reads.ts`). The worker writes no copy of the session file. `docs/cli/tracking.md`, section `session entry get --full`, stays: the read gives the entry as pi wrote it, with no redaction.
+4. **`assistantRedaction`.** The worker path no longer calls it after the switch, because the contract path holds the secret guard. The module stays until the Workbench rebase, because `openSession` of the Workbench uses it ([L3 Interim redaction](L3-agent.md#interim-redaction)).
+5. **Secret warnings.** The worker records each `SecretWarning` of `TurnEnd.warnings` as a telemetry finding: the rotate warning of [L1 Secret guard](L1-model.md#secret-guard), rule 8. The worker removes the span attributes of the redaction counts (`redactionAttributes` in `src/worker/unit/native-agent.ts:115-121`). Reason: no reader outside the tests reads those attributes.
+6. **Process facts.** The worker removes the span attributes of `ToolProcesses.take` and `takeTimeout`. No reader outside `src/worker/unit` reads them.
 
 ## Host function and pull function
 
@@ -312,8 +318,8 @@ These functions serve `serve worker` and `run worker` ([L5 Requirements on L6](L
 
 - [L1 AC18](L1-model.md#checks): the fixture uses a `reviewer@1` execution. `re@1` declares no worker tool, so `evidence-upload` is a shipped tool of the worker host that the profile does not declare. L1 AC18 then names that tool.
 - [L5 fixtures](L5-worker-cli.md#l5-fixtures): the custody also holds K as the credential of `re@1`, for a `reviewer@1` binding.
-- [L3 To L6](L3-agent.md#to-l6), item 1: the place of `extensions` is item 7 of the guard order, not item 6.
-- [L3 To L6](L3-agent.md#to-l6), item 1: `send` refreshes the known secrets before it builds each failure reason ([Contract additions](#contract-additions), rule 7).
+- [L3 To L6](L3-agent.md#to-l6), item 1: the place of `extensions` is after `pinnedLayersHook` and before `secretGuard` in the guard order.
+- [L3 To L6](L3-agent.md#to-l6), items 1, 3, 4 and 8: no refresh before a failure reason, because the guard reads the known-secret source before each scan ([L1 Secret guard](L1-model.md#secret-guard), rule 1). No `exitValue` on an event. `appendCustom` scans `data` with `findSecret` and refuses. The full-entry read reads the pi session file ([Events and records](#events-and-records), rule 3).
 - [L3 To L6](L3-agent.md#to-l6), item 1, `RunBudget.turns`: the contract counts at each pi `turn_end` and decides the end in `finishTurn` with the count plus the current response ([Contract additions](#contract-additions), rule 2).
 - [L3-D8](L3-agent.md#decisions): the byte-equal rule of the composed text holds for the Workbench and `env@1`. The worker text changes ([Worker instructions](#worker-instructions), rule 5).
 
@@ -321,13 +327,14 @@ These functions serve `serve worker` and `run worker` ([L5 Requirements on L6](L
 
 (G4)
 
-- Stricter: each worker session gets the place guard, the tool sandbox, the start preconditions and the output finding of the contract. Today the worker path has none of them.
+- Stricter: each worker session gets the place guard, the tool sandbox, the start preconditions and the secret guard of the contract. Today the worker path has none of them.
 - Stricter: a `bash` child of a worker session gets a scratch `HOME`. It reads no file of the KanthorD configuration, data or state directory outside its roots.
 - Stricter: the lint ban of the LLM credential covers each extension module.
 - Same: the instance key, the machine key and the handover stay in the worker host. A capability gets a transport function and no credential.
-- Same: the failure reason of a failed model request, a throw or a provider error, holds no OAuth token from before or after a refresh inside that request ([Contract additions](#contract-additions), rule 7). Today `promptStop` and `providerFailure` give this rule.
-- Same: each session entry that the server records holds no known secret. The full-entry read gives the redacted copy, never the pi session file.
-- Change with the same strength: the pi session file keeps the LLM output as the model gave it ([L1](L1-model.md#session-file), R2-H). The file stays below the data directory of the instance with mode `0600`, and no read of the server returns it.
+- Same: the failure reason of a failed model request, a throw or a provider error, holds no OAuth token from before or after a refresh inside that request. The contract scans each failure reason, and the guard reads the known-secret source before each scan ([L1 Secret guard](L1-model.md#secret-guard), rules 1 and 5). L1 U19 and L3-U19 hold the case of a value that the source no longer gives. Today `promptStop` and `providerFailure` give this rule.
+- Same: no input entry of a worker session holds a secret that the guard finds. Today the input redaction replaces it with a marker.
+- Same: a secret in a workspace part of a turn text never reaches the model. From LB2 PR 4, the guard blocks the `read` of its file ([Worker instructions](#worker-instructions), rule 7). Today the input redaction replaces it with a marker.
+- Weaker, accepted by Ulrich ([L1-D29](L1-model.md#decisions)): the pi session file, each session entry that the server records, the full-entry read and `TurnEnd.text` keep the LLM output as the model gave it. Three readers of the worker take `TurnEnd.text` in place of `lastText`: the examine assessment (`src/worker/unit/step-examine-turn.ts:77`), the judgement (`src/worker/unit/judgement.ts:369`) and the coder report (`src/worker/unit/step-unit-leave.ts:24`). Today `lastText` returns `modelOutput`. A known secret in the LLM output gives the rotate warning ([Events and records](#events-and-records), rule 5). Today `assistantRedaction` and `sessionEntryRecord` redact it. The file stays below the data directory of the instance with mode `0600`.
 
 ## Acceptance checks
 
@@ -335,14 +342,14 @@ These functions serve `serve worker` and `run worker` ([L5 Requirements on L6](L
 
 Each check runs a local KanthorD server and the built `kanthord run worker` as processes, unless the check names a `server` instance. The only stub is the LLM stub. The fixtures are the [L5 fixtures](L5-worker-cli.md#l5-fixtures). The session reads are those of [Host function and pull function](#host-function-and-pull-function), rule 5.
 
-1. **L1 AC18. A worker session holds the exit redaction and the allowlist.** Owner: L6.
-   - Fixture: Server, Stub, a binding of `reviewer@1` that lists a new instance I2, and one claimable evaluation execution E2 of `reviewer@1`. The scripted assistant text holds K. The scripted turn then calls `evidence-upload`.
+1. **L1 AC18. A worker session holds the secret guard and the allowlist.** Owner: L6.
+   - Fixture: Server, Stub, a binding of `reviewer@1` that lists a new instance I2, and one claimable evaluation execution E2 of `reviewer@1`. The repository of E2 holds a file whose text holds K. The scripted turn calls `read` on that file, then calls `evidence-upload`.
    - Command: `kanthord run worker --instance I2 --endpoint <server>`.
-   - Pass: each session entry of E2 in the list holds K zero times. The tool result of the call is `Tool evidence-upload not found`. The server holds no evidence of E2 from an upload.
-2. **L6-AC1. The full-entry read gives the redacted copy.**
-   - Fixture: Server with a `server` instance of `coder@1`, Stub, E. The scripted assistant text is 70,000 bytes and holds K, so its record has `truncated` `true`.
+   - Pass: the request to Stub after the `read` holds the blocked text of [L1 Secret guard](L1-model.md#secret-guard), rule 3, with the rule `llm_credential`. No request body to Stub holds K. Each session entry of E2 in the list holds K zero times. The tool result of the call is `Tool evidence-upload not found`. The server holds no evidence of E2 from an upload.
+2. **L6-AC1. The full-entry read gives the entry of the pi session file.**
+   - Fixture: Server with a `server` instance of `coder@1`, Stub, E. The scripted assistant text is 70,000 bytes, so its record has `truncated` `true`.
    - Command: the server runs E. Then `session entry get <trace-id> <session-id> <entry-id> --full` of that entry.
-   - Pass: the answer holds the whole text with a marker of the form `<redacted:llm_credential:...>` in place of K, and K zero times. The pi session file of E holds K.
+   - Pass: the answer holds the whole scripted text, and its `entry` equals the line of that entry id in the pi session file of E. `truncated` is `false`.
 3. **L6-AC2. A worker session runs under the place guard and the tool sandbox.**
    - Fixture: Server, I, Stub, E. The scripted turn calls `bash` with `cat <the instance file of I>`, then `read` of the same path.
    - Command: Run.
@@ -355,10 +362,10 @@ Each check runs a local KanthorD server and the built `kanthord run worker` as p
 ### Unit-level rules
 
 1. **L6-U1.** The keys of `HOST_TOOL_PARAMETERS` equal the values of `WorkerTool`. Module: `src/worker/contract.ts`.
-2. **L6-U2.** `agent.open` builds each field of [the input](#the-port-agentopen) from a setup fixture, and it maps a refused start of the contract to `operation_failed` with `agent.start_refused`. Module: the port `agent.open`.
+2. **L6-U2.** `agent.open` builds each field of [the input](#the-port-agentopen) from a setup fixture, and it maps a refused start of the contract to `operation_failed` with `agent.start_refused`. It maps the refusal `secret_free_text`, a refused `send` and a refusal of `appendCustom` to `operation_failed` with `agent.secret_refused`. Module: the port `agent.open`.
 3. **L6-U3.** `TurnEnd.complete` follows the rule of `isCompleteReply`. Module: `src/agent/agent-contract.ts`.
 4. **L6-U4.** `RunBudget.turns` ends at the limit, an error response included. Module: `src/agent/agent-contract.ts`.
-5. **L6-U5.** `appendCustom` redacts each string of `data`. Module: `src/agent/agent-contract.ts`.
+5. **L6-U5.** `appendCustom` scans each string of `data` with `findSecret`. A finding and a failed scan write no entry and return the refusal with the rule. Module: `src/agent/agent-contract.ts`.
 6. **L6-U6.** The host function releases a late claim with `worker_stopped` and opens no session. Module: `src/apps/worker/execution.ts`.
 7. **L6-U7.** Each extension factory module has a test file next to it, in `src/agent/hooks/` and `src/worker/unit/capabilities/`. Module: `scripts/hooks-gate.test.mjs`.
 8. **L6-U8.** The golden case of `finalPrompt` for a worker execution holds the Standard, the coding text, the Role and the worker instructions in that order. No Role holds a protocol sentence. Module: `src/agent/prompt-render.test.ts`.
@@ -367,7 +374,7 @@ Each check runs a local KanthorD server and the built `kanthord run worker` as p
 11. **L6-U11.** The count of `ExecutionBudget` equals the count of `RunBudget.turns` after an error response, an aborted response and a model runtime that throws. A repeated `turn_end` event changes no count. A failed run that takes the count to the limit ends with `budget_end` and `turns`, and the provider receives no further request. Module: the port `agent.open`.
 12. **L6-U12.** An `AgentOpenError` at a review open with `budget.exhausted()` true and no stop maps to the budget end of the chain. With the stop signal aborted, it maps to the stop that `run.failureOf` gives. With `Date.now()` past `budget.wallDeadline()` and no wall end marked, it maps to the budget end. Module: the port `agent.open`.
 13. **L6-U13.** After a `TurnEnd` of `budget_end` with `budgetReached` `wall`, `budget.exhausted()` gives `true` when `prompt` returns. Module: `src/worker/unit/native-agent.ts`.
-14. **L6-U14.** The model runtime changes the credential store after `send` starts. Then a throw, and a response with stop reason `error` whose `errorMessage` holds the tokens, each give a failure reason with neither the old token nor the new token. Module: `src/agent/agent-contract.ts`.
+14. **L6-U15.** The texts of `task-revision`, `conflict` and `criterion-revision` hold no verification output, no base change and no finding of `re@1`. Each names the path of a file in `tmp/` of the scratch directory, and that file holds the part with mode `0600`. Module: `src/worker/unit/judgement.ts` and `src/worker/unit/base-refresh.ts`.
 
 ## Forward compatibility
 
@@ -376,9 +383,9 @@ Each check runs a local KanthorD server and the built `kanthord run worker` as p
 A worker is a work routine. It can combine sessions of more than one profile, and more than one session of a profile, to do one job, and it gives each session its capabilities and tools. L6 opens one session for each execution. A later layer states a worker whose routine opens more than one session. These rules keep the L6 build open to that layer. They change no behavior of L6.
 
 1. **Setup entry.** The port `agent.open` takes the agent entry of the execution setup as an input. The chain passes `setup.agents[0]` today. The port does not read the index itself.
-2. **Session identity.** Each session has its own id, its own session file, its own `<session file>.entries.jsonl` and its own span `agent.session`. The reads of [Host function and pull function](#host-function-and-pull-function), rule 5, select by the session id. No record or read assumes one session for each execution.
+2. **Session identity.** Each session has its own id, its own session file and its own span `agent.session`. The reads of [Host function and pull function](#host-function-and-pull-function), rule 5, select by the session id. No record or read assumes one session for each execution.
 3. **Capabilities and tools.** The port selects the capabilities and the worker tools by the profile of the session, never by the worker. So two sessions of one routine with different profiles get different sets.
-4. **Scratch directory.** [L6-D4](#decisions) gives one scratch `HOME` and `TMPDIR` for each execution. LB builds the path from one function of the execution, so that a later layer can add the session to it. Two sessions of one execution must never share a scratch home (see [Open questions](#open-questions-for-ulrich)).
+4. **Scratch directory.** [L6-D4](#decisions) gives one scratch `HOME` and `TMPDIR` for each session. So two sessions of one execution never share a scratch home, and a worker with more than one session needs no change of L6-D4.
 5. **Budget.** The port computes the budget input of one session from the claim and the setup. The contract counts the turns of that session. The split of the execution budget across sessions belongs to the later layer.
 6. **Ends.** The map of [Budget and ends](#budget-and-ends) is one function from one contract end to one release stop. A routine with more than one session combines the ends first. That rule belongs to the later layer.
 7. **Order and roots.** [L1](L1-model.md#agentworker-boundary), boundary rule 9, holds for sessions in sequence. Sessions that run in parallel each need their own roots, because `git_clean` refuses a tree that another session writes. The merge of their work belongs to the routine of the later layer.
@@ -386,22 +393,24 @@ A worker is a work routine. It can combine sessions of more than one profile, an
 ## Handoffs to later layers
 
 - L7: the worker evaluation runs `run worker` on cases with `coder@1` and `reviewer@1`. `reviewer@1` runs on `anthropic/claude-sonnet-5-5:high` (Ulrich, 2026-12-02).
-- LB: the build of each rule of this page, after the agent gate. LB puts the contract additions first, then the switch of `agent.open`, then the removal of the worker calls of `agentPort` and `openSessionRuntime`. The turn count and the wall end of [Budget and ends](#budget-and-ends), rules 3 to 5, and the budget end at an open land in the same step as the switch, with L6-U11, L6-U12 and L6-U13. The refresh before a failure reason ([Contract additions](#contract-additions), rule 7) and L6-U14 land in that step too. [LB5](LB5-legacy-cleanup.md) deletes the legacy open path after the switch. LB names the container runtime arguments of the sandbox.
-- The Workbench rebase: the Workbench Service opens each session through the contract. The rebase then deletes `assistantRedaction` and the old Role files `static/prompt/swe@1.md` and `re@1.md`.
+- LB: the build of each rule of this page, after the agent gate. LB puts the contract additions first, then the switch of `agent.open`, then the removal of the worker calls of `agentPort` and `openSessionRuntime`. The turn count and the wall end of [Budget and ends](#budget-and-ends), rules 3 to 5, and the budget end at an open land in the same step as the switch, with L6-U11, L6-U12 and L6-U13. The worker moves to the secret guard in that step ([L1 Secret guard](L1-model.md#secret-guard), rule 9). LA7 builds the guard on the contract path before LB starts. [LB5](LB5-legacy-cleanup.md) deletes the legacy open path after the switch. LB names the container runtime arguments of the sandbox.
+- The Workbench rebase: the Workbench Service opens each session through the contract. The rebase then deletes the interim redaction module with `assistantRedaction` ([L3 Interim redaction](L3-agent.md#interim-redaction)) and the old Role files `static/prompt/swe@1.md` and `re@1.md`.
 
 ## Decisions
 
 1. **L6-D1.** The port `agent.open` calls `openAgent` of the contract. Constraint: each worker session gets every guard of the contract, the tool sandbox and the start preconditions included; the worker path no longer calls `agentPort`.
-2. **L6-D2.** L6 adds `extensions`, `RunBudget.turns`, the session kind `directory`, `TurnEnd.complete`, `observe` with its event set, and `appendCustom` to the contract. Constraint: `run agent` and the Project Service set none of them; `extensions` sit at item 7 of the guard order.
+2. **L6-D2.** L6 adds `extensions`, `RunBudget.turns`, the session kind `directory`, `TurnEnd.complete`, `observe` with its event set, and `appendCustom` to the contract. Constraint: `run agent` and the Project Service set none of them; `extensions` sit before `secretGuard` in the guard order.
 3. **L6-D3.** A refused start releases the execution with `operation_failed` and the code `agent.start_refused`. Constraint: the provider receives no request; no environment proof records a failure.
-4. **L6-D4.** A worker session gets a scratch `HOME` and `TMPDIR` for each execution. Constraint: the data and state directories are added places, the configuration directory is a credential place, and only the roots, `cwd`, `HOME` and `TMPDIR` stay open.
+4. **L6-D4.** A worker session gets a scratch `HOME` and `TMPDIR` in `<data directory>/worker/execution/<execution id>/<session id>/` (Ulrich, 2026-12-03). Constraint: the worker host removes the directory of the execution at its end; the data and state directories are added places, the configuration directory is a credential place, and only the roots, `cwd`, `HOME` and `TMPDIR` stay open.
 5. **L6-D5.** `agent.open` completes before `verify.node` in `examineChain`, and `excludeUntracked` ignores the global ignore file. Constraint: `git_clean` reads no tree that a command writes, and setup output never fails it.
 6. **L6-D6.** The protocol text moves to the framing templates `framing-worker` and `framing-reviewer`, and the server reads the Role from `role/<name>.md` with the coding text. Constraint: the old Role files stay until the Workbench rebase; a new golden case fixes the composed worker text.
-7. **L6-D7.** The full-entry read reads `<session file>.entries.jsonl`, a redacted copy that the worker writes. Constraint: no server read returns the pi session file; `assistantRedaction` stays until the Workbench rebase.
+7. **L6-D7.** The full-entry read reads the entry from the pi session file by the session id and the entry id. Constraint: the worker writes no copy of the session file; the read applies no redaction; the LLM output of the entry stays as the model gave it ([L1-D29](L1-model.md#decisions)).
 8. **L6-D8.** The host function releases a claim that arrives after the stop request with `worker_stopped` ([L5-D8](L5-worker-cli.md#decisions)). Constraint: it takes no handover and opens no agent session for that claim.
 9. **L6-D9.** `WorkerTool` of the catalog is the one constant of the worker tool names, and the lint ban of the LLM credential covers each extension module. Constraint: a unit rule compares the constant with the schemas.
 10. **L6-D10.** The contract counts the turns at each pi `turn_end`, and `ExecutionBudget` takes its count from `turn` of the forwarded event. The worker marks the wall end on the clock of the contract. Constraint: the two counts are equal on each pi path, a failed run included; `observe` is synchronous; `exhausted()` gives `true` after each budget end of the contract; the end is `budget_end` with `turns` when the count reaches the limit on each pi path.
 
+11. **L6-D11.** A text refusal of the secret guard releases the execution with `operation_failed` and the code `agent.secret_refused` (Aelita, 2026-12-03). A text refusal is the refusal `secret_free_text` of the open, a refused `send` or a refusal of `appendCustom`. The worker writes each workspace part of a turn text to a file in `tmp/` of the scratch directory. The turn text names the path of that file (Aelita, 2026-12-03). Constraint: the code applies only to a text that stays in the system prompt, a turn text or a custom entry; a finding in a workspace part blocks one `read`, not the execution; the `detail` names the text and the rule, never the value; the provider receives no request for the refused text.
+
 ## Open questions for Ulrich
 
-1. **Scratch directory for each session.** Aelita wants L6-D4 to use the path `<data directory>/tmp/execution/<execution id>/<session id>/` now, with `home/` and `tmp/` inside it. Reason: with one session for each execution, the behavior is the same, and a worker with more than one session then needs no change of L6-D4. Alternative: keep the path for each execution ([Forward compatibility](#forward-compatibility), rule 4); a later layer then changes L6-D4.
+None.
