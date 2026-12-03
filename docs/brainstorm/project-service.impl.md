@@ -801,6 +801,7 @@ The delete operations of the Project Service:
 - A `<word>` matches `^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$`. A `<path>` starts with no `-` and holds no `..` segment.
 - Each call of `environment_write` is one attempt, a refused call too. The component runs the run of the new digest and answers the outcome, the class and the tail to the session.
 - A session ends at a passed proof, after 5 attempts or after 64 tool calls. The sixth `environment_write` answers the reason `attempt_limit`, and it writes nothing and runs nothing. The 65th tool call answers `tool_limit`, and a refused write answers `write_refused`. These reasons are tool answers to the session, not codes of an operation.
+- The first message of a session holds the failure of the proof as a JSON text. A first message with a secret refuses the send. The session then ends with no model call, and the failure stays for the human.
 - A group holds at most one session at a time. Sessions of different groups run at once and share the queue of [the run](#the-run).
 - Only a failure event starts a session: a run that writes a failed proof file, or [the failure of an execution](#the-failure-of-an-execution). A failure inside a session and the end of a session start none.
 - The source of the failed digest is `detected`, `universal` or `none`, or `stored` with the last write by `env@1`. The server process holds that mark in memory. After a restart, a stored environment counts as written by a human, and no session starts for it.
@@ -875,7 +876,7 @@ At every placement, the server derives the client identity of an instance for a 
 - The help states that the new binding revision makes the Onboarding component clear the mark that the stored environment came from `env@1`.
 - The help of the Repository prompt and of each Binding prompt states "Each work-product sentence is a rule. The reviewer judges a violation as a blocker. A rule about the method, the tools, the repository operations or the release is guidance: the reviewer reports a violation as a suggestion."
 - The help of the `re@1` Binding prompt row states "Put each rule that the reviewer judges into the Repository prompt, so the coder reads it too. Use this text only to relax the judgement of a rule."
-- The help states "A prompt holds no secret." The sensitive text redaction still replaces a finding in the system prompt.
+- The help states "A prompt holds no secret." A system prompt of `env@1` with a secret refuses the open with the precondition `secret_free_text`. The worker redacts a finding in the system prompt until it moves to the agent contract.
 - The binding draft carries `environment` and `environment_secrets` unchanged from the read to the write. The draft of a worker binding carries `environment`.
 - The binding draft carries `link_trust` of a repository binding unchanged from the read to the write. A binding of a kind that the draft does not edit, `conversation` included, stays unchanged and read-only.
 - The row of a repository binding shows only the connection: the address, the platform, the SSH credential and the credential.
