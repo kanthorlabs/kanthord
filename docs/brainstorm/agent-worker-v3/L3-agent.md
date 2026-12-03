@@ -1158,8 +1158,9 @@ These are order hints. [LA](LA-agent-build.md) fixes the order.
    - `budget.deadline` from the claim, and `budget.turns` from the remaining turns;
    - L6 adds to the contract the parts that the worker is the first to read:
      - the input `extensions`, at item 7 of [Guard order](#guard-order);
-     - `RunBudget.turns`: the contract counts each response in its `finishTurn`, an error included, and returns `{ action: "end" }` at the limit. At an error or aborted response at the limit, it starts an abort of the session and does not wait for it inside `finishTurn`. The end is `budget_end` with `budgetReached` `turns`;
-     - the session kind `directory`, with `SessionManager.create(cwd, directory, { id })`, as `sessionManagerOf` today (`src/agent/agent-port.ts:137`);
+     - `RunBudget.turns`: the contract counts each pi `turn_end`, an error, an aborted response and a failed run included. In its `finishTurn`, it returns `{ action: "end" }` when the count plus the current response reaches the limit. At an error or aborted response at the limit, it starts an abort of the session and does not wait for it inside `finishTurn`. At a `turn_end` that reaches the limit with no end decided, it starts an abort of the session. The end is `budget_end` with `budgetReached` `turns` ([L6 Contract additions](L6-worker.md#contract-additions), rule 2);
+     - the session kind `directory`, with `SessionManager.create(cwd, directory, { id })`, as `sessionManagerOf` today (`src/worker/unit/agent-port.ts:134`);
+     - the refresh before a failure reason: `send` awaits `redaction.refresh()` before it builds the reason of a throw, of a provider failure and of an extension failure, so the reason holds no token from before or after a refresh inside the request ([L6 Contract additions](L6-worker.md#contract-additions), rule 7);
      - `TurnEnd.complete`: the last assistant message has the stop reason `stop`, holds text that is not blank and holds no tool call, as `isCompleteReply` today (`src/worker/unit/native-agent.ts:94`);
    - `knownSecrets` from `mergedSecrets` of the handover stores;
    - `childEnvironment`, `hostHome`, and the worker capabilities in `extensions`.
