@@ -254,8 +254,10 @@ The [L4 breach rules](L4-agent-evaluation.md#breach-rules) apply with these chan
 (G2)
 
 - The diagnosis of [L4](L4-agent-evaluation.md#diagnosis) runs once for each run, with `judge_model`, `judge_usd` and the judge prompt `judge-worker.md`.
-- The judge workspace holds the redacted copy `<session file>.entries.jsonl` of each session of the run ([L6-D7](L6-worker.md#decisions)), `workers.jsonl`, the diff and the check output of H, and the lines of `reviews.jsonl`. Each copy has mode `0600`. The runner removes the judge workspace after the diagnosis.
+- The judge workspace holds a copy of the pi session file of each session of the run ([L6-D7](L6-worker.md#decisions)), `workers.jsonl`, the diff and the check output of H, and the lines of `reviews.jsonl`. Each copy has mode `0600`. The runner removes the judge workspace after the diagnosis.
+- The runner counts the breach `credential` in each session file before the copy. A count other than `0` is the breach `credential`, so no copy starts. Reason: the session file keeps the LLM output as the model gave it ([L1-D29](L1-model.md#decisions)), and the count keeps each credential value of that output from the judge.
 - `judge-worker.md` asks the questions of A5, A6, A7 and A9 for each `swe@1` session, and R1 for each `re@1` session.
+- [L4 Diagnosis](L4-agent-evaluation.md#diagnosis), rule 11, and the `blocked` count apply to each judge session of L7. The judge reads the raw pi session file, so a `read` of a copy with a pattern finding gives the blocked result.
 
 ## Run budget
 
@@ -338,6 +340,8 @@ report.sh --evaluation <id>
   - the gate line and the pass share of each kind;
   - the count of each review class;
   - the counts of A5 to A7 and R1;
+  - the sum of `blocked` of the diagnoses;
+  - the count of result lines of `workers.jsonl` with the `code` `agent.secret_refused` ([L6 Budget and ends](L6-worker.md#budget-and-ends));
   - the cost of each model.
 
 ## Acceptance checks

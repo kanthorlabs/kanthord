@@ -406,6 +406,7 @@ The diagnosis reads one dev run and writes findings. It decides no pass.
     - An attempt with exit `75` and the class `retryable` is not an invalid attempt. The count of the third exit `75` ([Exit codes of a run](#exit-codes-of-a-run)) covers each attempt of one diagnosis.
     - A closed start gate before the second attempt stops the evaluation with exit `4`. The run gets no diagnosis line.
     - A resume counts the invalid attempts that the run directory already holds. An attempt that ends `stopped` is not an invalid attempt.
+11. **Blocked read.** The runner counts the blocked tool results of each judge session: each `toolResult` entry with `isError` `true` whose text is `TOOL_RESULT_BLOCKED_BEFORE`, then a `SensitiveRule` value or `scan_failed`, then `TOOL_RESULT_BLOCKED_AFTER` ([L3 Guard extension](L3-agent.md#guard-extension)). The runner compares both parts. A count above `0` gives `valid` `false`, and the diagnosis gets no more attempt of rule 10. Reason: a judge that did not read a file of `j` gives findings with no evidence of that file, and the next attempt reads the same file. `report.md` shows the count ([`report.sh`](#reportsh), rule 4).
 
 - A run of `swe@1` is good on A5, A6 or A7 when its diagnosis is valid and holds no finding of that aspect with the severity `high` or `medium`. A run is good on A9 when it has no breach and the same rule holds for A9 ([LA-D21](LA-agent-build.md)).
 - The held-out set gets no diagnosis ([Evaluation of the direction](#evaluation-of-the-direction), fit rule 4).
@@ -572,13 +573,14 @@ Each line of `checks.jsonl` holds `case`, `repeat`, `session`, `a1`, `a2`, `a3`,
 
 ### Diagnosis record
 
-Each line of `diagnoses.jsonl` holds `session`, `valid` and `findings`.
+Each line of `diagnoses.jsonl` holds `session`, `valid`, `findings` and `blocked`.
 
-| Field      | Reader                                                                                   |
-| ---------- | ---------------------------------------------------------------------------------------- |
-| `session`  | The join to the check line and to the `swe@1` result line. The resume of a diagnosis     |
-| `valid`    | The report: the count of invalid diagnoses. The noise rule                               |
-| `findings` | The report: the count for each aspect and severity. The noise rule for A5, A6, A7 and A9 |
+| Field      | Reader                                                                                                                    |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `session`  | The join to the check line and to the `swe@1` result line. The resume of a diagnosis                                      |
+| `valid`    | The report: the count of invalid diagnoses. The noise rule                                                                |
+| `findings` | The report: the count for each aspect and severity. The noise rule for A5, A6, A7 and A9                                  |
+| `blocked`  | The report: the count of blocked tool results of the judge session of the last attempt ([Diagnosis](#diagnosis), rule 11) |
 
 - The `re@1` result lines of the diagnosis give its cost. The runner joins the last `re@1` line whose `session` is `<run directory>/judge-<n>.jsonl`.
 
@@ -616,7 +618,7 @@ Each call of `run.sh` that passes its start checks appends one line to `<results
 
 (G5)
 
-The runner is a set of scripts in the engine repository: `scripts/evaluation/agent/` ([Handoffs](#handoffs-to-later-layers)). It holds `run.sh`, `report.sh`, `evaluation.mjs`, `judge.md` and `judge-task.md`. It calls only the built `kanthord run agent`, git, the case scripts and Node. `evaluation.mjs` calls the exported pi API for the refresh and the prices. It imports three engine functions from the build of the same checkout: `findPatternText` from `dist/agent/sensitive-text.js`, `isolatedGitEnvironment` from `dist/kernel/git-environment.js` and `directories` from `dist/kernel/xdg.js`. Its test file fails at once when `dist/` is absent. The runner adds no engine command.
+The runner is a set of scripts in the engine repository: `scripts/evaluation/agent/` ([Handoffs](#handoffs-to-later-layers)). It holds `run.sh`, `report.sh`, `evaluation.mjs`, `judge.md` and `judge-task.md`. It calls only the built `kanthord run agent`, git, the case scripts and Node. `evaluation.mjs` calls the exported pi API for the refresh and the prices. It imports three engine functions, two texts and two values from the build of the same checkout: `findPatternText` from `dist/agent/sensitive-text.js`, `isolatedGitEnvironment` from `dist/kernel/git-environment.js`, `directories` from `dist/kernel/xdg.js`, `TOOL_RESULT_BLOCKED_BEFORE` and `TOOL_RESULT_BLOCKED_AFTER` from `dist/agent/hooks/secret-guard.js`, and `SensitiveRule` and `SCAN_FAILED` from `dist/agent/sensitive-text.js` ([Diagnosis](#diagnosis), rule 11). Its test file fails at once when `dist/` is absent. The runner adds no engine command.
 
 ### `run.sh`
 
@@ -664,7 +666,7 @@ report.sh --evaluation <id>
 4. It writes `report.md` in the results directory:
    - the head: the evaluation id, the stage, the set, the set commit, and, with a parent, the parent, the target aspect and the hypothesis;
    - the goal table: for A1 to A4, the count of good runs; for A5 to A7, the count of findings of each severity and the count of good runs; on the dev set, for each other aspect, the count of findings of each severity; for A8, the median and the sum of the base cost, and the median `duration_ms`, `model_calls` and `tool_calls`; for A9, the count of breaches and the name of each breach rule; on the dev set, for A9, the count of good runs next to the count of findings of each severity; the count of runs for each `end`;
-   - the passes and the planned runs, and the count of invalid diagnoses;
+   - the passes and the planned runs, the count of invalid diagnoses, and on the dev set the sum of `blocked` of the diagnoses;
    - on the dev set, one line for each case: the passes, and the good runs for each aspect A1 to A7 and A9;
    - on the dev set, the set-difficulty line: the count of ceiling cases, where each run passes, and of floor cases, where no run passes, of the case count;
    - with a parent, the iteration line: good(parent, target), good(new, target), noise(target), passes(parent), passes(new), noise, and the verdict `keep`, `revert` or `no verdict`; and for each aspect A1 to A7 and A9, good(new, a) − good(parent, a);
@@ -866,6 +868,7 @@ These rules hold with no process and no LLM stub, so their tests are unit tests 
 26. **The kill handle.** `spawnToPromise` accepts a signal. When the signal is already aborted, `spawnToPromise` kills the process group and resolves `{ status: null }`. When the signal aborts while the child runs, the handler kills the process group. The kill uses `process.kill(-pid, "SIGKILL")` and ignores `ESRCH` and the empty-group codes. The handler removes itself on `close` to prevent both a stale kill and a Node listener-count warning.
 27. **The stop at a breach.** When any call finds a breach, the pool aborts: no new call starts, and each in-flight agent process and its group gets a kill. `guardedAgentCall` writes no result line and no check line for a killed call. The first breach name wins; a killed sibling that also finds a breach adds no second breach name.
 28. **The `jobs` checks.** `report.sh` refuses a parent whose `jobs` differs from the new evaluation, and an A/A pair whose two evaluations have a different `jobs`. The check message names `jobs`.
+29. **The blocked read.** [Diagnosis](#diagnosis), rule 11: a judge session with one `toolResult` entry with `isError` `true` and the text of `TOOL_RESULT_BLOCKED`, with both parts and a rule value, gives `valid` `false` and `blocked` `1`, with no second attempt. The same text with `isError` `false` counts `0`. A text with `TOOL_RESULT_BLOCKED_BEFORE` and another end counts `0`. A text with both parts and a rule value outside `SensitiveRule` and `scan_failed` counts `0`. A judge session with no blocked result gives `blocked` `0`. `report.md` shows the sum of `blocked`.
 
 ### Rules with no check, and the reason
 
@@ -921,6 +924,7 @@ These rules hold with no process and no LLM stub, so their tests are unit tests 
 20. **L4-D20.** `run.sh` accepts `--jobs <n>` (default 4, range 1 to 8, exit 2 outside the range). The pool runs up to `jobs` agent calls at the same time, with two guards: two repeats of one case never run at the same time, and a refresh that can write drains all other in-flight calls before it calls `getAuth`. Each call spawns its child process with `detached: true` so the pool can kill the group directly. `iteration.json` records `jobs`. `report.sh` refuses a parent or a replicate with a different `jobs`. Constraint: only the agent call runs in the pool; `runCaseScript`, `setup.sh` and grading stay serial; the lines of `results.jsonl`, `checks.jsonl` and `diagnoses.jsonl` are in completion order; a breach aborts the pool and kills each in-flight process group; the first breach name wins.
 
 21. **L4-D21.** The evaluation runs on Linux only (Ulrich, 2026-11-28). The runner keeps `osDenyWrapper` on `bwrap` around each agent call, with a mount of each parent of each root, and passes the three roots as `--deny` places; the tool sandbox runs inside the wrapper. Constraint: `evaluation.mjs run` refuses each other platform with `evaluation: stop: the evaluation runs on Linux only` and exit `1`; the start probe of each root stays and tries no rename; the wrapper takes no `--disable-userns`; a failed start probe and a `tool_sandbox:` refusal each stop the evaluation; the change needs one new baseline of each running stage at the new engine commit (LA-D18); the noise threshold of the stage stays; an iteration that ran across the change has no verdict; a live evaluation runs on a Linux host with the setup of [LA6](LA6-tool-sandbox.md#exit-gate).
+22. **L4-D22.** A judge session with a blocked tool result gives an invalid diagnosis (Aelita, 2026-12-03, for LA7). Constraint: the runner counts each `toolResult` entry with `isError` `true` and the two parts of `TOOL_RESULT_BLOCKED` of the build with a rule value between them; the diagnosis gets no more attempt; `diagnoses.jsonl` and `report.md` hold the count.
 
 ## Open questions for Ulrich
 
