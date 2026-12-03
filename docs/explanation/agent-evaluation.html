@@ -779,13 +779,19 @@ diagnoses.jsonl  {"session":"&lt;run dir&gt;/judge-1.jsonl","valid":true,"findin
                         stage 2, the kind prompt;
                       </li>
                       <li>after the call, the session file;</li>
-                      <li>then the output file;</li>
+                      <li>
+                        then the output file: <code>result.jsonl</code> of the
+                        run folder for a <code>swe@1</code> call, the
+                        <code>--output</code> file of <code>run agent</code>;
+                      </li>
                       <li>
                         then it appends the result line to
                         <code>results.jsonl</code>.
                       </li>
                     </ol>
-                    A count above <code>0</code> appends no result line.
+                    A count above <code>0</code> appends no result line. The
+                    task text of a <code>swe@1</code> call is the user message
+                    of the session, so the count of the session file covers it.
                   </td>
                 </tr>
                 <tr>

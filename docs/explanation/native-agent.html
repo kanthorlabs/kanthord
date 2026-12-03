@@ -2012,7 +2012,14 @@ Binding prompt of repository app:
                     No block and no change. A known secret gives one rotate
                     warning for the reply, with the rule
                     <code>llm_credential</code> and the count of findings. A
-                    failed scan of LLM output gives no rotate warning.
+                    failed scan of LLM output gives no rotate warning. Under
+                    <code>run agent</code>, stderr gets one JSON line for each
+                    warning:
+                    <code
+                      >{"code":"cli.run.agent.secret_exposed","msg":"model
+                      output holds a known secret; rotate that
+                      credential","rule":"llm_credential","count":&lt;n&gt;}</code
+                    >
                   </td>
                   <td>KanthorD does not change a response of the LLM.</td>
                 </tr>
