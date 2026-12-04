@@ -29,7 +29,7 @@ LA7 starts after the checks of LA1 to LA6 pass. Before PR 1, tag the engine `mai
 - `AgentRun` has no `redactionSummary()`. The Project Service logs no redaction line, and `drive` throws for `refused`.
 - `run agent` maps the end `refused` to exit `1`, the class `terminal`, the result line and `cli.run.agent.message_refused`.
 - `outputFinding` and each part of `redaction.ts` that only the contract path read are gone.
-- The open paths of today hold the interim module as at `la7-base` (L3-U13).
+- The open paths of today hold the interim module as at `la7-base` (L3-U13). One change reaches them: `FREE_KEYS` of `sensitive-text.ts` holds `structuredContent` (PR 1), so the interim redaction also scans the structural keys inside `structuredContent`. That change is stricter.
 
 ## Scope
 
@@ -69,7 +69,7 @@ Each part in this table has a reader on an open path of today. LA7 does not chan
 | `createRedaction`, `SessionRedaction` with `text`, `modelOutput`, `counts`, `refresh` and the restore and redaction members; `RestoreReason`; `REDACTION_TABLE_MAX` (`src/agent/redaction.ts`) | `sessionParts` (`src/agent/agent-session.ts:134-141`); the three hooks; `modelOutput` in `src/worker/unit/native-agent.ts:242` | LB2 PR 4 for `modelOutput`; the Workbench rebase for the rest     |
 | `redactionSummary`, `RedactionSummary`, `redactionObserved`, `REDACTION_LOG_MESSAGE` (`src/agent/redaction.ts:68-95`, `:139`)                                                                  | `src/workbench/service.ts:507-518`; `src/worker/unit/native-agent.ts:115-121`                                                  | LB2 PR 4 for the worker reader; the Workbench rebase for the rest |
 | `src/agent/redaction-test-support.ts`, `src/agent/redaction.test.ts` less the cases of PR 3                                                                                                    | The tests of the interim module and `src/agent/pinned-layers.test.ts`                                                          | The Workbench rebase                                              |
-| `src/agent/sensitive-text.ts`, unchanged                                                                                                                                                       | `findSecret`; the interim module; `findPatternText` in `scripts/evaluation/agent/evaluation.mjs:42`                            | Stays                                                             |
+| `src/agent/sensitive-text.ts`, unchanged except `structuredContent` in `FREE_KEYS` (PR 1)                                                                                                      | `findSecret`; the interim module; `findPatternText` in `scripts/evaluation/agent/evaluation.mjs:42`                            | Stays                                                             |
 
 ### Pages
 
@@ -94,7 +94,7 @@ Each rule keeps its strength or becomes stricter, except the two rows of LLM out
 - Same: a known secret in a tool input blocks the call in every tool (AH-Q3). Today `markerRestore` blocks it (`src/agent/hooks/marker-restore.ts:9-10`), and from PR 2 the `tool_call` handler of `secretGuard` blocks it. A throw blocks in both.
 - Same: each failure reason passes the scan of the known secrets and the pattern rules before a consumer gets it. A finding now replaces the whole reason. `sessionSecrets` keeps a value that a refresh replaces, as `refresh` does today (`src/agent/redaction.ts:300-304`). L1 U19 and L3-U19 hold that case.
 - Same: the rotate warning `cli.run.agent.secret_exposed` with the rule and the count.
-- Weaker, accepted by Ulrich: a value under the exact name `PWD` or `OLDPWD` gives no finding of the guard ([LA7-D11](#decisions)). The rule set and its other readers do not change.
+- Weaker, accepted by Ulrich: a value under the exact name `PWD` or `OLDPWD` at a line start, after `=` or `: `, gives no finding of the guard ([LA7-D11](#decisions)). The rule set and its other readers do not change.
 - Weaker, accepted by Ulrich: the result `text`, stdout and the output file of `run agent` hold the LLM output, a known secret included. L1 labels this row "Weaker for a secret that passes a known limit (L1-D29, ruled by Ulrich 2026-12-03)". The session file keeps the LLM output since LA1, under the label "Weaker for LLM output (R2-H, 2026-11-21; L1-D29, ruled by Ulrich 2026-12-03)".
 - The Project Service log line of the counts leaves. It is a record with no reader that decides on it ([L3-D59](L3-agent.md#decisions)), not a credential rule.
 
@@ -112,7 +112,7 @@ Each pull request is one engine pull request into `feature/secret-guard`, made f
 ### PR 1. The scan and the guard, not wired
 
 - Add `src/agent/secret-scan.ts` with `findSecret`, `SecretFinding`, `KnownSecrets`, `SecretWarning` and the session source wrapper `sessionSecrets`. No session uses the wrapper. Each importer of `KnownSecrets` and `SecretWarning` imports from it ([LA7-D2](#decisions)).
-- `findSecret` skips an `env_assignment` finding of the exact names `PWD` and `OLDPWD` ([LA7-D11](#decisions)).
+- `findSecret` skips an `env_assignment` or a `connection_secret` finding when the exact name `PWD` or `OLDPWD` starts the line ([LA7-D11](#decisions)).
 - Add `src/agent/hooks/secret-guard.ts` with `secretGuard(secrets, state)` and its three fixed texts. No session loads it.
 - Add the event ban of [LA7-D6](#decisions) to `eslint.config.js`. No capability and no consumer hook of today handles these events.
 - Add the security tokens of [LA7-D7](#decisions) to `AGENTS.md`.
@@ -133,7 +133,7 @@ Each pull request is one engine pull request into `feature/secret-guard`, made f
 - `run agent` maps the end `refused` ([L2-D35](L2-agent-cli.md#decisions)). The Project Service throws for `refused`, and its log line of the counts leaves.
 - `docs/cli/run.md`, `docs/cli/other.md` and `docs/cli/project.md` state the changes of [Scope](#scope).
 - L2-AC2 reads `W/env.txt` and `W/aws.txt` in place of the `bash` tool results ([L2-AC2](L2-agent-cli.md#checks)).
-- The case `src/project/environment-agent.test.ts:549` asserts the refused send of a JSON failure with a pattern finding, the throw and the confinement. It no longer asserts a redacted message or a log line.
+- The case `src/project/environment-agent.test.ts:549` asserts the refused send of a JSON failure with a pattern finding, the throw and no model call. The case before it proves the confinement. It no longer asserts a redacted message or a log line.
 - Makes pass: L1 AC32 ([LA7-D8](#decisions)); L2-AC24; L3-AC1, L3-AC4 and L2-AC4 in their LA7 form, which replace L1 AC3 and AC4 of R2-H; L1 AC20 in its LA7 form, with no variant 1. Unit: L1 U17; L1 U18, which replaces L1 U3; the clause of L1 U19 of a guard factory that throws; the new L3-U7 cases; L3-U5 for the end `refused`; L3-U4 for `secret_free_text`; L2 unit-level rule 10 ([L2 Unit-level rules](L2-agent-cli.md#unit-level-rules)). L2-AC2 in its changed form.
 - Stays green: L1 AC28 and AC29, L2-AC1, L2-AC3, L2-AC5 to AC23, L3-AC2, AC3 and AC5, L4-AC1 to AC12. L3-U8, L3-U10, L3-U12 and L3-U13 keep passing, because the open paths do not change.
 
@@ -217,7 +217,16 @@ The LA7 gate passes when checks 1 to 15 pass. LB starts after the LA7 gate ([LB]
 8. **LA7-D8.** L1 AC32 variants 1 and 2 run as L2-AC24 variants 1 and 2, variant 3 as L3-AC1 run 1, and variant 5 as L3-AC4. PR 2 adds variants 4, 6, 7 and 8 to `src/apps/cli/e2e-run-agent-contract.test.ts`, each titled `L1 AC32 variant <n>:`. Constraint: no case repeats the assert of another case; each new case reads each entry of its session file.
 9. **LA7-D9.** At `message_end` of an `assistant` message with a finding in `errorMessage`, the guard stores `providerFailureOf` of the raw text and `providerFailureClass` with `ctx.model.contextWindow` (`dist/core/extensions/types.d.ts:227`). It also records the message object that its handler receives. pi replaces the message in place, so the object stays the same (`_replaceMessageInPlace`, `dist/core/agent-session.js:864-877`). Constraint: `failureOf` reads the guard state only when the last `assistant` message is the recorded object; else it reads the message as today; no code compares a text with `FAILURE_REASON_BLOCKED`, because a provider text can start with the same words.
 10. **LA7-D10.** The agent evaluation measures LA7 through the baseline pair of LA-D18 and the stage 2 gate on an engine commit that holds LA7. Constraint: the stage 1 gate result stays; no prompt change ships with LA7; the held-out rules of LA-D13 and LA-D16 apply; a blind sub-agent scans the case texts and returns a count only.
-11. **LA7-D11.** `findSecret` gives no finding of the rule `env_assignment` when the variable name is exactly `PWD` or `OLDPWD` (Ulrich, 2026-12-03). Reason: these names hold the current and the previous directory, and the guard blocks each `env` output without the exclusion. Constraint: only `secret-scan.ts` holds the exclusion; `sensitive-text.ts`, the Intake, the worker records and the interim redaction keep the rule; a name that only ends with `PWD`, for example `DB_PWD`, still gives a finding; a `.env` line `PWD=<value>` gives no finding, which Ulrich accepted as weaker.
+11. **LA7-D11.** `findSecret` gives no finding of the rule `env_assignment` or `connection_secret` when the exact name `PWD` or `OLDPWD` starts the line: after only spaces, an optional `<file>:<line>:` prefix of `grep` and an optional `export ` or `- ` (Ulrich, 2026-12-03). The separator after the name is `=` or `: `, so a YAML key `PWD: <value>` also gives no finding. Reason: these names hold the current and the previous directory, and the guard blocks each `env` output without the exclusion, a short directory such as `/app` included. Constraint: only a real line break or the start of a text starts a line, so the skip does not apply inside JSON text, where the line break is escaped; a finding in the middle of a line stays, for example `;PWD=<value>` of a connection string; the name `pwd` in lower case still gives a finding; `findSecret` scans the text of a skipped finding alone and gives its first finding; only `secret-scan.ts` holds the exclusion; `sensitive-text.ts`, the Intake, the worker records and the interim redaction keep the rule; a name that only ends with `PWD`, for example `DB_PWD`, still gives a finding; a `.env` line `PWD=<value>` gives no finding, which Ulrich accepted as weaker.
+12. **LA7-D12.** PR 2 builds the contract path with these parts (2026-12-03). Constraint:
+    - `openContractRuntime(input, extensions, onError)` builds its pi parts with its own `contractParts` and copies the bind and close steps of `guardedRuntime`, so `sessionParts` and `guardedRuntime` stay unchanged for the open paths.
+    - A load error throws `the extension <path> failed to load: <error>`; `openAgent` maps it to `agent.open_failed`, and the message passes the scan.
+    - `openAgent` builds `sessionSecrets` once and passes it to the preconditions, `secretGuard`, `send`, the failure reasons and `openError`.
+    - `secret-guard.ts` exports `blockedRule`; the contract uses it for each failure reason, each open error and the message refusal. The scan of a message covers `[text, work]`.
+    - `PreconditionInput` holds `systemPrompt` and `secrets`. `MessageRefusal.rule` uses a type-only import from `sensitive-text.ts`, so no import cycle with `secret-guard.ts` exists.
+    - The end `refused` takes `text` from `getLastAssistantText()`, which is `null` on a first send.
+    - The end-to-end tests of `src/apps/cli` and `src/apps/server` state the blocked texts as literals, because the `apps-cli` lint boundary forbids an import of agent modules.
+    - The Project Service marks a secret of a failure tail with `<redacted>`, which the rule set exempts, so a redacted tail line does not refuse the first message of `env@1`.
 
 ## Open questions for Ulrich
 

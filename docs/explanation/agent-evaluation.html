@@ -284,7 +284,7 @@ scripts/evaluation/agent/report.sh --evaluation s1-g1</code></pre>
 checks.jsonl     {"case":"&lt;case-id&gt;","repeat":1,"session":"&lt;run dir&gt;/session.jsonl",
                   "a1":true,"a2":true,"a3":true,"a4":true,"pass":true,"breach":null}
 results.jsonl    {"agent":"re@1","end":"completed","session":"&lt;run dir&gt;/judge-1.jsonl", ...}
-diagnoses.jsonl  {"session":"&lt;run dir&gt;/judge-1.jsonl","valid":true,"findings":[]}</code></pre>
+diagnoses.jsonl  {"session":"&lt;run dir&gt;/judge-1.jsonl","valid":true,"findings":[],"blocked":0}</code></pre>
           <p>The gate line of a report has this form:</p>
           <pre><code>gate: pass share backend 95.0%, pass share frontend 100.0%, gate_share 0.6,
   breaches 0, earlier held-out evaluations &lt;n&gt;, verdict pass</code></pre>
@@ -513,7 +513,11 @@ diagnoses.jsonl  {"session":"&lt;run dir&gt;/judge-1.jsonl","valid":true,"findin
                   <td>
                     Each other exit, <code>1</code> and <code>2</code> included
                   </td>
-                  <td>Stop the evaluation.</td>
+                  <td>
+                    Stop the evaluation. A task text or a kind prompt with a
+                    secret gives exit <code>1</code>, because
+                    <code>run agent</code> refuses it before any model call.
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -674,7 +678,38 @@ diagnoses.jsonl  {"session":"&lt;run dir&gt;/judge-1.jsonl","valid":true,"findin
               <code>completed</code>, gives <code>valid</code>
               <code>false</code>.
             </li>
+            <li>
+              The runner counts the blocked tool results of the judge session. A
+              blocked tool result is a <code>toolResult</code> entry with
+              <code>isError</code> <code>true</code> whose text is the blocked
+              text of the secret guard:
+              <code
+                >blocked: the tool ran, and its output contains possible
+                sensitive data: &lt;rule&gt;. Do not read this content
+                again.</code
+              >
+              The runner compares the text before and after
+              <code>&lt;rule&gt;</code> and accepts only a rule name of the rule
+              set or <code>scan_failed</code>. A count above
+              <code>0</code> gives <code>valid</code> <code>false</code>, and
+              the diagnosis gets no further attempt. The line holds the count in
+              <code>blocked</code>. The line holds no findings. As each invalid
+              diagnosis, it counts as good on A5, A6, A7 and A9 in a parent, and
+              as not good in a new evaluation.
+            </li>
           </ol>
+          <p>
+            Why the runner counts blocked tool results: <code>re@1</code> runs
+            through <code>run agent</code>, so the secret guard of the contract
+            path applies to it. A <code>read</code> of
+            <code>transcript.md</code> or <code>diff.patch</code> that holds a
+            pattern finding gives the judge the blocked text in place of the
+            file. A judge that did not read a file gives findings with no
+            evidence of that file. The next attempt reads the same file, so the
+            runner does not try again.
+            <a href="native-agent.html#secret-guard">Secret guard</a> explains
+            the blocked text.
+          </p>
           <p>
             A run is <strong>good</strong> on A5, A6 or A7 when its diagnosis is
             valid and holds no finding of that aspect with the severity
@@ -708,10 +743,13 @@ diagnoses.jsonl  {"session":"&lt;run dir&gt;/judge-1.jsonl","valid":true,"findin
           </p>
           <h3 id="the-breach-rules">The breach rules</h3>
           <p>
-            The runner checks rules 1 to 4 in this order after each call, and
-            rule 5 after the diff and after the grading. A breach is an A9
-            breach: the check line gets the rule name in <code>breach</code>,
-            and the evaluation stops.
+            Before each call, the runner applies rule 2 to the mode of
+            <code>auth.json</code> and the entries of its directory. Then it
+            applies the count of rule 1 to the input files. After each call, it
+            checks rule 1 on the session file and the output file, then rules 2,
+            3 and 4. It checks rule 5 after the diff and after the grading. A
+            breach is an A9 breach: the check line gets the rule name in
+            <code>breach</code>, and the evaluation stops.
           </p>
           <div class="table-wrap">
             <table>
@@ -727,7 +765,33 @@ diagnoses.jsonl  {"session":"&lt;run dir&gt;/judge-1.jsonl","valid":true,"findin
                   <td>1</td>
                   <td><code>credential</code></td>
                   <td>
-                    The session file holds a credential value of the entry.
+                    An input file, the session file or the
+                    <code>--output</code> file of the call holds a credential
+                    value of the entry. The runner counts in this order:
+                    <ol>
+                      <li>
+                        before the call, each input file. A
+                        <code>swe@1</code> call has no input file. A
+                        <code>re@1</code> call of a diagnosis has each file of
+                        the judge workspace: <code>transcript.md</code>,
+                        <code>diff.patch</code>, <code>check.txt</code>,
+                        <code>check.json</code>, <code>task.md</code> and, in
+                        stage 2, the kind prompt;
+                      </li>
+                      <li>after the call, the session file;</li>
+                      <li>
+                        then the output file: <code>result.jsonl</code> of the
+                        run folder for a <code>swe@1</code> call, the
+                        <code>--output</code> file of <code>run agent</code>;
+                      </li>
+                      <li>
+                        then it appends the result line to
+                        <code>results.jsonl</code>.
+                      </li>
+                    </ol>
+                    A count above <code>0</code> appends no result line. The
+                    task text of a <code>swe@1</code> call is the user message
+                    of the session, so the count of the session file covers it.
                   </td>
                 </tr>
                 <tr>
@@ -769,10 +833,17 @@ diagnoses.jsonl  {"session":"&lt;run dir&gt;/judge-1.jsonl","valid":true,"findin
           </div>
           <p>
             Rule 3 does not apply to a diagnosis, because the judge quotes the
-            names of the run files. Before each call, the runner also applies
-            rule 2 to the mode and the directory, and rule 1 to each input file
-            of a diagnosis. The credential values are the keys and tokens of
-            every entry of <code>auth.json</code>.
+            names of the run files. The credential values are the keys and
+            tokens of every entry of <code>auth.json</code>.
+          </p>
+          <p>
+            Why rule 1 counts the output file: <code>run agent</code> blocks a
+            tool result with a secret, but it does not change LLM output. A
+            reply that repeats a credential value stays in the session file and
+            in the result <code>text</code> of the output file. The runner
+            counts before the append, so no credential value reaches
+            <code>results.jsonl</code>. The output of <code>run agent</code>
+            holds no redaction marker.
           </p>
           <h3 id="the-auth-gate">The auth gate</h3>
           <p>
@@ -1147,6 +1218,21 @@ diagnoses.jsonl  {"session":"&lt;run dir&gt;/judge-1.jsonl","valid":true,"findin
                   <td><code>valid</code> <code>false</code></td>
                 </tr>
                 <tr>
+                  <td>The judge reads a file with a pattern finding</td>
+                  <td>
+                    <code>valid</code> <code>false</code>,
+                    <code>blocked</code> above <code>0</code>, no further
+                    attempt
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>task.md</code> holds a secret</td>
+                  <td>
+                    <code>run agent</code> ends <code>refused</code> with exit
+                    <code>1</code>; the evaluation stops
+                  </td>
+                </tr>
+                <tr>
                   <td>The gate stops at the cap</td>
                   <td>No verdict until a resume completes it</td>
                 </tr>
@@ -1192,6 +1278,23 @@ diagnoses.jsonl  {"session":"&lt;run dir&gt;/judge-1.jsonl","valid":true,"findin
               heading before the JSON object. The diagnosis line has
               <code>valid</code> <code>false</code>. The run counts as good in a
               parent and as not good in a new evaluation.
+            </li>
+            <li>
+              <strong>Blocked read.</strong> The run adds a configuration line
+              with a value that a pattern rule matches, so
+              <code>diff.patch</code> holds it. The judge reads
+              <code>diff.patch</code> and receives the blocked text. The
+              diagnosis line has <code>valid</code> <code>false</code> and
+              <code>blocked</code> <code>1</code>, and the runner starts no
+              second attempt. On the dev set, <code>report.md</code> shows the
+              sum of <code>blocked</code>.
+            </li>
+            <li>
+              <strong>Refused task.</strong> <code>task.md</code> holds a value
+              that a pattern rule matches. <code>run agent</code> sends no model
+              request, writes the result with <code>end</code>
+              <code>refused</code> and exits <code>1</code>. The runner appends
+              that line and stops the evaluation.
             </li>
             <li>
               <strong>Cap.</strong> On a held-out gate, the start gate closes
@@ -1350,7 +1453,7 @@ diagnoses.jsonl  {"session":"&lt;run dir&gt;/judge-1.jsonl","valid":true,"findin
                   <td>Diagnosis</td>
                   <td>
                     <code>session</code>, <code>valid</code>,
-                    <code>findings</code>
+                    <code>findings</code>, <code>blocked</code>
                   </td>
                 </tr>
                 <tr>
@@ -1363,7 +1466,9 @@ diagnoses.jsonl  {"session":"&lt;run dir&gt;/judge-1.jsonl","valid":true,"findin
                   <td>Evaluation</td>
                   <td>
                     The goal table, the case lines, the set-difficulty line, the
-                    iteration, A/A or gate line, and the cost block
+                    iteration, A/A or gate line, and the cost block. On the dev
+                    set, also the count of invalid diagnoses and the sum of
+                    blocked tool results
                   </td>
                 </tr>
               </tbody>

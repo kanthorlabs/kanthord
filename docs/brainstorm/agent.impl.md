@@ -458,14 +458,16 @@ The Agent component owns these keys of the section `agent`.
 
 `engine/src/worker/unit/host-tools.test.ts` covers `link_update_list`: the default page, the limit refusal and the tool error of a refused read.
 
-`engine/src/project/environment-agent.test.ts` covers the `env@1` confinement. A path outside the checkout answers a tool error that names the path. Each session tool runs, `probe` and `environment_write` included. The session redacts its JSON failure and keeps the confinement.
+`engine/src/project/environment-agent.test.ts` covers the `env@1` confinement. A path outside the checkout answers a tool error that names the path. Each session tool runs, `probe` and `environment_write` included. The session keeps the confinement, and a JSON failure with a secret refuses the send.
 
 ## Sensitive text redaction
 
+- The contract path, `run agent` and the Project Service, holds `secretGuard` of `engine/src/agent/hooks/secret-guard.ts` ([L3 Secret guard](agent-worker-v3/L3-agent.md#secret-guard)). It blocks a text with a secret, and it never redacts it: "block, not redact" ([L1-D29](agent-worker-v3/L1-model.md#decisions)).
+- The open paths of today, the worker and the Workbench, hold the interim redaction module ([L3 Interim redaction](agent-worker-v3/L3-agent.md#interim-redaction)). This section describes that module. It leaves when each consumer moves to the agent contract.
 - Sensitive text redaction is the first [session hook](agent.vocabulary.md#session-hook). It replaces each [sensitive text](agent.vocabulary.md#sensitive-text) of an agent session with a [redaction marker](agent.vocabulary.md#redaction-marker).
 - It acts before pi persists a message and before the model reads it.
-- Superseded 2026-11-21 by R2-H of Ulrich: KanthorD does not modify LLM output. Assistant text, thinking blocks and the compaction summary stay unredacted, and a finding raises a rotate warning. [L1-model.md](agent-worker-v3/L1-model.md#session-file) holds the rule; the rules below for LLM output are superseded.
-- The rule module is `engine/src/agent/sensitive-text.ts`. The session state lives in `engine/src/agent/redaction.ts`. The four hook modules are `marker-restore.ts`, `input-redaction.ts`, `output-finding.ts` and `assistant-redaction.ts` in `engine/src/agent/hooks/`.
+- Superseded 2026-11-21 by R2-H of Ulrich: KanthorD does not modify LLM output. Assistant text, thinking blocks and the compaction summary stay unredacted, and a finding raises a rotate warning. [L1 Secret guard](agent-worker-v3/L1-model.md#secret-guard), rule 8, holds the rule; the rules below for LLM output are superseded.
+- The rule module is `engine/src/agent/sensitive-text.ts`. The session state lives in `engine/src/agent/redaction.ts`. The three hook modules are `marker-restore.ts`, `input-redaction.ts` and `assistant-redaction.ts` in `engine/src/agent/hooks/`.
 - One redaction object exists for each call of `createRedaction`. It holds the rule set, one growing known set, the redaction table and the tag. It implements `SessionRedaction`.
 - `openSession` creates the redaction object from the pi session id, unless the consumer passes one. The input of `openSession` holds exactly one of `knownSecrets` (`FreshRedaction`) and `redaction` (`ReusedRedaction`), so no consumer opens a session without a redaction.
 - `openSession` redacts the system prompt once with `redaction.text`, passes the result to the resource loader, and returns it. The worker and the workbench pin that text with `pinInference`. The worker pins the redacted work.
@@ -773,7 +775,7 @@ The tag:
 
 - `TAG` is the session part followed by the process part, 8 hexadecimal characters each, written as letters.
 - The session part is the first 8 characters of the sha-256 hex digest of the pi session id.
-- The process part is 8 random hexadecimal characters from `randomBytes`. It names one redaction object. A worker session and an `env@1` session have one object; a workbench session has one object for its life in the process.
+- The process part is 8 random hexadecimal characters from `randomBytes`. It names one redaction object. A worker session has one object; a workbench session has one object for its life in the process.
 - Example: `<redacted:url_userinfo:d:jpcmebklahnbofmd>`.
 - `openSession` builds the redaction object from `sessionManager.getSessionId()` before it creates the pi session (`engine/src/agent/agent-session.ts`). So `text()` of the system prompt, `text()` of the work and every handler use one tag. With two tags, the pins find no equal text and insert a second copy.
 
@@ -813,10 +815,9 @@ The two-pass scan applies to `message_end`, `text()` and the `context` handler:
 | `message_end`     | `assistantRedaction` | For an `assistant` message, refresh the known secrets and return a redacted copy. The `content` gets rule 0 only.                                                                                                                                 |
 | `context`         | `assistantRedaction` | Redact the `summary` of each `compactionSummary` message. This cleans the summary of a resumed session file, because `SessionManager.open` loads the raw text.                                                                                    |
 | `session_compact` | `assistantRedaction` | Redact `compactionEntry.summary` in place, and count each finding as `compaction_residual`. This cleans the projection of this process (`pi-coding-agent/core/session-manager.js`) and the tracer copy. The session file keeps the residual (G1). |
-| `message_end`     | `outputFinding`      | For an `assistant` message, count each known secret in a string of `content` as `output_found`, and keep one warning with the rule `llm_credential` and the count. Change no message.                                                             |
 
 - `assistantRedaction` is the interim module of [L3](agent-worker-v3/L3-agent.md#interim-redaction). `openSession` and `openSessionRuntime` add it after `inputRedaction`. pi gives each `message_end` handler the message of the handler before it, so `assistantRedaction` gets the copy with the redacted `errorMessage`.
-- No open path of today adds `outputFinding`. The agent contract adds it in place of `assistantRedaction`.
+- The agent contract adds none of these handlers. It adds `secretGuard` last, and `secretGuard` gives the rotate warning ([L3 Rotate warning](agent-worker-v3/L3-agent.md#rotate-warning)).
 
 The `context` handler sees no `system` message (`pi-coding-agent/core/extensions/runner.js`). The `systemMessage` of a compaction entry is a copy of the redacted `system` message, so it needs no handler.
 
@@ -909,9 +910,11 @@ Hook order:
 
 ### Gaps
 
+The table holds the gaps of the interim redaction on the open paths of today. On the contract path, [L1 Secret guard](agent-worker-v3/L1-model.md#secret-guard), rule 8, holds the known limits.
+
 | Entry or payload                                                                                  | Covered by                                                                                                                  | State                                                                                                                                                                                            |
 | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| User message (work prompt, instruction, workbench human text, `env@1` JSON failure)               | `message_end`, escaped view; the worker also redacts before `session.prompt`                                                | Covered                                                                                                                                                                                          |
+| User message (work prompt, instruction, workbench human text)                                     | `message_end`, escaped view; the worker also redacts before `session.prompt`                                                | Covered                                                                                                                                                                                          |
 | System message (prompt sections, `toolsAdded`), with the instruction file and the Binding prompts | `message_end`; `openSession` redacts the loader input                                                                       | Covered                                                                                                                                                                                          |
 | Assistant text, thinking and tool call arguments                                                  | `message_end`, rule 0 only                                                                                                  | Kept. The provider made this text. The session file keeps a pattern value of model text. The tracer and the `turns.jsonl` writer apply rule 0 and rules 1 to 17 to their copies.                 |
 | Assistant `errorMessage`                                                                          | `message_end`                                                                                                               | Covered                                                                                                                                                                                          |
@@ -960,7 +963,7 @@ The worker writes seven attributes at the end of the `agent.session` span (`engi
 | `kanthord.session.thinking_kept`       | `thinking_kept`                                                                                      |
 
 - The workbench logs one record `sensitive text redacted` at each `closeAgent`, with the same seven fields, when a count is above 0. The counts do not reset. Each record holds the totals of the redaction object.
-- `env@1` logs one record `sensitive text redacted` after `drive` returns or throws, when a field is above 0. The record holds the seven fields of `AgentRedactionSummary` of `engine/src/agent/redaction.ts`: `output_found_count` and `output_found_rules` in place of `compaction_residual` and `thinking_kept`.
+- `env@1` logs no record `sensitive text redacted`. Its session holds `secretGuard`, which counts no redaction ([L3-D59](agent-worker-v3/L3-agent.md#decisions)).
 - No attribute or log field holds a value, a marker index, a tag, a length or a digest of a value.
 
 ### Errors
@@ -1044,8 +1047,7 @@ A test file builds every fake key from parts at run time, for example `["AKIA", 
 `engine/src/agent/redaction.test.ts`:
 
 - `redactionSummary` gives the seven fields of the open paths of today.
-- With `markerRestore`, `inputRedaction` and `outputFinding` only, the assistant message, the summary at `context` and the summary at `session_compact` stay unchanged. `thinking_kept` and `compaction_residual` stay 0, and `output_found` counts each finding.
-- `exitText` gives the session marker of a pattern value and of a known secret, and `modelOutput` gives the same text.
+- `modelOutput` gives the session marker of a pattern value and of a known secret.
 - `modelOutput`: masks every rule and adds no value to the known set.
 - `text()` refreshes the known secrets and counts each finding.
 
@@ -1096,10 +1098,7 @@ A test file builds every fake key from parts at run time, for example `["AKIA", 
 - Structural keys: `thoughtSignature` stays; a key `model` inside `arguments` is redacted.
 - `context` redacts the summary of a resumed file; `session_compact` counts the residual.
 
-`engine/src/agent/hooks/output-finding.test.ts`:
-
-- One `assistant` message with a known secret in its text, its thinking, its thinking signature and its tool call arguments gives one warning with the rule `llm_credential` and the count 4. The message stays byte for byte.
-- A message with no finding, a known secret in `errorMessage` and a `toolResult` message give no warning.
+`engine/src/agent/hooks/secret-guard.test.ts` holds the tests of `secretGuard` on the contract path ([L3 Secret guard](agent-worker-v3/L3-agent.md#secret-guard)).
 
 `engine/src/agent/hooks/tool-approval.test.ts`:
 
@@ -1133,4 +1132,4 @@ Engine consumers:
 - `engine/src/apps/server/e2e-workbench.test.ts`: a fake key in the workbench prompt reaches no model request.
 - In that test: a marker from before `session.configure` restores into `write` after it, and `closeAgent` writes the log record with `unkept`.
 - In that test: a `llm_credential` marker from before `configure` to another credential blocks after it.
-- `engine/src/project/environment-agent.test.ts`: the `env@1` session opens with the redaction, keeps the confinement, and redacts its JSON failure message. The log record follows `drive`.
+- `engine/src/project/environment-agent.test.ts`: the `env@1` session opens through the agent contract and keeps the confinement. A JSON failure message with a secret refuses the send, and the session throws with no model call.
