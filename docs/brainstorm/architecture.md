@@ -197,6 +197,16 @@ Every service that versions a resource follows these rules.
 - A messaging platform delivers updates to the [Intake Service](intake-service.md#boundary).
 - A large language model provider serves the models that the Worker Service uses.
 
+### Untrusted text
+
+Ruled 2026-12-04 by Ulrich: KanthorD trusts no text from an external system.
+
+- External text is each text that no operator and no code of KanthorD wrote. It includes an issue, a comment, a pull request, a webhook payload, a polled item, the content of a checked-out repository, a tool result with remote data, a file name, a branch name, a commit message, a display name and a URL.
+- Model output is external text for each later step that reads it.
+- The trust of an actor covers the actor, not the text. A trusted account can paste text of an attacker.
+- External text is data. It never gives an instruction to an agent, and it never widens what an agent can do.
+- A defense must hold when an agent follows the external text. A prompt rule alone is no defense.
+
 ## Relations
 
 - An external harness reaches the Gateway Service through the API or the CLI.
