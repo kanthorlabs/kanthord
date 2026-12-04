@@ -19,7 +19,7 @@ LB is a build plan. It holds no acceptance check of its own ([index](index.md#re
 (G1)
 
 - LB starts after the agent gate passes ([index](index.md#round-order), step 4). The kept prompt changes of the agent evaluation are in the engine `main` first ([LA gate step 4.3](LA-agent-build.md#gate-step-43-the-agent-evaluation), item 6).
-- The base of LB is the engine `main` commit after that merge and after the pull request of [CI trigger](#ci-trigger). The design pages cite the engine at `43438314`. LB1 PR 1 checks each cited line again at the base.
+- The base of LB is the engine `main` commit after that merge and after the pull request of [CI trigger](#ci-trigger): `095ff576`, the merge of LA7 ([LA-D32](LA-agent-build.md#decisions)). The design pages cite the engine at `43438314`. LB1 PR 1 checks each cited line again at the base.
 - LA7 is done. The secret guard `secretGuard` (`src/agent/hooks/secret-guard.ts`) and the scan `findSecret` (`src/agent/secret-scan.ts`) exist on the contract path ([L1 Secret guard](L1-model.md#secret-guard), rule 9).
 - Today the worker opens each session through `agentPort` (`src/worker/unit/agent-port.ts`) and `openSessionRuntime` (`src/agent/agent-session.ts:256`), with the interim redaction module. No `run worker` exists. No worker evaluation runner exists.
 
@@ -40,6 +40,8 @@ Each rule of [LA How each pull request ships](LA-agent-build.md#how-each-pull-re
 (G5)
 
 Before LB1, one engine pull request into the engine `main` adds the trigger `workflow_dispatch` to `.github/workflows/ci.yml`. In the steps "Test without sshd" and "Test with sshd", that event passes `--full` to `scripts/suite-pass.mjs`, as the schedule event does. The pull request proves the trigger with one run of `gh workflow run ci --ref main`. Reason: GitHub dispatches a workflow only when the default branch holds the trigger.
+
+Result (2026-12-03): engine #742 merges as `5e2a70f5`. The run 47134503171 of `gh workflow run ci --ref main` passes.
 
 ## Sub-layers
 
