@@ -305,6 +305,11 @@ Only Ulrich can do these actions: give the entry of step 4.2; provision the `ant
     - The evaluation host has `rsync`, because all 20 held-out `setup.sh` files call it (2026-12-03).
 31. **LA-D31.** The stage gate of stage 2 passes with `s2-g2` at the engine commit `dc80e026` and the set `3506c6c` (2026-12-03). Constraint:
     - `s2-g1` stopped at `setup.sh` before any run, because `rsync` was missing on the host. The gate line still counts it, so `s2-g2` shows 1 earlier held-out evaluation (Ulrich, 2026-12-03).
+32. **LA-D32.** LA7 passes its [exit gate](LA7-secret-guard.md#exit-gate). Its three pull requests merge into the engine `main` as `095ff576`, engine #745, a merge commit that Ulrich approved (2026-12-04). Constraint:
+    - PR 1 #741 merges as `8803c9c0`, PR 2 #743 as `f581a8ee` and PR 3 #744 as `d40d3d29`. The jobs `check`, `e2e` and `agent-e2e` pass in the CI runs 47133390775, 47146211611, 47149131803 and, for #745, 47151334380.
+    - Checks 1 to 11 and 15 pass on `d40d3d29`. `pnpm run verify` on macOS gives 6838 tests, 0 fail and 20 skipped. Check 12 passes on the root branch of the LA7 page sync.
+    - Check 13 passes on the PR 3 head `bfb757f9` with `anthropic/claude-sonnet-5-5:medium`. Each of the seven conditions passes: 1, exit `0`, `end` `completed`, 1 tool call; 2, 2 session files, mode `0600`, 2 `assistant` entries each; 3, 0 and 0 matches of 2 credential values; 4, the same `auth.json` digest and mode; 5, 0 `secret_exposed` lines; 6, 0 `git status` lines; 7, exit `0`, an error result of `bash` and the marker in 0 of 3 files.
+    - Check 14 runs on the evaluation host at the engine commit `d3be76b2`, the merge of `095ff576` into the iteration branch `eval/swe-3`. Item 1: 0 of 32 files exit `1`. Item 2: `s2-b19`, then `s2-b20` with `--replicate s2-b19`, each 20 of 20 passes, 0 wall ends, 0 blocked tool results in `report.md` and 0 in the `swe@1` sessions. `s2-b19` and `s2-b20` are the first parent and the second parent of the next stage 2 iteration. Item 3: `s2-g3` gives 40 of 40 passes, 0 breaches and the verdict `pass`.
 
 ## Open questions for Ulrich
 
