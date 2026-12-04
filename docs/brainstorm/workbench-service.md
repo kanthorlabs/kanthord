@@ -21,7 +21,7 @@ It describes no mechanism of another service.
 - The chat of the dashboard is the interface of a workbench session. It is no separate entity.
 - The Workbench Service owns the [workbench session](workbench-service.vocabulary.md#workbench-session).
 - A human drives a workbench session through the chat of the dashboard or through the API.
-- The chat renders the text of an assistant message as Markdown.
+- The chat renders the text of an assistant message as Markdown. An image in that text shows as its alt text, and the dashboard loads no image. Reason: injected text can put data into an image URL ([Untrusted text](architecture.md#untrusted-text)). The trace pages render model text by the same rule. This is audit item B7. The rule covers images only: a link keeps its target, so one click can still send data.
 - The chat shows the input of a tool call and a tool result that is a JSON object or array as indented, colored JSON. Other text stays as it is.
 - The chat shows the resource names of a `gateway--healthcheck` result with each segment decoded. Two names that decode to one label stay encoded.
 - The chat header copies the pi command that continues the session outside kanthord. That pi uses its own login, its own prompt and its own tools, and a write from both sides forks the session.
