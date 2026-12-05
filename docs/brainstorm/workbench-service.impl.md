@@ -183,12 +183,12 @@ Unit tests of the Workbench status module: the component order of each scope, th
 Added 2026-12-05 for [Schedule](workbench-service.md#schedule). No part of this section is built.
 
 - The record `workbench_schedule_item` grows per layer:
-  - L1: `id` (`schedule_item_<ulid>`), `human`, `kind`, `text` (1 to 500 characters), `due_at` (UTC ms), `source_chat` (a chat identity), `created_at`, `state` and `result: { code, at }`.
-  - L2: `target` (`{ project_id }`, `{ project_id, feature }` or `{ node_id }`), `repeat` (null or a cron pattern in UTC) and `last: { due_at, code, open }`.
+  - L1: `id` (`schedule_item_<ulid>`), `human`, `kind`, `text` (1 to 500 characters), `due_at` (UTC ms), `source_chat` (a chat identity), `created_at`, `state`, `result: { code, at, place }` and `revision`.
+  - L2: `target` (`{ project_id }`, `{ project_id, feature }` or `{ node_id }`), `repeat` (null or a cron pattern in UTC) and `last: { due_at, code, open, at, place }`.
   - L4: `act`, `act_input: { expected_state, expected_attempt, target, reason }`, the identity that L4 rules, and `state` and `attempt` in `result` from the details of `mission.node.state_conflict`.
-- Readers: `created_at` serves the card meta line. `result.at` serves the receipts. `last.open` serves the late badge.
+- Readers: `created_at` serves the card meta line. `result.at` serves the receipts. `result.place` and `last.place` serve the place in the receipts of the other places: a chat identity, `schedule_page` or `needs_you`. `last.open` serves the late badge, Needs you and the open run of a repeat item. `revision` serves the check of `.update`.
 - The states are `scheduled`, `open` and `ended` (L1), and `off` (L2). `open` means that the item fired and waits for the human.
-- The result codes are `done`, `canceled` and `changed` (L1), `posted` (L2), and `ran`, `not_run.<engine code>` and `missed` (L4).
+- The result codes are `done`, `canceled`, `changed` and `snoozed` (L1), `posted` (L2), and `ran`, `not_run.<engine code>` and `missed` (L4).
 - The operations are `workbench.schedule_item.list` with an optional chat filter, `.create`, `.update`, `.cancel`, `.done` and `.snooze` (L1); `.turn_off` and `.turn_on` (L2); `.run_now` (L4).
 - `workbench.daily.open { day_start }` posts the daily status once for each `day_start`, then answers. `day_start` is the UTC instant of the start of the local day. The operation stores it in `day_start` of the Daily chat record. The day end is that `day_start` plus 24 h. It reads each held Status target under the identity of the caller.
 - One parser of the schedule module serves the command handler and `update`. It reads only the UTC forms `at=<UTC instant>` and `cron "<pattern>"`. A hardened cron library parses each cron pattern and computes each next run. The module holds no cron parser of its own.
@@ -196,8 +196,24 @@ Added 2026-12-05 for [Schedule](workbench-service.md#schedule). No part of this 
 - The timer holds one wait for the earliest `due_at` of a `scheduled` item. Each wait lasts at most 24 h, and each write arms the wait again.
 - At start, each `scheduled` item with a past `due_at` fires late. A late act moves to `open` with `missed`. A repeat item that missed more than one run posts once, then computes its next run from now.
 - A post uses the card post of [Chats](#chats) with `customType` `kanthord.schedule`. `content` holds the kind, the time, the state and the counts. `details` holds the text, the names and the identities.
-- `.snooze { id, due_at }` takes `due_at` from the client in UTC. The client picks 14:00 of that day when the local time is before 14:00. Else it picks 09:00 of the next day. Both use the local zone of the browser.
-- Edit calls `update` with the text after `/schedule` and sends no message.
+- `.snooze { id, due_at, place }` takes `due_at` from the client in UTC. The client picks 14:00 of that day when the local time is before 14:00. Else it picks 09:00 of the next day. Both use the local zone of the browser.
+- Each write adds 1 to `revision`: create, update, fire, done, snooze, cancel, turn off and turn on.
+- `.update { id, expected: { revision }, text?, target?, at? | cron? }` takes the time in the UTC forms of the parser. The client sends `at` or `cron` only when the time changed. The operation writes the item once, sets `result` to `changed` with the place, and posts no entry. An `open` one-off item with a new time moves to `scheduled`.
+- `target` is the text of the field. The server resolves it with the `/status` resolver in the scope of `source_chat`.
+- The parser refuses an `at=` instant that is not in the future.
+- `.update` refuses a `revision` that differs from `expected.revision` with 409 `workbench.schedule_item.changed`.
+- `.update` refuses an item in state `ended` and an item of kind act with 409 `workbench.schedule_item.not_editable`. A refusal of the parser or of the resolver answers 400 `workbench.schedule_item.invalid` with the refusal text.
+
+| HTTP  | Code                                      | Condition |
+| ----- | ----------------------------------------- | --------- |
+| 409   | `workbench.schedule_item.changed`         | The revision of an update differs from the stored revision.            |
+| 409   | `workbench.schedule_item.not_editable`    | An update names an ended item or an act.                               |
+| 400   | `workbench.schedule_item.invalid`         | The parser or the resolver refuses the text, the target or the time.   |
+
+- `.done`, `.snooze`, `.cancel` and `.update` take `place` from the client.
+- `.done` on a repeat run writes `last.code`, `last.at` and `last.place`, and it clears `last.open`. The item stays `scheduled`.
+- A fire of a repeat item with `last.open` replaces that run: `last` takes the new run. The old card reads the store and shows "Next run posted".
+- Needs you reads each item of `workbench.schedule_item.list` with state `open` or with `last.open`.
 - The L3 agent tool `workbench--schedule_item--create` comes from `workbench.schedule_item.create`. It is the only schedule tool of a model. The enablement of the agent holds `schedule_grant` (`true` or `false`, default `false`), and the Workbench builds the tool only when it is `true`. A call runs with no approval. It creates the item for the human of the run and posts a Daily card with `agent_name`, the item and the chat. Each call reads `schedule_grant` again. With `false`, the call creates nothing. The agent reads the refusal "KanthorD refused the call: the schedule grant of <agent> is off." as its tool result. The tool takes `due_at` in UTC. The `content` of each daily status holds the `day_start` of the human, so the model computes the local offset. The Daily card shows the time in the local zone of the browser, so the human can check it.
 
 ### Acceptance checks of L1
@@ -210,6 +226,10 @@ Run `kanthord serve server` with a real file system and an LLM stub on loopback.
 4. With an item that fired before the first open of the day, call `workbench.daily.open`. Pass: the first new entry is the daily status, and its component Today's schedule lists the item. A second call with the same `day_start` posts nothing, and the stub gets 0 requests.
 5. Cancel one item. Pass: `/schedule` omits it, and the timer posts nothing at its time.
 6. With one item due before the day end and one due after it, call `workbench.daily.open`. Pass: "Later today" lists the first item only.
+7. Send `/schedule at=<UTC instant of now plus 10 min> Call Hoa`. Call `workbench.schedule_item.update` with `expected.revision` of the list answer, the text "Call Hoa at 10" and `at=<UTC instant of now plus 20 min>`. Pass: the list answers the new text, the new `due_at` and a `revision` 1 higher. `result.code` is `changed`, the Daily file holds no new entry, and the stub gets 0 requests.
+8. Call update with the old `expected.revision` and only a new text. Pass: 409 `workbench.schedule_item.changed`, and the item stays the same.
+9. Send `/schedule at=<UTC instant of now plus 60 s> Call Hoa`, read its `revision` and wait 70 s. Call update with that `revision`. Pass: 409 `workbench.schedule_item.changed`. Call it with the `revision` of a new list answer and `at=<UTC instant of now plus 10 min>`. Pass: the item is `scheduled` at the new time.
+10. Call `.done` with `place: "needs_you"` on the open item of check 2. Pass: the item is `ended`, and `result` holds `done`, the time and `needs_you`.
 
 ### Acceptance checks of L3
 
@@ -219,6 +239,6 @@ Run `kanthord serve server` with a real file system and an LLM stub on loopback.
 2. Set `schedule_grant: false` with `agent.enablement.put`. The stub makes the same Yumi session call the tool. Pass: the tool result equals the grant refusal, and the item count stays the same. A new Yumi session holds no `workbench--schedule_item--create`.
 3. With the grant, the stub makes the session call `workbench--chat--handoff`. Pass: one `pending_approval` exists, as in check 6 of the calls.
 
-Unit tests of the Workbench schedule module: the `at=` form, the `cron` form in UTC and the one-number minute field. Also: the 30-day refusal, the 500-character limit and the keyword refusal.
+Unit tests of the Workbench schedule module: the `at=` form, the `cron` form in UTC and the one-number minute field. Also: the 30-day refusal, a past `at=`, the 500-character limit and the keyword refusal.
 
-Unit tests of the local grammar of `apps`: the next future instant, the refusals of `25:00` and `+0m`, the date form and the cron shortcuts. Also: the snooze instant and the conversion of a clock and a cron pattern to UTC. Also: the refusal "This pattern has no single UTC pattern. Split it into two items, or pick another hour." for `0 6 1 * *` at UTC+7 and for `0 1,23 * * 1` at UTC+2.
+Unit tests of the local grammar of `apps`: the next future instant, the refusals of `25:00` and `+0m`, the date form and the cron shortcuts. Also: the snooze instant and the conversion of a clock and a cron pattern to UTC. Also: the refusal "This pattern has no single UTC pattern. Split it into two items, or pick another hour." for `0 6 1 * *` at UTC+7 and for `0 1,23 * * 1` at UTC+2. Also: the form preview, "Runs <day> <time>." for a one-off and the next 3 runs with the UTC pattern for a repeat, and the refusal "Write the text of the reminder."

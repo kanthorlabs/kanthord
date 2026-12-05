@@ -161,7 +161,7 @@ Ruled 2026-12-05 by Ulrich: `/since` merges into `/status`, and `/remind` become
 
 ## Status
 
-Ruled 2026-12-05 by Ulrich: the daily status is the components of `/status`, and KanthorD runs `/status` at the start of each day. A target limits the answer to the components of its scope. Ruled 2026-12-06 by Ulrich: an agent can also answer with status components, and an open schedule item counts in Needs you. Aelita decided the other rules of this section.
+Ruled 2026-12-05 by Ulrich: the daily status is the components of `/status`, and KanthorD runs `/status` at the start of each day. A target limits the answer to the components of its scope. Ulrich also ruled the same day: an agent can answer with status components, and an open schedule item counts in Needs you. Aelita decided the other rules of this section.
 
 - A [status component](workbench-service.vocabulary.md#status-component) answers one question about one scope from engine reads.
 - One `/status` answer is one KanthorD card, the status group. It holds one headline and the components of its scope.
@@ -245,6 +245,7 @@ Ruled 2026-12-05 by Ulrich: one schedule capability with three surfaces, the sla
 - An item that falls due while KanthorD is stopped posts at the next start with a late mark. A late act does not run.
 - A node act needs a nonblank reason. KanthorD never retries an act.
 - In a project chat, `status` with no target means the project of the chat. In a feature chat, it means the feature of the chat. An act names its target.
+- Decided 2026-12-05 by Aelita, from the requests of Ulrich of the same day: a human edits an item in one form.
 
 ### Today card
 
@@ -255,12 +256,39 @@ Ruled 2026-12-05 by Ulrich: one schedule capability with three surfaces, the sla
 - A held item of an earlier day shows in the first section with its day.
 - The component shows every day. A day with no item names the next item, or how to add one.
 
+### Edit
+
+- Edit opens one form in place of the card or the row. Each surface of an item uses the same form. The surfaces are the Schedule page row, the set card, the agent card, the row of the `/schedule` list and the fired Reminder card.
+- The form takes no command and sends no message to an agent.
+- A Reminder edits its text and its time. A Status edits its target and its time. The kind and the chat never change. An act has no Edit.
+- The time field takes the local forms of `/schedule`. The client converts the time to UTC, as for `/schedule`. The client sends the time only when the human changed it.
+- The form shows the next run. For a repeat item, it shows the next 3 runs and the UTC pattern.
+- The form refuses with the texts of `/schedule`. It sends nothing until each field is valid.
+- Save writes the item once and shows "Changed · <time>". Each other place of the item names the place of the edit.
+- A one-off item that is open and gets a new time closes its open run as "Changed to <day> <time>". The open run of a repeat item stays open.
+- The human who owns the item edits it. No agent edits an item, also with the schedule grant.
+- KanthorD refuses an edit when another write changed the item after the form opened. The human checks the values and saves again.
+
+### Due item
+
+- At its due time, a Reminder posts its fired card in Daily and waits for the human. A Status posts the status group of its scope and waits for no human. An act runs with no approval at that time, because the human confirmed it at create.
+- An act that did not run, or that a stop of KanthorD made late, waits for the human.
+- Ruled 2026-12-05 by Ulrich: each item that waits for the human is an item of Needs you. It also shows in "Open" of the Schedule page and of the list of its chat.
+- A Reminder offers Done, Snooze and Edit. A repeat run offers Done and Edit. The Needs you row offers no Edit. Snooze picks 14:00 of that day before 14:00, else 09:00 of the next day.
+- An item that waits stays open until the human decides. It carries to the next day with its source day.
+- Decided 2026-12-06 by Aelita: an item holds at most one open run. A new run of a repeat item replaces the open run, and the old card shows "Next run posted · <day> <time>".
+- Decided 2026-12-06 by Aelita: a Daily Reminder has no project, so it shows under the project filter All only. An act shows under the project of its target.
+- A decision in one place closes the item in each place. The other places name where the human decided.
+- Done ends the item with the result Done. The Completed list keeps the cause of the fire.
+- KanthorD sends no browser notification.
+
 ### Schedule page
 
 - A pre-built page manages every schedule item of the human.
 - Two tabs hold two separate lists: "Ongoing · <n>" and "Completed · <n>". "Ongoing" is the default tab.
 - "Ongoing" groups its items as "Open", "Today", "Next 7 days" and "Later".
 - A repeat item with an open run shows in "Open". A turned-off item shows in "Later".
+- A row of an open item offers the acts of its fired card. Edit opens the form in the row.
 - "Completed" lists each item that ended in the last 7 days, with its result. An older item leaves the page.
 - A chat filter above the tabs applies to both lists. Each tab count follows the filter.
 - Each Daily card of an item links to the page. Each item of a project chat or a feature chat links to its chat.
