@@ -64,7 +64,7 @@ The set is a git repository at `<data directory>/evaluation/worker/`. It is no p
 | `shared.sha256`     | An empty manifest of the shared folder ([L4 Manifest of the shared folder](L4-agent-evaluation.md#manifest-of-the-shared-folder), rule 1) |
 
 - The set has no `shared/` folder, so its manifest is empty. The set commits the file.
-- Reason: `checkSetChangeBreach` gives a breach when the manifest is absent (`scripts/evaluation/shared/evaluation.mjs:1202-1207`, and `checkManifestDiff` at `:1068-1070`, engine #768 at `a2076ceb`).
+- Reason: `checkSetChangeBreach` gives a breach when the manifest is absent (`scripts/evaluation/shared/evaluation.mjs:1208-1213`, and `checkManifestDiff` at `:1074-1076`, engine #768 at `13fed13e`).
 
 ### Case folder
 
@@ -193,7 +193,7 @@ The runner does each step for each run of a case.
    - Each other end other than `released`, `closed` or `revoked` ends the line.
    - The server keeps `mission.rework_limit` at its default `2`. So one node gets at most 3 reviews. The third `criterion-not-met` closes the node into `Blocked` with the rule `rework_limit`.
    - The land time counts in `wall`.
-7. **Breach rules.** Apply the [breach rules](#breach-rules) to the files of the run. A breach appends the check line with `breach` for the run and stops the evaluation, as step 5 of [L4 One evaluation run](L4-agent-evaluation.md#one-evaluation-run).
+7. **Breach rules.** Apply the [breach rules](#breach-rules) to the files of the run. A breach appends the check line with `breach` for the run and stops the evaluation, as step 5 of [L4 One evaluation run](L4-agent-evaluation.md#one-evaluation-run). The shared `breachStop` appends the line, and the shared `credentialStop` writes the breach and the count to stdout (`scripts/evaluation/shared/evaluation.mjs:1345-1353` at engine `13fed13e`).
 8. **Heads.** `git ls-remote <repository> refs/heads/kanthord/<node id>` gives the last head H of the node branch. `mission assessment list` gives each assessment of the node. The reviewed head of an assessment is the `commit` of its `tested_input`.
 9. **Grading.** Fetch each head into a new clone of `repo.bundle`. Write `git diff C <head>` as the diff of that head. Grade each diff with [L4 Grading](L4-agent-evaluation.md#grading). Append one line to `checks.jsonl` for H, and one line to `reviews.jsonl` for each assessment.
 10. **Diagnosis.** Run the [diagnosis](#diagnosis) of the run.
@@ -338,11 +338,11 @@ report.sh --evaluation <id>
 
 - The scripts are in `scripts/evaluation/worker/`. `--jobs` is an integer from 1 to 4, default 2. A value outside the range exits `2`.
 - The records of an evaluation are in `<state directory>/evaluation/worker/runs/<id>/`: `checks.jsonl`, `reviews.jsonl`, `results.jsonl`, `calls.jsonl`, `diagnoses.jsonl`, `iteration.json`, `report.md`, and one run folder for each run.
-- The runner writes `results.jsonl`, because each diagnosis call runs through the call guard `guardedAgentCall` of L4. The guard appends the result line of `run agent` to `results.jsonl` (`scripts/evaluation/agent/evaluation.mjs:690-694` at engine `a2076ceb`). [Run budget](#run-budget), rule 1, reads the cost of each diagnosis from that line.
+- The runner writes `results.jsonl`, because each diagnosis call runs through the shared call guard `guardedAgentCall` of L4. The guard appends the result line of `run agent` to `results.jsonl` (`scripts/evaluation/shared/evaluation.mjs:1399-1403` at engine `13fed13e`). [Run budget](#run-budget), rule 1, reads the cost of each diagnosis from that line.
 - `run.sh` refuses a dirty engine tree with exit `1`, and records `engine_commit` in `iteration.json`.
 - `run.sh` exits `0` when each planned run and diagnosis has a line, `1` at a stop or a breach, `2` at a wrong `--jobs`, and `4` at the cap.
 - The runner runs on Linux only, as [L4](L4-agent-evaluation.md#breach-rules) states.
-- The runner shares the grading, the breach scan and the diagnosis call with `scripts/evaluation/agent/evaluation.mjs`. LB4 PR 1 moves each shared function to `scripts/evaluation/shared/evaluation.mjs`.
+- The runner shares the grading, the breach scan, the diagnosis call and the call guard with `scripts/evaluation/agent/evaluation.mjs`. LB4 PR 1 moves each shared function to `scripts/evaluation/shared/evaluation.mjs`.
 - The report shows:
   - the gate line and the pass share of each kind;
   - the count of each review class;
