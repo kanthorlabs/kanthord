@@ -312,7 +312,7 @@ The worker instructions are the texts that the worker layer adds after the profi
 
 These functions serve `serve worker` and `run worker` ([L5 Requirements on L6](L5-worker-cli.md#requirements-on-l6)).
 
-1. **Host.** `hostExecution` (`src/apps/worker/execution.ts:313`) returns the outcome of one claimed execution: the `kind`, `reason` and `code` of the record `execution ended`, `SETUP_UNAVAILABLE`, or a diagnostic. Today it returns `null` for an end with a record. L6 changes it to return the record fields.
+1. **Host.** `hostExecution` (`src/apps/worker/execution.ts:313`) returns the outcome of one claimed execution: the `kind`, `reason` and `code` of the record `execution ended`, `SETUP_UNAVAILABLE`, or a diagnostic. Today it returns `null` for an end with a record. L6 changes it to return the record fields. `SETUP_UNAVAILABLE` carries the code of its `gateway.` refusal: `{ kind: "setup_unavailable", code }` (`failureOf` in `src/apps/worker/execution.ts:323-340` at engine `adeacc47`). So `run worker` ends with the code of the last refusal ([L5 Host ends](L5-worker-cli.md#host-ends)).
 2. **Late claim.** `hostExecution` takes the stop signal of the worker host as an input. When the signal aborts before the host starts, the host function:
    - takes no handover and opens no agent session;
    - makes a new operation context with the deadline `expired_at` of the claim;

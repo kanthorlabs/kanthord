@@ -840,6 +840,9 @@ L4 adds these details to the [L2 fixtures](L2-agent-cli.md#l2-fixtures).
 
 These rules hold with no process and no LLM stub, so their tests are unit tests ([index](index.md#reading-order)). The owning module is `scripts/evaluation/agent/evaluation.mjs` of the engine, with its test file `evaluation.test.mjs`. [LA](LA-agent-build.md) assigns the exact file.
 
+- From [LB4](LB-worker-build.md#lb4-worker-evaluation-runner) PR 1, the functions of the grading, the breach scan, the price read and the diagnosis call live in `scripts/evaluation/shared/evaluation.mjs` (engine #768 at `a2076ceb`). The unit-level rules of these functions are rules of that module.
+- The test file of these rules stays `scripts/evaluation/agent/evaluation.test.mjs`.
+
 1. **The case schema.** `case.json` holds exactly `kind`, `commit`, `wall`, `usd` and `allowed`. `kind` is `backend` or `frontend`. `commit` is a full hexadecimal commit id. `wall` is a wall budget of [L2 Budget](L2-agent-cli.md#budget), rule 1, of at most `2h`. `usd` is a cost budget of rule 2. `allowed` is a list of at least one glob. The schema refuses each other value.
 2. **The configuration.** Each refusal of [Configuration](#configuration), and each row rule.
 3. **The pass rule and the grading steps.** Each condition of [Pass rule](#pass-rule), with each end of a result line and each breach. A 0-byte diff skips the apply. A failed apply fails A1, A2 and A4. A failed copy fails A1 and A2. A failed `add` or `diff` fails A1 to A4. The copy removes a destination entry after an `lstat`, also a symbolic link.
