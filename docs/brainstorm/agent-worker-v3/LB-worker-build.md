@@ -135,14 +135,14 @@ Result (2026-12-05): engine #760 merges as `d6601aff` ([LB-D5](#decisions)).
 | PR 1 | [Host function and pull function](L6-worker.md#host-function-and-pull-function). See the PR 1 items | L6-U6                               |
 | PR 2 | `kanthord run worker` of [L5](L5-worker-cli.md). See the PR 2 items                                 | L1 U12, U16; L5-U1 to U5            |
 | PR 3 | The process checks                                                                                  | L5-AC1 to AC6; L1 AC18; L6-AC2, AC3 |
-| PR 4 | The end of [L5-D9](L5-worker-cli.md#decisions) at `version_mismatch`. See the PR 4 items            | L5-U5                               |
+| PR 4 | The end of [L5-D9](L5-worker-cli.md#decisions) at `version_mismatch`. See the PR 4 items            | L5-U6                               |
 
 - **PR 1 items.** `hostExecution` returns the record fields. A late claim gets the release `worker_stopped`. The pull function leaves `pullLoop`. `startHeartbeat` stays one loop.
 - **PR 2 items.** The options, the credentials, the run order, the pull answers, the ends, the result and the diagnostic codes. `docs/cli/run.md` gets the page of `run worker`, and its leaf count becomes 2.
 - **PR 3 placement.** Each process check lives in a `*.test.ts` file that calls `startTestSshd` by that literal name. The CI job `e2e` selects its files by that text. Each check uses the repository fixture of LB2 and runs in the job `e2e`. No check needs a network namespace or a test user ([LA-D6](LA-agent-build.md#decisions)).
   - The `run worker` process gets a relay-free key on its `PATH` only: a fake `ssh` with a local key that the test `sshd` authorizes (`relayFreeRepositoryFixture` in `src/apps/server/e2e-repository-fixture-test-support.ts:105-119` at engine `adeacc47`).
   - Reason: the SSH sign relay signs only for the user `git` (`SSH_SIGN_USER` in `src/repository/contract.ts:44`), and the test `sshd` serves only the OS user (`userInfo().username` in `src/repository/sshd-test-support.ts:180` at engine `adeacc47`). The relay keeps its in-process checks.
-- **PR 4 items.** At `version_mismatch`, a failed release of a live execution or a kept claim ends `run worker` with `failed` and `worker.stop.execution_live`. The run keeps the registration. The PR changes only `end` and `code` in `claimOnce` (`src/apps/worker/index.ts:437-447` at engine `adeacc47`). A unit test of `src/apps/worker/index.test.ts` checks the end, the code, the kept registration and the exit `5`.
+- **PR 4 items.** At `version_mismatch`, a failed release of a live execution or a kept claim ends `run worker` with `failed` and `worker.stop.execution_live`. The run keeps the registration. The PR changes only `end` and `code` in `claimOnce` (`src/apps/worker/index.ts:437-447` at engine `adeacc47`). A unit test of `src/apps/worker/index.test.ts` checks the end, the code, the kept registration and the exit `5`. `docs/cli/run.md` states the end of L5-D9.
 - **Reads.** The checks read with the commands of the L5 fixtures (`docs/cli/scheduler.md`, `docs/cli/worker.md`) and of [L6 Host function and pull function](L6-worker.md#host-function-and-pull-function), rule 5.
 
 ### LB4 Worker evaluation runner
@@ -157,6 +157,7 @@ Result (2026-12-05): engine #760 merges as `d6601aff` ([LB-D5](#decisions)).
   - `runDiagnosis`, in the agent module at PR 1, for the diagnosis of the worker runner ([L7 Diagnosis](L7-worker-evaluation.md#diagnosis)). PR 2 moves it into the shared module;
   - `parseDiagnosis`, in the shared module, for the aspect `R1`;
   - `validateCaseFolder`, in the agent module at PR 1, for the case path `cases/<id>/` of the worker set. PR 2 moves it into the shared module, because the worker runner validates each case ([Worker set build](#worker-set-build), step 3).
+- PR 2 exports `countCredentialInFile` and `checkSetChangeBreach` again, for step 7 of [L7 One case run](L7-worker-evaluation.md#one-case-run).
 - `evaluation.host-test.mjs` holds L7-AC1 to AC6. CI does not run it ([L7-D8](L7-worker-evaluation.md#decisions)). Worker gate step B.2 runs it.
 - **Execution budget.** The worker set gives each binding this `resource_budget`:
 

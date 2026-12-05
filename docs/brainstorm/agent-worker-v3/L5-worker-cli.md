@@ -281,6 +281,7 @@ Each check runs the built `kanthord run worker` as a process against a local Kan
 5. **L5-U3.** `run worker` aborts no work pull at the wait deadline. It also sends the first pull after the deadline. With a wait above 90 seconds and no work, it sends a second pull. Module: the one-claim loop of `run worker`.
 6. **L5-U4.** Each row of [Pull answers](#pull-answers) and [Host ends](#host-ends) gives its action or its end, with the 300-second limits. Module: the one-claim loop of `run worker`.
 7. **L5-U5.** Each end of [Ends](#ends) gives its deregistration, its result and its exit code. Module: the one-claim loop of `run worker`.
+8. **L5-U6.** At `version_mismatch`, a failed release of a live execution or a kept claim gives `failed` with `worker.stop.execution_live`, the kept registration and exit `5` ([L5-D9](#decisions)). Module: `claimOnce` of `src/apps/worker/index.ts`.
 
 ## Handoffs to later layers
 
