@@ -130,7 +130,7 @@ Ulrich ruled on 2026-11-22: one option `--budget` takes each limit, and the form
 7. **Default.** Aelita decision: with no wall budget, the wall budget is `2h`, the wall budget of a native worker (`NATIVE_RESOURCE_BUDGET` in `src/worker/catalog.ts:23`). With no cost budget, the run has no cost limit.
 8. **No count limit.** Aelita decision: the wall budget and the cost budget are the only two limits. The count limit of 200 of `NATIVE_RESOURCE_BUDGET` does not apply to `run agent`.
 9. **Retries in the budget.** The wait of each pi retry ([Classes](#classes), rule 5) counts against the wall budget.
-10. **Deadline before the send.** When the wall deadline passes before the run sends its message, the run ends with `budget_end` and `budget_reached` `wall`. The model gets no request, and pi writes no session file ([L3 Budget](L3-agent.md#budget)).
+10. **Deadline before the send.** When the wall deadline passes before the run sends its message, the run ends with `budget_end` and `budget_reached` `wall`. The model gets no request, and pi writes no session file ([L3 Budget](L3-agent.md#budget)). The result field `session` then names a path with no file.
 
 ### Inputs that do not exist
 
