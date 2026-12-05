@@ -16,8 +16,8 @@ Back to the [index](index.md). The terms follow the [glossary](index.md#glossary
 
 (G1, G3)
 
-- The worker opens each session through `agentPort` (`src/worker/unit/agent-port.ts:149`). `agentPort` calls `openSessionRuntime` (`src/agent/agent-session.ts:256`), not `openAgent` of the contract (`src/agent/agent-contract.ts:668`).
-- The guards of that path are `openPathGuards` (`src/agent/agent-session.ts:109-117`). They lack the place guard, the output finding, the start preconditions and the tool sandbox of `contractGuards` (`src/agent/agent-contract.ts:544-566`).
+- At the LB base `095ff576`, the worker opens each session through `agentPort` (`src/worker/unit/agent-port.ts:150`). `agentPort` calls `openSessionRuntime` (`src/agent/agent-session.ts:258`), not `openAgent` of the contract (`src/agent/agent-contract.ts:734`).
+- The guards of that path are `openPathGuards` (`src/agent/agent-session.ts:111-119` at the LB base). They lack the place guard, the secret guard, the start preconditions and the tool sandbox of `contractGuards` (`src/agent/agent-contract.ts:592-612` at the LB base).
 - The callers of `openAgent` today are `run agent` (`src/apps/cli/run-agent.ts`) and the Project Service (`src/project/environment-agent.ts`). No worker code calls it.
 - The engine holds no item of [L3 To L6](L3-agent.md#to-l6) today. The worker Role is still the combined file `static/prompt/swe@1.md` or `re@1.md` (`src/agent/declarations.ts:19,30`).
 
@@ -56,7 +56,7 @@ The catalog holds the declarations (`WORKER_CATALOG` in `src/worker/catalog.ts`)
    | `childEnvironment` | [Child environment](#child-environment)                                                                                                                                                                                                                                                       |
    | `hostHome`         | The scratch home of [Child environment](#child-environment)                                                                                                                                                                                                                                   |
    | `extensions`       | The [worker capabilities](#worker-capabilities) of the profile                                                                                                                                                                                                                                |
-   | `consumerTools`    | The [worker tools](#worker-tools) that the profile declares                                                                                                                                                                                                                                   |
+   | `consumerTools`    | None. The [worker capabilities](#worker-capabilities) register the [worker tools](#worker-tools)                                                                                                                                                                                              |
    | `toolSandbox`      | [Tool sandbox](#tool-sandbox)                                                                                                                                                                                                                                                                 |
    | `observe`          | The trace sink of the execution ([Events and records](#events-and-records))                                                                                                                                                                                                                   |
 
@@ -67,7 +67,7 @@ The catalog holds the declarations (`WORKER_CATALOG` in `src/worker/catalog.ts`)
 (G4)
 
 1. For each session, the worker host makes a scratch directory `<data directory>/worker/execution/<execution id>/<session id>/` with mode `0700`, and each directory above it with mode `0700`. It holds `home/` and `tmp/`. Reason: `<data directory>/tmp/` is the `TMPDIR` of the worker process (`src/apps/worker/index.ts:195-197`), so the scratch of the agent stays out of it.
-2. The child environment is `childEnvironment(env)` of today (`src/agent/environment.ts`), with `HOME` set to `home/` and `TMPDIR` set to `tmp/`, plus the two names of the fixed git environment of `run agent` (`FIXED_GIT_ENV` in `src/apps/cli/run-agent-environment.ts:85`). L6 moves that constant to `src/agent/environment.ts`, so the worker imports no module of `src/apps/cli/`. Each other name of the child environment stays as today, for example `JAVA_HOME`.
+2. The child environment is `childEnvironment(env)` of today (`src/agent/environment.ts`), with `HOME` set to `home/` and `TMPDIR` set to `tmp/`, plus the two names of the fixed git environment of `run agent` (`FIXED_GIT_ENV`). LB2 PR 2 moves that constant from `src/apps/cli/run-agent-environment.ts:85` to `src/agent/environment.ts:5` (engine `f4574edb`), so the worker imports no module of `src/apps/cli/`. Each other name of the child environment stays as today, for example `JAVA_HOME`.
 3. Reason: the contract treats `HOME` and `TMPDIR` as open places (`OPEN_ENVIRONMENT_NAMES` in `src/agent/agent-contract.ts:211`). The real home of the OS user holds `.ssh`, `.config/kanthord` and the pi directory, so the place check refuses it (`placesOverlap` in `src/agent/start-preconditions.ts:135-144`).
 4. The worker host removes `<data directory>/worker/execution/<execution id>/` at the end of the execution.
 5. **Consequence.** The setup and the verification of the worker run with the worker environment (`host.env`, `src/worker/unit/native-method.ts:169`), so they read the real home. The agent `bash` reads the scratch home. A toolchain must reach the agent through `PATH` or the workspace, not through a file of the real home such as `~/.nvm` or `~/.rustup`. `docs/cli/worker.md` states this rule for each worker host.
@@ -98,7 +98,7 @@ The catalog holds the declarations (`WORKER_CATALOG` in `src/worker/catalog.ts`)
 2. `addedPlaces`: the KanthorD data directory and the KanthorD state directory of the worker host. They hold the workspaces of other nodes, the tree pool, the session files, and the server state of a `server` or `container` host.
 3. Open places: the roots, `cwd`, and `HOME` and `TMPDIR` of [Child environment](#child-environment). Each lies inside the data directory. The place check accepts an open place inside an added place. It refuses an added place inside an open place, and any overlap with a credential place (`placesOverlap`).
 4. A host with no working sandbox refuses the start with `tool_sandbox: the sandbox probe failed` ([L3](L3-agent.md#tool-sandbox)).
-5. **`server` and `container` instances.** A thread instance gets slot directories as its XDG variables (`threadEnvironment` in `src/apps/server/thread-driver.ts:50-60`). So `directories(env)` names the slot. For these placements, the host passes the configuration directory of the server as a credential place, and the data and state directories of the server as added places. A `container` instance passes each of these paths only when it exists in the container, because the container mounts only its slot.
+5. **`server` and `container` instances.** A thread instance gets slot directories as its XDG variables (`threadEnvironment` in `src/apps/server/thread-driver.ts:50-60`). So `directories(env)` names the slot. For these placements, the host passes two credential places: the configuration directory of the server and the server configuration file. It passes the data and state directories of the server as added places. The server configuration file is the file that `--config` or `KANTHORD_CONFIG` names (`serverConfigFilePlaces` in `src/apps/server/index.ts`). Reason: the file holds `master_key`, and it can lie outside the configuration directory. A `container` instance passes each of these paths only when it exists in the container, because the container mounts only its slot.
 6. The container worker host gives `bwrap` its user namespaces. LB names the container runtime arguments. The start probe proves them at each start. The host setup of [LA6](LA6-tool-sandbox.md#exit-gate) applies to each Linux worker host.
 
 ## Budget and ends
@@ -133,9 +133,9 @@ The catalog holds the declarations (`WORKER_CATALOG` in `src/worker/catalog.ts`)
 - Reason for `operation_failed` and not `environment_failed`: `environment_failed` accepts only the codes of `EnvironmentFailure`, and it records a failed environment proof (`src/scheduler/release.ts`). A refused start is a fault of the host or the workspace.
 - The `detail` of a refused start holds the reason row of L3. The provider receives no request.
 - **Secret refusal.** The `detail` of `agent.secret_refused` holds the `reason` of the refusal: the text and the rule, never the value ([L1 Secret guard](L1-model.md#secret-guard), rule 4). The provider receives no request for the refused text. Reason for a separate code: the refused text is the system prompt, a turn text or a custom entry of the worker. A turn text holds no workspace part, because the worker writes each workspace part to a file ([Worker instructions](#worker-instructions), rule 7). So the refused text comes from the execution setup, the node content or the judgement, and the human removes the secret there.
-- `chain-golden.txt` lists `operation_failed/agent.start_refused`, `operation_failed/agent.secret_refused` and `operation_failed/agent.internal` for each `agent.open` step, and `operation_failed/agent.secret_refused` for each `[LLM]` step, which calls `send`.
+- `chain-golden.txt` lists `operation_failed/agent.start_refused`, `operation_failed/agent.secret_refused` and `operation_failed/agent.internal` for each step that opens a session: each `agent.open` step and `judgement`. It lists `operation_failed/agent.secret_refused` and `operation_failed/agent.internal` for each other `[LLM]` step, which calls `send`: `unit.turn`, `base.refresh` and `examine.turn`.
 - **Budget end at an open.** `openAgent` wraps each throw in `AgentOpenError` (`src/agent/agent-contract.ts:656-674`). So the match of `endedByBudget` on the raw error (`src/worker/unit/worker-ports.ts:356-361`) never holds after the switch. `AgentOpenError` holds only `code` and `message` (`src/agent/agent-contract.ts:186-191`). So the port reads the state of the stop signal and of the budget, not a field of the error. The stop signal is the signal of `run.operationContext`, as `endedByBudget` today. The rows apply in table order, so the stop row wins when both hold. The stop signal also aborts at `expired_at` of the claim and at each stored stop, `revoked` included (`src/worker/unit/execution-run.ts:177-180`, `:359-363`).
-- **Clock at an open.** The open deadline of the contract is `budget.deadline` on the clock of `Date` (`src/agent/agent-contract.ts:599-604`). Before the port reads `budget.exhausted()`, it calls `budget.wallDeadlineReached()` when `Date.now() >= budget.wallDeadline()`. Reason: an open that ends at its deadline then maps to the budget end, not to `operation_failed`.
+- **Clock at an open.** The open does not apply `budget.deadline` to its steps (engine `7b8a4127`). So the port checks the budget itself. `openBudgetEnded` calls `budget.wallDeadlineReached()` when `Date.now() >= budget.wallDeadline()`, and then reads `budget.exhausted()` (`src/worker/unit/agent-open.ts:274-277` at engine `f4574edb`). Before the open, the port returns the budget end when the stop signal is not aborted and `openBudgetEnded` gives `true` (`agentOpenPort` in `src/worker/unit/worker-ports.ts:340-345` at engine `f4574edb`). After an `AgentOpenError`, `openFailureOf` reads the same function. Reason: an open at a reached wall deadline maps to the budget end, not to `operation_failed`.
 - **Budget end of each open.** `chain-golden.txt` lists the budget end for each `agent.open` step. Change: today the open of `implementChain` (`chain-golden.txt:12`) gets no budget end, because `agentOpenPort` maps the budget end only for a review open (`src/worker/unit/worker-ports.ts:352`). After the switch, an open of `implementChain` at an exhausted budget returns the budget end (`src/worker/unit/step-agent-open.ts:51`), and the chain ends with the budget end of `prepare` (`chain-golden.txt:39`).
 
 ## Contract additions
@@ -145,72 +145,79 @@ The catalog holds the declarations (`WORKER_CATALOG` in `src/worker/catalog.ts`)
 L6 adds these parts to the contract, because the worker is the first consumer that reads them ([L3 To L6](L3-agent.md#to-l6), item 1). `run agent` and the Project Service do not set them, and their behavior does not change.
 
 1. **`extensions`.** An input list of extension factories. The contract adds them at the place of the consumer extensions in the [guard order](L3-agent.md#guard-order): after `pinnedLayersHook` and before `secretGuard`. So the secret guard sees the final tool result and the final message ([L1 Secret guard](L1-model.md#secret-guard), rule 7).
-2. **`RunBudget.turns`.** The contract counts each pi `turn_end`, an error response, an aborted response and a failed run included ([Budget and ends](#budget-and-ends), rule 4). In its `finishTurn`, it returns `{ action: "end" }` when the count plus the current response reaches the limit, as `exhaustedAfterTurn` today (`src/worker/unit/budget.ts:79-81`). At an error or an aborted response at the limit, it starts an abort of the session and does not wait for it inside `finishTurn`. At each `turn_end`, when the count reaches the limit and no end is decided, the contract reaches the limit `turns` and starts an abort of the session. Reason: a failed run calls no `finishTurn` (`dist/agent.js:356-359` of `@earendil-works/pi-agent-core` 1.1.0), and the auto-retry of pi then sends one more request (`dist/core/agent-session.js:1389-1396` of `@earendil-works/pi-coding-agent` 1.1.0). The end is `budget_end` with `budgetReached` `turns`. The `turn_end` event of `observe` carries the count in `turn`.
+2. **`RunBudget.turns`.** The contract counts each pi `turn_end`, an error response, an aborted response and a failed run included ([Budget and ends](#budget-and-ends), rule 4). In its `finishTurn`, it returns `{ action: "end" }` when the count plus the current response reaches the limit, as `exhaustedAfterTurn` today (`src/worker/unit/budget.ts:79-81`). At each reach of the limit, it starts an abort of the session and does not wait for it inside `finishTurn`. Reason: an end of `finishTurn` alone does not stop pi. After an error response, the auto-retry of pi sends one more request (`dist/core/agent-session.js:1389-1396` of `@earendil-works/pi-coding-agent` 1.1.0). After a truncated reply, pi sends a compaction and a continuation. At each `turn_end`, when the count reaches the limit and no end is decided, the contract reaches the limit `turns` and starts an abort of the session. Reason: a failed run calls no `finishTurn` (`dist/agent.js:356-359` of `@earendil-works/pi-agent-core` 1.1.0). The end is `budget_end` with `budgetReached` `turns`, also for an error response of the current `send` at the limit ([L3 Budget](L3-agent.md#budget), limit and failure). The `turn_end` event of `observe` carries the count in `turn`.
 3. **Session kind `directory`.** `{ kind: "directory", directory, id }`. The contract calls `SessionManager.create(cwd, directory, { id })`, as `sessionManagerOf` today.
-4. **`TurnEnd.complete`.** `true` when the last assistant message has the stop reason `stop`, holds text that is not blank and holds no tool call, as `isCompleteReply` today (`src/worker/unit/native-agent.ts:94`).
-5. **`observe`.** An input function that receives the [events](#event-set). The constraints of [L3 Events](L3-agent.md#events) apply. The contract calls `observe` synchronously in its pi subscriber and does not await it. pi calls each subscriber before the run goes on (`dist/core/agent-session.js:650-653`, `:749-750` of `@earendil-works/pi-coding-agent` 1.1.0; `dist/agent.js:432-434` of `@earendil-works/pi-agent-core` 1.1.0). `turn_end` comes before `agent_end` (`dist/agent-loop.js:151-152`, `:180-182`; `dist/agent.js:378-379`). So a consumer that changes its state before its first `await` sees each `turn_end` before `send` returns. The contract catches each throw of `observe` and records the failure `internal`. Reason: pi calls the subscriber with no catch, so a throw goes to `handleRunFailure` and gives a second `turn_end` for one response.
-6. **`appendCustom(customType, data)` on `AgentRun`.** It scans each string of `data` with `findSecret` (`src/agent/secret-scan.ts`), as [L1 Secret guard](L1-model.md#secret-guard), rule 4, states for a custom entry. With no finding, it calls pi `appendCustomEntry` and returns `null`. On a finding or a failed scan, pi writes no entry, and `appendCustom` returns `{ rule, reason }`, the shape of `TurnEnd.refusal`. The reason names the custom type and the rule, never the value. pi never sends a `custom` entry to the model.
+4. **`TurnEnd.complete`.** It reads the last assistant message of the current `send`. It is `true` when that message has the stop reason `stop`, holds text that is not blank and holds no tool call. This is the rule of `isCompleteReply` today (`src/worker/unit/native-agent.ts:94`). A `send` with no assistant message gives `false`, also after a complete reply of an earlier `send`.
+5. **`observe`.** An input function that receives the [events](#event-set). The constraints of [L3 Events](L3-agent.md#events) apply. The contract calls `observe` synchronously in its pi subscriber and does not await it. pi calls each subscriber before the run goes on (`dist/core/agent-session.js:650-653`, `:749-750` of `@earendil-works/pi-coding-agent` 1.1.0; `dist/agent.js:432-434` of `@earendil-works/pi-agent-core` 1.1.0). `turn_end` comes before `agent_end` (`dist/agent-loop.js:151-152`, `:180-182`; `dist/agent.js:378-379`). So a consumer that changes its state before its first `await` sees each `turn_end` before `send` returns.
+   - **Copy.** Each object value of an event is a JSON copy of the pi value: `entry` of the `entry` event and `usage` of the `turn_end` event (`jsonCopy` in `src/agent/agent-contract.ts`). So a change that `observe` makes to an event never reaches pi or the model input.
+   - **Failure.** The contract catches each throw of `observe`, each rejection of a promise that `observe` returns, and each failed copy. It records the failure `internal`, and the current `send` ends with `failed` and the failure `internal`. A failure can occur outside a `send`, for example at the open or in `appendCustom`. Then the next `send` ends with the failure `internal`, and pi gets no prompt. Reason: pi calls the subscriber with no catch, so a throw goes to `handleRunFailure` and gives a second `turn_end` for one response.
+   - **Entry and `message_end`.** When the copy of an entry fails, the contract emits no `entry` event for it. The `message_end` event of that entry still comes. So a `message_end` event can name an entry that had no `entry` event.
+6. **`appendCustom(customType, data)` on `AgentRun`.** It makes a JSON copy of `data`. It scans `customType`, and each string and each key of the copy, with `findSecret` (`src/agent/secret-scan.ts`), as [L1 Secret guard](L1-model.md#secret-guard), rule 4, states for a custom entry. With no finding, it calls pi `appendCustomEntry` with the copy, not with `data`, and returns `null`. On a finding, a failed scan or a failed copy, pi writes no entry, and `appendCustom` returns `{ rule, reason }`, the shape of `TurnEnd.refusal`. The reason names the rule, never the value. It never names a custom type that holds a finding: a finding in `customType` gives a reason with no type. pi never sends a `custom` entry to the model.
 
 ### Event set
 
-The contract emits these events through `observe`. Each value is the value that pi gives. Each input entry already passed the secret guard, and the LLM output stays as the model gave it ([L1 Session file](L1-model.md#session-file)). The contract forwards no `message_update`.
+The contract emits these events through `observe`. Each value is the value that pi gives, as a JSON copy ([Contract additions](#contract-additions), rule 5). Each input entry already passed the secret guard, and the LLM output stays as the model gave it ([L1 Session file](L1-model.md#session-file)). The contract forwards no `message_update`.
 
 ```ts
-export enum AgentEventType {
-  Session = "session",
-  Entry = "entry",
-  TurnStart = "turn_start",
-  TurnEnd = "turn_end",
-  MessageEnd = "message_end",
-  ToolStart = "tool_start",
-  ToolEnd = "tool_end",
-}
+export const AgentEventType = {
+  Session: "session",
+  Entry: "entry",
+  TurnStart: "turn_start",
+  TurnEnd: "turn_end",
+  MessageEnd: "message_end",
+  ToolStart: "tool_start",
+  ToolEnd: "tool_end",
+} as const;
+export type AgentEventType =
+  (typeof AgentEventType)[keyof typeof AgentEventType];
 
-export enum AgentMessageRole {
-  User = "user",
-  Assistant = "assistant",
-  ToolResult = "toolResult",
-}
+export const AgentMessageRole = {
+  User: "user",
+  Assistant: "assistant",
+  ToolResult: "toolResult",
+} as const;
+export type AgentMessageRole =
+  (typeof AgentMessageRole)[keyof typeof AgentMessageRole];
 
 export interface SessionEvent {
-  type: AgentEventType.Session;
+  type: typeof AgentEventType.Session;
   id: string;
-  file: string;
+  file: string | null;
   formatVersion: number;
 }
 
 export interface EntryEvent {
-  type: AgentEventType.Entry;
+  type: typeof AgentEventType.Entry;
   entry: SessionEntry;
 }
 
 export interface TurnStartEvent {
-  type: AgentEventType.TurnStart;
+  type: typeof AgentEventType.TurnStart;
   turn: number;
 }
 
 export interface TurnEndEvent {
-  type: AgentEventType.TurnEnd;
+  type: typeof AgentEventType.TurnEnd;
   turn: number;
   usage: Usage;
   stopReason: string;
 }
 
 export interface MessageEndEvent {
-  type: AgentEventType.MessageEnd;
+  type: typeof AgentEventType.MessageEnd;
   role: AgentMessageRole;
   entryId: string;
 }
 
 export interface ToolStartEvent {
-  type: AgentEventType.ToolStart;
+  type: typeof AgentEventType.ToolStart;
   toolCallId: string;
   name: string;
   entryId: string;
 }
 
 export interface ToolEndEvent {
-  type: AgentEventType.ToolEnd;
+  type: typeof AgentEventType.ToolEnd;
   toolCallId: string;
   name: string;
   isError: boolean;
@@ -227,6 +234,9 @@ export type AgentEvent =
 ```
 
 - Each event is one named interface, and `AgentEventType` is its discriminant. `AgentEvent` is the union of the named interfaces and holds no inline object type.
+- `AgentEventType` and `AgentMessageRole` are const objects, each with a type of the same name. They are no TypeScript enums.
+- `file` is `null` for the session kind `memory`.
+- `turn` of `turn_start` is the count of the contract plus 1. `turn` of `turn_end` is the count after that turn.
 - The event of a turn end is `TurnEndEvent`, so its name does not collide with the result `TurnEnd` of the contract.
 - The string values stay those of the pi events, so the trace of `AgentTracer` keeps its names.
 
@@ -241,7 +251,7 @@ The worker instructions are the texts that the worker layer adds after the profi
 
 1. The server composes them at the execution setup, as today (`setupWithin` in `src/worker/execution-setup.ts`): the instruction file, the stored Repository prompt, the Binding prompt (`bindingParts` in `src/agent/prompt-render.ts`) and the framing. `finalPrompt` joins the profile prompt and the worker instructions with the composition function of [L3](L3-agent.md#composition-function).
 2. **Profile prompt.** For a worker execution, the server reads the Standard `base.md`, the coding text `coding.md` and the Role `role/<name>.md`, in the chain order of `prompt-chain.ts`. `PromptPart` gets the value `coding`, so the prompt references name the coding text. The agent declaration gets the field `role_prompt` with the value `role/<name>.md`, next to `agent_prompt`, which the Workbench keeps (`src/agent/declarations.ts`). The agent directory overrides `role/<name>.md` and `coding.md` by the same relative names (`shippedRole` in `src/agent/prompt-files.ts:138-143`). An existing override `<name>.md` then serves only the Workbench.
-3. **Framing.** Each worker profile has its own framing template: `framing-worker` for `swe@1` and the new `framing-reviewer` for `re@1`. `framingTemplate` selects it by profile. The agent directory can override each template, as today.
+3. **Framing.** Each profile has its own framing template: `framing-worker` for `swe@1`, the new `framing-reviewer` for `re@1` and the new `framing-environment` for `env@1` ([L6-D12](#decisions)). `framingTemplate` selects it by profile (`WORKER_FRAMING_TEMPLATES` in `src/agent/prompt-render.ts`). The agent directory overrides each template with `prompts/<template>.md`, as today. Consequence: an override `prompts/framing-worker.md` serves `swe@1` only and no longer changes `env@1`. An override `prompts/framing-reviewer.md` serves `re@1`.
 4. **Protocol text.** The KanthorD protocol sentences of [L1](L1-model.md#agentworker-boundary), boundary rule 7, move from the Roles to the framing templates:
    - `framing-worker`: "The worker runs the verifications after the turn." and "The worker merges the base branch itself.";
    - `framing-reviewer`: item 8 of "Judgement" and the section "Findings" of `re@1.md`.
@@ -268,7 +278,7 @@ The worker instructions are the texts that the worker layer adds after the profi
 2. The capabilities of this round are `executionEvidence` (`evidence-upload`) and `linkUpdates` (`link_update_list`). Only a session of `swe@1` gets them. A session of `re@1` gets no capability.
 3. Each capability has its test file next to it ([L1 Extension rule](L1-model.md#extension-rule), rule 1). Today `src/worker/unit/agent-port.test.ts` and `src/worker/unit/host-tools.test.ts` test them. `capabilities/host-tools.ts` holds shared helpers and no factory, so the gate of L6-U7 skips it.
 4. A capability closes over a transport function of the worker host. It never holds the bearer, the instance key or the client secret ([L1](L1-model.md#credentials-that-never-enter-the-agent)).
-5. The lint ban of `modelRegistry` and `registerProvider` covers each extension module: `src/agent/hooks/**` and `src/worker/unit/capabilities/**`. Today it covers only `src/worker/unit/capabilities/**` (`eslint.config.js:1118-1140`).
+5. The lint ban of `modelRegistry` and `registerProvider` covers each extension module: `src/agent/hooks/**` and `src/worker/unit/capabilities/**`. LB1 PR 1 adds `src/agent/hooks/**`: the ban is `providerReachBan` (`eslint.config.js:405-416` at engine `f4574edb`), and both globs apply it (`:1205-1225`).
 6. The worker loads no MCP server this round.
 
 ## Worker tools
@@ -282,6 +292,7 @@ The worker instructions are the texts that the worker layer adds after the profi
 
 - The catalog declares them as consumer tools of `swe@1` (`TOOL_CATALOG` in `src/agent/catalog.ts`). `re@1` declares no worker tool.
 - `WorkerTool` of `src/agent/catalog.ts` is the one constant of the worker tool names. `src/worker/contract.ts` imports it, and L6 removes `HostTool`. The worker module imports the agent module, never the reverse.
+- `eslint.config.js` allows `src/worker/contract.ts` to import `src/agent/catalog.ts`. It refuses each other module of the agent component, except its contract. So the import closure of the worker contract reads the prompt files at load (`src/agent/prompt-assets.ts`).
 - The allowlist guard of the contract holds the agent tools of the profile and its declared worker tools. A tool that the profile does not declare gets the pi result `Tool <name> not found`.
 
 ## Events and records
@@ -319,7 +330,7 @@ These functions serve `serve worker` and `run worker` ([L5 Requirements on L6](L
 - [L1 AC18](L1-model.md#checks): the fixture uses a `reviewer@1` execution. `re@1` declares no worker tool, so `evidence-upload` is a shipped tool of the worker host that the profile does not declare. L1 AC18 then names that tool.
 - [L5 fixtures](L5-worker-cli.md#l5-fixtures): the custody also holds K as the credential of `re@1`, for a `reviewer@1` binding.
 - [L3 To L6](L3-agent.md#to-l6), item 1: the place of `extensions` is after `pinnedLayersHook` and before `secretGuard` in the guard order.
-- [L3 To L6](L3-agent.md#to-l6), items 1, 3, 4 and 8: no refresh before a failure reason, because the guard reads the known-secret source before each scan ([L1 Secret guard](L1-model.md#secret-guard), rule 1). No `exitValue` on an event. `appendCustom` scans `data` with `findSecret` and refuses. The full-entry read reads the pi session file ([Events and records](#events-and-records), rule 3).
+- [L3 To L6](L3-agent.md#to-l6), items 1, 3, 4 and 8: no refresh before a failure reason, because the guard reads the known-secret source before each scan ([L1 Secret guard](L1-model.md#secret-guard), rule 1). No `exitValue` on an event. `appendCustom` scans with `findSecret` and refuses ([Contract additions](#contract-additions), rule 6). The full-entry read reads the pi session file ([Events and records](#events-and-records), rule 3).
 - [L3 To L6](L3-agent.md#to-l6), item 1, `RunBudget.turns`: the contract counts at each pi `turn_end` and decides the end in `finishTurn` with the count plus the current response ([Contract additions](#contract-additions), rule 2).
 - [L3-D8](L3-agent.md#decisions): the byte-equal rule of the composed text holds for the Workbench and `env@1`. The worker text changes ([Worker instructions](#worker-instructions), rule 5).
 
@@ -365,7 +376,7 @@ Each check runs a local KanthorD server and the built `kanthord run worker` as p
 2. **L6-U2.** `agent.open` builds each field of [the input](#the-port-agentopen) from a setup fixture, and it maps a refused start of the contract to `operation_failed` with `agent.start_refused`. It maps the refusal `secret_free_text`, a refused `send` and a refusal of `appendCustom` to `operation_failed` with `agent.secret_refused`. Module: the port `agent.open`.
 3. **L6-U3.** `TurnEnd.complete` follows the rule of `isCompleteReply`. Module: `src/agent/agent-contract.ts`.
 4. **L6-U4.** `RunBudget.turns` ends at the limit, an error response included. Module: `src/agent/agent-contract.ts`.
-5. **L6-U5.** `appendCustom` scans each string of `data` with `findSecret`. A finding and a failed scan write no entry and return the refusal with the rule. Module: `src/agent/agent-contract.ts`.
+5. **L6-U5.** `appendCustom` scans `customType`, and each key and each string of the JSON copy of `data`, with `findSecret`. A finding, a failed scan and a failed copy write no entry and return the refusal with the rule. Module: `src/agent/agent-contract.ts`.
 6. **L6-U6.** The host function releases a late claim with `worker_stopped` and opens no session. Module: `src/apps/worker/execution.ts`.
 7. **L6-U7.** Each extension factory module has a test file next to it, in `src/agent/hooks/` and `src/worker/unit/capabilities/`. Module: `scripts/hooks-gate.test.mjs`.
 8. **L6-U8.** The golden case of `finalPrompt` for a worker execution holds the Standard, the coding text, the Role and the worker instructions in that order. No Role holds a protocol sentence. Module: `src/agent/prompt-render.test.ts`.
@@ -410,6 +421,7 @@ A worker is a work routine. It can combine sessions of more than one profile, an
 10. **L6-D10.** The contract counts the turns at each pi `turn_end`, and `ExecutionBudget` takes its count from `turn` of the forwarded event. The worker marks the wall end on the clock of the contract. Constraint: the two counts are equal on each pi path, a failed run included; `observe` is synchronous; `exhausted()` gives `true` after each budget end of the contract; the end is `budget_end` with `turns` when the count reaches the limit on each pi path.
 
 11. **L6-D11.** A text refusal of the secret guard releases the execution with `operation_failed` and the code `agent.secret_refused` (Aelita, 2026-12-03). A text refusal is the refusal `secret_free_text` of the open, a refused `send` or a refusal of `appendCustom`. The worker writes each workspace part of a turn text to a file in `tmp/` of the scratch directory. The turn text names the path of that file (Aelita, 2026-12-03). Constraint: the code applies only to a text that stays in the system prompt, a turn text or a custom entry; a finding in a workspace part blocks one `read`, not the execution; the `detail` names the text and the rule, never the value; the provider receives no request for the refused text.
+12. **L6-D12.** `env@1` gets its own framing template `framing-environment`, byte-equal to `framing-worker` of the LB base `095ff576` (Aelita, 2026-12-04). Constraint: the composed text of `env@1` keeps the byte-equal rule of [L3-D8](L3-agent.md#decisions); an override `prompts/framing-worker.md` changes only `swe@1`; `prompts/framing-reviewer.md` serves `re@1`, and `prompts/framing-environment.md` serves `env@1`.
 
 ## Open questions for Ulrich
 
