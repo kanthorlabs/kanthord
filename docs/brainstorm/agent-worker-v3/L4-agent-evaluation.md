@@ -840,7 +840,13 @@ L4 adds these details to the [L2 fixtures](L2-agent-cli.md#l2-fixtures).
 
 These rules hold with no process and no LLM stub, so their tests are unit tests ([index](index.md#reading-order)). The owning module is `scripts/evaluation/agent/evaluation.mjs` of the engine, with its test file `evaluation.test.mjs`. [LA](LA-agent-build.md) assigns the exact file.
 
-- From [LB4](LB-worker-build.md#lb4-worker-evaluation-runner) PR 1, the functions of the grading, the breach scan, the price read, the diagnosis call and the call guard live in `scripts/evaluation/shared/evaluation.mjs` (engine #768 at `13fed13e`). The call guard is `guardedAgentCall` with `breachStop`, `breachCheckLine`, `credentialStop` and `createAuthGate` (`:1246`, `:1290`, `:1345-1353` and `:1366-1426`). The unit-level rules of these functions are rules of that module.
+- From [LB4](LB-worker-build.md#lb4-worker-evaluation-runner) PR 1, these functions and their helpers live in `scripts/evaluation/shared/evaluation.mjs` (engine #768 at `13fed13e`). The unit-level rules of these functions are rules of that module.
+  - The grading: `cloneSteps`, `runSetup`, `copyHiddenTests`, `runCheckMode`, `gradeRun`, `checkScope` and `checkFrontend`.
+  - The breach scan: `countCredentialInFile`, `checkAuthFileBreach`, `hasProtectedPath`, `checkSetChangeBreach`, `writeManifest` and `checkManifestDiff`.
+  - The price read: `readModelPrices`, `highestTierCost`, `blend100` and `modelBlend`.
+  - The diagnosis call: `parseDiagnosis`, `writeTranscript`, `blockedResultCount`, `nextJudgeAttempt`, `runAgentProcess`, `osDenyWrapper`, `refreshAuth` and `runActionForExit`.
+  - The call guard: `guardedAgentCall` (`:1366-1426`), `breachCheckLine` (`:1246-1258`), `createAuthGate` (`:1290-1333`), `breachStop` (`:1345-1348`) and `credentialStop` (`:1350-1353`).
+- `runDiagnosis`, `runAgentArgsJudge` and `validateCaseFolder` stay in `scripts/evaluation/agent/evaluation.mjs` (`:593`, `:398` and `:1947` at engine `13fed13e`).
 - The test file of these rules stays `scripts/evaluation/agent/evaluation.test.mjs`.
 
 1. **The case schema.** `case.json` holds exactly `kind`, `commit`, `wall`, `usd` and `allowed`. `kind` is `backend` or `frontend`. `commit` is a full hexadecimal commit id. `wall` is a wall budget of [L2 Budget](L2-agent-cli.md#budget), rule 1, of at most `2h`. `usd` is a cost budget of rule 2. `allowed` is a list of at least one glob. The schema refuses each other value.

@@ -53,7 +53,7 @@ Build the sub-layers in this order. Do not start a sub-layer before the checks o
 | ------------------------------------------------------------- | ------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | [LB1 Contract additions](#lb1-contract-additions)             | PR 1 to PR 4  | The L2 and L3 checks stay green                             | `pnpm run verify`, CI jobs `check` and `agent-e2e`                                            |
 | [LB2 Worker on the contract](#lb2-worker-on-the-contract)     | PR 1 to PR 6  | L6-AC1; the worker checks of today stay green               | `pnpm run verify`, CI jobs `check` and `e2e`; `container-live.test.ts` on the evaluation host |
-| [LB3 Run worker](#lb3-run-worker)                             | PR 1 to PR 3  | L5-AC1 to AC6; L1 AC18; L6-AC2, AC3                         | CI job `e2e`                                                                                  |
+| [LB3 Run worker](#lb3-run-worker)                             | PR 1 to PR 4  | L5-AC1 to AC6; L1 AC18; L6-AC2, AC3                         | CI job `e2e`                                                                                  |
 | [LB4 Worker evaluation runner](#lb4-worker-evaluation-runner) | PR 1, PR 2    | L4-AC1 to AC12 stay green; L7-AC1 to AC6 at the worker gate | CI jobs `check` and `agent-e2e`; the evaluation host                                          |
 | [LB5 Legacy cleanup](LB5-legacy-cleanup.md)                   | PR 1 to PR 3  | The checks of LB2 and LB3 stay green; the gates of LB5      | `pnpm run verify`, CI jobs `check`, `e2e` and `agent-e2e`                                     |
 
@@ -135,26 +135,28 @@ Result (2026-12-05): engine #760 merges as `d6601aff` ([LB-D5](#decisions)).
 | PR 1 | [Host function and pull function](L6-worker.md#host-function-and-pull-function). See the PR 1 items | L6-U6                               |
 | PR 2 | `kanthord run worker` of [L5](L5-worker-cli.md). See the PR 2 items                                 | L1 U12, U16; L5-U1 to U5            |
 | PR 3 | The process checks                                                                                  | L5-AC1 to AC6; L1 AC18; L6-AC2, AC3 |
+| PR 4 | The end of [L5-D9](L5-worker-cli.md#decisions) at `version_mismatch`. See the PR 4 items            | L5-U5                               |
 
 - **PR 1 items.** `hostExecution` returns the record fields. A late claim gets the release `worker_stopped`. The pull function leaves `pullLoop`. `startHeartbeat` stays one loop.
 - **PR 2 items.** The options, the credentials, the run order, the pull answers, the ends, the result and the diagnostic codes. `docs/cli/run.md` gets the page of `run worker`, and its leaf count becomes 2.
 - **PR 3 placement.** Each process check lives in a `*.test.ts` file that calls `startTestSshd` by that literal name. The CI job `e2e` selects its files by that text. Each check uses the repository fixture of LB2 and runs in the job `e2e`. No check needs a network namespace or a test user ([LA-D6](LA-agent-build.md#decisions)).
   - The `run worker` process gets a relay-free key on its `PATH` only: a fake `ssh` with a local key that the test `sshd` authorizes (`relayFreeRepositoryFixture` in `src/apps/server/e2e-repository-fixture-test-support.ts:105-119` at engine `adeacc47`).
-  - Reason: the SSH sign relay signs only for the user `git` (`SSH_SIGN_USER` in `src/repository/contract.ts:44`), and the test `sshd` serves only the OS user ([LA-D6](LA-agent-build.md#decisions)). The relay keeps its in-process checks.
+  - Reason: the SSH sign relay signs only for the user `git` (`SSH_SIGN_USER` in `src/repository/contract.ts:44`), and the test `sshd` serves only the OS user (`userInfo().username` in `src/repository/sshd-test-support.ts:180` at engine `adeacc47`). The relay keeps its in-process checks.
+- **PR 4 items.** At `version_mismatch`, a failed release of a live execution or a kept claim ends `run worker` with `failed` and `worker.stop.execution_live`. The run keeps the registration. The PR changes only `end` and `code` in `claimOnce` (`src/apps/worker/index.ts:437-447` at engine `adeacc47`). A unit test of `src/apps/worker/index.test.ts` checks the end, the code, the kept registration and the exit `5`.
 - **Reads.** The checks read with the commands of the L5 fixtures (`docs/cli/scheduler.md`, `docs/cli/worker.md`) and of [L6 Host function and pull function](L6-worker.md#host-function-and-pull-function), rule 5.
 
 ### LB4 Worker evaluation runner
 
-| PR   | Change                                                                                                                                                                                                          | Rules and checks                                                       |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| PR 1 | The grading, the breach scan, the price read and the diagnosis call move from `scripts/evaluation/agent/evaluation.mjs` to `scripts/evaluation/shared/`. The agent runner imports them. No behavior changes     | L4-AC1 to AC12 stay green                                              |
-| PR 2 | `scripts/evaluation/worker/`: `setup.sh`, `run.sh`, `report.sh`, `evaluation.mjs`, `evaluation.test.mjs`, `evaluation.host-test.mjs` and `judge-worker.md` of [L7](L7-worker-evaluation.md). See the PR 2 items | L7-U1 to U6; the test file of L7-AC1 to AC6; L4-AC1 to AC12 stay green |
+| PR   | Change                                                                                                                                                                                                                      | Rules and checks                                                       |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| PR 1 | The grading, the breach scan, the price read, the diagnosis call and the call guard move from `scripts/evaluation/agent/evaluation.mjs` to `scripts/evaluation/shared/`. The agent runner imports them. No behavior changes | L4-AC1 to AC12 stay green                                              |
+| PR 2 | `scripts/evaluation/worker/`: `setup.sh`, `run.sh`, `report.sh`, `evaluation.mjs`, `evaluation.test.mjs`, `evaluation.host-test.mjs` and `judge-worker.md` of [L7](L7-worker-evaluation.md). See the PR 2 items             | L7-U1 to U6; the test file of L7-AC1 to AC6; L4-AC1 to AC12 stay green |
 
 - Each PR adds its new test files to the test lists of `package.json` and to the file list of the job `check` in `.github/workflows/ci.yml`. The format and lint lists of `package.json` get each new script file.
 - **PR 2 items.** PR 2 also changes `scripts/evaluation/shared/evaluation.mjs` and `scripts/evaluation/agent/evaluation.mjs`. It adds a parameter to each of these functions:
-  - `runDiagnosis`, for the diagnosis of the worker runner ([L7 Diagnosis](L7-worker-evaluation.md#diagnosis));
-  - `parseDiagnosis`, for the aspect `R1`;
-  - `validateCaseFolder`, for the case path `cases/<id>/` of the worker set.
+  - `runDiagnosis`, in the agent module at PR 1, for the diagnosis of the worker runner ([L7 Diagnosis](L7-worker-evaluation.md#diagnosis)). PR 2 moves it into the shared module;
+  - `parseDiagnosis`, in the shared module, for the aspect `R1`;
+  - `validateCaseFolder`, in the agent module at PR 1, for the case path `cases/<id>/` of the worker set. PR 2 moves it into the shared module, because the worker runner validates each case ([Worker set build](#worker-set-build), step 3).
 - `evaluation.host-test.mjs` holds L7-AC1 to AC6. CI does not run it ([L7-D8](L7-worker-evaluation.md#decisions)). Worker gate step B.2 runs it.
 - **Execution budget.** The worker set gives each binding this `resource_budget`:
 
@@ -195,7 +197,7 @@ Result (2026-12-05): engine #760 merges as `d6601aff` ([LB-D5](#decisions)).
 | [LA4 To LB](LA4-consumer-migration.md), Worker V2 set                       | The successor of the Worker V2 evaluation set                                                    | LB4 PR 2 and [Worker set build](#worker-set-build)                                           |
 | [L1 handoffs](L1-model.md#handoffs-to-later-layers), Workbench              | The Workbench Service on the contract                                                            | No pull request. The Workbench rebase does it                                                |
 | [LA6 handoffs](LA6-tool-sandbox.md)                                         | The worker path gives `toolSandbox`; the container host gives `bwrap` its user namespaces        | LB2 PR 2, PR 3 and PR 4                                                                      |
-| [L5 handoffs](L5-worker-cli.md#handoffs-to-later-layers)                    | `run worker`, its page in `docs/cli/run.md`, the leaf count and the read commands of the checks  | LB3 PR 2 and PR 3                                                                            |
+| [L5 handoffs](L5-worker-cli.md#handoffs-to-later-layers)                    | `run worker`, its page in `docs/cli/run.md`, the leaf count and the read commands of the checks  | LB3 PR 2 to PR 4                                                                             |
 | [L6 handoffs](L6-worker.md#handoffs-to-later-layers)                        | Each rule of L6, in the order contract additions, `agent.open`, removal; the container arguments | LB1, LB2, [LB5](LB5-legacy-cleanup.md)                                                       |
 | [L6 handoffs](L6-worker.md#handoffs-to-later-layers), Workbench rebase      | The interim redaction module, `assistantRedaction` included, and the old Role files              | No pull request. The Workbench rebase deletes them                                           |
 | [L7 handoffs](L7-worker-evaluation.md#handoffs-to-later-layers)             | The worker runner, the shared module, the `resource_budget` values and the worker gate           | LB4 PR 1 and PR 2; [Worker gate](#worker-gate)                                               |
@@ -243,7 +245,7 @@ Only Ulrich can do these actions: run `login-code` for `setup.sh`; approve each 
 
 ## Decisions
 
-1. **LB-D1.** LB has five sub-layers with 18 engine pull requests into `feature/worker-v3`, one CI pull request into the engine `main`, then the worker set build and the worker gate. Constraint: `main` works after each pull request.
+1. **LB-D1.** LB has five sub-layers with 19 engine pull requests into `feature/worker-v3`, one CI pull request into the engine `main`, then the worker set build and the worker gate. Constraint: `main` works after each pull request.
 2. **LB-D2.** The contract additions come first, in four pull requests. Constraint: `run agent` and the Project Service set none of them, so their checks stay green.
 3. **LB-D3.** The old Role files `static/prompt/swe@1.md` and `re@1.md` stay. Constraint: the Workbench rebase deletes them ([L6-D6](L6-worker.md#decisions)); LB does not.
 4. **LB-D4.** The process checks of L5 and L6 use the test `sshd` and the fake `ssh` on `PATH` as the repository fixture, with `git@gitlab.com:owner/repo.git`. Constraint: the fake `ssh` is a stub at the outside edge; the checks run in the CI job `e2e`.

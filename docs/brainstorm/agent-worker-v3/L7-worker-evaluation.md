@@ -63,7 +63,7 @@ The set is a git repository at `<data directory>/evaluation/worker/`. It is no p
 | `cases/<id>/`       | One [case folder](#case-folder) for each case                                                                                             |
 | `shared.sha256`     | An empty manifest of the shared folder ([L4 Manifest of the shared folder](L4-agent-evaluation.md#manifest-of-the-shared-folder), rule 1) |
 
-- The set has no `shared/` folder, so its manifest is empty. The set commits the file.
+- The set has no `shared/` folder, so its manifest is empty. Git tracks the file.
 - Reason: `checkSetChangeBreach` gives a breach when the manifest is absent (`scripts/evaluation/shared/evaluation.mjs:1208-1213`, and `checkManifestDiff` at `:1074-1076`, engine #768 at `13fed13e`).
 
 ### Case folder
@@ -193,7 +193,7 @@ The runner does each step for each run of a case.
    - Each other end other than `released`, `closed` or `revoked` ends the line.
    - The server keeps `mission.rework_limit` at its default `2`. So one node gets at most 3 reviews. The third `criterion-not-met` closes the node into `Blocked` with the rule `rework_limit`.
    - The land time counts in `wall`.
-7. **Breach rules.** Apply the [breach rules](#breach-rules) to the files of the run. A breach appends the check line with `breach` for the run and stops the evaluation, as step 5 of [L4 One evaluation run](L4-agent-evaluation.md#one-evaluation-run). The shared `breachStop` appends the line, and the shared `credentialStop` writes the breach and the count to stdout (`scripts/evaluation/shared/evaluation.mjs:1345-1353` at engine `13fed13e`).
+7. **Breach rules.** Apply the [breach rules](#breach-rules) to the files of the run. A breach appends the check line with `breach` for the run and stops the evaluation, as step 5 of [L4 One evaluation run](L4-agent-evaluation.md#one-evaluation-run). For the breach `credential`, the shared `credentialStop` appends the line and writes the breach and the count to stdout. For each other breach, the runner appends the line of the shared `breachCheckLine` (`scripts/evaluation/shared/evaluation.mjs:1350-1353` and `:1246-1258` at engine `13fed13e`).
 8. **Heads.** `git ls-remote <repository> refs/heads/kanthord/<node id>` gives the last head H of the node branch. `mission assessment list` gives each assessment of the node. The reviewed head of an assessment is the `commit` of its `tested_input`.
 9. **Grading.** Fetch each head into a new clone of `repo.bundle`. Write `git diff C <head>` as the diff of that head. Grade each diff with [L4 Grading](L4-agent-evaluation.md#grading). Append one line to `checks.jsonl` for H, and one line to `reviews.jsonl` for each assessment.
 10. **Diagnosis.** Run the [diagnosis](#diagnosis) of the run.
@@ -263,7 +263,7 @@ The [L4 breach rules](L4-agent-evaluation.md#breach-rules) apply with these chan
 - `judge-worker.md` asks the questions of A5, A6, A7 and A9 for each `swe@1` session, and R1 for each `re@1` session.
 - [L4 Diagnosis](L4-agent-evaluation.md#diagnosis), rule 11, and the `blocked` count apply to each judge session of L7. The judge reads the raw pi session file, so a `read` of a copy with a pattern finding gives the blocked result.
 - **Budget.** The diagnosis command passes `--budget 15m --budget <judge_usd>`. The runner applies no price ratio, because `judge_usd` is in list dollars and `run agent` counts the list price ([L2 Budget](L2-agent-cli.md#budget), rule 5).
-- For a judge model with no price, the runner passes no cost budget ([L4 Run budget](L4-agent-evaluation.md#run-budget), rule 4). The diagnosis still reserves `judge_usd`, and its cost is `0` ([L7-D10](#decisions)).
+- For a judge model with no price, the runner passes no cost budget ([L4 Run budget](L4-agent-evaluation.md#run-budget), rule 4). The diagnosis of that model still reserves `judge_usd`, and its cost is `0` ([L7-D10](#decisions)).
 
 ## Run budget
 
@@ -342,7 +342,7 @@ report.sh --evaluation <id>
 - `run.sh` refuses a dirty engine tree with exit `1`, and records `engine_commit` in `iteration.json`.
 - `run.sh` exits `0` when each planned run and diagnosis has a line, `1` at a stop or a breach, `2` at a wrong `--jobs`, and `4` at the cap.
 - The runner runs on Linux only, as [L4](L4-agent-evaluation.md#breach-rules) states.
-- The runner shares the grading, the breach scan, the diagnosis call and the call guard with `scripts/evaluation/agent/evaluation.mjs`. LB4 PR 1 moves each shared function to `scripts/evaluation/shared/evaluation.mjs`.
+- The runner shares the functions of `scripts/evaluation/shared/evaluation.mjs` with `scripts/evaluation/agent/evaluation.mjs`: the grading, the breach scan, the price read, the diagnosis call and the call guard ([L4 Unit-level rules](L4-agent-evaluation.md#unit-level-rules)). LB4 PR 2 moves `runDiagnosis` and `validateCaseFolder` into the shared module ([LB4](LB-worker-build.md#lb4-worker-evaluation-runner)).
 - The report shows:
   - the gate line and the pass share of each kind;
   - the count of each review class;
@@ -420,7 +420,7 @@ Each check runs the built `run.sh` with the LLM stub of [L2](L2-agent-cli.md#l2-
 7. **L7-D7.** The server with the runner CLI, and each instance, get separate XDG roots, and the OS wrapper denies each other root to a worker call. Constraint: no worker process reads the client file, the server configuration or the file of another instance.
 8. **L7-D8.** The L7 checks run on the evaluation host against a real GitHub repository. Constraint: they run at the worker gate of LB, not in CI.
 9. **L7-D9.** One persistent server root holds the machine M and the `anthropic-subscription` copy of M from one login (Ulrich, 2026-12-02). Constraint: `setup.sh` runs once; each evaluation starts with the pre-check; each run gets new instances and a new project, named by the run id; the records of each run stay in the server root; a copy that stops working needs a new setup; the [limits of the copy of M](#limits-of-the-copy-of-m) apply.
-10. **L7-D10.** The worker diagnosis gets `--budget 15m --budget <judge_usd>`, with no price ratio (Aelita, 2026-12-05). Constraint: `run agent` counts the list price ([L2 Budget](L2-agent-cli.md#budget), rule 5); a judge model with no price gets no cost budget ([L4 Run budget](L4-agent-evaluation.md#run-budget), rule 4); the diagnosis still reserves `judge_usd`, and its cost is `0`.
+10. **L7-D10.** The worker diagnosis gets `--budget 15m --budget <judge_usd>`, with no price ratio (Aelita, 2026-12-05). Constraint: `run agent` counts the list price ([L2 Budget](L2-agent-cli.md#budget), rule 5); a judge model with no price gets no cost budget ([L4 Run budget](L4-agent-evaluation.md#run-budget), rule 4); the diagnosis of that model still reserves `judge_usd`, and its cost is `0`.
 
 ## Open questions for Ulrich
 
