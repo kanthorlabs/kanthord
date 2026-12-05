@@ -93,10 +93,10 @@ Every operation has `human` access.
 
 Added 2026-12-05 for [Chats](workbench-service.md#chats) and [Agent calls](workbench-service.md#agent-calls). No part of this section is built.
 
-- The chat record `workbench_chat` holds `chat_id` (`chat_<ulid>`) and `kind` (`daily`, `project` or `feature`). It adds `human` for a Daily chat, `project_id` for a project chat and a feature chat, and `slug` and `display_name` for a feature chat. Readers: the post target of the schedule, the `/status` scope, the feature node set, the chat header and the outside check.
+- The chat record `workbench_chat` holds `chat_id` (`chat_<ulid>`) and `kind` (`daily`, `project` or `feature`). It adds `human` and `day_start` (UTC ms) for a Daily chat. It adds `project_id` for a project chat and a feature chat, and `slug` and `display_name` for a feature chat. Readers: the post target of the schedule, and the day end of the Today card and of the diary. Also: the `/status` scope, the feature node set, the chat header and the outside check.
 - The record `workbench_chat_session` holds `session_id`, `chat_id`, `kind` (`chat_agent` or `called`), `caller_session_id` and `created_at`. `caller_session_id` is null for a chat agent session and for a `@` call. Readers: the tool set by kind, the strip, the result post, the call chain hook and the diary.
 - `workbench.daily.open` creates the Daily chat record and its first Yumi session with the `default_configuration` of the enablement of the agent, when the human holds none. It answers the `chat_id`.
-- `workbench.chat.open { project_id }` creates the project chat record and its first Jeremy session with the `default_configuration` of the enablement of the agent, when the project holds none. It answers the `chat_id`. An unknown `project_id` answers 404 `project.project.not_found`.
+- `workbench.chat.open { project_id }` creates the project chat record and its first Jeremy session with the `default_configuration` of the enablement of the agent, when the project holds none. It answers the `chat_id`. An unknown `project_id` answers 404 `project.project.not_found`. Ruled 2026-12-05 by Ulrich: the operation stays for now, and a later review and refactor changes it.
 - A fresh context creates a session of Yumi with the `default_configuration` of the enablement of the agent. Its pi `parentSession` is the session file of the previous chat agent session.
 - pi writes no file for a session with no user or assistant message. A result posts into the previous chat agent session until the new one holds a user message. A post into a first chat agent session stays in memory until its first user message. After a restart, `workbench.daily.open` posts the Today card again.
 - `workbench.chat.handoff { chat_id, agent_name, request, attachments }` creates a session with the `default_configuration` of the enablement of the agent. It writes the record, posts `kanthord.chat.handoff` into the newest chat agent session and sends the request.
@@ -150,32 +150,42 @@ Added 2026-12-05 for [Commands](workbench-service.md#commands). No part of this 
 Added 2026-12-05 for [Schedule](workbench-service.md#schedule). No part of this section is built.
 
 - The record `workbench_schedule_item` grows per layer:
-  - L1: `id` (`schedule_item_<ulid>`), `human`, `zone` (IANA), `kind`, `text` (1 to 500 characters), `due_at` (UTC ms), `source_chat` (a chat identity), `created_at`, `state` and `result: { code, at }`.
-  - L2: `target` (`{ project_id }`, `{ project_id, feature }` or `{ node_id }`), `repeat` (null or a cron pattern) and `last: { due_at, code, open }`.
+  - L1: `id` (`schedule_item_<ulid>`), `human`, `kind`, `text` (1 to 500 characters), `due_at` (UTC ms), `source_chat` (a chat identity), `created_at`, `state` and `result: { code, at }`.
+  - L2: `target` (`{ project_id }`, `{ project_id, feature }` or `{ node_id }`), `repeat` (null or a cron pattern in UTC) and `last: { due_at, code, open }`.
   - L4: `act`, `act_input: { expected_state, expected_attempt, target, reason }`, the identity that L4 rules, and `state` and `attempt` in `result` from the details of `mission.node.state_conflict`.
-- Readers: `zone` of the item serves the snooze rule. `created_at` serves the card meta line. `result.at` serves the receipts. `last.open` serves the late badge.
+- Readers: `created_at` serves the card meta line. `result.at` serves the receipts. `last.open` serves the late badge.
 - The states are `scheduled`, `open` and `ended` (L1), and `off` (L2). `open` means that the item fired and waits for the human.
 - The result codes are `done`, `canceled` and `changed` (L1), `posted` (L2), and `ran`, `not_run.<engine code>` and `missed` (L4).
 - The operations are `workbench.schedule_item.list` with an optional chat filter, `.create`, `.update`, `.cancel`, `.done` and `.snooze` (L1); `.turn_off` and `.turn_on` (L2); `.run_now` (L4).
-- `workbench.daily.open { zone }` posts the Today card once per local date, then answers. It reads each held Status target under the identity of the caller.
-- One grammar parser of the schedule module serves the command handler and `update`. A hardened cron library parses each cron pattern and computes each next run. The module holds no cron parser of its own.
-- The dashboard sends the IANA zone of the browser with `workbench.daily.open` and with each message. The message body is `{ text, zone? }`. The Workbench keeps the latest zone of each human in the record `workbench_human_zone` (`human`, `zone`). Readers: `create`, the `<when>` of `/schedule`, `from=` of `/status` and the local date of the Today card. `create` copies the latest zone of the human into the item.
-- Only `workbench.daily.open` and `workbench.session.message` take `zone`. No workbench session holds a tool of `workbench.daily.open`, and the tool of `workbench.session.message` takes no `zone`.
+- `workbench.daily.open { day_start }` posts the Today card once for each `day_start`, then answers. `day_start` is the UTC instant of the start of the local day. The operation stores it in `day_start` of the Daily chat record. The day end is that `day_start` plus 24 h. It reads each held Status target under the identity of the caller.
+- One parser of the schedule module serves the command handler and `update`. It reads only the UTC forms `at=<UTC instant>` and `cron "<pattern>"`. A hardened cron library parses each cron pattern and computes each next run. The module holds no cron parser of its own.
+- The client converts the local forms of `/schedule` and the `from=<when>` of `/status` before it sends the message. A clock, a date, `+<n>m` and `every ...` become `at=<UTC instant>` or `cron "<UTC pattern>"`. `from=<when>` becomes `from=<UTC instant>`.
 - The timer holds one wait for the earliest `due_at` of a `scheduled` item. Each wait lasts at most 24 h, and each write arms the wait again.
 - At start, each `scheduled` item with a past `due_at` fires late. A late act moves to `open` with `missed`. A repeat item that missed more than one run posts once, then computes its next run from now.
 - A post uses the card post of [Chats](#chats) with `customType` `kanthord.schedule`. `content` holds the kind, the time, the state and the counts. `details` holds the text, the names and the identities.
-- Snooze moves an item before 14:00 to 14:00 of that day, else to 09:00 of the next day, in the zone of the item.
+- `.snooze { id, due_at }` takes `due_at` from the client in UTC. The client picks 14:00 of that day when the local time is before 14:00. Else it picks 09:00 of the next day. Both use the local zone of the browser.
 - Edit calls `update` with the text after `/schedule` and sends no message.
-- The L3 agent tool `workbench--schedule_item--create` comes from `workbench.schedule_item.create`. It is the only schedule tool of a model, and the approval holds each call.
+- The L3 agent tool `workbench--schedule_item--create` comes from `workbench.schedule_item.create`. It is the only schedule tool of a model. The enablement of the agent holds `schedule_grant` (`true` or `false`, default `false`), and the Workbench builds the tool only when it is `true`. A call runs with no approval. It creates the item for the human of the run and posts a Daily card with `agent_name`, the item and the chat. Each call reads `schedule_grant` again. With `false`, the call creates nothing. The agent reads the refusal "KanthorD refused the call: the schedule grant of <agent> is off." as its tool result. The tool takes `due_at` in UTC. The `content` of each Today card holds the `day_start` of the human, so the model computes the local offset. The Daily card shows the time in the local zone of the browser, so the human can check it.
 
 ### Acceptance checks of L1
 
-Run `kanthord serve server` with a real file system and an LLM stub on loopback. Fixture: call `workbench.daily.open` with the zone `Asia/Ho_Chi_Minh`. Send one human message with `workbench.session.message` to the Yumi session that `workbench.chat.events` lists.
+Run `kanthord serve server` with a real file system and an LLM stub on loopback. Fixture: call `workbench.daily.open` with `day_start` set to the UTC start of the current day. Send one human message with `workbench.session.message` to the Yumi session that `workbench.chat.events` lists.
 
-1. Send `workbench.session.message` with `/schedule +1m Call Hoa` and the zone `Asia/Ho_Chi_Minh`. Pass: `workbench.schedule_item.list` answers one `scheduled` item, one `kanthord.schedule` entry exists, and the stub gets 0 requests.
+1. Send `workbench.session.message` with `/schedule at=<UTC instant of now plus 60 s> Call Hoa`. Pass: `workbench.schedule_item.list` answers one `scheduled` item, one `kanthord.schedule` entry exists, and the stub gets 0 requests.
 2. Wait 70 s. Pass: the item is `open`, a second entry has `details.state` `open`, its `content` holds no "Call Hoa", and the stub gets 0 requests.
 3. Create an item due in 1 min. Stop the server, wait 70 s and start it. Pass: the post holds `details.late: true` and `details.due_at`.
-4. With an item that fired before the first open of the day, call `workbench.daily.open`. Pass: the first new entry is the Today card, and it lists the item. A second call posts nothing, and the stub gets 0 requests.
+4. With an item that fired before the first open of the day, call `workbench.daily.open`. Pass: the first new entry is the Today card, and it lists the item. A second call with the same `day_start` posts nothing, and the stub gets 0 requests.
 5. Cancel one item. Pass: `/schedule` omits it, and the timer posts nothing at its time.
+6. With one item due before the day end and one due after it, call `workbench.daily.open`. Pass: "Later today" lists the first item only.
 
-Unit tests of the Workbench schedule module: the next future instant, the refusals of `25:00` and `+0m`, the date form and the cron shortcuts. Also: the one-number minute field, the 30-day refusal, the snooze rule, the daylight saving rules, the 500-character limit and the keyword refusal.
+### Acceptance checks of L3
+
+Run `kanthord serve server` with a real file system and an LLM stub on loopback. Fixture: the Daily session of the checks of L1, and the enablement of `ops@1` with `schedule_grant: true`.
+
+1. The stub makes the Yumi session call `workbench--schedule_item--create`. Pass: no `pending_approval` exists, `workbench.schedule_item.list` answers one item of the human, and one Daily card names `ops@1`.
+2. Set `schedule_grant: false` with `agent.enablement.put`. The stub makes the same Yumi session call the tool. Pass: the tool result equals the grant refusal, and the item count stays the same. A new Yumi session holds no `workbench--schedule_item--create`.
+3. With the grant, the stub makes the session call `workbench--chat--handoff`. Pass: one `pending_approval` exists, as in check 6 of the calls.
+
+Unit tests of the Workbench schedule module: the `at=` form, the `cron` form in UTC and the one-number minute field. Also: the 30-day refusal, the 500-character limit and the keyword refusal.
+
+Unit tests of the local grammar of `apps`: the next future instant, the refusals of `25:00` and `+0m`, the date form and the cron shortcuts. Also: the snooze instant and the conversion of a clock and a cron pattern to UTC. Also: the refusal "This pattern has no single UTC pattern. Split it into two items, or pick another hour." for `0 6 1 * *` at UTC+7 and for `0 1,23 * * 1` at UTC+2.

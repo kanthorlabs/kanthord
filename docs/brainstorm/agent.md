@@ -54,6 +54,7 @@ Ruled 2026-12-05 by Ulrich: the main agent of Daily is Yumi, `ops@1`, and the ca
 - An absent or disabled enablement denies use.
 - An enablement holds one or more named agent providers and the default configuration that a human selects.
 - Each agent provider pairs a provider with a credential name.
+- An enablement holds `schedule_grant`, `false` by default. Only the Workbench reads it ([Schedule](workbench-service.md#schedule)).
 - A credential name holds one copy for each [holder](custody.vocabulary.md#holder). A consumer resolves the copy of its own holder.
 - The holders of a worker binding are its listed [worker instances](worker-service.md#worker-instances) at the `worker` placement, and `server` when it lists an instance at the `server` or the `container` placement. The holder is `server` for a workbench session.
 - For each holder of a consumer, every agent provider of the chain names a credential with a live copy of that holder. The chain covers the head and every fallback. That copy is sealed to the current key of the holder.

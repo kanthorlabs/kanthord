@@ -50,6 +50,12 @@ The view of every message and tool step of one called session. A human replies i
 The term names no closed set.
 Ulrich opens the lens of the `re@1` session that Yumi called, and reads each tool step.
 
+## schedule grant
+
+A permission that a human gives to an agent on its enablement. It stays until a human removes it. It lets each session of that agent create a schedule item with no approval for each call.
+The term names no closed set.
+Ulrich grants the schedule tool to Yumi once. Later, Yumi creates "Check Acme Mobile at 09:00" with no approval card, and Daily shows a card for it.
+
 ## schedule item
 
 One entry of the schedule of one human: a reminder, a status, or a timed act.

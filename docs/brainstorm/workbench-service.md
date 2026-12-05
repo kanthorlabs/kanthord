@@ -12,7 +12,7 @@ It describes no mechanism of another service.
 
 ## Boundary
 
-- Every action of the Workbench Service comes from a human. It comes at the request of that human, at a time that the human approved, or through an agent call that the human approved. Changed 2026-12-05 for the [schedule](#schedule) and the [agent calls](#agent-calls).
+- Every action of the Workbench Service comes from a human. It comes at the request of that human, or at a time that the human approved. It also comes through an agent call that the human approved, or through the schedule tool that the human granted. Changed 2026-12-05 for the [schedule](#schedule) and the [agent calls](#agent-calls).
 - The Workbench Service is a consumer of the [Agent component](agent.md).
 - The Workbench Service owns no worker, no registration and no claim.
 
@@ -61,8 +61,8 @@ It describes no mechanism of another service.
 - A workbench session holds no tool of an operation that carries secret material.
 - No workbench session holds the tool of `workbench.session.approve`. Decided 2026-12-05 by Aelita: an agent never decides the approval of another call.
 - In a [chat](#chats), the kind of the session limits its tools further ([Agent calls](#agent-calls)).
-- No workbench session holds a tool of a `workbench.chat.*`, `workbench.daily.*` or `workbench.schedule_item.*` operation. The Workbench builds the two chat tools and `workbench--schedule_item--create` for chat sessions only.
-- A tool of a mutation operation runs only after the human approves that call.
+- No workbench session holds a tool of a `workbench.chat.*`, `workbench.daily.*` or `workbench.schedule_item.*` operation. The Workbench builds the two chat tools for chat sessions only. It builds `workbench--schedule_item--create` only for a session of an agent that holds the [schedule grant](workbench-service.vocabulary.md#schedule-grant).
+- A tool of a mutation operation runs only after the human approves that call. The tool `workbench--schedule_item--create` runs with no approval under the schedule grant.
 - A tool of a read operation and a built-in tool run without an approval.
 - A rejected call reaches the agent as a blocked call.
 
@@ -111,7 +111,7 @@ Ruled 2026-12-05 by Ulrich: in each chat, the human or an agent calls another ag
 - A caller reads the result text only through the chat tool `workbench--chat--result`, and only for a session that it called. The chat agent also reads the result of a `@` call of its chat.
 - A result starts no run. The human continues the caller from the composer, or a called session from its lens.
 - A stop of one session stops no other session. A called session keeps its run when its caller stops.
-- A chat agent session holds `workbench.session.list`, the two chat tools and `workbench--schedule_item--create`, and no other `workbench.*` tool. A called session holds no `workbench.*` tool except the two chat tools.
+- A chat agent session holds `workbench.session.list`, the two chat tools and, with the schedule grant, `workbench--schedule_item--create`, and no other `workbench.*` tool. A called session holds no `workbench.*` tool except the two chat tools and, with the schedule grant, `workbench--schedule_item--create`.
 - No chat session holds a tool of `workbench.session.create`, `workbench.session.message`, `workbench.session.abort` or `workbench.session.configure`.
 - A chat tool takes the chat and the caller from its session, never from the model input.
 
@@ -149,7 +149,7 @@ Ruled 2026-12-05 by Ulrich: `/since` merges into `/status`, and `/remind` become
 - A target outside the scope of the chat answers that it is outside, and it names Daily.
 - `/status` resolves its target in this order: project display name or slug, feature name, plan file name, node name, node identity. Two matches post a choice card.
 - With no `from=`, `/status` shows the state now and why work waits. With `from=`, it shows what changed since that time.
-- `from=` goes last. It resolves to the most recent past instant in the zone of the human. `from=last` names the last message that the human typed in the chat.
+- `from=` goes last. The client resolves `<when>` in the local zone of the browser to the most recent past instant. It sends `from=<UTC instant>` in the command text. `from=last` names the last message that the human typed in the chat.
 - A change count counts distinct nodes. A node end is a move to `Completed`, `Discarded`, `Blocked`, `Paused`, `External.Requested` or `External.Failed` inside the window.
 - A decision shows its act, its node and its reason. The card shows at most 10 decisions and points to the diary for earlier days.
 - A cooldown line shows only when every chain entry of an agent that a worker binding of the project names cools.
@@ -161,21 +161,28 @@ Ruled 2026-12-05 by Ulrich: one schedule capability with three surfaces, the sla
 
 - The Workbench Service owns the [schedule item](workbench-service.vocabulary.md#schedule-item). Each item belongs to one human.
 - The three surfaces are the command `/schedule`, the agent tool `workbench--schedule_item--create` and an MCP tool.
-- A human creates an item in a chat with `/schedule`, or with the approval of a call of the agent tool. At L5, a human approval of a proposal in Daily also creates an item. The Schedule page creates no item.
+- A human creates an item in a chat with `/schedule`. An agent creates an item with the agent tool, only when it holds the schedule grant. At L5, a human approval of a proposal in Daily also creates an item. The Schedule page creates no item.
+- Ruled 2026-12-05 by Ulrich: a human grants the agent tool to an agent once, as a standing permission grant ([schedule grant](workbench-service.vocabulary.md#schedule-grant)).
+- Decided 2026-12-05 by Aelita: the grant is the field `schedule_grant` on the enablement of the agent. An enablement is global to the server, so the grant applies to the runs of each human. Each authenticated human holds the same authority today, so no per-human grant exists.
+- Each call of an agent that holds the grant creates the item at once, with no approval for each call. The item belongs to the human of the run.
+- A Daily card shows each item that an agent creates, with the agent name, the item and the chat. An agent with no grant holds no schedule tool.
+- The grant covers the agent tool only. It covers no L4 timed act and no L5 proposal.
 - An item that a project chat or a feature chat creates carries that chat. That chat lists only its own items, and each card of the item links to it.
 - Daily lists every item of the human. Each post of an item goes to the newest Daily session of that human.
 - The store is the truth. A session entry is a display copy, and the lists, the Today card and the Schedule page read the store.
 - The layers are L1 Reminder and the Today card, L2 Status and repeat, L3 the agent tool, L4 timed acts, L5 the MCP tool. The build order is L1, L2, L3.
 - L4 holds the pause and the resume of a project and of a node. L4 starts after Ulrich rules the identity that runs a timed act.
 - L5 waits for an MCP server of KanthorD ([The MCP surface](#the-mcp-surface)).
-- A one-shot `<when>` resolves to the next future instant in the zone of the human. A bare clock earlier than now means tomorrow, and a day with no clock means 09:00.
+- Ruled 2026-12-05 by Ulrich: each client sends instants in UTC, and the server computes only in UTC. The client converts each local input before it sends the command.
+- The client resolves a one-shot `<when>` in the local zone of the browser to the next future instant. A bare clock earlier than now means tomorrow, and a day with no clock means 09:00.
 - A one-shot item is at most 30 days ahead.
-- A repeat item holds a cron pattern of 5 standard fields in the zone of the human: `/schedule cron "<m> <h> <dom> <mon> <dow>" <what>`.
+- A repeat item holds a cron pattern of 5 standard fields in UTC. The human types `/schedule cron "<m> <h> <dom> <mon> <dow>" <what>` in local time, and the client converts the pattern to UTC.
+- Decided 2026-12-05 by Aelita: one item holds one UTC cron pattern. When no single UTC pattern expresses the local pattern, the client refuses it with "This pattern has no single UTC pattern. Split it into two items, or pick another hour." Two cases need it. A day of month that the offset moves across a month end, or a restricted month that the offset moves across midnight, is the first. An hour list or weekday set that needs two patterns is the second.
 - The forms `every day`, `every weekday` and `every <day>`, each with an optional clock, compile to the same cron pattern.
 - The minute field takes one number, so an item runs at most once an hour. A node act never repeats.
 - A card of a repeat item shows the pattern and its reading. Its confirm card shows the next 3 runs.
-- A clock that a daylight saving change skips moves to the first instant after it. A clock that occurs twice takes the first instant.
-- Before the first open of Daily on a local date, a fired Reminder or Status does not post. It waits for the Today card.
+- A repeat item keeps its UTC pattern, so at a daylight saving change it moves one hour in local time. A one-shot item is one UTC instant.
+- Before the first open of Daily on a day, a fired Reminder or Status does not post. It waits for the Today card.
 - A held Status reads its target at that open, under the identity of the human who opens Daily. A Status stores no identity.
 - An item that falls due while KanthorD is stopped posts at the next start with a late mark. A late act does not run.
 - A node act needs a nonblank reason. KanthorD never retries an act.
@@ -183,8 +190,10 @@ Ruled 2026-12-05 by Ulrich: one schedule capability with three surfaces, the sla
 
 ### Today card
 
-- At the first open of Daily on each local date, KanthorD posts the Today card before each other card.
+- At the first open of Daily on each day, KanthorD posts the Today card before each other card.
 - Its sections are "Fired before you opened Daily", "Later today" and "Still open from earlier days", in this order. Each section shows at most 5 rows.
+- Decided 2026-12-05 by Aelita: the Workbench keeps the latest `day_start` of the human in the Daily chat record. The local day ends at that `day_start` plus 24 hours. "Later today" ends there, and KanthorD writes the diary summary of the day there.
+- On a day that a daylight saving change makes 23 or 25 hours long, the day end moves by one hour.
 - A held item of an earlier day shows in the first section with its day.
 - The card posts every day. A day with no item names the next item, or how to add one.
 - A summary card follows the Today card. It is the window card of `/status from=last`.
