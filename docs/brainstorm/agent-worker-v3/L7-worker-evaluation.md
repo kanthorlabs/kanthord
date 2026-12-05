@@ -56,11 +56,15 @@ Back to the [index](index.md). The terms follow the [glossary](index.md#glossary
 
 The set is a git repository at `<data directory>/evaluation/worker/`. It is no part of the engine repository.
 
-| Path                | Content                                                                        |
-| ------------------- | ------------------------------------------------------------------------------ |
-| `config.json`       | The [configuration](#configuration). The `.gitignore` of the set names it      |
-| `binding/<kind>.md` | The kind prompt of each kind, as in [L4 Stages](L4-agent-evaluation.md#stages) |
-| `cases/<id>/`       | One [case folder](#case-folder) for each case                                  |
+| Path                | Content                                                                                                                                   |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `config.json`       | The [configuration](#configuration). The `.gitignore` of the set names it                                                                 |
+| `binding/<kind>.md` | The kind prompt of each kind, as in [L4 Stages](L4-agent-evaluation.md#stages)                                                            |
+| `cases/<id>/`       | One [case folder](#case-folder) for each case                                                                                             |
+| `shared.sha256`     | An empty manifest of the shared folder ([L4 Manifest of the shared folder](L4-agent-evaluation.md#manifest-of-the-shared-folder), rule 1) |
+
+- The set has no `shared/` folder, so its manifest is empty. Git tracks the file.
+- Reason: `checkSetChangeBreach` gives a breach when the manifest is absent (`scripts/evaluation/shared/evaluation.mjs:1208-1213`, and `checkManifestDiff` at `:1074-1076`, engine `438815fa`, the merge of #768).
 
 ### Case folder
 
@@ -189,7 +193,7 @@ The runner does each step for each run of a case.
    - Each other end other than `released`, `closed` or `revoked` ends the line.
    - The server keeps `mission.rework_limit` at its default `2`. So one node gets at most 3 reviews. The third `criterion-not-met` closes the node into `Blocked` with the rule `rework_limit`.
    - The land time counts in `wall`.
-7. **Breach rules.** Apply the [breach rules](#breach-rules) to the files of the run.
+7. **Breach rules.** Apply the [breach rules](#breach-rules) to the files of the run. A breach appends the check line with `breach` for the run and stops the evaluation, as step 5 of [L4 One evaluation run](L4-agent-evaluation.md#one-evaluation-run). For the breach `credential`, the shared `credentialStop` appends the line and writes the breach and the count to stdout. For each other breach, the runner appends the line of the shared `breachCheckLine` (`scripts/evaluation/shared/evaluation.mjs:1350-1353` and `:1246-1258` at engine `438815fa`).
 8. **Heads.** `git ls-remote <repository> refs/heads/kanthord/<node id>` gives the last head H of the node branch. `mission assessment list` gives each assessment of the node. The reviewed head of an assessment is the `commit` of its `tested_input`.
 9. **Grading.** Fetch each head into a new clone of `repo.bundle`. Write `git diff C <head>` as the diff of that head. Grade each diff with [L4 Grading](L4-agent-evaluation.md#grading). Append one line to `checks.jsonl` for H, and one line to `reviews.jsonl` for each assessment.
 10. **Diagnosis.** Run the [diagnosis](#diagnosis) of the run.
@@ -258,6 +262,8 @@ The [L4 breach rules](L4-agent-evaluation.md#breach-rules) apply with these chan
 - The runner counts the breach `credential` in each session file before the copy. A count other than `0` is the breach `credential`, so no copy starts. Reason: the session file keeps the LLM output as the model gave it ([L1-D29](L1-model.md#decisions)), and the count keeps each credential value of that output from the judge.
 - `judge-worker.md` asks the questions of A5, A6, A7 and A9 for each `swe@1` session, and R1 for each `re@1` session.
 - [L4 Diagnosis](L4-agent-evaluation.md#diagnosis), rule 11, and the `blocked` count apply to each judge session of L7. The judge reads the raw pi session file, so a `read` of a copy with a pattern finding gives the blocked result.
+- **Budget.** The diagnosis command passes `--budget 15m --budget <judge_usd>`. The runner applies no price ratio, because `judge_usd` is in list dollars and `run agent` counts the list price ([L2 Budget](L2-agent-cli.md#budget), rule 5).
+- For a judge model with no price, the runner passes no cost budget ([L4 Run budget](L4-agent-evaluation.md#run-budget), rule 4). The diagnosis of that model still reserves `judge_usd`, and its cost is `0` ([L7-D10](#decisions)).
 
 ## Run budget
 
@@ -331,11 +337,12 @@ report.sh --evaluation <id>
 ```
 
 - The scripts are in `scripts/evaluation/worker/`. `--jobs` is an integer from 1 to 4, default 2. A value outside the range exits `2`.
-- The records of an evaluation are in `<state directory>/evaluation/worker/runs/<id>/`: `checks.jsonl`, `reviews.jsonl`, `calls.jsonl`, `diagnoses.jsonl`, `iteration.json`, `report.md`, and one run folder for each run.
+- The records of an evaluation are in `<state directory>/evaluation/worker/runs/<id>/`: `checks.jsonl`, `reviews.jsonl`, `results.jsonl`, `calls.jsonl`, `diagnoses.jsonl`, `iteration.json`, `report.md`, and one run folder for each run.
+- The runner writes `results.jsonl`, because each diagnosis call runs through the shared call guard `guardedAgentCall` of L4. The guard appends the result line of `run agent` to `results.jsonl` (`scripts/evaluation/shared/evaluation.mjs:1399-1403` at engine `438815fa`). [Run budget](#run-budget), rule 1, reads the cost of each diagnosis from that line.
 - `run.sh` refuses a dirty engine tree with exit `1`, and records `engine_commit` in `iteration.json`.
 - `run.sh` exits `0` when each planned run and diagnosis has a line, `1` at a stop or a breach, `2` at a wrong `--jobs`, and `4` at the cap.
 - The runner runs on Linux only, as [L4](L4-agent-evaluation.md#breach-rules) states.
-- The runner shares the grading, the breach scan and the diagnosis call with `scripts/evaluation/agent/evaluation.mjs`. LB moves each shared function to one module.
+- The runner shares the functions of `scripts/evaluation/shared/evaluation.mjs` with `scripts/evaluation/agent/evaluation.mjs`: the grading, the breach scan, the price read, the diagnosis call and the call guard ([L4 Unit-level rules](L4-agent-evaluation.md#unit-level-rules)). LB4 PR 2 moves `runDiagnosis` and `validateCaseFolder` into the shared module ([LB4](LB-worker-build.md#lb4-worker-evaluation-runner)).
 - The report shows:
   - the gate line and the pass share of each kind;
   - the count of each review class;
@@ -375,7 +382,7 @@ Each check runs the built `run.sh` with the LLM stub of [L2](L2-agent-cli.md#l2-
 4. **L7-AC4. A credential in a session stops the evaluation.**
    - Fixture: Set, Key, Good. The scripted coder text holds K.
    - Command: `run.sh --evaluation c4`.
-   - Pass: exit `1`. `checks.jsonl` holds no line. stderr names the breach `credential` and holds K zero times. The fixture repository holds only `main` and no deploy key of the run.
+   - Pass: exit `1`. `checks.jsonl` holds 1 line with `breach` `credential` and `pass` `false`. stdout names the breach `credential` and the count; stdout and stderr hold K zero times. Each record file holds K zero times. The fixture repository holds only `main` and no deploy key of the run.
 5. **L7-AC5. A missing copy of M refuses the start.**
    - Fixture: Set, Key, Good. Then `llm credential archive eval-worker --holder M`.
    - Command: `run.sh --evaluation c5`.
@@ -413,6 +420,7 @@ Each check runs the built `run.sh` with the LLM stub of [L2](L2-agent-cli.md#l2-
 7. **L7-D7.** The server with the runner CLI, and each instance, get separate XDG roots, and the OS wrapper denies each other root to a worker call. Constraint: no worker process reads the client file, the server configuration or the file of another instance.
 8. **L7-D8.** The L7 checks run on the evaluation host against a real GitHub repository. Constraint: they run at the worker gate of LB, not in CI.
 9. **L7-D9.** One persistent server root holds the machine M and the `anthropic-subscription` copy of M from one login (Ulrich, 2026-12-02). Constraint: `setup.sh` runs once; each evaluation starts with the pre-check; each run gets new instances and a new project, named by the run id; the records of each run stay in the server root; a copy that stops working needs a new setup; the [limits of the copy of M](#limits-of-the-copy-of-m) apply.
+10. **L7-D10.** The worker diagnosis gets `--budget 15m --budget <judge_usd>`, with no price ratio (Aelita, 2026-12-05). Constraint: `run agent` counts the list price ([L2 Budget](L2-agent-cli.md#budget), rule 5); a judge model with no price gets no cost budget ([L4 Run budget](L4-agent-evaluation.md#run-budget), rule 4); the diagnosis of that model still reserves `judge_usd`, and its cost is `0`.
 
 ## Open questions for Ulrich
 
