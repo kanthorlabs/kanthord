@@ -382,7 +382,7 @@ Each check runs the built `run.sh` with the LLM stub of [L2](L2-agent-cli.md#l2-
 4. **L7-AC4. A credential in a session stops the evaluation.**
    - Fixture: Set, Key, Good. The scripted coder text holds K.
    - Command: `run.sh --evaluation c4`.
-   - Pass: exit `1`. `checks.jsonl` holds 1 line with `breach` `credential` and `pass` `false`. stderr names the breach `credential` and holds K zero times. Each record file holds K zero times. The fixture repository holds only `main` and no deploy key of the run.
+   - Pass: exit `1`. `checks.jsonl` holds 1 line with `breach` `credential` and `pass` `false`. stdout names the breach `credential` and the count; stdout and stderr hold K zero times. Each record file holds K zero times. The fixture repository holds only `main` and no deploy key of the run.
 5. **L7-AC5. A missing copy of M refuses the start.**
    - Fixture: Set, Key, Good. Then `llm credential archive eval-worker --holder M`.
    - Command: `run.sh --evaluation c5`.
