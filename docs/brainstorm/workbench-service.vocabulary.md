@@ -16,6 +16,42 @@ In that session, `swe@1` pulls "Add password reset", a dependency of "Account re
 
 ## run
 
-The work of the agent on one human message of a workbench session.
+The work of the agent on one message of a workbench session.
 The term names no closed set.
 Ulrich writes "List the open dependencies of Account recovery". The run of `swe@1` on that message holds 3 turns of pi and ends with the list.
+
+## chat
+
+The view of a set of workbench sessions under one chat record: Daily, a project chat or a feature chat.
+The kinds form a closed set: `daily`, `project` and `feature`.
+Ulrich opens Daily and asks Yumi where Passkey sign-in stands. Later he opens Acme Platform › Plan · Passkey sign-in, and Jeremy answers there.
+
+## call
+
+The start of one new workbench session of a target agent with one request. The human calls with `@`. An agent calls through a chat tool, and the call waits for a human approval.
+The term names no closed set.
+In Daily, Ulrich picks RE, `re@1`, with `@` and asks it to judge the criterion of "Backfill credential ids". The result posts to Daily.
+
+## call chain
+
+A session, its caller, the caller of that caller, and so on, up to a session with no caller session.
+The term names no closed set.
+Yumi calls `re@1`. The `re@1` session asks to call `re@1` again, and KanthorD refuses it, because `re@1` is in its call chain.
+
+## Needs you
+
+The list of each item that waits for a decision of one human. An approval of a chat session and a schedule proposal are items of it.
+The term names no closed set.
+Yumi asks to call `re@1`. The approval shows in Needs you of Ulrich, and a decision in one place closes it in each place.
+
+## lens
+
+The view of every message and tool step of one called session. A human replies in it as in the session.
+The term names no closed set.
+Ulrich opens the lens of the `re@1` session that Yumi called, and reads each tool step.
+
+## schedule item
+
+One entry of the schedule of one human: a reminder, a status, or a timed act.
+The kinds per layer form a closed set: Reminder (L1), Status (L2), and the pause or the resume of a project or a node (L4).
+Ulrich types `/schedule every weekday 08:30 status Acme Mobile` in Daily. Each weekday, the Today card shows the state of Acme Mobile.

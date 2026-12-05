@@ -73,7 +73,7 @@ Every operation has `human` access.
 ## Session files
 
 - pi stores the session files of an agent under `pi/sessions/workbench/<agent name>/` of the state directory.
-- pi writes a session file after the first assistant message. The list omits a session until its first reply.
+- pi writes a session file at the first user or assistant message. The list omits a session until then.
 - A resumed session answers its stored configuration through `get` without validation, so the human sees and repairs a configuration that became invalid. A message and a configure validate it.
 
 ## Error codes
@@ -88,3 +88,94 @@ Every operation has `human` access.
 | 403   | `workbench.authorization.refused`         | The Workbench Service refuses the credential release of the session.   |
 | local | `workbench.lifecycle.stopped`             | A stopped service starts again.                                        |
 | 404   | `agent.catalog.not_found`                 | The agent name of a create or a list is absent from the agent catalog. |
+
+## Chats
+
+Added 2026-12-05 for [Chats](workbench-service.md#chats) and [Agent calls](workbench-service.md#agent-calls). No part of this section is built.
+
+- The chat record `workbench_chat` holds `chat_id` (`chat_<ulid>`) and `kind` (`daily`, `project` or `feature`). It adds `human` for a Daily chat, `project_id` for a project chat and a feature chat, and `slug` and `display_name` for a feature chat. Readers: the post target of the schedule, the `/status` scope, the feature node set, the chat header and the outside check.
+- The record `workbench_chat_session` holds `session_id`, `chat_id`, `kind` (`chat_agent` or `called`), `caller_session_id` and `created_at`. `caller_session_id` is null for a chat agent session and for a `@` call. Readers: the tool set by kind, the strip, the result post, the call chain hook and the diary.
+- `workbench.daily.open` creates the Daily chat record and its first Yumi session with the `default_configuration` of the enablement of the agent, when the human holds none. It answers the `chat_id`.
+- `workbench.chat.open { project_id }` creates the project chat record and its first Jeremy session with the `default_configuration` of the enablement of the agent, when the project holds none. It answers the `chat_id`. An unknown `project_id` answers 404 `project.project.not_found`.
+- A fresh context creates a session of Yumi with the `default_configuration` of the enablement of the agent. Its pi `parentSession` is the session file of the previous chat agent session.
+- pi writes no file for a session with no user or assistant message. A result posts into the previous chat agent session until the new one holds a user message. A post into a first chat agent session stays in memory until its first user message. After a restart, `workbench.daily.open` posts the Today card again.
+- `workbench.chat.handoff { chat_id, agent_name, request, attachments }` creates a session with the `default_configuration` of the enablement of the agent. It writes the record, posts `kanthord.chat.handoff` into the newest chat agent session and sends the request.
+- The settle step of a called run posts `kanthord.chat.result` with the end state `completed`, `stopped` or `failed`. The entry goes into the caller session, and into the newest chat agent session when the caller is a called session.
+- `workbench.chat.events { chat_id, version? }` is a `wait` operation. For each session of the chat, it answers `agent_name`, `kind`, `run_active`, `run_started_at` and `pending_approval` with `input`.
+- At L2, the answer adds `context_usage`, `compacting`, `compaction_error`, `compaction_count` and `last_compaction_at`.
+- `context_usage` comes from `getContextUsage()`. It is null while no agent is open and while pi answers `tokens: null` after a compaction. Before the first assistant usage, it holds the pi estimate.
+- `compacting` comes from `isCompacting`. `compaction_error` keeps the last `compaction_end.errorMessage` until the next compaction succeeds.
+- A card post calls `AgentSession.sendCustomMessage(card, { triggerTurn: false })` with no `deliverAs` while the agent is open. Else it calls `SessionManager.appendCustomMessageEntry` on the manager of that session.
+- No post uses `deliverAs: "nextTurn"`, because pi then holds the message in memory until the next prompt.
+- Approval cards never enter a session file. A past day renders the receipt from the tool call and the tool result entries of the session that asked.
+- At L3, the Workbench builds two chat tools for each chat session: `workbench--chat--handoff { agent_name, request, attachments }`, a mutation, and `workbench--chat--result { session_id }`, a read.
+- A `tool_call` hook before `toolApproval` checks the call chain and the call target. pi stops at the first block, so a refused call shows no approval card and no Needs you row.
+- The chain refusal reads "KanthorD refused the call: <agent> is already in this call chain. An agent cannot call an agent of its own call chain."
+- The target refusal reads "KanthorD refused the call: <agent> is not a call target in this chat."
+- The read refusal reads "KanthorD refused the read: this session did not call <session_id>."
+- `workbench.session.approve` passes to the decided call the identity of the human who approves. The first run of a called session runs under that identity. A schedule item stores it as `human`.
+- The first message of a session that an agent called starts with the line "Request from <caller agent name>. A human approved it at <time>."
+
+### Acceptance checks of the calls
+
+Run `kanthord serve server` with a real file system, real git and an LLM stub on loopback. Fixture: call `workbench.daily.open`. Send one human message with `workbench.session.message` to the Yumi session that `workbench.chat.events` lists.
+
+1. L1: call `workbench.chat.handoff` with `agent_name: "re@1"`. Pass: one `re@1` session exists. The Daily file holds one `kanthord.chat.handoff` entry and, after the run, one `kanthord.chat.result` entry.
+2. L1: the stub records the next Yumi request after a result. Pass: its messages hold the result `content` and never the result text.
+3. L1: the stub makes `re@1` call a mutation tool. Pass: `workbench.chat.events` answers one `pending_approval` with `input`, and an approval runs the operation once.
+4. L1: abort the `re@1` session. Pass: the Yumi run stays active.
+5. L1: the stub asks for the tool list of each session. Pass: the `re@1` list holds no `workbench--*` tool, and the Yumi list holds no `workbench.*` mutation tool.
+6. L3: the stub makes the Yumi session call `workbench--chat--handoff` for `re@1`. Pass: one `pending_approval` holds the request, and no `re@1` session exists. After the approval, one `re@1` session exists with `caller_session_id` set to the Yumi session.
+7. L3: the stub makes the called `re@1` session call `workbench--chat--handoff` for `re@1`. Pass: no `pending_approval`, the tool result equals the chain refusal, and the session count stays the same.
+8. L3: the stub makes a called session call `workbench--chat--result` with a session that it did not call. Pass: the tool result equals the read refusal. With its own callee, the tool result holds the result text.
+
+Unit tests: the chain rule, its refusal texts and the `project.project.not_found` refusal of `workbench.chat.open` (Workbench chat module); the tool set by session kind (`src/workbench/tools.test.ts`).
+
+## Commands
+
+Added 2026-12-05 for [Commands](workbench-service.md#commands). No part of this section is built.
+
+- A chat session calls `prompt` with `expandPromptTemplates: true`. The resource loader keeps `noPromptTemplates` and `noSkills`, so only extension commands dispatch.
+- A KanthorD extension factory registers each command with `pi.registerCommand`, beside the guards. A feature chat registers no `/plan`.
+- A `pi.on("input")` handler answers `handled` for a text that matches `^/[a-z][a-z0-9-]*(\s|$)` with no registered command, and it posts the notice. In a feature chat, it answers `/plan` with "/plan works in Daily only."
+- The handler posts its card with `pi.sendMessage` and `triggerTurn: false`.
+- `workbench.session.command.list` answers the command table of the KanthorD extension factory for the kind of the chat. `workbench.session.command.complete` calls `getArgumentCompletions(prefix)` and answers at most 8 rows of `{ value, label, description }`.
+- `/status` reads `project.list`, `project.get`, `mission.get`, `mission.node.list`, `mission.node.get`, `scheduler.queue.list`, `scheduler.execution.list`, `agent.get`, `agent.cooldown.list`, `worker.instance.list` and `worker.instance.get`.
+- The window of `from=` reads `tracking.timeline.list` with `--project`, `--from` and `--depth 2` for the node ends. It filters each span by its own time.
+- It reads `tracking.trace.list` for the act traces, and `tracking.text.get` of `<root_span_id>:reason` for each reason. A decision label comes from the root operation and `kanthord.node.state.to`.
+- The handler reads the user messages through `ctx.sessionManager`. A command writes no user message, so `from=last` starts at the last typed message. With no typed message in the session, it starts at the session start.
+
+## Schedule
+
+Added 2026-12-05 for [Schedule](workbench-service.md#schedule). No part of this section is built.
+
+- The record `workbench_schedule_item` grows per layer:
+  - L1: `id` (`schedule_item_<ulid>`), `human`, `zone` (IANA), `kind`, `text` (1 to 500 characters), `due_at` (UTC ms), `source_chat` (a chat identity), `created_at`, `state` and `result: { code, at }`.
+  - L2: `target` (`{ project_id }`, `{ project_id, feature }` or `{ node_id }`), `repeat` (null or a cron pattern) and `last: { due_at, code, open }`.
+  - L4: `act`, `act_input: { expected_state, expected_attempt, target, reason }`, the identity that L4 rules, and `state` and `attempt` in `result` from the details of `mission.node.state_conflict`.
+- Readers: `zone` of the item serves the snooze rule. `created_at` serves the card meta line. `result.at` serves the receipts. `last.open` serves the late badge.
+- The states are `scheduled`, `open` and `ended` (L1), and `off` (L2). `open` means that the item fired and waits for the human.
+- The result codes are `done`, `canceled` and `changed` (L1), `posted` (L2), and `ran`, `not_run.<engine code>` and `missed` (L4).
+- The operations are `workbench.schedule_item.list` with an optional chat filter, `.create`, `.update`, `.cancel`, `.done` and `.snooze` (L1); `.turn_off` and `.turn_on` (L2); `.run_now` (L4).
+- `workbench.daily.open { zone }` posts the Today card once per local date, then answers. It reads each held Status target under the identity of the caller.
+- One grammar parser of the schedule module serves the command handler and `update`. A hardened cron library parses each cron pattern and computes each next run. The module holds no cron parser of its own.
+- The dashboard sends the IANA zone of the browser with `workbench.daily.open` and with each message. The message body is `{ text, zone? }`. The Workbench keeps the latest zone of each human in the record `workbench_human_zone` (`human`, `zone`). Readers: `create`, the `<when>` of `/schedule`, `from=` of `/status` and the local date of the Today card. `create` copies the latest zone of the human into the item.
+- Only `workbench.daily.open` and `workbench.session.message` take `zone`. No workbench session holds a tool of `workbench.daily.open`, and the tool of `workbench.session.message` takes no `zone`.
+- The timer holds one wait for the earliest `due_at` of a `scheduled` item. Each wait lasts at most 24 h, and each write arms the wait again.
+- At start, each `scheduled` item with a past `due_at` fires late. A late act moves to `open` with `missed`. A repeat item that missed more than one run posts once, then computes its next run from now.
+- A post uses the card post of [Chats](#chats) with `customType` `kanthord.schedule`. `content` holds the kind, the time, the state and the counts. `details` holds the text, the names and the identities.
+- Snooze moves an item before 14:00 to 14:00 of that day, else to 09:00 of the next day, in the zone of the item.
+- Edit calls `update` with the text after `/schedule` and sends no message.
+- The L3 agent tool `workbench--schedule_item--create` comes from `workbench.schedule_item.create`. It is the only schedule tool of a model, and the approval holds each call.
+
+### Acceptance checks of L1
+
+Run `kanthord serve server` with a real file system and an LLM stub on loopback. Fixture: call `workbench.daily.open` with the zone `Asia/Ho_Chi_Minh`. Send one human message with `workbench.session.message` to the Yumi session that `workbench.chat.events` lists.
+
+1. Send `workbench.session.message` with `/schedule +1m Call Hoa` and the zone `Asia/Ho_Chi_Minh`. Pass: `workbench.schedule_item.list` answers one `scheduled` item, one `kanthord.schedule` entry exists, and the stub gets 0 requests.
+2. Wait 70 s. Pass: the item is `open`, a second entry has `details.state` `open`, its `content` holds no "Call Hoa", and the stub gets 0 requests.
+3. Create an item due in 1 min. Stop the server, wait 70 s and start it. Pass: the post holds `details.late: true` and `details.due_at`.
+4. With an item that fired before the first open of the day, call `workbench.daily.open`. Pass: the first new entry is the Today card, and it lists the item. A second call posts nothing, and the stub gets 0 requests.
+5. Cancel one item. Pass: `/schedule` omits it, and the timer posts nothing at its time.
+
+Unit tests of the Workbench schedule module: the next future instant, the refusals of `25:00` and `+0m`, the date form and the cron shortcuts. Also: the one-number minute field, the 30-day refusal, the snooze rule, the daylight saving rules, the 500-character limit and the keyword refusal.

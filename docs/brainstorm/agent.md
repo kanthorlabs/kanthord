@@ -35,6 +35,17 @@ It holds the agent catalog, the agent configuration, the runtime of a native age
 - A human selects those values through the [agent configuration](#agent-configuration).
 - A human reads the declaration and the enablement of every agent in the catalog. That read changes no configuration.
 
+### Chat agents
+
+Ruled 2026-12-05 by Ulrich: the main agent of Daily is Yumi, `ops@1`, and the catalog gets no `daily@1`. Aelita read Jeremy, `plan@1`, as the agent that plans, on the same day.
+
+- A chat agent is the agent of the chat agent session of a [chat](workbench-service.md#chats).
+- Yumi, `ops@1`, is the chat agent of Daily. Jeremy, `plan@1`, is the chat agent of each project chat and each feature chat.
+- The catalog of the branch `feature/workbench-v2` declares both, in `src/agent/catalog.ts`: the display name, no built-in tool and operation tools only.
+- Both agents reach `main` with the rebase of that branch onto `main`. Until then, a workbench session opens `swe@1` and `re@1` only.
+- A chat agent is no target of an [agent call](workbench-service.md#agent-calls).
+- The chat shows the display name of the declaration of each agent.
+
 ## Agent configuration
 
 - The component owns [agent enablement](agent.vocabulary.md#agent-enablement), [agent provider](agent.vocabulary.md#agent-provider) and [default configuration](agent.vocabulary.md#default-configuration).

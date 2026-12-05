@@ -12,7 +12,7 @@ It describes no mechanism of another service.
 
 ## Boundary
 
-- Every action of the Workbench Service comes from a human.
+- Every action of the Workbench Service comes from a human. It comes at the request of that human, at a time that the human approved, or through an agent call that the human approved. Changed 2026-12-05 for the [schedule](#schedule) and the [agent calls](#agent-calls).
 - The Workbench Service is a consumer of the [Agent component](agent.md).
 - The Workbench Service owns no worker, no registration and no claim.
 
@@ -26,7 +26,7 @@ It describes no mechanism of another service.
 - The chat shows the resource names of a `gateway--healthcheck` result with each segment decoded. Two names that decode to one label stay encoded.
 - The chat header copies the pi command that continues the session outside kanthord. That pi uses its own login, its own prompt and its own tools, and a write from both sides forks the session.
 - While a run is active and no text streams, the chat shows that the agent works, with the seconds since the run started. The draft stays editable, and Stop takes the place of Send until the run ends.
-- Every action of a workbench session comes from its human.
+- Every action of a workbench session comes from a human under the rule of the [boundary](#boundary). A called session acts for the human who sent its `@` call or approved its agent call.
 - A human picks one agent of the catalog and starts a workbench session with that agent.
 - A workbench session belongs to one agent and to no project.
 - One workbench session can act on several projects.
@@ -47,6 +47,7 @@ It describes no mechanism of another service.
 - The system prompt of a workbench session composes the [KanthorD prompt](agent.md#prompt-composer) of its agent: `base.md`, the Role of the agent and `workbench.md`. The framing of the Workbench closes it.
 - A workbench session reads no Repository prompt, no Binding prompt, no instruction file of the workbench directory and no file of a home directory.
 - A workbench session takes no work prompt. Each human message is a message of the session.
+- The first message of a session that an agent called is the request of that agent. One KanthorD line before it names the caller and the approval time. That request is external text ([Untrusted text](architecture.md#untrusted-text)).
 - The Workbench Service owns `workbench.md`. It states that a human reads every reply.
 - `workbench.md` adds the conduct for a human interlocutor, and it revokes no obligation of `base.md` or of the Role.
 - The precedence from the highest is the framing, `workbench.md`, the Role and the Standard. A later message governs an earlier one.
@@ -58,15 +59,155 @@ It describes no mechanism of another service.
 - It also holds one tool for each `human` operation of the server. The tool invokes the operation under the human identity of the run.
 - The owning service authorizes each call.
 - A workbench session holds no tool of an operation that carries secret material.
+- No workbench session holds the tool of `workbench.session.approve`. Decided 2026-12-05 by Aelita: an agent never decides the approval of another call.
+- In a [chat](#chats), the kind of the session limits its tools further ([Agent calls](#agent-calls)).
+- No workbench session holds a tool of a `workbench.chat.*`, `workbench.daily.*` or `workbench.schedule_item.*` operation. The Workbench builds the two chat tools and `workbench--schedule_item--create` for chat sessions only.
 - A tool of a mutation operation runs only after the human approves that call.
 - A tool of a read operation and a built-in tool run without an approval.
 - A rejected call reaches the agent as a blocked call.
 
 ## Operations
 
-- A human sends each message through its own request.
-- A [run](workbench-service.vocabulary.md#run) is the work of the agent on one human message.
+- A human sends each message through its own request. The Workbench sends the first message of an agent call.
+- A [run](workbench-service.vocabulary.md#run) is the work of the agent on one message.
 - A client reads the entries and the state of the active run of a session through a long poll. A workbench session uses no `stream` operation.
 - A session holds one run at a time.
 - The end of a long poll stops no run.
 - A client that misses events reads the completed runs of the session.
+
+## Chats
+
+Ruled 2026-12-05 by Ulrich: Daily, a project chat and a feature chat each hold several agents. Aelita decided the other rules of this section on the same day.
+
+- A [chat](workbench-service.vocabulary.md#chat) is the view of a set of workbench sessions under one chat record. The kinds are Daily, a project chat and a feature chat.
+- Each human holds one Daily chat. A project chat belongs to one project. Each project holds one project chat. A feature chat belongs to one [feature](#feature-chats) of one project.
+- The chat record holds the project of a project chat and of a feature chat. A workbench session still belongs to no project.
+- A chat holds one chat agent session at a time and the sessions of its [calls](#agent-calls).
+- The chat agent of Daily is Yumi, `ops@1`. The chat agent of a project chat and of a feature chat is Jeremy, `plan@1` ([Chat agents](agent.md#chat-agents)).
+- A fresh context applies to Daily only. It starts a new chat agent session that links the old session as its pi parent session, so the chat keeps each message.
+- pi compacts the context of each session by itself. KanthorD sets no compaction value and starts no compaction on a timer.
+- Model output carries the display name of its agent. A card that no model wrote carries "KanthorD" and the footer "No model turn".
+- The `content` of a card that enters a session holds only KanthorD text, identities, states, counts and times. Names, quotes and model text go into `details`, which the model never reads.
+- Card and receipt text never shows the word "mission", the word "claim" or an operation name. A receipt reads `<Result> · <time>`.
+- An approval card shows the act in words, and it renders live from the chat state. A decided card keeps its receipt at its place in the chat.
+- Each approval of a chat session is an item of Needs you. A decision in one place closes the item in each place. The other place names where the human decided.
+- The header strip shows the chat agent and each called session that works, waits for the human or compacts. Each item opens a popover with the model, the effort, the state and the context size of that session.
+- A lens shows every message and tool step of one called session. A lens reply is a message of that session, and the lens composer takes no command.
+- In Daily, `@` also hands a request off to a project chat or a feature chat. Daily keeps a summary of that chat from its state, never its text.
+
+## Agent calls
+
+Ruled 2026-12-05 by Ulrich: in each chat, the human or an agent calls another agent. Aelita decided the other rules of this section on the same day.
+
+- A [call](workbench-service.vocabulary.md#call) starts one new workbench session of the target agent with one request.
+- The human calls with `@`. An agent calls through the chat tool `workbench--chat--handoff`.
+- The call of an agent waits for a human approval. The approval card shows the target, the request in quotes and each attachment.
+- A called session runs under the human identity of the human who approved the call. A `@` call runs under the human who sent it.
+- An attachment names a KanthorD record: a node, its criterion, a feature or an inbox item. It never names a transcript or a session.
+- A called agent reads each attachment with its own read tools. It never reads the transcript of its caller or of the chat.
+- A session cannot call an agent that has a session in its [call chain](workbench-service.vocabulary.md#call-chain). A refused call shows no approval card, and the caller reads the refusal as its tool result.
+- The call targets are the enabled agents that a workbench session opens, less the chat agents. `swe@1` is no call target until audit item B1 and [L3-D38](agent-worker-v3/L3-agent.md#decisions) land.
+- The result of a call posts to the caller and to the chat. Its `content` holds the agent, the session identity, the end state and the time. Its `details` holds the result text.
+- A caller reads the result text only through the chat tool `workbench--chat--result`, and only for a session that it called. The chat agent also reads the result of a `@` call of its chat.
+- A result starts no run. The human continues the caller from the composer, or a called session from its lens.
+- A stop of one session stops no other session. A called session keeps its run when its caller stops.
+- A chat agent session holds `workbench.session.list`, the two chat tools and `workbench--schedule_item--create`, and no other `workbench.*` tool. A called session holds no `workbench.*` tool except the two chat tools.
+- No chat session holds a tool of `workbench.session.create`, `workbench.session.message`, `workbench.session.abort` or `workbench.session.configure`.
+- A chat tool takes the chat and the caller from its session, never from the model input.
+
+## Feature chats
+
+Ruled 2026-12-05 by Ulrich, items B1 and B2 of the review of the slash commands. Aelita decided the `/plan` rules on the same day.
+
+- The UI names the engine project and its one mission "project". A feature is one feature chat and its node set in the mission of one project.
+- The feature key is the plan file name prefix `<feature-slug>--`. A node belongs to the feature of its prefix, and a node with no known prefix shows in "Other nodes" of its project.
+- The chat record of a feature chat holds the project, the slug and the display name.
+- Apply builds the import from the `mission.export` of the project. It replaces the entries with the prefix of the feature by the draft and keeps each other entry.
+- Apply previews that import at the `mission_version` of the export. The card names each create, update and retirement.
+- Apply is off when a change names a node outside the prefix of the feature.
+- A version conflict or a retirement mismatch reads the export again and previews again.
+- A follow-up node keeps the prefix of its terminal node ([The follow-up proposal](mission-service.impl.md#the-follow-up-proposal)).
+- `/plan <project> <request>` works in Daily only. It creates the chat record and a session of Jeremy, and it sends the request as the first message.
+- The project of `/plan` is the longest display name or slug that starts the arguments at a word boundary, with case ignored.
+- The name drops "a", "an" and "the". It ends before the first "from", "for", "to", "on", "in", "with", "as", "by" or "and" after its first word. It keeps at most 3 words.
+- The slug is the name in lower case, with each run of other characters as one hyphen.
+- `/plan` refuses a slug that a feature chat of the project holds, or that the prefix of a node that is not retired holds.
+- `/plan` attaches nothing. Jeremy asks for each resource that the request names.
+
+## Commands
+
+Ruled 2026-12-05 by Ulrich: `/since` merges into `/status`, and `/remind` becomes `/schedule`. Aelita decided the other rules of this section on the same day.
+
+- A command runs with no model turn. It gives an exact answer from engine reads, or it does one exact chat act.
+- A question that needs judgment stays plain text. An engine act stays a button or an approved tool call.
+- Each command is a pi extension command. An unknown command gets a notice and never reaches the model.
+- The handler calls human read operations under the identity of the human. Its card enters the session with no model turn.
+- The menu lists only the commands that work. The dashboard sends no command while a run of its session is active.
+- The commands are `/status [target] [from=<when>]`, `/plan <project> <request>` and `/schedule [<when> <what>]`.
+- `/status` works in each chat, and only its scope differs. In Daily, the scope is every project.
+- In a project chat, the default target of `/status` is the project of the chat. In a feature chat, it is the feature of the chat.
+- A target outside the scope of the chat answers that it is outside, and it names Daily.
+- `/status` resolves its target in this order: project display name or slug, feature name, plan file name, node name, node identity. Two matches post a choice card.
+- With no `from=`, `/status` shows the state now and why work waits. With `from=`, it shows what changed since that time.
+- `from=` goes last. It resolves to the most recent past instant in the zone of the human. `from=last` names the last message that the human typed in the chat.
+- A change count counts distinct nodes. A node end is a move to `Completed`, `Discarded`, `Blocked`, `Paused`, `External.Requested` or `External.Failed` inside the window.
+- A decision shows its act, its node and its reason. The card shows at most 10 decisions and points to the diary for earlier days.
+- A cooldown line shows only when every chain entry of an agent that a worker binding of the project names cools.
+- KanthorD offers no `/needs`, `/report`, `/compact`, `/clear` or `/new`, and no command that acts on a node.
+
+## Schedule
+
+Ruled 2026-12-05 by Ulrich: one schedule capability with three surfaces, the slash command, the agent tool and the MCP tool. Ulrich also ruled the Schedule page, the chat scope, the cron repeat and the separate Ongoing and Completed lists. Aelita decided the other rules of this section on the same day.
+
+- The Workbench Service owns the [schedule item](workbench-service.vocabulary.md#schedule-item). Each item belongs to one human.
+- The three surfaces are the command `/schedule`, the agent tool `workbench--schedule_item--create` and an MCP tool.
+- A human creates an item in a chat with `/schedule`, or with the approval of a call of the agent tool. At L5, a human approval of a proposal in Daily also creates an item. The Schedule page creates no item.
+- An item that a project chat or a feature chat creates carries that chat. That chat lists only its own items, and each card of the item links to it.
+- Daily lists every item of the human. Each post of an item goes to the newest Daily session of that human.
+- The store is the truth. A session entry is a display copy, and the lists, the Today card and the Schedule page read the store.
+- The layers are L1 Reminder and the Today card, L2 Status and repeat, L3 the agent tool, L4 timed acts, L5 the MCP tool. The build order is L1, L2, L3.
+- L4 holds the pause and the resume of a project and of a node. L4 starts after Ulrich rules the identity that runs a timed act.
+- L5 waits for an MCP server of KanthorD ([The MCP surface](#the-mcp-surface)).
+- A one-shot `<when>` resolves to the next future instant in the zone of the human. A bare clock earlier than now means tomorrow, and a day with no clock means 09:00.
+- A one-shot item is at most 30 days ahead.
+- A repeat item holds a cron pattern of 5 standard fields in the zone of the human: `/schedule cron "<m> <h> <dom> <mon> <dow>" <what>`.
+- The forms `every day`, `every weekday` and `every <day>`, each with an optional clock, compile to the same cron pattern.
+- The minute field takes one number, so an item runs at most once an hour. A node act never repeats.
+- A card of a repeat item shows the pattern and its reading. Its confirm card shows the next 3 runs.
+- A clock that a daylight saving change skips moves to the first instant after it. A clock that occurs twice takes the first instant.
+- Before the first open of Daily on a local date, a fired Reminder or Status does not post. It waits for the Today card.
+- A held Status reads its target at that open, under the identity of the human who opens Daily. A Status stores no identity.
+- An item that falls due while KanthorD is stopped posts at the next start with a late mark. A late act does not run.
+- A node act needs a nonblank reason. KanthorD never retries an act.
+- In a project chat, `status` with no target means the project of the chat. In a feature chat, it means the feature of the chat. An act names its target.
+
+### Today card
+
+- At the first open of Daily on each local date, KanthorD posts the Today card before each other card.
+- Its sections are "Fired before you opened Daily", "Later today" and "Still open from earlier days", in this order. Each section shows at most 5 rows.
+- A held item of an earlier day shows in the first section with its day.
+- The card posts every day. A day with no item names the next item, or how to add one.
+- A summary card follows the Today card. It is the window card of `/status from=last`.
+
+### Schedule page
+
+- A pre-built page manages every schedule item of the human.
+- Two tabs hold two separate lists: "Ongoing · <n>" and "Completed · <n>". "Ongoing" is the default tab.
+- "Ongoing" groups its items as "Open", "Today", "Next 7 days" and "Later".
+- A repeat item with an open run shows in "Open". A turned-off item shows in "Later".
+- "Completed" lists each item that ended in the last 7 days, with its result. An older item leaves the page.
+- A chat filter above the tabs applies to both lists. Each tab count follows the filter.
+- Each Daily card of an item links to the page. Each item of a project chat or a feature chat links to its chat.
+
+### The MCP surface
+
+Ruled 2026-12-05 by Ulrich: L5 follows the KanthorD MCP design, and it waits until KanthorD has an MCP server. It accepts no credential, because KanthorD runs only on a private network and a VPN.
+
+- The surface follows the [MCP server](worker-service.impl.md#mcp-server) rules for the transport. The session rule waits for L5, because it binds a session to a client identity.
+- It holds one tool, `schedule_propose`. It holds no read of the schedule.
+- A proposal fires nothing and runs nothing. It waits in Needs you of each human. A human approval in Daily creates the item.
+- The human who approves becomes the owner and the actor of the item.
+- A proposal with no decision before its due time ends.
+- The request text, the note and the client name are external text. Each one holds at most 500 characters, loses each format character and shows in quotes.
+- At most 20 proposals wait at one time, for all callers together.
+- Before L5 starts, Ulrich confirms the [Gateway exception](gateway-service.md#the-schedule-mcp-exception) again. The path beside `/api/worker/mcp` and the rule "the one MCP server of the server" stay open until then.
