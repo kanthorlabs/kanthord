@@ -197,6 +197,8 @@ Today's schedule shows from L1 of the schedule.
 - An open schedule item shows as a Needs you row with its acts. Today's schedule lists it as one line with "in Needs you" and no act.
 - Needs you shows at most 10 rows. Today's schedule shows at most 5 rows per section.
 - Node states shows each node.
+- Decided 2026-12-06 by Aelita: each cell of Node states is a button, and the grid is one tab stop. A mouse hover of 500 ms opens the node peek, and it closes 200 ms after the pointer leaves. A click, Enter or Space opens the peek and pins it. A second click closes it. Arrow keys, Home and End move the focus between cells. Escape closes the peek and returns the focus to its cell.
+- The peek shows the state icon, the intent, the feature, the attempt, the direct dependencies and the repositories of one node, at the card time. One link reads "Open in `<feature>`" and opens the feature chat. In the feature chat of the node, the peek shows no link.
 - Ruled 2026-12-06 by Ulrich: each component of a status group shows as its own block, and each component expands and collapses. The human sees that some components are absent because of the scope.
 - A status group shows no scope line. A component that the scope leaves out does not show.
 - Each component heading holds a button that expands or collapses the component. The heading and its count stay visible. Ruled 2026-12-06 by Ulrich: all components start collapsed, and each title is short: "Schedule · `<n>`", "Needs you · `<n>`", "Nodes · `<total>`" and "Node · `<name>`". A scope link or the Needs you pill expands a collapsed component.
