@@ -1,0 +1,101 @@
+{
+  "h_status": {
+    "passes": 87,
+    "render_walk.renders": 102,
+    "render_walk.holes": 20010
+  },
+  "h_edit_due": {
+    "passes": 30,
+    "core_walk.refs": 9673,
+    "core_walk.checks": 5,
+    "template_walk.renders": 89,
+    "template_walk.refs": 84685,
+    "render_walk.renders": 5,
+    "render_walk.holes": 782,
+    "lens_walk.doms": 4,
+    "lens_walk.nodes": 679
+  },
+  "h_sender": {
+    "passes": 25,
+    "render_walk.renders": 105,
+    "render_walk.holes": 13505
+  },
+  "h_gallery": {
+    "gallery.renders": 9,
+    "gallery.holes": 14448,
+    "gallery.items": 40,
+    "gallery.live": 41,
+    "passes": 9
+  },
+  "h_main": {
+    "clicks": 369,
+    "template_walk.renders": 986,
+    "template_walk.refs": 1294829
+  },
+  "h_da": {
+    "core_walk.refs": 9451,
+    "core_walk.checks": 4
+  },
+  "h_cron": {
+    "passes": 440,
+    "template_walk.renders": 96,
+    "template_walk.refs": 78694
+  },
+  "h_tabs": {
+    "lookups": 19292,
+    "core_walk.refs": 19292,
+    "core_walk.checks": 25
+  },
+  "h_rev": {
+    "passes": 40,
+    "template_walk.renders": 85,
+    "template_walk.refs": 79781
+  },
+  "h_scope": {
+    "passes": 27,
+    "template_walk.renders": 33,
+    "template_walk.refs": 24913
+  },
+  "h_gram": {
+    "passes": 25,
+    "template_walk.renders": 79,
+    "template_walk.refs": 46094
+  },
+  "h_page": {
+    "passes": 11,
+    "template_walk.renders": 13,
+    "template_walk.refs": 10575
+  },
+  "h_more": {
+    "template_walk.renders": 40,
+    "template_walk.refs": 41140
+  },
+  "h_last": {
+    "template_walk.renders": 18,
+    "template_walk.refs": 16775
+  },
+  "h_ui": {
+    "template_walk.renders": 49,
+    "template_walk.refs": 26914
+  },
+  "h_scn": {
+    "template_walk.renders": 18,
+    "template_walk.refs": 22632,
+    "scn_checks.passes": 18
+  },
+  "lens": {
+    "passes": 20,
+    "lens_walk.doms": 344,
+    "lens_walk.nodes": 81967
+  },
+  "builderb": {
+    "clicks": 1004,
+    "renders": 2306
+  },
+  "static_changed": {},
+  "nest_fixture": {
+    "passes": 12,
+    "core_walk.refs": 13,
+    "core_walk.checks": 1
+  }
+}
