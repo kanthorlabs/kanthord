@@ -255,6 +255,7 @@ Ruled 2026-12-05 by Ulrich: one schedule capability with three surfaces, the sla
 - Each section shows at most 5 rows, then "and N more · /schedule". The title count is the sum of all items of both sections. A section with no row is omitted.
 - Decided 2026-12-05 by Aelita: the Workbench keeps the latest `day_start` of the human in the Daily chat record. The local day ends at that `day_start` plus 24 hours. Today ends there, and KanthorD writes the diary summary of the day there.
 - On a day that a daylight saving change makes 23 or 25 hours long, the day end moves by one hour.
+- Decided 2026-12-06 by Aelita: `day_start` decides the sections of the card. Local midnight decides the format of a row: a Next row after midnight and before the day end shows its day and clock.
 - A held item of an earlier day shows in "Passed" with its day.
 - The component shows every day. With no item in either section, it tells how to add one.
 
