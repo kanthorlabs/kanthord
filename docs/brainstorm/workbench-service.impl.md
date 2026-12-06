@@ -152,7 +152,6 @@ Added 2026-12-05 for [Commands](workbench-service.md#commands). No part of this 
 - `details` holds the identities, the names, the rows, the reasons and each failure code.
 - The dashboard renders a status card from `details`. It renders each text of `details` as plain text, with no markdown and no link. The live Needs you list reads `workbench.needs.list` for the default scope of the chat. Each other Needs you component reads the row state of its card-time rows from the same read.
 - The live list carries the ids `needs-<id>`. Each other Needs you component carries the ids `s<seq>-<id>`, with the entry sequence.
-- Status now sends `/status <identity>`: the project slug, the feature identity `<project slug>/<feature slug>` or the node identity. The bubble shows the label.
 - `workbench--status--get { target?, from?, components? }` answers an `AgentToolResult`. `content` holds identities, states, counts and times, and no name, title, URL, actor, reason or quote. `details` holds the component data that the dashboard renders under the agent name. The dashboard renders each text of `details` as plain text, with no markdown and no link.
 - `workbench.daily.open` posts the daily status in the place of the Today card. It reads the user messages of the chat agent sessions of the Daily chat, newest session first, for `from=`.
 - It reads the old `day_start` before it writes the new one, and it writes `daily_from`.
@@ -166,14 +165,14 @@ Run `kanthord serve server` with a real file system, real git and an LLM stub on
 
 1. Send `/status` to the Yumi session. Pass: the session file holds one new `kanthord.status` entry, and the stub gets 0 requests. `details` lists Today's schedule and Needs you, in this order.
 2. In the entry of check 1: Pass: only Needs you names node 2.
-3. Send `/status a from=<UTC instant after the pause and before the block>`. Pass: the headline counts 1 node end. `content` holds no node name.
+3. Send `/status a from=<UTC instant after the pause and before the block>`. Pass: `content` counts 1 node end. `content` holds no node name.
 4. Call `workbench.daily.open` with the next `day_start`. Pass: the first new entry is `kanthord.status`. Its `from` equals the time of the last typed message, and its `content` holds `day_start`. A second call with the same `day_start` posts nothing.
 5. Call `workbench.daily.open` with the next `day_start` again, with no typed message since check 4. Pass: `from` equals the `day_start` of check 4.
 6. Generate a token with `kanthord auth jwt generate second`, and call `workbench.daily.open` with it. Pass: the entry of that human holds no `from`.
 7. Restart the server before any user message of a new day, then call `workbench.daily.open` with the same `day_start`. Pass: the new `kanthord.status` entry holds the `from` of the post before the restart.
 8. The stub makes the Yumi session call `workbench--status--get` with target `a`. Pass: no `pending_approval`. The tool result `content` holds no node name, and its `details` lists the components of project a. The next stub request holds the tool `content`, and no node name and no inbox text.
 
-Unit tests of the Workbench status module: the component order of each scope, the one-fact rule and the row caps. Also: the failure line and the headline grammar with its singular forms. Also: the time source of "new" and the `from=` rule.
+Unit tests of the Workbench status module: the component order of each scope, the one-fact rule and the row caps. Also: the failure line and the title grammar with its singular forms. Also: the time source of "new" and the `from=` rule.
 
 ## Schedule
 

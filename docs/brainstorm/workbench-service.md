@@ -86,7 +86,7 @@ Ruled 2026-12-05 by Ulrich: Daily, a project chat and a feature chat each hold s
 - The chat agent of Daily is Yumi, `ops@1`. The chat agent of a project chat and of a feature chat is Jeremy, `plan@1` ([Chat agents](agent.md#chat-agents)).
 - A fresh context applies to Daily only. It starts a new chat agent session that links the old session as its pi parent session, so the chat keeps each message.
 - pi compacts the context of each session by itself. KanthorD sets no compaction value and starts no compaction on a timer.
-- Ruled 2026-12-06 by Ulrich: every message comes from an agent. Model output carries the display name of its agent. A card that KanthorD builds from state carries the chat agent as its sender: Yumi in Daily, Jeremy in a project chat and a feature chat. It ends with the footer "From KanthorD state at `<time>`".
+- Ruled 2026-12-06 by Ulrich: every message comes from an agent. Model output carries the display name of its agent. A card that KanthorD builds from state carries the chat agent as its sender: Yumi in Daily, Jeremy in a project chat and a feature chat. It ends with the footer "From KanthorD state at `<time>`". A status group carries no footer: its sender line holds the time.
 - On an agent session page, the called agent is the sender. A result card in Daily reads "Yumi · `<time>` · result from `<agent>`".
 - Ruled 2026-12-06 by Ulrich: the UI shows no muted text and no secondary text until Ulrich asks for it. The primary text states each fact alone. A meta line, a hint, a caption or a grey sub-line either merges into the primary text or goes.
 - The `content` of a card that enters a session holds only KanthorD text, identities, states, counts and times. Names, quotes and model text go into `details`, which the model never reads.
@@ -154,7 +154,7 @@ Ruled 2026-12-05 by Ulrich: `/since` merges into `/status`, and `/remind` become
 - `/status` resolves its target in this order: project display name or slug, feature name, plan file name, node name, node identity.
 - The first level with a match wins. Two matches inside that level post the choice card. A plan file name or a node identity reaches a node whose name equals a project or feature name.
 - A feature identity `<project slug>/<feature slug>` resolves as a feature name.
-- `/status` answers with the [status components](#status) of its scope. `from=` sets the window of the headline.
+- `/status` answers with the [status components](#status) of its scope. `from=` sets the window of the title counts.
 - `from=` goes last. The client resolves `<when>` in the local zone of the browser to the most recent past instant. It sends `from=<UTC instant>` in the command text. `from=last` names the last message that the human typed in the chat.
 - A change count counts distinct nodes. A node end is a move to `Completed`, `Discarded`, `Blocked`, `Paused`, `External.Requested` or `External.Failed` inside the window.
 - A decision shows its act, its node and its reason. The card shows at most 10 decisions and points to the diary for earlier days.
@@ -166,7 +166,7 @@ Ruled 2026-12-05 by Ulrich: `/since` merges into `/status`, and `/remind` become
 Ruled 2026-12-05 by Ulrich: the daily status is the components of `/status`, and KanthorD runs `/status` at the start of each day. A target limits the answer to the components of its scope. Ulrich also ruled the same day: an agent can answer with status components, and an open schedule item counts in Needs you. Aelita decided the other rules of this section.
 
 - A [status component](workbench-service.vocabulary.md#status-component) answers one question about one scope from engine reads.
-- One `/status` answer is one KanthorD card, the status group. It holds one headline and the components of its scope.
+- One `/status` answer is one KanthorD card, the status group. It holds one title and the components of its scope.
 - The scopes are all projects of the human, one project, one feature and one node.
 - The components are Today's schedule, Needs you, Node states and Node, in this order.
 - Ruled 2026-12-06 by Ulrich: the components Why work waits, Changes since, Running now and Projects are removed. Ulrich designs them again later.
@@ -180,8 +180,7 @@ Ruled 2026-12-05 by Ulrich: the daily status is the components of `/status`, and
 
 Today's schedule shows from L1 of the schedule.
 
-- The headline holds counts only. With `from=`, it starts with "Since `<time>`: `<n>` nodes ended and `<m>` completed."
-- It then holds the Needs you count with the new items, and the count of nodes that run now. With no `from=`, it ends with the completed count.
+- Ruled 2026-12-06 by Ulrich, from a teammate design: the title is the first line of the group, and it holds counts only. With `from=`, it reads "`<n>` need you (`<k>` new) · `<m>` run now · `<c>` completed since `<time>`". With no `from=`, it ends with "`<c>` of `<t>` completed". A node scope title names the node and its state. A group whose scope is not the default scope of the chat starts its title with the scope. The title holds the counts of the card time. The components of an agent answer get no title.
 - An item is new when its own time is at or after `from`. An item with no time source counts as not new.
 - Needs you of a project holds the approvals of the project chat and of each feature chat of the project.
 - One fact shows in one component. A node in Needs you shows only in Needs you, or in Node for a node scope.
@@ -189,14 +188,14 @@ Today's schedule shows from L1 of the schedule.
 - Needs you shows at most 10 rows. Today's schedule shows at most 5 rows per section.
 - Node states shows each node.
 - Ruled 2026-12-06 by Ulrich: each component of a status group shows as its own block, and each component expands and collapses. The human sees that some components are absent because of the scope.
-- Decided 2026-12-06 by Aelita: a scope line follows the sender line of each status group. It reads "Scope: `<scope>` · `<component names>`", and each name links to its component. A second line reads "Not in this scope: `<names>`". It names the components of the matrix that the scope leaves out. It never names Cost. A node scope names only Today's schedule and Node states, because Node shows the other components. The components of an agent answer get no scope line.
+- A status group shows no scope line. A component that the scope leaves out does not show.
 - Each component heading holds a button that expands or collapses the component. The heading and its count stay visible. Ruled 2026-12-06 by Ulrich: all components start collapsed, and each title is short: "Schedule · `<n>`", "Needs you · `<n>`", "Nodes · `<total>`" and "Node · `<name>`". A scope link or the Needs you pill expands a collapsed component.
 - An empty component shows one line under its heading. A component that fails to load shows "KanthorD could not read `<component>`: `<code>`." The other components still show.
 - A status card is a snapshot with its time. A newer `/status` does not change an older card.
-- Decided 2026-12-06 by Aelita: the live Needs you list is the Needs you component of the latest status group of the default scope. The default scope of a chat is all projects in Daily, the project in a project chat and the feature in a feature chat. The list reads the live store. The headline keeps the counts of the card time. When the live count differs from it, the heading reads "Needs you · `<n>` now".
+- Decided 2026-12-06 by Aelita: the live Needs you list is the Needs you component of the latest status group of the default scope. The default scope of a chat is all projects in Daily, the project in a project chat and the feature in a feature chat. The list reads the live store. When the live count differs from the title count, the heading reads "Needs you · `<n>` now".
 - Each other Needs you component renders its card-time rows from `details`, with the live state and the receipt of each row. A row acts while its item is open.
-- Each status card holds Status now. It sends `/status <identity>` for the same scope with no `from=`. It is off while a run of the session is active.
-- A fired Status schedule item posts the status group of its target at once. Its sender line reads "`<chat agent>` · `<time>` · scheduled status · `<target>`".
+- A status group holds no footer and no Status now. For a newer status, the human types `/status`.
+- A fired Status schedule item posts the status group of its target at once. Its sender line reads "`<chat agent>` · `<time>`".
 - A chat agent can answer with status components through `workbench--status--get`. The components show under the agent name, with the footer "From KanthorD state at `<time>`".
 - The default scope of `workbench--status--get` is the scope of the chat, and a target outside it gets the outside answer. It is a read, so it runs with no approval.
 - The model writes no number into a component. The tool result `content` follows the card rule of [Chats](#chats).
@@ -206,12 +205,12 @@ Today's schedule shows from L1 of the schedule.
 - At the first open of Daily on each local day, KanthorD posts the [daily status](workbench-service.vocabulary.md#daily-status) before each other card. It is the status group of all projects.
 - Its `from=` is the last message that the human typed in Daily. When that message is older than the previous `day_start`, `from=` is the previous `day_start`.
 - With no previous `day_start`, the daily status has no `from=`.
-- The daily status shows no command bubble. Its sender line reads "Yumi · `<time>` · daily status".
+- The daily status shows no command bubble. Its sender line reads "Yumi · `<time>`".
 - The daily status reads under the identity of the human who opens Daily.
-- Decided 2026-12-06 by Aelita: Today's schedule, the [Today card](#today-card), comes first, above the headline. The headline sums up the components below it.
-- A typed `/status` in Daily keeps the headline first, then Today's schedule as its first component.
+- Decided 2026-12-06 by Aelita: Today's schedule, the [Today card](#today-card), is the first component, under the title. The title sums up the components below it.
+- A typed `/status` in Daily has the same order.
 - A Status item that fired before the open posts its status group after the daily status. Its Today's schedule row reads "posted below".
-- A past day shows each status group with its headline only. Show components opens the group. A past day shows no Status now.
+- A past day shows each status group with its title and its components, each collapsed.
 
 ## Schedule
 
