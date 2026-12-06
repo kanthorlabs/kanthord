@@ -142,9 +142,7 @@ Added 2026-12-05 for [Commands](workbench-service.md#commands). No part of this 
 - `workbench.session.command.list` answers the command table of the KanthorD extension factory for the kind of the chat. `workbench.session.command.complete` calls `getArgumentCompletions(prefix)` and answers at most 8 rows of `{ value, label, description }`.
 - One status module of the Workbench computes each status component. The `/status` handler, `workbench.daily.open`, the Status schedule item and `workbench--status--get` call it.
 - The module reads the components in parallel. A failed read fails only its component, with the error code of the read.
-- Projects and Node states read `project.list`, `project.get`, `mission.get` and `mission.node.list`. A node belongs to the feature of its plan file name prefix.
-- Running now pages `scheduler.execution.list` until `created_at` is older than the longest claim deadline. It keeps `claim_state` `running`, and the instance name comes from the claimant.
-- Why work waits reads `paused_at` of `project.get`, `scheduler.queue.list`, `agent.cooldown.list`, `agent.get`, `project.binding.list`, `project.agentConfiguration.list` and `worker.instance.list`.
+- Node states reads `project.list`, `project.get`, `mission.get` and `mission.node.list`. A node belongs to the feature of its plan file name prefix.
 - Needs you reads `mission.node.list` for `Blocked`, `Paused` and `External.Requested`, and `mission.externalAction.list`. It also reads `mission.proposal.list`, `mission.followup.list`, `mission.finding.undecided.list` and `mission.inbox_item.list`.
 - Needs you also reads the `pending_approval` of `workbench.chat.events` and the `open` items of `workbench.schedule_item.list` in the scope.
 - The time of a new item comes from one source for each kind. The sources are `Outcome.created_at`, the request `Evidence.created_at` and the `ended_at` of the last stop execution. Also: the pause act trace, `Proposal.created_at`, the assessment `created_at`, `occurred_at` and `due_at`.
@@ -160,19 +158,18 @@ Added 2026-12-05 for [Commands](workbench-service.md#commands). No part of this 
 - It reads the old `day_start` before it writes the new one, and it writes `daily_from`.
 - The dashboard calls `workbench.daily.open` again when the Daily view becomes visible after the local day changes.
 - The window of `from=` reads `tracking.timeline.list` with `--project`, `--from` and `--depth 2` for the node ends. It filters each span by its own time.
-- It reads `tracking.trace.list` for the act traces, and `tracking.text.get` of `<root_span_id>:reason` for each reason. A decision label comes from the root operation and `kanthord.node.state.to`.
 - The handler reads the user messages through `ctx.sessionManager`. A command writes no user message, so `from=last` starts at the last typed message. With no typed message in the session, it starts at the session start.
 
 ### Acceptance checks of the status
 
 Run `kanthord serve server` with a real file system, real git and an LLM stub on loopback. Fixture: `kanthord project create --name a` and `kanthord project create --name b`. `kanthord mission get <project a>` gives the mission. `kanthord mission import apply <mission> --file <import> <3 plan files>`. `kanthord mission node override <node 1> --result success --file <reason>`, `kanthord mission node pause <node 2> --file <reason>` and `kanthord mission node block <node 2> --file <reason>`. Call `workbench.daily.open` with `day_start` set to the UTC start of the current day, and send one human message to the Yumi session.
 
-1. Send `/status` to the Yumi session. Pass: the session file holds one new `kanthord.status` entry, and the stub gets 0 requests. `details` lists Needs you, Why work waits, Running now and Projects, in this order.
-2. In the entry of check 1: Pass: only Needs you names node 2. Projects lists project b in the line of the projects with no open work.
-3. Send `/status a from=<UTC instant after the pause and before the block>`. Pass: `details` adds Changes with 1 node end. `content` holds no node name.
+1. Send `/status` to the Yumi session. Pass: the session file holds one new `kanthord.status` entry, and the stub gets 0 requests. `details` lists Today's schedule and Needs you, in this order.
+2. In the entry of check 1: Pass: only Needs you names node 2.
+3. Send `/status a from=<UTC instant after the pause and before the block>`. Pass: the headline counts 1 node end. `content` holds no node name.
 4. Call `workbench.daily.open` with the next `day_start`. Pass: the first new entry is `kanthord.status`. Its `from` equals the time of the last typed message, and its `content` holds `day_start`. A second call with the same `day_start` posts nothing.
 5. Call `workbench.daily.open` with the next `day_start` again, with no typed message since check 4. Pass: `from` equals the `day_start` of check 4.
-6. Generate a token with `kanthord auth jwt generate second`, and call `workbench.daily.open` with it. Pass: the entry of that human holds no `from` and no Changes.
+6. Generate a token with `kanthord auth jwt generate second`, and call `workbench.daily.open` with it. Pass: the entry of that human holds no `from`.
 7. Restart the server before any user message of a new day, then call `workbench.daily.open` with the same `day_start`. Pass: the new `kanthord.status` entry holds the `from` of the post before the restart.
 8. The stub makes the Yumi session call `workbench--status--get` with target `a`. Pass: no `pending_approval`. The tool result `content` holds no node name, and its `details` lists the components of project a. The next stub request holds the tool `content`, and no node name and no inbox text.
 

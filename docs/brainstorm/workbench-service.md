@@ -86,7 +86,9 @@ Ruled 2026-12-05 by Ulrich: Daily, a project chat and a feature chat each hold s
 - The chat agent of Daily is Yumi, `ops@1`. The chat agent of a project chat and of a feature chat is Jeremy, `plan@1` ([Chat agents](agent.md#chat-agents)).
 - A fresh context applies to Daily only. It starts a new chat agent session that links the old session as its pi parent session, so the chat keeps each message.
 - pi compacts the context of each session by itself. KanthorD sets no compaction value and starts no compaction on a timer.
-- Model output carries the display name of its agent. A card that no model wrote carries "KanthorD" and the footer "No model turn".
+- Ruled 2026-12-06 by Ulrich: every message comes from an agent. Model output carries the display name of its agent. A card that KanthorD builds from state carries the chat agent as its sender: Yumi in Daily, Jeremy in a project chat and a feature chat. It ends with the footer "From KanthorD state at `<time>`".
+- On an agent session page, the called agent is the sender. A result card in Daily reads "Yumi · `<time>` · result from `<agent>`".
+- Ruled 2026-12-06 by Ulrich: the UI shows no muted text and no secondary text until Ulrich asks for it. The primary text states each fact alone. A meta line, a hint, a caption or a grey sub-line either merges into the primary text or goes.
 - The `content` of a card that enters a session holds only KanthorD text, identities, states, counts and times. Names, quotes and model text go into `details`, which the model never reads.
 - Card and receipt text never shows the word "mission", the word "claim" or an operation name. A receipt reads `<Result> · <time>`.
 - An approval card shows the act in words, and it renders live from the chat state. A decided card keeps its receipt at its place in the chat.
@@ -152,7 +154,7 @@ Ruled 2026-12-05 by Ulrich: `/since` merges into `/status`, and `/remind` become
 - `/status` resolves its target in this order: project display name or slug, feature name, plan file name, node name, node identity.
 - The first level with a match wins. Two matches inside that level post the choice card. A plan file name or a node identity reaches a node whose name equals a project or feature name.
 - A feature identity `<project slug>/<feature slug>` resolves as a feature name.
-- `/status` answers with the [status components](#status) of its scope. `from=` adds the component Changes since that time.
+- `/status` answers with the [status components](#status) of its scope. `from=` sets the window of the headline.
 - `from=` goes last. The client resolves `<when>` in the local zone of the browser to the most recent past instant. It sends `from=<UTC instant>` in the command text. `from=last` names the last message that the human typed in the chat.
 - A change count counts distinct nodes. A node end is a move to `Completed`, `Discarded`, `Blocked`, `Paused`, `External.Requested` or `External.Failed` inside the window.
 - A decision shows its act, its node and its reason. The card shows at most 10 decisions and points to the diary for earlier days.
@@ -166,16 +168,13 @@ Ruled 2026-12-05 by Ulrich: the daily status is the components of `/status`, and
 - A [status component](workbench-service.vocabulary.md#status-component) answers one question about one scope from engine reads.
 - One `/status` answer is one KanthorD card, the status group. It holds one headline and the components of its scope.
 - The scopes are all projects of the human, one project, one feature and one node.
-- The components are Today's schedule, Needs you, Why work waits, Changes since `<time>`, Running now, Projects, Node states and Node, in this order.
+- The components are Today's schedule, Needs you, Node states and Node, in this order.
+- Ruled 2026-12-06 by Ulrich: the components Why work waits, Changes since, Running now and Projects are removed. Ulrich designs them again later.
 
 | Component | All projects | Project | Feature | Node |
 | --- | --- | --- | --- | --- |
 | Today's schedule | yes | no | no | no |
 | Needs you | yes | yes | yes | in Node |
-| Why work waits | yes | yes | yes | in Node |
-| Changes since | with `from=` | with `from=` | with `from=` | with `from=` |
-| Running now | yes | yes | yes | in Node |
-| Projects | yes | no | no | no |
 | Node states | no | yes | yes | no |
 | Node | no | no | no | yes |
 
@@ -186,21 +185,19 @@ Today's schedule shows from L1 of the schedule.
 - An item is new when its own time is at or after `from`. An item with no time source counts as not new.
 - Needs you of a project holds the approvals of the project chat and of each feature chat of the project.
 - One fact shows in one component. A node in Needs you shows only in Needs you, or in Node for a node scope.
-- Why work waits names no blocked or paused node. Projects shows no run count and no Needs you count.
 - An open schedule item shows as a Needs you row with its acts. Today's schedule lists it as one line with "in Needs you" and no act.
-- Changes counts node ends and lists decisions. It lists the ends of a node only for a node scope.
-- Needs you, Why work waits, Running now and Changes show at most 10 rows. Today's schedule shows at most 5 rows per section.
-- Projects shows one row for each project with open work. The other projects join one line: "No open work: <at most 5 names> +n". Node states shows each node.
+- Needs you shows at most 10 rows. Today's schedule shows at most 5 rows per section.
+- Node states shows each node.
 - Ruled 2026-12-06 by Ulrich: each component of a status group shows as its own block, and each component expands and collapses. The human sees that some components are absent because of the scope.
-- Decided 2026-12-06 by Aelita: a scope line follows the sender line of each status group. It reads "Scope: `<scope>` · `<component names>`", and each name links to its component. A second line reads "Not in this scope: `<names>`". It names the components of the matrix that the scope leaves out. It never names Changes since or Cost. A node scope names only Today's schedule, Projects and Node states, because Node shows the other components. The components of an agent answer get no scope line.
-- Each component heading holds a button that expands or collapses the component. The heading and its count stay visible. All components start expanded. A scope link or the Needs you pill expands a collapsed component.
+- Decided 2026-12-06 by Aelita: a scope line follows the sender line of each status group. It reads "Scope: `<scope>` · `<component names>`", and each name links to its component. A second line reads "Not in this scope: `<names>`". It names the components of the matrix that the scope leaves out. It never names Cost. A node scope names only Today's schedule and Node states, because Node shows the other components. The components of an agent answer get no scope line.
+- Each component heading holds a button that expands or collapses the component. The heading and its count stay visible. Ruled 2026-12-06 by Ulrich: all components start collapsed, and each title is short: "Schedule · `<n>`", "Needs you · `<n>`", "Nodes · `<total>`" and "Node · `<name>`". A scope link or the Needs you pill expands a collapsed component.
 - An empty component shows one line under its heading. A component that fails to load shows "KanthorD could not read `<component>`: `<code>`." The other components still show.
 - A status card is a snapshot with its time. A newer `/status` does not change an older card.
 - Decided 2026-12-06 by Aelita: the live Needs you list is the Needs you component of the latest status group of the default scope. The default scope of a chat is all projects in Daily, the project in a project chat and the feature in a feature chat. The list reads the live store. The headline keeps the counts of the card time. When the live count differs from it, the heading reads "Needs you · `<n>` now".
 - Each other Needs you component renders its card-time rows from `details`, with the live state and the receipt of each row. A row acts while its item is open.
 - Each status card holds Status now. It sends `/status <identity>` for the same scope with no `from=`. It is off while a run of the session is active.
-- A fired Status schedule item posts the status group of its target at once. Its sender line reads "KanthorD · `<time>` · scheduled status · `<target>`".
-- A chat agent can answer with status components through `workbench--status--get`. The components show under the agent name, with the footer "Components read from KanthorD at `<time>`".
+- A fired Status schedule item posts the status group of its target at once. Its sender line reads "`<chat agent>` · `<time>` · scheduled status · `<target>`".
+- A chat agent can answer with status components through `workbench--status--get`. The components show under the agent name, with the footer "From KanthorD state at `<time>`".
 - The default scope of `workbench--status--get` is the scope of the chat, and a target outside it gets the outside answer. It is a read, so it runs with no approval.
 - The model writes no number into a component. The tool result `content` follows the card rule of [Chats](#chats).
 
@@ -208,8 +205,8 @@ Today's schedule shows from L1 of the schedule.
 
 - At the first open of Daily on each local day, KanthorD posts the [daily status](workbench-service.vocabulary.md#daily-status) before each other card. It is the status group of all projects.
 - Its `from=` is the last message that the human typed in Daily. When that message is older than the previous `day_start`, `from=` is the previous `day_start`.
-- With no previous `day_start`, the daily status has no `from=` and no Changes.
-- The daily status shows no command bubble. Its sender line reads "KanthorD · `<time>` · daily status".
+- With no previous `day_start`, the daily status has no `from=`.
+- The daily status shows no command bubble. Its sender line reads "Yumi · `<time>` · daily status".
 - The daily status reads under the identity of the human who opens Daily.
 - Decided 2026-12-06 by Aelita: Today's schedule, the [Today card](#today-card), comes first, above the headline. The headline sums up the components below it.
 - A typed `/status` in Daily keeps the headline first, then Today's schedule as its first component.
@@ -243,7 +240,7 @@ Ruled 2026-12-05 by Ulrich: one schedule capability with three surfaces, the sla
 - The minute field takes one number, so an item runs at most once an hour. A node act never repeats.
 - A card of a repeat item shows the pattern and its reading. Its confirm card shows the next 3 runs.
 - A repeat item keeps its UTC pattern, so at a daylight saving change it moves one hour in local time. A one-shot item is one UTC instant.
-- Before the first open of Daily on a day, a fired Reminder or Status does not post. It waits for the daily status.
+- Before the first open of Daily on a day, a fired Status does not post. It waits for the daily status.
 - A held Status reads its target at that open, under the identity of the human who opens Daily. A Status stores no identity.
 - An item that falls due while KanthorD is stopped posts at the next start with a late mark. A late act does not run.
 - A node act needs a nonblank reason. KanthorD never retries an act.
@@ -261,7 +258,7 @@ Ruled 2026-12-05 by Ulrich: one schedule capability with three surfaces, the sla
 
 ### Edit
 
-- Edit opens one form in place of the card or the row. Each surface of an item uses the same form. The surfaces are the Schedule page row, the set card, the agent card, the row of the `/schedule` list and the fired Reminder card.
+- Edit opens one form in place of the card or the row. Each surface of an item uses the same form. The surfaces are the Schedule page row, the set card, the agent card, the row of the `/schedule` list and the Needs you row of a due item.
 - The form takes no command and sends no message to an agent.
 - A Reminder edits its text and its time. A Status edits its target and its time. The kind and the chat never change. An act has no Edit.
 - The time field takes the local forms of `/schedule`. The client converts the time to UTC, as for `/schedule`. The client sends the time only when the human changed it.
@@ -274,12 +271,13 @@ Ruled 2026-12-05 by Ulrich: one schedule capability with three surfaces, the sla
 
 ### Due item
 
-- At its due time, a Reminder posts its fired card in Daily and waits for the human. A Status posts the status group of its scope and waits for no human. An act runs with no approval at that time, because the human confirmed it at create.
+- Ruled 2026-12-06 by Ulrich: a Reminder posts no card. At its due time, it becomes a live Needs you row and waits for the human. Its line in Today's schedule reads "`<time>` · Reminder · `<text>` · due · in Needs you".
+- At its due time, a Status posts the status group of its scope and waits for no human. An act runs with no approval at that time, because the human confirmed it at create.
 - An act that did not run, or that a stop of KanthorD made late, waits for the human.
 - Ruled 2026-12-05 by Ulrich: each item that waits for the human is an item of Needs you. It also shows in "Open" of the Schedule page and of the list of its chat.
-- A Reminder offers Done, Snooze and Edit. A repeat run offers Done and Edit. The Needs you row offers no Edit. Snooze picks 14:00 of that day before 14:00, else 09:00 of the next day.
+- The Needs you row of a due Reminder, a one-off or a repeat run, offers Done, Snooze and Edit. Snooze picks 14:00 of that day before 14:00, else 09:00 of the next day.
 - An item that waits stays open until the human decides. It carries to the next day with its source day.
-- Decided 2026-12-06 by Aelita: an item holds at most one open run. A new run of a repeat item replaces the open run, and the old card shows "Next run posted · <day> <time>".
+- Decided 2026-12-06 by Aelita: an item holds at most one open run. A new run of a repeat item replaces the open run, and the old row shows "Next run posted · <day> <time>".
 - Decided 2026-12-06 by Aelita: a Daily Reminder has no project, so it shows under the project filter All only. An act shows under the project of its target.
 - A decision in one place closes the item in each place. The other places name where the human decided.
 - Done ends the item with the result Done. The Completed list keeps the cause of the fire.
@@ -291,7 +289,7 @@ Ruled 2026-12-05 by Ulrich: one schedule capability with three surfaces, the sla
 - Two tabs hold two separate lists: "Ongoing · <n>" and "Completed · <n>". "Ongoing" is the default tab.
 - "Ongoing" groups its items as "Open", "Today", "Next 7 days" and "Later".
 - A repeat item with an open run shows in "Open". A turned-off item shows in "Later".
-- A row of an open item offers the acts of its fired card. Edit opens the form in the row.
+- A row of an open item offers the acts of its Needs you row. Edit opens the form in the row.
 - "Completed" lists each item that ended in the last 7 days, with its result. An older item leaves the page.
 - A chat filter above the tabs applies to both lists. Each tab count follows the filter.
 - Each Daily card of an item links to the page. Each item of a project chat or a feature chat links to its chat.

@@ -65,8 +65,8 @@ Ulrich types `/schedule every weekday 08:30 status Acme Mobile` in Daily. Each w
 ## status component
 
 One part of a `/status` answer. It answers one question about one scope from engine reads.
-The components form a closed set: Today's schedule, Needs you, Why work waits, Changes since, Running now, Projects, Node states and Node.
-Ulrich types `/status Acme Mobile`. The card shows Needs you · 3, Why work waits, Running now and Node states · 13 nodes.
+The components form a closed set: Today's schedule, Needs you, Node states and Node.
+Ulrich types `/status Acme Mobile`. The card shows Needs you · 3 and Nodes · 13.
 
 ## daily status
 
