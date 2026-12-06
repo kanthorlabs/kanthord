@@ -98,6 +98,15 @@ Ruled 2026-12-05 by Ulrich: Daily, a project chat and a feature chat each hold s
 - Each page shows one chat or one agent session, and one composer.
 - In Daily, `@` also hands a request off to a project chat or a feature chat. Daily keeps a summary of that chat from its state, never its text.
 - Decided 2026-12-06 by Aelita: a chat page shows the breadcrumb `<block> › <chat>`. An agent session page shows its [call chain](workbench-service.vocabulary.md#call-chain) as its breadcrumb, and a chat agent is no crumb. One back link returns to the message that opened the page. The anchor is the session file entry id of that message. A message of a closed day returns to the page of that day.
+- Decided 2026-12-06 by Aelita, from the timestamp rule of Ulrich: each time has one type, and the type fixes its place. The post time follows the sender name. The state time is in the state footer. The act time ends the receipt. The object time follows its event. A planned time leads its schedule row. A run duration follows its state icon. A since time ends its line. A day shows in a day divider or a page header.
+- A title row holds no post, state, act, run or object time. Exceptions: the start of a count window, a date that names the object, and the time of an approval act.
+- Each time renders as `<time datetime>` in the local zone of the browser, 24-hour, with no zone text. The format depends on the anchor day, which is the nearest day divider above, else the clock day. The same day shows `HH:MM`, 1 to 6 days before shows `Ddd HH:MM`, and other days show `Ddd D Mon HH:MM`. A year shows only for another year. An `aria-label` uses the full form.
+- The UI shows no `Today`, `yesterday` or relative age before a clock. A duration reads `1m 40s`, never `M:SS`.
+- Decided 2026-12-06 by Aelita, from the new block request of Ulrich: a Rail block is one project. "New block" opens the setup on the page of the new project chat. Jeremy sends each setup card with no model turn. The human answers each step in its card, and the composer stays off until Create.
+- The setup asks for the project name, the repository bindings and the worker bindings. Both binding steps can be skipped. The steps before Create only read.
+- Create runs `project.create`, then `project.bindingSet.write`, then `workbench.chat.open`. A failed write keeps the project. A retry skips `project.create` and writes at the version that it read last.
+- A project with no project chat shows the Rail row "Finish setup", which opens the setup again. The setup cards live only on the page; no store holds them.
+- A feature chat starts only with `/plan` in Daily. The first setup card links to it.
 
 ## Agent calls
 
