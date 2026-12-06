@@ -105,6 +105,7 @@ Added 2026-12-05 for [Chats](workbench-service.md#chats) and [Agent calls](workb
 - At L2, the answer adds `context_usage`, `compacting`, `compaction_error`, `compaction_count` and `last_compaction_at`.
 - `context_usage` comes from `getContextUsage()`. It is null while no agent is open and while pi answers `tokens: null` after a compaction. Before the first assistant usage, it holds the pi estimate.
 - `compacting` comes from `isCompacting`. `compaction_error` keeps the last `compaction_end.errorMessage` until the next compaction succeeds.
+- The agent popover shows the compaction point as "compacts at <n>%" in its Context row. The point comes from the compaction setting of pi (the tokens that pi keeps in reserve) and the context window of the model. KanthorD sets no compaction value. The popover also shows `compaction_count` and `last_compaction_at` as "Compacted <n> times · last at <HH:MM>".
 - A card post calls `AgentSession.sendCustomMessage(card, { triggerTurn: false })` with no `deliverAs` while the agent is open. Else it calls `SessionManager.appendCustomMessageEntry` on the manager of that session.
 - No post uses `deliverAs: "nextTurn"`, because pi then holds the message in memory until the next prompt.
 - Approval cards never enter a session file. A past day renders the receipt from the tool call and the tool result entries of the session that asked.
