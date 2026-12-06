@@ -48,6 +48,15 @@ It describes no mechanism of another service.
 - The CLI exposes no human login or logout flow.
 - Human authentication establishes no registration record.
 
+### The schedule MCP exception
+
+Ruled 2026-12-05 by Ulrich: the MCP surface of the [schedule](workbench-service.md#the-mcp-surface) accepts no credential, because KanthorD runs only on a private network and a VPN. The surface is postponed.
+
+- Until that surface starts, no exception to human authentication exists.
+- When it starts, the schedule MCP path is the second path after the liveness answer that skips authentication. This page records the exception beside the liveness rule at that time.
+- Before the surface starts, Ulrich confirms the exception again, because it weakens a credential rule.
+- The exception admits only the one tool `schedule_propose`. A proposal acts on nothing until a human approves it.
+
 ## Human identity
 
 - The Gateway Service passes the [human identity](overview.vocabulary.md#human-identity) to the service that the human's request targets.

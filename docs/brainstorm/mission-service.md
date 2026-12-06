@@ -1142,6 +1142,10 @@ A retired node opens no proposal.
 A human decides the follow-up proposal with `mission.followup.decide`.
 An approval creates one node in the transaction of the decision.
 The new node copies the content of the current revision of the terminal node, its intent and its external links included.
+Decided 2026-12-05 by Aelita: the plan file names of the new node start with the prefix of the plan file name of the terminal node.
+The prefix ends with the first `--`.
+A name with no `--` gives no prefix.
+Reason: the dashboard keys a feature by that prefix ([Feature chats](workbench-service.md#feature-chats)), so the new node stays in the feature of its terminal node.
 The new node depends on the terminal node only when that node is `Completed`.
 A new node of a `Discarded` origin takes no dependency.
 The decision can replace the requirement and the criterion of the new node.

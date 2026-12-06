@@ -398,7 +398,7 @@ The execution behaviour follows [worker-service.md](worker-service.md#evaluation
 - A node with no open follow-up proposal answers 409 `mission.proposal.decided` with `details: { node_id }`. A repeated decision answers this code.
 - A stale `expected_mission_version` answers 409 `mission.version.conflict`.
 - An approval creates one node in the transaction of the decision. The content copies the current revision of the terminal node, `intent`, every task and `external_links` included. The body replaces `requirement` and `criterion` when it names them.
-- The file names of the new node are `followup-<proposal id suffix>.md` and `followup-<proposal id suffix>-<n>.md`. The bindings keep the pins of the terminal node.
+- The file names of the new node are `<prefix>followup-<proposal id suffix>.md` and `<prefix>followup-<proposal id suffix>-<n>.md`. `<prefix>` is the plan file name of the terminal node up to its first `--`, that `--` included. A name with no `--` gives an empty `<prefix>`. Example: the terminal node `passkey-sign-in--session-revoke.md` gives `passkey-sign-in--followup-<proposal id suffix>.md`. The bindings keep the pins of the terminal node.
 - The new node depends on the terminal node only when that node is `Completed`. A follow-up node of a `Discarded` origin takes no dependency.
 - No row is copied. The new node reads the rows of its links in the mission, under [The link update](#the-link-update).
 - The proposal gets `created_node_id` and `approved_at`. The same transaction marks done the newest inbox row of each thread of `external_links` of the proposal revision.
