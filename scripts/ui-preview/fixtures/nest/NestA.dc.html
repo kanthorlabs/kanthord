@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NestA</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<section data-level="A"><span>{{ title }}</span><dc-import name="NestB" item="{{ model }}" on-change="{{ onChange }}" on-bump="{{ onBump }}" label="from-a" hint-size="100%,200px"></dc-import></section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":400,"height":200}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { value: '', bumps: 0 }; }
+  renderVals() {
+    return {
+      title: 'A',
+      model: { cell: { id: 'nest-input', value: this.state.value, bumps: this.state.bumps } },
+      onChange: (e) => this.setState({ value: e.target.value }),
+      onBump: () => this.setState({ bumps: this.state.bumps + 1 })
+    };
+  }
+}
+</script>
+</body>
+</html>

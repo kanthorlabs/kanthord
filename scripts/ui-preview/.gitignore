@@ -1,0 +1,8 @@
+kd-ui/
+parity/before-*/
+parity/after-*/
+parity/*.txt
+g7/*.json
+g7/*.txt
+bk-*/
+builderb/_s.js

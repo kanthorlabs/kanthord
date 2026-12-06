@@ -1,0 +1,20 @@
+const { load, parse, check } = require('./h_core.js');
+const { C, tpl } = load('DailyAgents.dc.html');
+const tree = parse(tpl);
+const miss = new Set(); const st = { n: 0 };
+let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log('FAIL', m); } };
+const c = new C({}); c.setState(c.seed('approvals'));
+let v = check(c, tree, 'approvals', miss, st);
+const sched = v.thread.find((t) => t.isSched);
+ok(sched && sched.sender === 'Yumi' && sched.footer === 'From KanthorD state at 16:09' && sched.scheduleCard.title === 'Scheduled by Yumi', 'schedule card');
+ok(sched.scheduleCard.lines.map((l) => l.text).join('|') === 'Reminder · Mon 7 Dec 09:00|“Check the empty-list fix of Issue 117”|Chat Daily' && sched.scheduleCard.buttons.map((b) => b.label).join() === 'Edit,Cancel', 'card lines and buttons');
+ok(v.thread.filter((t) => t.isApproval).length === 1 && !v.thread.some((t) => t.isApproval && /schedule/.test(t.approvalCard.question)), 'one approval, none for a schedule');
+ok(v.pillLabel === 'Needs you · 14' && v.needRows.length === 1 && v.needRows[0].badge === 'Approval · Engineer'.replace('Engineer', v.needRows[0].badge.split(' · ')[1]), 'needs count 14 ' + v.pillLabel + ' rows ' + v.needRows.length);
+{ const a = new C({}); a.setState(a.seed('approvals')); let av = check(a, tree, 'a1', miss, st); const edit = av.thread.find((t) => t.isSched).scheduleCard.buttons.find((b) => b.label === 'Edit'); ok(!!edit && edit.isButton === true && !edit.isLink, 'A1 Edit is a button'); if (edit) edit.fn(); av = check(a, tree, 'a1 edit', miss, st); const after = av.thread.find((t) => t.isSched); ok(after.scheduleCard.hasForm === true && after.scheduleCard.form.when === 'mon 09:00', 'A1 form opens with when mon 09:00'); }
+sched.scheduleCard.buttons[1].fn();
+v = check(c, tree, 'deleted', miss, st);
+const done = v.thread.find((t) => t.isSched);
+ok(done.scheduleCard.receipt === 'Canceled · 16:11' && !done.scheduleCard.hasButtons, 'cancel receipt ' + done.scheduleCard.receipt);
+ok(!JSON.stringify(c.renderVals()).includes('Approve this schedule'), 'no schedule approval text left');
+console.log('da fails', fails, 'missing', miss.size, [...miss].slice(0, 5));
+process.exit(fails || miss.size ? 1 : 0);
