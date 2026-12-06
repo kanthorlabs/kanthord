@@ -107,6 +107,7 @@ Ruled 2026-12-05 by Ulrich: Daily, a project chat and a feature chat each hold s
 - Create runs `project.create`, then `project.bindingSet.write`, then `workbench.chat.open`. A failed write keeps the project. A retry skips `project.create` and writes at the version that it read last.
 - A project with no project chat shows the Rail row "Finish setup", which opens the setup again. The setup cards live only on the page; no store holds them.
 - A feature chat starts only with `/plan` in Daily. The first setup card links to it.
+- Decided 2026-12-06 by Aelita, from the K1 to K4 passes of the preview: an act that removes its button moves the focus to its receipt. A closed form returns the focus to its Edit button, unless the focus is already elsewhere. The Edit button hides while its form is open. A schedule card says "Cancel the reminder", and its receipt reads "Canceled · `<time>`".
 
 ## Agent calls
 
