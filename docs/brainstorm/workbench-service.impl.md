@@ -222,7 +222,7 @@ Run `kanthord serve server` with a real file system and an LLM stub on loopback.
 3. Create an item due in 1 min. Stop the server, wait 70 s and start it. Pass: the post holds `details.late: true` and `details.due_at`.
 4. With an item that fired before the first open of the day, call `workbench.daily.open`. Pass: the first new entry is the daily status, and its component Today's schedule lists the item. A second call with the same `day_start` posts nothing, and the stub gets 0 requests.
 5. Cancel one item. Pass: `/schedule` omits it, and the timer posts nothing at its time.
-6. With one item due before the day end and one due after it, call `workbench.daily.open`. Pass: "Later today" lists the first item only.
+6. With one item due before the day end and one due after it, call `workbench.daily.open`. Pass: "Next" lists both items, the first with the clock only and the second with its day and clock.
 7. Send `/schedule at=<UTC instant of now plus 10 min> Call Hoa`. Call `workbench.schedule_item.update` with `expected.revision` of the list answer, the text "Call Hoa at 10" and `at=<UTC instant of now plus 20 min>`. Pass: the list answers the new text, the new `due_at` and a `revision` 1 higher. `result.code` is `changed`, the Daily file holds no new entry, and the stub gets 0 requests.
 8. Call update with the old `expected.revision` and only a new text. Pass: 409 `workbench.schedule_item.changed`, and the item stays the same.
 9. Send `/schedule at=<UTC instant of now plus 60 s> Call Hoa`, read its `revision` and wait 70 s. Call update with that `revision`. Pass: 409 `workbench.schedule_item.changed`. Call it with the `revision` of a new list answer and `at=<UTC instant of now plus 10 min>`. Pass: the item is `scheduled` at the new time.

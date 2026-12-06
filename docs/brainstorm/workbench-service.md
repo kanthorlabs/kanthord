@@ -249,11 +249,14 @@ Ruled 2026-12-05 by Ulrich: one schedule capability with three surfaces, the sla
 ### Today card
 
 - The Today card is the component Today's schedule of the [daily status](#daily-status). It shows in each status group of all projects.
-- Its sections are "Fired before you opened Daily", "Later today" and "Still open from earlier days", in this order. Each section shows at most 5 rows.
-- Decided 2026-12-05 by Aelita: the Workbench keeps the latest `day_start` of the human in the Daily chat record. The local day ends at that `day_start` plus 24 hours. "Later today" ends there, and KanthorD writes the diary summary of the day there.
+- Decided 2026-12-06 by Ulrich: the card has two sections, "Passed" and "Next", in this order. No other separator.
+- "Passed" lists each item that fired and was held since the last Daily open, also from earlier days that the human did not open, and each open item of an earlier day. Oldest first. Each row ends with its status.
+- "Next" lists each scheduled item that is still to come: the rest of today, then later days. Oldest first. A row of today shows the clock only. A row of a later day shows the day and the clock.
+- Each section shows at most 5 rows, then "and N more · /schedule". The title count is the sum of all items of both sections. A section with no row is omitted.
+- Decided 2026-12-05 by Aelita: the Workbench keeps the latest `day_start` of the human in the Daily chat record. The local day ends at that `day_start` plus 24 hours. Today ends there, and KanthorD writes the diary summary of the day there.
 - On a day that a daylight saving change makes 23 or 25 hours long, the day end moves by one hour.
-- A held item of an earlier day shows in the first section with its day.
-- The component shows every day. A day with no item names the next item, or how to add one.
+- A held item of an earlier day shows in "Passed" with its day.
+- The component shows every day. With no item in either section, it tells how to add one.
 
 ### Edit
 
