@@ -1,0 +1,32 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - if: github.event_name == 'pull_request'
+        run: node checks/branch-name.ts --name "$BRANCH"
+        env:
+          BRANCH: ${{ github.head_ref }}
+      - if: github.event_name == 'pull_request'
+        run: node checks/commit-message.ts --range "origin/$BASE..HEAD"
+        env:
+          BASE: ${{ github.base_ref }}
+      - run: pnpm run check

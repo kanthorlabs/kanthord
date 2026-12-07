@@ -61,7 +61,7 @@ The goal of these rules: the human spends attention only on what cannot be undon
 | Path                                                               | Level |
 | ------------------------------------------------------------------ | ----- |
 | `docs/`                                                            | 2     |
-| `checks/`, `biome.json`, `tsconfig.json`, `.githooks/`, `.github/` | 2     |
+| `checks/`, `biome.json`, `tsconfig.json`, `.husky/`, `.github/`    | 2     |
 | `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`            | 2     |
 | `e2e/`: add a test                                                 | 4     |
 | `e2e/`: weaken or remove a test                                    | 2     |

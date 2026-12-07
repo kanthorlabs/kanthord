@@ -1,0 +1,22 @@
+{
+	"name": "kanthord",
+	"private": true,
+	"type": "module",
+	"packageManager": "pnpm@11.24.0",
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"check": "biome check --error-on-warnings . && node checks/no-suppressions.ts && tsc --noEmit && node --test",
+		"format": "biome check --write .",
+		"prepare": "husky"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.6.10",
+		"@biomejs/runtime": "2.6.10",
+		"@types/node": "24.19.4",
+		"husky": "9.1.7",
+		"typescript": "7.0.2",
+		"zod": "4.6.7"
+	}
+}
