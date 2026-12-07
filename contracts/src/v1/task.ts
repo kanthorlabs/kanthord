@@ -15,12 +15,7 @@ export const TaskStatus = {
 } as const;
 export type TaskStatus = (typeof TaskStatus)[keyof typeof TaskStatus];
 
-const RepositoryBinding = z
-	.string()
-	.regex(
-		/^[^\s#]+#[^\s#]+$/,
-		"The binding is a Git address, then #, then a branch, a tag or a commit.",
-	);
+const RepositoryBinding = z.string().regex(/^[^\s#]+#[^\s#]+$/);
 
 const ExternalKey = z.string().regex(/^[a-z0-9]+([._-][a-z0-9]+)*$/);
 
@@ -45,10 +40,10 @@ export const Task = z.strictObject({
 	verification: z
 		.array(Command)
 		.refine((commandList) => new Set(commandList).size === commandList.length, {
-			message: "A command appears twice.",
+			message: "duplicated_command",
 		}),
-	requirement: z.string("The section is empty."),
-	criterion: z.string("The section is empty."),
+	requirement: z.string(),
+	criterion: z.string(),
 });
 export type Task = z.infer<typeof Task>;
 

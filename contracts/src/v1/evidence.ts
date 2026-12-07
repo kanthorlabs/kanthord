@@ -6,14 +6,9 @@ import { WebUrl } from "./url.ts";
 const FilePath = z
 	.string()
 	.min(1)
-	.regex(
-		/^(?![a-z][a-z0-9+.-]*:)/i,
-		"The link has a scheme other than http or https.",
-	);
+	.regex(/^(?![a-z][a-z0-9+.-]*:)/i);
 
-const Link = z.union([WebUrl, FilePath], {
-	error: "The link is not an http or https URL and not a path.",
-});
+const Link = z.union([WebUrl, FilePath]);
 
 const Verification = z.strictObject({
 	command: z.string().min(1),
@@ -36,7 +31,7 @@ export const Evidence = z
 	})
 	.refine(
 		(evidence) => evidence.link !== undefined || evidence.content !== null,
-		{ message: "An evidence has a link, a content, or both." },
+		{ message: "missing_without_link", path: ["content"] },
 	);
 export type Evidence = z.infer<typeof Evidence>;
 

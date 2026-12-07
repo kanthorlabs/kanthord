@@ -43,6 +43,8 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | record | One row of a table. | row, entry, document |
 | record file | One Markdown file that holds one record: the frontmatter holds the columns, and a section holds a long text column. | |
 | task directory | The directory that holds the record files of one task: `input/` from the giver, `output/` from the client. | workspace |
+| error | An instance of the `Error` class, or of a class that extends it. | fault, failure |
+| error code | The message of an error, in the scoped form `error.<scope>.<name>.<reason>`. A client uses it as the key of its translation. | error message |
 | id | The identity of a record, in the form `<entity>_<ulid>`. | key, uuid |
 | revision | A version of a resource. A change to a resource in use creates a new revision, and whoever uses the old revision keeps it. | version |
 | version | The version of the contract. In a record file, the key `version`. | revision |

@@ -2,7 +2,9 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
+import { errorListOf } from "./error.ts";
 import { readDirectory } from "./v1/directory.ts";
+import { DirectoryLayoutError } from "./v1/error.ts";
 import { newId } from "./v1/id.ts";
 import { writeRecord } from "./v1/record.ts";
 import { TaskStatus, taskDefinition } from "./v1/task.ts";
@@ -14,6 +16,8 @@ const Argument = z.union([
 	z.tuple([z.literal("new"), z.literal("task"), Directory]),
 ]);
 
+type Argument = z.infer<typeof Argument>;
+
 const usage = [
 	"Usage:",
 	"  validate <directory>   Check a task directory against the contract.",
@@ -23,14 +27,19 @@ const usage = [
 const nameOfStatus = (status: TaskStatus): string =>
 	Object.entries(TaskStatus).find(([, value]) => value === status)?.[0] ?? "";
 
+const report = (error: unknown): number => {
+	for (const item of errorListOf(error)) {
+		const { file, ...detail } = item.detail;
+		const place = file === undefined ? "" : `${file}: `;
+		const note =
+			Object.keys(detail).length === 0 ? "" : ` ${JSON.stringify(detail)}`;
+		console.error(`${place}${item.code}${note}`);
+	}
+	return 1;
+};
+
 const validate = (directory: string): number => {
 	const result = readDirectory(directory);
-	for (const fault of result.faultList) {
-		console.error(fault);
-	}
-	if (result.faultList.length > 0) {
-		return 1;
-	}
 	console.log("The task directory follows the contract.");
 	for (const execution of result.executionOutcomeList) {
 		console.log(
@@ -49,8 +58,9 @@ const newTask = (directory: string): number => {
 		existsSync(inputDirectory) &&
 		readdirSync(inputDirectory).some((name) => name.startsWith("task_"));
 	if (hasTask) {
-		console.error("input: The directory already holds a task record.");
-		return 1;
+		throw new DirectoryLayoutError("error.directory.task.already_exists", {
+			detail: { file: "input" },
+		});
 	}
 	const id = newId("task");
 	mkdirSync(inputDirectory, { recursive: true });
@@ -69,15 +79,23 @@ const newTask = (directory: string): number => {
 	return 0;
 };
 
+const run = (argument: Argument): number => {
+	try {
+		return argument[0] === "validate"
+			? validate(argument[1])
+			: newTask(argument[2]);
+	} catch (error) {
+		return report(error);
+	}
+};
+
 const argument = Argument.safeParse(
 	parseArgs({ allowPositionals: true }).positionals,
 );
 
-if (!argument.success) {
+if (argument.success) {
+	process.exitCode = run(argument.data);
+} else {
 	console.error(usage);
 	process.exitCode = 2;
-} else if (argument.data[0] === "validate") {
-	process.exitCode = validate(argument.data[1]);
-} else {
-	process.exitCode = newTask(argument.data[2]);
 }

@@ -56,6 +56,8 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 | 40 | Result of an execution | The verification decides, and only by program for now. When the verification passes, the task is `completed`. Otherwise the task is `blocked`. An execution has no status of its own. |
 | 41 | Vocabulary | `docs/vocabulary.md` holds the terms of KanthorD. Every document and every name uses a term as that file defines it. The file is split by scope when it grows. |
 | 42 | Empty section | Every section of a record file always appears. An empty section means no value, and it is `NULL` in the database. |
+| 43 | Error class | An error is an instance of the `Error` class of the language, and of a class that extends it for each kind of error. No function returns a second value that holds an error. |
+| 44 | Error code | The message of an error is a scoped code, for example `error.outcome.id.malformed_pattern`. A client uses the code as the key of its translation. |
 
 ## Constraints that follow from the rulings
 

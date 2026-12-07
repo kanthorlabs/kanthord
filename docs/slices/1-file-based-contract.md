@@ -4,7 +4,7 @@ Status: ruled by the human. Built, in pull request #8.
 
 ## Result
 
-The contract between server and client exists as record files. A command says whether a task directory follows the contract, and names each fault. Slice 3 (worker and client) reads and writes these files. The server later stores the same records in its database and carries them over its API.
+The contract between server and client exists as record files. A command says whether a task directory follows the contract, and reports each error by its code. Slice 3 (worker and client) reads and writes these files. The server later stores the same records in its database and carries them over its API.
 
 ## Scope
 
@@ -55,6 +55,8 @@ Out of scope:
 | R24 | A task does not hold the same command twice. The schema of the task refuses it. |
 | R25 | A task directory allows several executions of its task. `output/` is flat: every execution record and every evidence record sits side by side, linked by id. |
 | R26 | From the review of pull request #8: a URL in `link` and in `externals` is an `http` or `https` URL. A link to a file never resolves through a symbolic link. An execution lists an evidence id once and holds at most one verification evidence for each command. A record file uses LF line endings. |
+| R27 | An error is an instance of the `Error` class and of a class that extends it. No second value holds an error. |
+| R28 | The message of an error is a scoped code, for example `error.task.id.malformed_pattern`. A client uses it as the key of its translation. |
 
 ## The task directory
 
@@ -232,9 +234,18 @@ The package exports one function that computes the outcome, so that the client, 
 - The package exports the match as one function, so that the client and the server decide the same way.
 - Kubernetes also has set-based selectors (`In`, `NotIn`, `Exists`). This slice leaves them out.
 
+## Errors
+
+- An error is an instance of the `Error` class. No function returns a second value that holds an error.
+- `KanthordError` extends `Error`. It is the base of every error of KanthorD. Each kind of error extends it: `RecordFormatError`, `RecordValueError`, `RecordLinkError`, `DirectoryLayoutError`, `ConventionError`.
+- The message of an error is its code. A code is scoped: `error.<scope>.<name>.<reason>`, for example `error.task.id.malformed_pattern`. A client uses the code as the key of its translation.
+- The data of one error is in its `detail`, for example the file and the path of the column. The detail is never part of the code.
+- A reader that finds several errors throws one `AggregateError` that holds them. Its message is a code too.
+- A code that does not have the scoped form is refused when the error is created.
+
 ## Commands
 
-- `validate <directory>` reads a task directory. It checks `input/` always and `output/` when an execution exists. It prints one line for each fault, with the file and the column, and exits with 1 when it finds a fault. It also prints one line for each execution with its outcome, and the outcome of the task.
+- `validate <directory>` reads a task directory. It checks `input/` always and `output/` when an execution exists. It prints one line for each error, with the file and the error code, and exits with 1 when it finds an error. It also prints one line for each execution with its outcome, and the outcome of the task.
 - `new task <directory>` writes `input/task_<ulid>.md` with a new id and empty sections, so that a human or an agent does not write a ULID by hand.
 
 ## Tests, written first

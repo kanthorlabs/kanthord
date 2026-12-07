@@ -1,5 +1,7 @@
 import { parse, stringify } from "yaml";
 import type { z } from "zod";
+import { type KanthordError, throwAny } from "../error.ts";
+import { RecordFormatError, RecordValueError } from "./error.ts";
 
 export const contractVersion = 1;
 
@@ -9,24 +11,31 @@ export interface RecordDefinition<Row> {
 	sectionList: string[];
 }
 
-export interface ReadResult<Row> {
-	row: Row | undefined;
-	faultList: string[];
-}
-
-interface Frontmatter {
-	value: unknown;
-	fault: string | undefined;
-}
-
 interface Body {
 	sectionByColumn: Record<string, string | null>;
-	faultList: string[];
+	missingList: string[];
+	errorList: KanthordError[];
 }
+
+interface RowParams {
+	candidate: unknown;
+	missingList: string[];
+}
+
+type Issue = z.core.$ZodIssue;
 
 const frontmatterPattern = /^---\n([\s\S]*?)\n---(?:\n|$)/;
 const fencePattern = /^(`{3,}|~{3,})(.*)$/;
 const headingPattern = /^## (.*)$/;
+
+const reasonByIssueCode: Record<string, string> = {
+	too_small: "too_small",
+	too_big: "too_big",
+	invalid_format: "malformed_pattern",
+	invalid_union: "malformed_pattern",
+	invalid_value: "unknown_value",
+	invalid_key: "malformed_key",
+};
 
 const headingOf = (column: string): string =>
 	`${column.charAt(0).toUpperCase()}${column.slice(1).replaceAll("_", " ")}`;
@@ -34,15 +43,27 @@ const headingOf = (column: string): string =>
 const isMap = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
 
-const readBody = (text: string, sectionList: string[]): Body => {
+const valueAt = (value: unknown, path: PropertyKey[]): unknown =>
+	path.reduce<unknown>(
+		(current, key) => (isMap(current) ? current[String(key)] : undefined),
+		value,
+	);
+
+const readBody = <Row>(
+	definition: RecordDefinition<Row>,
+	text: string,
+): Body => {
+	const scope = `error.${definition.entity}`;
 	const columnByHeading = new Map(
-		sectionList.map((column) => [headingOf(column), column]),
+		definition.sectionList.map((name) => [headingOf(name), name]),
 	);
 	const textByColumn: Record<string, string> = {};
-	const faultList: string[] = [];
+	const errorList: KanthordError[] = [];
 	const foundList: string[] = [];
 	let column: string | undefined;
 	let openFence: string | undefined;
+	let hasHeading = false;
+	let hasTextBefore = false;
 
 	for (const line of text.split("\n")) {
 		const fence = fencePattern.exec(line);
@@ -62,122 +83,180 @@ const readBody = (text: string, sectionList: string[]): Body => {
 		if (heading === null) {
 			if (column !== undefined) {
 				textByColumn[column] = `${textByColumn[column]}${line}\n`;
-			} else if (line.trim() !== "") {
-				faultList.push("The body holds text before the first section.");
+			} else if (line.trim() !== "" && !hasHeading) {
+				hasTextBefore = true;
 			}
 			continue;
 		}
 		const title = heading[1] ?? "";
+		hasHeading = true;
 		column = columnByHeading.get(title);
 		if (column === undefined) {
-			faultList.push(`The section "## ${title}" is unknown.`);
+			errorList.push(
+				new RecordFormatError(`${scope}.section.unknown`, {
+					detail: { heading: title },
+				}),
+			);
 			continue;
 		}
 		if (foundList.includes(column)) {
-			faultList.push(`The section "## ${title}" appears twice.`);
+			errorList.push(
+				new RecordFormatError(`${scope}.${column}.duplicated_section`),
+			);
 		}
 		foundList.push(column);
 		textByColumn[column] = "";
 	}
 
-	for (const column of sectionList) {
-		if (!foundList.includes(column)) {
-			faultList.push(`The section "## ${headingOf(column)}" is missing.`);
-		}
+	if (hasTextBefore) {
+		errorList.push(new RecordFormatError(`${scope}.body.text_before_section`));
 	}
-	const isOrdered =
-		foundList.join("\n") ===
-		sectionList.filter((column) => foundList.includes(column)).join("\n");
-	if (!isOrdered) {
-		faultList.push(
-			`The sections are out of order. The order is ${sectionList.map((column) => `"## ${headingOf(column)}"`).join(", ")}.`,
-		);
+	const missingList = definition.sectionList.filter(
+		(name) => !foundList.includes(name),
+	);
+	for (const name of missingList) {
+		errorList.push(new RecordFormatError(`${scope}.${name}.missing_section`));
+	}
+	const expectedOrder = definition.sectionList.filter((name) =>
+		foundList.includes(name),
+	);
+	if ([...new Set(foundList)].join("\n") !== expectedOrder.join("\n")) {
+		errorList.push(new RecordFormatError(`${scope}.section.out_of_order`));
 	}
 	const sectionByColumn = Object.fromEntries(
-		Object.entries(textByColumn).map(([column, text]) => [
-			column,
-			text.trim() === "" ? null : text.trim(),
+		Object.entries(textByColumn).map(([name, content]) => [
+			name,
+			content.trim() === "" ? null : content.trim(),
 		]),
 	);
-	return { sectionByColumn, faultList: [...new Set(faultList)] };
+	return { sectionByColumn, missingList, errorList };
 };
 
-const readFrontmatter = (text: string): Frontmatter => {
-	try {
-		return { value: parse(text), fault: undefined };
-	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
-		return {
-			value: undefined,
-			fault: `The frontmatter is not valid YAML: ${message.split("\n")[0]?.replace(/:$/, ".")}`,
-		};
+const readFrontmatter = (
+	entity: string,
+	text: string,
+): Record<string, unknown> => {
+	const scope = `error.${entity}.frontmatter`;
+	const block = frontmatterPattern.exec(text);
+	if (block === null) {
+		throw new RecordFormatError(`${scope}.missing`);
 	}
+	try {
+		const frontmatter: unknown = parse(block[1] ?? "");
+		if (isMap(frontmatter)) {
+			return frontmatter;
+		}
+	} catch (cause) {
+		const message = cause instanceof Error ? cause.message : String(cause);
+		throw new RecordFormatError(`${scope}.malformed`, {
+			cause,
+			detail: { reason: message.split("\n")[0]?.replace(/:$/, "") },
+		});
+	}
+	throw new RecordFormatError(`${scope}.malformed`, {
+		detail: { reason: "The frontmatter is not a map" },
+	});
+};
+
+const reasonOf = (issue: Issue, value: unknown): string => {
+	if (issue.code === "custom") {
+		return issue.message;
+	}
+	if (issue.code === "invalid_type") {
+		if (value === undefined) {
+			return "missing";
+		}
+		return value === null ? "empty" : "invalid_type";
+	}
+	return reasonByIssueCode[issue.code] ?? "invalid_value";
+};
+
+const errorListOfIssue = (
+	entity: string,
+	issue: Issue,
+	params: RowParams,
+): KanthordError[] => {
+	const scope = `error.${entity}`;
+	const column =
+		issue.path[0] === undefined ? undefined : String(issue.path[0]);
+	const detail = { path: issue.path.join(".") };
+	if (issue.code === "unrecognized_keys") {
+		return issue.keys.map((key) =>
+			column === undefined
+				? new RecordValueError(`${scope}.column.unknown`, {
+						detail: { column: key },
+					})
+				: new RecordValueError(`${scope}.${column}.unknown_key`, {
+						detail: { ...detail, key },
+					}),
+		);
+	}
+	if (column !== undefined && params.missingList.includes(column)) {
+		return [];
+	}
+	const reason = reasonOf(issue, valueAt(params.candidate, issue.path));
+	return [
+		new RecordValueError(`${scope}.${column ?? "record"}.${reason}`, {
+			detail,
+		}),
+	];
+};
+
+const errorListOfRow = <Row>(
+	definition: RecordDefinition<Row>,
+	params: RowParams,
+): KanthordError[] => {
+	const parsed = definition.schema.safeParse(params.candidate);
+	return parsed.success
+		? []
+		: parsed.error.issues.flatMap((issue) =>
+				errorListOfIssue(definition.entity, issue, params),
+			);
 };
 
 export const readRecord = <Row>(
 	definition: RecordDefinition<Row>,
 	text: string,
-): ReadResult<Row> => {
+): Row => {
+	const scope = `error.${definition.entity}`;
 	if (text.includes("\r")) {
-		return {
-			row: undefined,
-			faultList: [
-				"The file holds a CR character. The file uses LF line endings.",
-			],
-		};
+		throw new RecordFormatError(`${scope}.file.carriage_return`);
 	}
-	const block = frontmatterPattern.exec(text);
-	if (block === null) {
-		return { row: undefined, faultList: ["The file has no frontmatter."] };
-	}
-	const { value: frontmatter, fault } = readFrontmatter(block[1] ?? "");
-	if (!isMap(frontmatter)) {
-		return {
-			row: undefined,
-			faultList: [fault ?? "The frontmatter is not a YAML map."],
-		};
-	}
-	const { version, ...columnByName } = frontmatter;
-	const body = readBody(text.slice(block[0].length), definition.sectionList);
-	const faultList = [...body.faultList];
+	const { version, ...columnByName } = readFrontmatter(definition.entity, text);
+	const body = readBody(
+		definition,
+		text.slice((frontmatterPattern.exec(text)?.[0] ?? "").length),
+	);
+	const errorList = [...body.errorList];
 	if (version !== contractVersion) {
-		faultList.push(`version: The version is not ${contractVersion}.`);
+		errorList.push(
+			new RecordFormatError(`${scope}.version.unsupported`, {
+				detail: { version },
+			}),
+		);
 	}
 	for (const column of definition.sectionList) {
 		if (column in columnByName) {
-			faultList.push(`${column}: The column is a section, not a key.`);
+			errorList.push(new RecordFormatError(`${scope}.${column}.not_a_key`));
 		}
 	}
-	const parsed = definition.schema.safeParse({
-		...columnByName,
-		...body.sectionByColumn,
-	});
-	if (!parsed.success) {
-		for (const issue of parsed.error.issues) {
-			const isMissingSection =
-				issue.path.length === 1 &&
-				definition.sectionList.includes(String(issue.path[0])) &&
-				!(String(issue.path[0]) in body.sectionByColumn);
-			if (!isMissingSection) {
-				faultList.push(
-					issue.path.length === 0
-						? issue.message
-						: `${issue.path.join(".")}: ${issue.message}`,
-				);
-			}
-		}
-	}
-	return {
-		row: parsed.success && faultList.length === 0 ? parsed.data : undefined,
-		faultList,
-	};
+	const candidate = { ...columnByName, ...body.sectionByColumn };
+	errorList.push(
+		...errorListOfRow(definition, { candidate, missingList: body.missingList }),
+	);
+	throwAny(errorList, `${scope}.record.invalid`);
+	return definition.schema.parse(candidate);
 };
 
 export const writeRecord = <Row extends Record<string, unknown>>(
 	definition: RecordDefinition<Row>,
 	row: Row,
 ): string => {
-	definition.schema.parse(row);
+	const scope = `error.${definition.entity}`;
+	throwAny(
+		errorListOfRow(definition, { candidate: row, missingList: [] }),
+		`${scope}.record.invalid`,
+	);
 	const frontmatter: Record<string, unknown> = { version: contractVersion };
 	for (const [column, value] of Object.entries(row)) {
 		if (!definition.sectionList.includes(column) && value !== undefined) {
@@ -192,17 +271,15 @@ export const writeRecord = <Row extends Record<string, unknown>>(
 	});
 	const text = `---\n${stringify(frontmatter)}---\n\n${sectionList.join("\n")}`;
 	const body = readBody(
+		definition,
 		text.slice((frontmatterPattern.exec(text)?.[0] ?? "").length),
-		definition.sectionList,
 	);
-	const isSame = definition.sectionList.every(
-		(column) =>
-			(body.sectionByColumn[column] ?? "") === String(row[column] ?? "").trim(),
-	);
-	if (body.faultList.length > 0 || !isSame) {
-		throw new Error(
-			`The text of a section of ${definition.entity} holds a level 2 heading outside a fenced code block.`,
-		);
+	for (const column of definition.sectionList) {
+		const isSame =
+			(body.sectionByColumn[column] ?? "") === String(row[column] ?? "").trim();
+		if (body.errorList.length > 0 || !isSame) {
+			throw new RecordFormatError(`${scope}.${column}.heading_in_text`);
+		}
 	}
 	return text;
 };

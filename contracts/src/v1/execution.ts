@@ -13,7 +13,7 @@ export const Execution = z
 		evidence: z
 			.array(idOf("evidence"))
 			.refine((idList) => new Set(idList).size === idList.length, {
-				message: "An evidence id appears twice.",
+				message: "duplicated_id",
 			}),
 		error: z.string().nullable(),
 	})
@@ -21,7 +21,7 @@ export const Execution = z
 		(execution) =>
 			execution.ended_at === undefined ||
 			execution.ended_at >= execution.started_at,
-		{ message: "ended_at is before started_at.", path: ["ended_at"] },
+		{ message: "before_started_at", path: ["ended_at"] },
 	);
 export type Execution = z.infer<typeof Execution>;
 

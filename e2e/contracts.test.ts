@@ -126,7 +126,7 @@ describe("validate a task", { concurrency: true }, () => {
 			assert.equal(created.status, 0, created.output);
 			refuse(
 				contract(["validate", directory]),
-				/requirement: The section is empty/,
+				/input\/task_.*: error\.task\.requirement\.empty/,
 			);
 			const path = pathOf(directory, "input/task_");
 			edit({
@@ -144,7 +144,7 @@ describe("validate a task", { concurrency: true }, () => {
 			accept(contract(["validate", directory]));
 			refuse(
 				contract(["new", "task", directory]),
-				/already holds a task record/,
+				/input: error\.directory\.task\.already_exists/,
 			);
 		});
 	});
@@ -152,7 +152,7 @@ describe("validate a task", { concurrency: true }, () => {
 	test("refuses an id of the wrong form", () => {
 		refuse(
 			validateAfter("available", editTask("id: task_", "id: job_")),
-			/input\/task_.*: id: /,
+			/input\/task_.*: error\.task\.id\.malformed_pattern/,
 		);
 	});
 
@@ -165,7 +165,7 @@ describe("validate a task", { concurrency: true }, () => {
 					join(directory, "input", `${otherId(idOf(path))}.md`),
 				);
 			}),
-			/id: The id is not the name of the file/,
+			/input\/task_.*: error\.task\.id\.file_name_mismatch/,
 		);
 	});
 
@@ -178,14 +178,14 @@ describe("validate a task", { concurrency: true }, () => {
 					readFileSync(file, "utf8").replaceAll("\n", "\r\n"),
 				);
 			}),
-			/input\/task_.*: The file holds a CR character/,
+			/input\/task_.*: error\.task\.file\.carriage_return/,
 		);
 	});
 
 	test("names a key that appears twice", () => {
 		refuse(
 			validateAfter("available", editTask("status: 1", "status: 1\nstatus: 1")),
-			/input\/task_.*: The frontmatter is not valid YAML: Map keys must be unique/,
+			/input\/task_.*: error\.task\.frontmatter\.malformed \{"reason":"Map keys must be unique/,
 		);
 	});
 
@@ -196,7 +196,7 @@ describe("validate a task", { concurrency: true }, () => {
 					join(directory, "output", "execution_01M97XEYRDEXXFFW2QQCVZ46F9.md"),
 				);
 			}),
-			/output\/execution_01M97XEYRDEXXFFW2QQCVZ46F9.md: The path is not a regular file/,
+			/output\/execution_01M97XEYRDEXXFFW2QQCVZ46F9.md: error\.directory\.record\.not_a_file/,
 		);
 	});
 
@@ -206,42 +206,42 @@ describe("validate a task", { concurrency: true }, () => {
 				"available",
 				editTask("status: 1", "status: 1\npriority: 1"),
 			),
-			/Unrecognized key: "priority"/,
+			/input\/task_.*: error\.task\.column\.unknown \{"column":"priority"\}/,
 		);
 	});
 
 	test("refuses a missing column", () => {
 		refuse(
 			validateAfter("available", editTask("name: Add a health endpoint\n", "")),
-			/input\/task_.*: name: /,
+			/input\/task_.*: error\.task\.name\.missing/,
 		);
 	});
 
 	test("refuses a column of the wrong type", () => {
 		refuse(
 			validateAfter("available", editTask("status: 1", "status: available")),
-			/input\/task_.*: status: /,
+			/input\/task_.*: error\.task\.status\.unknown_value/,
 		);
 	});
 
 	test("refuses a status outside the enum", () => {
 		refuse(
 			validateAfter("available", editTask("status: 1", "status: 9")),
-			/input\/task_.*: status: /,
+			/input\/task_.*: error\.task\.status\.unknown_value/,
 		);
 	});
 
 	test("refuses another version", () => {
 		refuse(
 			validateAfter("available", editTask("version: 1", "version: 2")),
-			/version: The version is not 1/,
+			/input\/task_.*: error\.task\.version\.unsupported/,
 		);
 	});
 
 	test("refuses a missing section", () => {
 		refuse(
 			validateAfter("available", editTask("## Criterion", "Criterion")),
-			/The section "## Criterion" is missing/,
+			/input\/task_.*: error\.task\.criterion\.missing_section/,
 		);
 	});
 
@@ -251,7 +251,7 @@ describe("validate a task", { concurrency: true }, () => {
 				"available",
 				editTask("## Criterion", "## Note\n\nText.\n\n## Criterion"),
 			),
-			/The section "## Note" is unknown/,
+			/input\/task_.*: error\.task\.section\.unknown \{"heading":"Note"\}/,
 		);
 	});
 
@@ -262,7 +262,7 @@ describe("validate a task", { concurrency: true }, () => {
 				editTask("## Criterion", "## Requirement")(directory);
 				editTask("## Swap", "## Criterion")(directory);
 			}),
-			/The sections are out of order/,
+			/input\/task_.*: error\.task\.section\.out_of_order/,
 		);
 	});
 
@@ -290,21 +290,21 @@ describe("validate a task", { concurrency: true }, () => {
 	test("refuses a label outside the syntax", () => {
 		refuse(
 			validateAfter("available", editTask("worker: coder", "worker: co der")),
-			/input\/task_.*: label/,
+			/input\/task_.*: error\.task\.label\.malformed_pattern/,
 		);
 	});
 
 	test("refuses an unknown binding kind", () => {
 		refuse(
 			validateAfter("available", editTask("  repository: ", "  storage: ")),
-			/Unrecognized key: "storage"/,
+			/input\/task_.*: error\.task\.bindings\.unknown_key \{"path":"bindings","key":"storage"\}/,
 		);
 	});
 
 	test("refuses a repository binding without a position", () => {
 		refuse(
 			validateAfter("available", editTask("example.git#main", "example.git")),
-			/input\/task_.*: bindings.repository: /,
+			/input\/task_.*: error\.task\.bindings\.malformed_pattern \{"path":"bindings.repository"\}/,
 		);
 	});
 
@@ -326,7 +326,7 @@ describe("validate a task", { concurrency: true }, () => {
 				"available",
 				editTask("  - pnpm run test:health", "  - pnpm run check"),
 			),
-			/A command appears twice/,
+			/input\/task_.*: error\.task\.verification\.duplicated_command/,
 		);
 	});
 
@@ -339,7 +339,7 @@ describe("validate a task", { concurrency: true }, () => {
 					"javascript:alert(1)",
 				),
 			),
-			/input\/task_.*: externals.github.issue: The URL is not an http or https URL/,
+			/input\/task_.*: error\.task\.externals\.malformed_pattern \{"path":"externals.github.issue"\}/,
 		);
 	});
 
@@ -349,7 +349,7 @@ describe("validate a task", { concurrency: true }, () => {
 				"available",
 				editTask("  worker: coder", `  ${"a".repeat(254)}/worker: coder`),
 			),
-			/input\/task_.*: label/,
+			/input\/task_.*: error\.task\.label\.malformed_key/,
 		);
 	});
 
@@ -371,7 +371,7 @@ describe("validate a task", { concurrency: true }, () => {
 				cpSync(join(directory, path), join(directory, copy));
 				edit({ directory, path: copy, from: id, to: otherId(id) });
 			}),
-			/input: The directory holds 2 task records/,
+			/input: error\.directory\.task\.not_single \{"count":2\}/,
 		);
 	});
 });
@@ -383,7 +383,7 @@ describe("validate an execution", { concurrency: true }, () => {
 				const id = idOf(pathOf(directory, "input/task_"));
 				editExecution(`task_id: ${id}`, `task_id: ${otherId(id)}`)(directory);
 			}),
-			/task_id: The id is not the id of the task/,
+			/output\/execution_.*: error\.execution\.task_id\.mismatch/,
 		);
 	});
 
@@ -393,14 +393,14 @@ describe("validate an execution", { concurrency: true }, () => {
 				"completed",
 				editExecution("ended_at: 1765095240000", "ended_at: 1765000000000"),
 			),
-			/ended_at: ended_at is before started_at/,
+			/output\/execution_.*: error\.execution\.ended_at\.before_started_at/,
 		);
 	});
 
 	test("refuses a missing error section", () => {
 		refuse(
 			validateAfter("completed", editExecution("## Error", "")),
-			/The section "## Error" is missing/,
+			/output\/execution_.*: error\.execution\.error\.missing_section/,
 		);
 	});
 
@@ -410,7 +410,7 @@ describe("validate an execution", { concurrency: true }, () => {
 				const id = idOf(pathOf(directory, "output/evidence_"));
 				editExecution(`  - ${id}\n`, `  - ${otherId(id)}\n`)(directory);
 			}),
-			/evidence: The evidence evidence_.* has no record/,
+			/output\/execution_.*: error\.execution\.evidence\.missing_record/,
 		);
 	});
 
@@ -420,7 +420,7 @@ describe("validate an execution", { concurrency: true }, () => {
 				const id = idOf(evidencePathOf(directory, 2));
 				editExecution(`  - ${id}\n`, "")(directory);
 			}),
-			/The execution execution_.* does not list this evidence/,
+			/output\/execution_.*: error\.execution\.evidence\.unlisted/,
 		);
 	});
 
@@ -435,7 +435,7 @@ describe("validate an execution", { concurrency: true }, () => {
 					to: `execution_id: ${otherId(id)}`,
 				});
 			}),
-			/execution_id: The id is not the id of an execution of the directory/,
+			/output\/evidence_.*: error\.evidence\.execution_id\.unknown/,
 		);
 	});
 
@@ -449,7 +449,7 @@ describe("validate an execution", { concurrency: true }, () => {
 					to: "command: make",
 				});
 			}),
-			/verification.command: The task does not hold this command/,
+			/output\/evidence_.*: error\.evidence\.verification\.unknown_command/,
 		);
 	});
 
@@ -463,7 +463,7 @@ describe("validate an execution", { concurrency: true }, () => {
 					to: "",
 				});
 			}),
-			/An evidence has a link, a content, or both/,
+			/output\/evidence_.*: error\.evidence\.content\.missing_without_link/,
 		);
 	});
 
@@ -477,7 +477,7 @@ describe("validate an execution", { concurrency: true }, () => {
 					to: "file/missing.jsonl",
 				});
 			}),
-			/link: The file file\/missing.jsonl does not exist/,
+			/output\/evidence_.*: error\.evidence\.link\.missing_file/,
 		);
 	});
 
@@ -491,7 +491,7 @@ describe("validate an execution", { concurrency: true }, () => {
 					to: "file/../../input/secret",
 				});
 			}),
-			/link: The link is not a URL and not a path under file\//,
+			/output\/evidence_.*: error\.evidence\.link\.outside_file_directory/,
 		);
 	});
 
@@ -509,7 +509,7 @@ describe("validate an execution", { concurrency: true }, () => {
 						to: link,
 					});
 				}),
-				/output\/evidence_.*: link: The link is not an http or https URL and not a path/,
+				/output\/evidence_.*: error\.evidence\.link\.malformed_pattern/,
 			);
 		});
 	}
@@ -520,7 +520,7 @@ describe("validate an execution", { concurrency: true }, () => {
 				const id = idOf(pathOf(directory, "output/evidence_"));
 				editExecution(`  - ${id}\n`, `  - ${id}\n  - ${id}\n`)(directory);
 			}),
-			/evidence: An evidence id appears twice/,
+			/output\/execution_.*: error\.execution\.evidence\.duplicated_id/,
 		);
 	});
 
@@ -535,7 +535,7 @@ describe("validate an execution", { concurrency: true }, () => {
 				edit({ directory, path: copy, from: id, to: copyId });
 				editExecution("evidence:\n", `evidence:\n  - ${copyId}\n`)(directory);
 			}),
-			/verification.command: The execution already holds a verification of this command/,
+			/output\/evidence_.*: error\.evidence\.verification\.duplicated_command/,
 		);
 	});
 
@@ -546,7 +546,7 @@ describe("validate an execution", { concurrency: true }, () => {
 				rmSync(file);
 				symlinkSync("/etc/hosts", file);
 			}),
-			/link: The path file\/session.jsonl goes through a symbolic link/,
+			/output\/evidence_.*: error\.evidence\.link\.symbolic_link/,
 		);
 	});
 
@@ -558,7 +558,7 @@ describe("validate an execution", { concurrency: true }, () => {
 				rmSync(file, { recursive: true });
 				symlinkSync(join(directory, "elsewhere"), file);
 			}),
-			/link: The path file\/session.jsonl goes through a symbolic link/,
+			/output\/evidence_.*: error\.evidence\.link\.symbolic_link/,
 		);
 	});
 
@@ -597,7 +597,7 @@ describe("validate an execution", { concurrency: true }, () => {
 			validateAfter("completed", (directory) => {
 				rmSync(join(directory, pathOf(directory, "output/execution_")));
 			}),
-			/execution_id: The id is not the id of an execution of the directory/,
+			/output\/evidence_.*: error\.evidence\.execution_id\.unknown/,
 		);
 	});
 
@@ -606,7 +606,7 @@ describe("validate an execution", { concurrency: true }, () => {
 			validateAfter("completed", (directory) => {
 				writeFileSync(join(directory, "output", "note.txt"), "text");
 			}),
-			/output\/note.txt: The file is not an execution record/,
+			/output\/note.txt: error\.directory\.output\.unknown_file/,
 		);
 	});
 });
@@ -638,7 +638,7 @@ describe("validate several executions", { concurrency: true }, () => {
 					to: "",
 				});
 			}),
-			/At most one execution runs at a time/,
+			/output: error\.directory\.execution\.multiple_running \{"count":2\}/,
 		);
 	});
 
@@ -667,7 +667,7 @@ describe("validate several executions", { concurrency: true }, () => {
 					to: `evidence:\n  - ${id}\n`,
 				});
 			}),
-			/evidence: The evidence evidence_\w+ belongs to another execution/,
+			/output\/execution_.*: error\.execution\.evidence\.belongs_to_other/,
 		);
 	});
 });
