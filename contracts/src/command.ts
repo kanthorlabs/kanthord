@@ -89,13 +89,15 @@ const run = (argument: Argument): number => {
 	}
 };
 
-const argument = Argument.safeParse(
-	parseArgs({ allowPositionals: true }).positionals,
-);
+const main = (): number => {
+	const argument = Argument.safeParse(
+		parseArgs({ allowPositionals: true }).positionals,
+	);
+	if (!argument.success) {
+		console.error(usage);
+		return 2;
+	}
+	return run(argument.data);
+};
 
-if (argument.success) {
-	process.exitCode = run(argument.data);
-} else {
-	console.error(usage);
-	process.exitCode = 2;
-}
+process.exitCode = main();

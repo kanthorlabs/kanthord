@@ -92,17 +92,30 @@ export const parseRepository = (text: string): Repository => {
 	};
 };
 
-export const RepositoryBinding = z.string().check((context) => {
-	try {
-		parseRepository(context.value);
-	} catch (error) {
-		if (!(error instanceof RepositoryAddressError)) {
-			throw error;
-		}
-		context.issues.push({
-			code: "custom",
-			message: error.code.slice(scope.length + 1),
-			input: context.value,
-		});
+const reasonOf = (error: unknown): string => {
+	if (!(error instanceof RepositoryAddressError)) {
+		throw error;
 	}
+	return error.code.slice(scope.length + 1);
+};
+
+const refusalReasonOf = (text: string): string | undefined => {
+	try {
+		parseRepository(text);
+		return undefined;
+	} catch (error) {
+		return reasonOf(error);
+	}
+};
+
+export const RepositoryBinding = z.string().check((context) => {
+	const reason = refusalReasonOf(context.value);
+	if (reason === undefined) {
+		return;
+	}
+	context.issues.push({
+		code: "custom",
+		message: reason,
+		input: context.value,
+	});
 });

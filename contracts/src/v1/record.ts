@@ -33,6 +33,13 @@ interface Document {
 	nodeList: Node[];
 }
 
+interface Section {
+	title: string;
+	column: string | undefined;
+	content: string | null;
+	isRepeated: boolean;
+}
+
 interface RowParams {
 	candidate: unknown;
 	missingList: string[];
@@ -74,50 +81,76 @@ const titleOf = (heading: Heading): string =>
 		.map((child) => ("value" in child ? child.value : ""))
 		.join("");
 
-const readBody = <Row>(
+const bodyListOf = (document: Document): Node[] =>
+	document.nodeList.filter((node) => node.type !== "yaml");
+
+const isSectionHeading = (node: Node): node is Heading =>
+	node.type === "heading" && node.depth === 2;
+
+const sectionListOf = <Row>(
 	definition: RecordDefinition<Row>,
 	document: Document,
-): Body => {
-	const scope = `error.${definition.entity}`;
+): Section[] => {
 	const columnByHeading = new Map(
 		definition.sectionList.map((name) => [headingOf(name), name]),
 	);
-	const bodyList = document.nodeList.filter((node) => node.type !== "yaml");
-	const headingList = bodyList.filter(
-		(node) => node.type === "heading" && node.depth === 2,
+	const headingList = bodyListOf(document).filter(isSectionHeading);
+	const columnList = headingList.map((heading) =>
+		columnByHeading.get(titleOf(heading)),
 	);
-	const sectionByColumn: Record<string, string | null> = {};
-	const errorList: KanthordError[] = [];
-	const foundList: string[] = [];
-
-	if (bodyList[0] !== undefined && bodyList[0] !== headingList[0]) {
-		errorList.push(new RecordFormatError(`${scope}.body.text_before_section`));
-	}
-	for (const [position, heading] of headingList.entries()) {
-		const title = heading.type === "heading" ? titleOf(heading) : "";
-		const column = columnByHeading.get(title);
-		if (column === undefined) {
-			errorList.push(
-				new RecordFormatError(`${scope}.section.unknown`, {
-					detail: { heading: title },
-				}),
-			);
-			continue;
-		}
-		if (foundList.includes(column)) {
-			errorList.push(
-				new RecordFormatError(`${scope}.${column}.duplicated_section`),
-			);
-		}
+	return headingList.map((heading, position) => {
 		const content = document.text
 			.slice(
 				heading.position?.end.offset,
 				headingList[position + 1]?.position?.start.offset,
 			)
 			.trim();
-		foundList.push(column);
-		sectionByColumn[column] = content === "" ? null : content;
+		return {
+			title: titleOf(heading),
+			column: columnList[position],
+			content: content === "" ? null : content,
+			isRepeated: columnList.indexOf(columnList[position]) < position,
+		};
+	});
+};
+
+const errorListOfSection = (
+	scope: string,
+	section: Section,
+): KanthordError[] => {
+	if (section.column === undefined) {
+		return [
+			new RecordFormatError(`${scope}.section.unknown`, {
+				detail: { heading: section.title },
+			}),
+		];
 	}
+	return section.isRepeated
+		? [new RecordFormatError(`${scope}.${section.column}.duplicated_section`)]
+		: [];
+};
+
+const readBody = <Row>(
+	definition: RecordDefinition<Row>,
+	document: Document,
+): Body => {
+	const scope = `error.${definition.entity}`;
+	const first = bodyListOf(document)[0];
+	const sectionList = sectionListOf(definition, document);
+	const foundList = sectionList.flatMap((section) => section.column ?? []);
+	const sectionByColumn = Object.fromEntries(
+		sectionList.flatMap((section) =>
+			section.column === undefined ? [] : [[section.column, section.content]],
+		),
+	);
+	const errorList: KanthordError[] = [];
+
+	if (first !== undefined && !isSectionHeading(first)) {
+		errorList.push(new RecordFormatError(`${scope}.body.text_before_section`));
+	}
+	errorList.push(
+		...sectionList.flatMap((section) => errorListOfSection(scope, section)),
+	);
 
 	const missingList = definition.sectionList.filter(
 		(name) => !foundList.includes(name),
@@ -134,6 +167,19 @@ const readBody = <Row>(
 	return { sectionByColumn, missingList, errorList };
 };
 
+const parseYaml = (scope: string, text: string): unknown => {
+	try {
+		return parse(text);
+	} catch (cause) {
+		const message = cause instanceof Error ? cause.message : String(cause);
+		const reason = message.split("\n")[0] ?? "";
+		throw new RecordFormatError(`${scope}.malformed`, {
+			cause,
+			detail: { reason: reason.endsWith(":") ? reason.slice(0, -1) : reason },
+		});
+	}
+};
+
 const readFrontmatter = (
 	entity: string,
 	document: Document,
@@ -143,22 +189,20 @@ const readFrontmatter = (
 	if (block?.type !== "yaml") {
 		throw new RecordFormatError(`${scope}.missing`);
 	}
-	try {
-		const value: unknown = parse(block.value);
-		if (isMap(value)) {
-			return value;
-		}
-	} catch (cause) {
-		const message = cause instanceof Error ? cause.message : String(cause);
-		const reason = message.split("\n")[0] ?? "";
+	const value = parseYaml(scope, block.value);
+	if (!isMap(value)) {
 		throw new RecordFormatError(`${scope}.malformed`, {
-			cause,
-			detail: { reason: reason.endsWith(":") ? reason.slice(0, -1) : reason },
+			detail: { reason: "The frontmatter is not a map" },
 		});
 	}
-	throw new RecordFormatError(`${scope}.malformed`, {
-		detail: { reason: "The frontmatter is not a map" },
-	});
+	return value;
+};
+
+const typeReasonOf = (value: unknown): string => {
+	if (value === undefined) {
+		return "missing";
+	}
+	return value === null ? "empty" : "invalid_type";
 };
 
 const reasonOf = (issue: Issue, value: unknown): string => {
@@ -166,10 +210,7 @@ const reasonOf = (issue: Issue, value: unknown): string => {
 		return issue.message;
 	}
 	if (issue.code === "invalid_type") {
-		if (value === undefined) {
-			return "missing";
-		}
-		return value === null ? "empty" : "invalid_type";
+		return typeReasonOf(value);
 	}
 	return reasonByIssueCode[issue.code] ?? "invalid_value";
 };
@@ -239,10 +280,11 @@ export const readRecord = <Row>(
 			}),
 		);
 	}
-	for (const column of definition.sectionList) {
-		if (column in columnByName) {
-			errorList.push(new RecordFormatError(`${scope}.${column}.not_a_key`));
-		}
+	const misplacedList = definition.sectionList.filter(
+		(column) => column in columnByName,
+	);
+	for (const column of misplacedList) {
+		errorList.push(new RecordFormatError(`${scope}.${column}.not_a_key`));
 	}
 	const candidate = { ...columnByName, ...body.sectionByColumn };
 	errorList.push(
@@ -261,12 +303,15 @@ export const writeRecord = <Row extends Record<string, unknown>>(
 		errorListOfRow(definition, { candidate: row, missingList: [] }),
 		`${scope}.record.invalid`,
 	);
-	const frontmatter: Record<string, unknown> = { version: contractVersion };
-	for (const [column, value] of Object.entries(row)) {
-		if (!definition.sectionList.includes(column) && value !== undefined) {
-			frontmatter[column] = value;
-		}
-	}
+	const frontmatter = {
+		version: contractVersion,
+		...Object.fromEntries(
+			Object.entries(row).filter(
+				([column, value]) =>
+					!definition.sectionList.includes(column) && value !== undefined,
+			),
+		),
+	};
 	const sectionList = definition.sectionList.map((column) => {
 		const content = String(row[column] ?? "").trim();
 		return content === ""
@@ -275,12 +320,13 @@ export const writeRecord = <Row extends Record<string, unknown>>(
 	});
 	const text = `---\n${stringify(frontmatter)}---\n\n${sectionList.join("\n")}`;
 	const body = readBody(definition, parseDocument(text));
-	for (const column of definition.sectionList) {
-		const isSame =
-			(body.sectionByColumn[column] ?? "") === String(row[column] ?? "").trim();
-		if (body.errorList.length > 0 || !isSame) {
-			throw new RecordFormatError(`${scope}.${column}.heading_in_text`);
-		}
+	const brokenColumn = definition.sectionList.find(
+		(column) =>
+			body.errorList.length > 0 ||
+			(body.sectionByColumn[column] ?? "") !== String(row[column] ?? "").trim(),
+	);
+	if (brokenColumn !== undefined) {
+		throw new RecordFormatError(`${scope}.${brokenColumn}.heading_in_text`);
 	}
 	return text;
 };
