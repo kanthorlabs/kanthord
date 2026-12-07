@@ -38,6 +38,7 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 | 22 | Mount rules | The run command takes an explicit list of mounts and mounts nothing by default. A mount is read-only unless the work must write to it. The run command refuses the home directory, the root directory and any directory that contains them. Code enforces these rules. |
 | 23 | Package manager | pnpm. |
 | 24 | Repository | `kanthorlabs/kanthord` on GitHub, public, open to contributors. Each slice is one pull request to `main`. |
+| 25 | Licence | Apache-2.0. The human delegated the choice. |
 
 ## Constraints that follow from the rulings
 
