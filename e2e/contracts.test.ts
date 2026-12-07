@@ -8,6 +8,7 @@ import {
 	readFileSync,
 	renameSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -168,6 +169,37 @@ describe("validate a task", { concurrency: true }, () => {
 		);
 	});
 
+	test("refuses a file with CRLF line endings", () => {
+		refuse(
+			validateAfter("available", (directory) => {
+				const file = join(directory, pathOf(directory, "input/task_"));
+				writeFileSync(
+					file,
+					readFileSync(file, "utf8").replaceAll("\n", "\r\n"),
+				);
+			}),
+			/input\/task_.*: The file holds a CR character/,
+		);
+	});
+
+	test("names a key that appears twice", () => {
+		refuse(
+			validateAfter("available", editTask("status: 1", "status: 1\nstatus: 1")),
+			/input\/task_.*: The frontmatter is not valid YAML: Map keys must be unique/,
+		);
+	});
+
+	test("refuses a record path that is a directory", () => {
+		refuse(
+			validateAfter("completed", (directory) => {
+				mkdirSync(
+					join(directory, "output", "execution_01M97XEYRDEXXFFW2QQCVZ46F9.md"),
+				);
+			}),
+			/output\/execution_01M97XEYRDEXXFFW2QQCVZ46F9.md: The path is not a regular file/,
+		);
+	});
+
 	test("refuses an unknown column", () => {
 		refuse(
 			validateAfter(
@@ -239,6 +271,18 @@ describe("validate a task", { concurrency: true }, () => {
 			validateAfter(
 				"available",
 				editTask("## Criterion", "```\n## Not a section\n```\n\n## Criterion"),
+			),
+		);
+	});
+
+	test("accepts a level 2 heading inside a fence of another character", () => {
+		accept(
+			validateAfter(
+				"available",
+				editTask(
+					"## Criterion",
+					"~~~\n```\n## Not a section\n~~~\n\n## Criterion",
+				),
 			),
 		);
 	});
@@ -477,6 +521,61 @@ describe("validate an execution", { concurrency: true }, () => {
 				editExecution(`  - ${id}\n`, `  - ${id}\n  - ${id}\n`)(directory);
 			}),
 			/evidence: An evidence id appears twice/,
+		);
+	});
+
+	test("refuses two verifications of one command in one execution", () => {
+		refuse(
+			validateAfter("completed", (directory) => {
+				const path = pathOf(directory, "output/evidence_");
+				const id = idOf(path);
+				const copyId = otherId(evidencePathOf(directory, 2).slice(7, -3));
+				const copy = `output/${copyId}.md`;
+				cpSync(join(directory, path), join(directory, copy));
+				edit({ directory, path: copy, from: id, to: copyId });
+				editExecution("evidence:\n", `evidence:\n  - ${copyId}\n`)(directory);
+			}),
+			/verification.command: The execution already holds a verification of this command/,
+		);
+	});
+
+	test("refuses a link to a symbolic link", () => {
+		refuse(
+			validateAfter("completed", (directory) => {
+				const file = join(directory, "output", "file", "session.jsonl");
+				rmSync(file);
+				symlinkSync("/etc/hosts", file);
+			}),
+			/link: The path file\/session.jsonl goes through a symbolic link/,
+		);
+	});
+
+	test("refuses a link through a directory that is a symbolic link", () => {
+		refuse(
+			validateAfter("completed", (directory) => {
+				const file = join(directory, "output", "file");
+				cpSync(file, join(directory, "elsewhere"), { recursive: true });
+				rmSync(file, { recursive: true });
+				symlinkSync(join(directory, "elsewhere"), file);
+			}),
+			/link: The path file\/session.jsonl goes through a symbolic link/,
+		);
+	});
+
+	test("accepts a link to a file whose name starts with two dots", () => {
+		accept(
+			validateAfter("completed", (directory) => {
+				renameSync(
+					join(directory, "output", "file", "session.jsonl"),
+					join(directory, "output", "file", "..session.jsonl"),
+				);
+				edit({
+					directory,
+					path: evidencePathOf(directory, 2),
+					from: "file/session.jsonl",
+					to: "file/..session.jsonl",
+				});
+			}),
 		);
 	});
 

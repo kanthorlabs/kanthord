@@ -14,13 +14,18 @@ export interface ReadResult<Row> {
 	faultList: string[];
 }
 
+interface Frontmatter {
+	value: unknown;
+	fault: string | undefined;
+}
+
 interface Body {
 	sectionByColumn: Record<string, string | null>;
 	faultList: string[];
 }
 
 const frontmatterPattern = /^---\n([\s\S]*?)\n---(?:\n|$)/;
-const fencePattern = /^(```|~~~)/;
+const fencePattern = /^(`{3,}|~{3,})(.*)$/;
 const headingPattern = /^## (.*)$/;
 
 const headingOf = (column: string): string =>
@@ -37,13 +42,23 @@ const readBody = (text: string, sectionList: string[]): Body => {
 	const faultList: string[] = [];
 	const foundList: string[] = [];
 	let column: string | undefined;
-	let isFenced = false;
+	let openFence: string | undefined;
 
 	for (const line of text.split("\n")) {
-		if (fencePattern.test(line)) {
-			isFenced = !isFenced;
+		const fence = fencePattern.exec(line);
+		if (fence !== null) {
+			const marker = fence[1] ?? "";
+			const isClosing =
+				openFence !== undefined &&
+				marker.startsWith(openFence) &&
+				fence[2]?.trim() === "";
+			if (openFence === undefined) {
+				openFence = marker;
+			} else if (isClosing) {
+				openFence = undefined;
+			}
 		}
-		const heading = isFenced ? null : headingPattern.exec(line);
+		const heading = openFence !== undefined ? null : headingPattern.exec(line);
 		if (heading === null) {
 			if (column !== undefined) {
 				textByColumn[column] = `${textByColumn[column]}${line}\n`;
@@ -87,11 +102,15 @@ const readBody = (text: string, sectionList: string[]): Body => {
 	return { sectionByColumn, faultList: [...new Set(faultList)] };
 };
 
-const readFrontmatter = (text: string): unknown => {
+const readFrontmatter = (text: string): Frontmatter => {
 	try {
-		return parse(text);
-	} catch {
-		return undefined;
+		return { value: parse(text), fault: undefined };
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		return {
+			value: undefined,
+			fault: `The frontmatter is not valid YAML: ${message.split("\n")[0]?.replace(/:$/, ".")}`,
+		};
 	}
 };
 
@@ -99,15 +118,23 @@ export const readRecord = <Row>(
 	definition: RecordDefinition<Row>,
 	text: string,
 ): ReadResult<Row> => {
+	if (text.includes("\r")) {
+		return {
+			row: undefined,
+			faultList: [
+				"The file holds a CR character. The file uses LF line endings.",
+			],
+		};
+	}
 	const block = frontmatterPattern.exec(text);
 	if (block === null) {
 		return { row: undefined, faultList: ["The file has no frontmatter."] };
 	}
-	const frontmatter = readFrontmatter(block[1] ?? "");
+	const { value: frontmatter, fault } = readFrontmatter(block[1] ?? "");
 	if (!isMap(frontmatter)) {
 		return {
 			row: undefined,
-			faultList: ["The frontmatter is not a YAML map."],
+			faultList: [fault ?? "The frontmatter is not a YAML map."],
 		};
 	}
 	const { version, ...columnByName } = frontmatter;
@@ -150,6 +177,7 @@ export const writeRecord = <Row extends Record<string, unknown>>(
 	definition: RecordDefinition<Row>,
 	row: Row,
 ): string => {
+	definition.schema.parse(row);
 	const frontmatter: Record<string, unknown> = { version: contractVersion };
 	for (const [column, value] of Object.entries(row)) {
 		if (!definition.sectionList.includes(column) && value !== undefined) {

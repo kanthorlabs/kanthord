@@ -1,10 +1,11 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type Evidence, evidenceDefinition } from "./evidence.ts";
 import { type Execution, executionDefinition } from "./execution.ts";
 import { type Outcome, outcomeOf } from "./outcome.ts";
 import { type RecordDefinition, readRecord } from "./record.ts";
 import { type Task, taskDefinition } from "./task.ts";
+import { webUrlPattern } from "./url.ts";
 
 export interface ExecutionOutcome {
 	executionId: string;
@@ -46,8 +47,6 @@ interface Output {
 	outcome: Outcome | undefined;
 }
 
-const urlPattern = /^[a-z][a-z0-9+.-]*:\/\//i;
-
 const nameListOf = (directory: string): string[] =>
 	existsSync(directory) ? readdirSync(directory).sort() : [];
 
@@ -57,10 +56,12 @@ const isRecordOf = (entity: string, name: string): boolean =>
 const readRecordFile = <Row extends Identified>(
 	params: RecordFileParams<Row>,
 ): Row | undefined => {
-	const result = readRecord(
-		params.definition,
-		readFileSync(join(params.directory, params.path), "utf8"),
-	);
+	const file = join(params.directory, params.path);
+	if (!lstatSync(file).isFile()) {
+		params.faultList.push(`${params.path}: The path is not a regular file.`);
+		return undefined;
+	}
+	const result = readRecord(params.definition, readFileSync(file, "utf8"));
 	for (const fault of result.faultList) {
 		params.faultList.push(`${params.path}: ${fault}`);
 	}
@@ -96,21 +97,42 @@ const readTask = (directory: string, faultList: string[]): Task | undefined => {
 	});
 };
 
+const isInside = (parent: string, child: string): boolean => {
+	const path = relative(parent, child);
+	return path !== "" && !isAbsolute(path) && path.split(sep)[0] !== "..";
+};
+
+const hasSymbolicLink = (base: string, target: string): boolean => {
+	let path = base;
+	for (const part of [
+		"file",
+		...relative(join(base, "file"), target).split(sep),
+	]) {
+		path = join(path, part);
+		if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
+			return true;
+		}
+	}
+	return false;
+};
+
 const checkLink = (evidence: Evidence, params: EvidenceParams): void => {
-	if (evidence.link === undefined || urlPattern.test(evidence.link)) {
+	if (evidence.link === undefined || webUrlPattern.test(evidence.link)) {
 		return;
 	}
-	const fileDirectory = resolve(params.directory, "output", "file");
-	const target = resolve(params.directory, "output", evidence.link);
-	const isInside = !relative(fileDirectory, target).startsWith("..");
-	if (!isInside || target === fileDirectory) {
+	const outputDirectory = resolve(params.directory, "output");
+	const target = resolve(outputDirectory, evidence.link);
+	const where = `output/${evidence.id}.md: link:`;
+	if (!isInside(join(outputDirectory, "file"), target)) {
 		params.faultList.push(
-			`output/${evidence.id}.md: link: The link is not a URL and not a path under file/.`,
+			`${where} The link is not a URL and not a path under file/.`,
 		);
-	} else if (!existsSync(target) || !statSync(target).isFile()) {
+	} else if (hasSymbolicLink(outputDirectory, target)) {
 		params.faultList.push(
-			`output/${evidence.id}.md: link: The file ${evidence.link} does not exist.`,
+			`${where} The path ${evidence.link} goes through a symbolic link.`,
 		);
+	} else if (!existsSync(target) || !lstatSync(target).isFile()) {
+		params.faultList.push(`${where} The file ${evidence.link} does not exist.`);
 	}
 };
 
@@ -161,6 +183,18 @@ const readEvidenceList = (params: EvidenceParams): Evidence[] => {
 			}
 		}
 		const command = evidence.verification?.command;
+		const isRepeated = evidenceList.some(
+			(other) =>
+				other !== evidence &&
+				other.execution_id === evidence.execution_id &&
+				command !== undefined &&
+				other.verification?.command === command,
+		);
+		if (isRepeated) {
+			params.faultList.push(
+				`${path}: verification.command: The execution already holds a verification of this command.`,
+			);
+		}
 		if (
 			command !== undefined &&
 			params.task !== undefined &&

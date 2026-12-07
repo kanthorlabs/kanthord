@@ -1,15 +1,41 @@
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { z } from "zod";
 import { conventionFaultListOf } from "./convention.ts";
-import { Evidence } from "./evidence.ts";
-import { Execution } from "./execution.ts";
-import { Task } from "./task.ts";
+import type { RecordDefinition } from "./record.ts";
 
-for (const [entity, schema] of Object.entries({ Task, Execution, Evidence })) {
-	test(`${entity} follows the naming and type rulings`, () => {
-		assert.ok("id" in (z.toJSONSchema(schema).properties ?? {}));
-		assert.deepEqual(conventionFaultListOf(schema), []);
+const isRecordDefinition = (
+	value: unknown,
+): value is RecordDefinition<unknown> =>
+	typeof value === "object" &&
+	value !== null &&
+	"entity" in value &&
+	"schema" in value &&
+	value.schema instanceof z.ZodType &&
+	"sectionList" in value;
+
+const moduleList = await Promise.all(
+	readdirSync(import.meta.dirname)
+		.filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+		.map((name) => import(join(import.meta.dirname, name))),
+);
+const definitionList = moduleList
+	.flatMap((module) => Object.values(module))
+	.filter(isRecordDefinition);
+
+test("every record definition is found", () => {
+	assert.deepEqual(
+		definitionList.map((definition) => definition.entity).sort(),
+		["evidence", "execution", "task"],
+	);
+});
+
+for (const definition of definitionList) {
+	test(`${definition.entity} follows the naming and type rulings`, () => {
+		assert.ok("id" in (z.toJSONSchema(definition.schema).properties ?? {}));
+		assert.deepEqual(conventionFaultListOf(definition.schema), []);
 	});
 }
 
