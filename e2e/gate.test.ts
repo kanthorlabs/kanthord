@@ -1174,9 +1174,60 @@ describe("linear branch", { concurrency: true }, () => {
 		);
 	});
 
+	test("edge case: accepts an if inside each kind of loop", async () => {
+		accept(
+			await gate({
+				"src/if-in-for-of.ts": valueListFunctionOf(
+					"for (const value of valueList) {",
+					"\tif (value > 0) {",
+					"\t\tcontinue;",
+					"\t}",
+					"\tconsole.log(value);",
+					"}",
+				),
+				"src/if-in-for-in.ts": valueListFunctionOf(
+					"for (const key in valueList) {",
+					...indent(logIfSeveral),
+					"\tconsole.log(key);",
+					"}",
+				),
+				"src/if-in-for.ts": valueListFunctionOf(
+					"for (let step = 0; step < 2; step += 1) {",
+					...indent(logIfSeveral),
+					"}",
+				),
+				"src/if-in-while.ts": valueListFunctionOf(
+					"while (valueList.length > 0) {",
+					...indent(logIfSeveral),
+					"\tvalueList.pop();",
+					"}",
+				),
+				"src/if-in-do-while.ts": valueListFunctionOf(
+					"do {",
+					...indent(logIfSeveral),
+					"\tvalueList.pop();",
+					"} while (valueList.length > 0);",
+				),
+			}),
+		);
+	});
+
 	test("edge case: refuses each else, each nested ternary and each branch inside a branch", async () => {
 		const logIfAny = ["if (valueList.length > 0) {", "\tconsole.log(1);"];
 		await refuseEach([
+			{
+				path: "src/else-in-for.ts",
+				source: valueListFunctionOf(
+					"for (const value of valueList) {",
+					"\tif (value > 0) {",
+					"\t\tconsole.log(1);",
+					"\t} else {",
+					"\t\tconsole.log(0);",
+					"\t}",
+					"}",
+				),
+				reason: elseReason,
+			},
 			{
 				path: "src/else.ts",
 				source: valueListFunctionOf(
@@ -1211,36 +1262,31 @@ describe("linear branch", { concurrency: true }, () => {
 					...indent(logIfSeveral),
 					"}",
 				),
-				"src/if-in-for-of.ts": valueListFunctionOf(
+				"src/if-in-if-in-for.ts": valueListFunctionOf(
 					"for (const value of valueList) {",
 					"\tif (value > 0) {",
-					"\t\tcontinue;",
+					...indent(indent(logIfSeveral)),
 					"\t}",
-					"\tconsole.log(value);",
 					"}",
 				),
-				"src/if-in-for-in.ts": valueListFunctionOf(
-					"for (const key in valueList) {",
-					...indent(logIfSeveral),
-					"\tconsole.log(key);",
+				"src/switch-in-for.ts": valueListFunctionOf(
+					"for (const value of valueList) {",
+					"\tswitch (value) {",
+					"\t\tcase 0:",
+					"\t\t\tbreak;",
+					"\t\tdefault:",
+					"\t\t\tconsole.log(value);",
+					"\t}",
 					"}",
 				),
-				"src/if-in-for.ts": valueListFunctionOf(
-					"for (let step = 0; step < 2; step += 1) {",
-					...indent(logIfSeveral),
+				"src/try-in-for.ts": valueListFunctionOf(
+					"for (const value of valueList) {",
+					"\ttry {",
+					"\t\tconsole.log(value);",
+					"\t} catch {",
+					"\t\tvalueList.pop();",
+					"\t}",
 					"}",
-				),
-				"src/if-in-while.ts": valueListFunctionOf(
-					"while (valueList.length > 0) {",
-					...indent(logIfSeveral),
-					"\tvalueList.pop();",
-					"}",
-				),
-				"src/if-in-do-while.ts": valueListFunctionOf(
-					"do {",
-					...indent(logIfSeveral),
-					"\tvalueList.pop();",
-					"} while (valueList.length > 0);",
 				),
 				"src/for-in-if.ts": valueListFunctionOf(
 					"if (valueList.length > 1) {",

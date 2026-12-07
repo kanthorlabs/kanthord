@@ -11,22 +11,30 @@ import { isPassedToCall } from "./call-argument.ts";
 const elseMessage =
 	"An `else` is forbidden. Return early from the `if`, and let the happy case follow it.";
 const branchMessage =
-	"A branch sits inside no other branch. A branch is an `if`, a `switch`, a loop or a `try`. Return early, or move the inner branch into a function.";
+	"A branch sits inside no other branch, except an `if` inside a loop. A branch is an `if`, a `switch`, a loop or a `try`. Return early, or move the inner branch into a function.";
 const functionMessage =
 	"A function is declared at the top level of a file. Only a function that a call receives sits inside another function.";
 
+type Scope = "function" | "loop" | "branch";
+
 const elseKindSet = nodeKinds("JS_ELSE_CLAUSE");
-const branchKindSet = nodeKinds(
-	"JS_IF_STATEMENT",
-	"JS_SWITCH_STATEMENT",
+const ifKindSet = nodeKinds("JS_IF_STATEMENT");
+const loopKindSet = nodeKinds(
 	"JS_FOR_STATEMENT",
 	"JS_FOR_IN_STATEMENT",
 	"JS_FOR_OF_STATEMENT",
 	"JS_WHILE_STATEMENT",
 	"JS_DO_WHILE_STATEMENT",
-	"JS_TRY_STATEMENT",
-	"JS_TRY_FINALLY_STATEMENT",
 );
+const branchKindSet = ifKindSet
+	.union(loopKindSet)
+	.union(
+		nodeKinds(
+			"JS_SWITCH_STATEMENT",
+			"JS_TRY_STATEMENT",
+			"JS_TRY_FINALLY_STATEMENT",
+		),
+	);
 const functionKindSet = nodeKinds(
 	"JS_ARROW_FUNCTION_EXPRESSION",
 	"JS_FUNCTION_EXPRESSION",
@@ -53,51 +61,57 @@ const isReceivedByCall = (node: AnyJsAstNode): boolean =>
 const headOf = (node: AnyJsAstNode): JsAstElement =>
 	node.childrenWithTokens()[0] ?? node;
 
-const enterFunction = (node: AnyJsAstNode, depthList: number[]): void => {
-	if (depthList.length > 1 && !isReceivedByCall(node)) {
-		registerDiagnostic(headOf(node), "error", functionMessage);
+const scopeOf = (node: AnyJsAstNode): Scope => {
+	if (functionKindSet.has(node)) {
+		return "function";
 	}
-	depthList.push(0);
+	return loopKindSet.has(node) ? "loop" : "branch";
 };
 
-const enterBranch = (node: AnyJsAstNode, depthList: number[]): void => {
-	const depth = depthList.pop() ?? 0;
-	if (depth > 0 && node.parent?.kind !== "JS_ELSE_CLAUSE") {
-		registerDiagnostic(headOf(node), "error", branchMessage);
-	}
-	depthList.push(depth + 1);
+const isLinear = (node: AnyJsAstNode, scopeList: Scope[]): boolean => {
+	const holderList = scopeList.slice(scopeList.lastIndexOf("function") + 1);
+	const isIfInLoop =
+		ifKindSet.has(node) && holderList.length === 1 && holderList[0] === "loop";
+	return (
+		holderList.length === 0 ||
+		isIfInLoop ||
+		node.parent?.kind === "JS_ELSE_CLAUSE"
+	);
 };
 
-const enter = (node: AnyJsAstNode, depthList: number[]): void => {
+const enter = (node: AnyJsAstNode, scopeList: Scope[]): void => {
 	if (elseKindSet.has(node)) {
 		registerDiagnostic(headOf(node), "error", elseMessage);
 		return;
 	}
-	if (functionKindSet.has(node)) {
-		enterFunction(node, depthList);
-		return;
+	const scope = scopeOf(node);
+	const isNestedFunction =
+		scope === "function" &&
+		scopeList.includes("function") &&
+		!isReceivedByCall(node);
+	if (isNestedFunction) {
+		registerDiagnostic(headOf(node), "error", functionMessage);
 	}
-	enterBranch(node, depthList);
+	if (scope !== "function" && !isLinear(node, scopeList)) {
+		registerDiagnostic(headOf(node), "error", branchMessage);
+	}
+	scopeList.push(scope);
 };
 
-const exit = (node: AnyJsAstNode, depthList: number[]): void => {
-	if (elseKindSet.has(node)) {
-		return;
-	}
-	const depth = depthList.pop() ?? 0;
-	if (branchKindSet.has(node)) {
-		depthList.push(depth - 1);
+const exit = (node: AnyJsAstNode, scopeList: Scope[]): void => {
+	if (!elseKindSet.has(node)) {
+		scopeList.pop();
 	}
 };
 
 export const linearBranch = defineRule({
 	query: ast("JS_MODULE", "JS_SCRIPT"),
 	run(root) {
-		const depthList = [0];
+		const scopeList: Scope[] = [];
 		root.walk(
 			walkedKindSet,
-			(node) => enter(node, depthList),
-			(node) => exit(node, depthList),
+			(node) => enter(node, scopeList),
+			(node) => exit(node, scopeList),
 		);
 	},
 });
