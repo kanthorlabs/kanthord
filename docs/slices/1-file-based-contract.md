@@ -57,6 +57,7 @@ Out of scope:
 | R26 | From the review of pull request #8: a URL in `link` and in `externals` is an `http` or `https` URL. A link to a file never resolves through a symbolic link. An execution lists an evidence id once and holds at most one verification evidence for each command. A record file uses LF line endings. |
 | R27 | An error is an instance of the `Error` class and of a class that extends it. No second value holds an error. |
 | R28 | The message of an error is a scoped code, for example `error.task.id.malformed_pattern`. A client uses it as the key of its translation. |
+| R29 | Data stays out of an error code. A file name, a key or a position is in the `detail` of the error. A nested column reports under its top-level column. |
 
 ## The task directory
 
