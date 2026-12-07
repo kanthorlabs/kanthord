@@ -12,8 +12,27 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, test } from "node:test";
 
+type FileByPath = Record<string, string>;
+
+interface Run {
+	status: number | null;
+	output: string;
+}
+
+interface RunParams {
+	directory: string;
+	command: string;
+	argumentList: string[];
+}
+
+interface CommitParams {
+	branch: string;
+	message: string;
+	fileByPath: FileByPath;
+}
+
 const repository = resolve(import.meta.dirname, "..");
-const gateFiles = [
+const gateFileList = [
 	"package.json",
 	"biome.json",
 	"tsconfig.json",
@@ -33,25 +52,26 @@ const passingTest = [
 	"});",
 	"",
 ].join("\n");
-
-type Files = Record<string, string>;
-type Run = { status: number | null; output: string };
+const sumParams = "export interface SumParams {\n\textra: number;\n}\n";
 
 const { NODE_TEST_CONTEXT: _, ...environment } = process.env;
 
-const run = (directory: string, command: string, args: string[]): Run => {
-	const result = spawnSync(command, args, {
-		cwd: directory,
+const run = (params: RunParams): Run => {
+	const result = spawnSync(params.command, params.argumentList, {
+		cwd: params.directory,
 		encoding: "utf8",
 		env: environment,
 	});
 	return { status: result.status, output: `${result.stdout}${result.stderr}` };
 };
 
-const withProject = (files: Files, use: (directory: string) => void): void => {
+const withProject = (
+	fileByPath: FileByPath,
+	use: (directory: string) => void,
+): void => {
 	const directory = mkdtempSync(join(tmpdir(), "kanthord-gate-"));
 	try {
-		for (const file of gateFiles) {
+		for (const file of gateFileList) {
 			cpSync(join(repository, file), join(directory, file), {
 				recursive: true,
 			});
@@ -63,7 +83,7 @@ const withProject = (files: Files, use: (directory: string) => void): void => {
 		const project = {
 			"src/answer.ts": cleanSource,
 			"src/answer.test.ts": passingTest,
-			...files,
+			...fileByPath,
 		};
 		for (const [path, content] of Object.entries(project)) {
 			mkdirSync(dirname(join(directory, path)), { recursive: true });
@@ -75,75 +95,80 @@ const withProject = (files: Files, use: (directory: string) => void): void => {
 	}
 };
 
-const gate = (files: Files): Run => {
+const gate = (fileByPath: FileByPath): Run => {
 	let result: Run = { status: null, output: "" };
-	withProject(files, (directory) => {
-		result = run(directory, "pnpm", ["run", "check"]);
+	withProject(fileByPath, (directory) => {
+		result = run({
+			directory,
+			command: "pnpm",
+			argumentList: ["run", "check"],
+		});
 	});
 	return result;
 };
 
-const commit = (branch: string, message: string, files: Files): Run => {
+const commit = (params: CommitParams): Run => {
 	let result: Run = { status: null, output: "" };
-	withProject(files, (directory) => {
-		const git = (...args: string[]): Run => run(directory, "git", args);
-		git("init", "--quiet", "--initial-branch", branch);
-		git("config", "user.name", "gate");
-		git("config", "user.email", "gate@kanthord.test");
-		run(directory, "pnpm", ["exec", "husky"]);
+	withProject(params.fileByPath, (directory) => {
+		const git = (argumentList: string[]): Run =>
+			run({ directory, command: "git", argumentList });
+		git(["init", "--quiet", "--initial-branch", params.branch]);
+		git(["config", "user.name", "gate"]);
+		git(["config", "user.email", "gate@kanthord.test"]);
+		run({ directory, command: "pnpm", argumentList: ["exec", "husky"] });
 		writeFileSync(join(directory, ".gitignore"), "node_modules\n");
-		git("add", "--all");
-		result = git("commit", "--message", message);
+		git(["add", "--all"]);
+		result = git(["commit", "--message", params.message]);
 	});
 	return result;
 };
 
-const refuses = (result: Run, reason: RegExp): void => {
+const refuse = (result: Run, reason: RegExp): void => {
 	assert.notEqual(result.status, 0, result.output);
 	assert.match(result.output, reason);
 };
 
-const accepts = (result: Run): void => {
+const accept = (result: Run): void => {
 	assert.equal(result.status, 0, result.output);
 };
 
 describe("gate", { concurrency: true }, () => {
 	test("accepts a clean project and runs its tests", () => {
 		const result = gate({});
-		accepts(result);
+		accept(result);
 		assert.match(result.output, /pass 1/);
 	});
 
 	test("refuses a line comment", () => {
-		refuses(
+		refuse(
 			gate({ "src/extra.ts": "// note\nexport const extra = 1;\n" }),
 			/A code comment is forbidden/,
 		);
 	});
 
 	test("refuses a block comment", () => {
-		refuses(
+		refuse(
 			gate({ "src/extra.ts": "export const extra = 1; /* note */\n" }),
 			/A code comment is forbidden/,
 		);
 	});
 
 	test("refuses a doc comment", () => {
-		refuses(
+		refuse(
 			gate({ "src/extra.ts": "/** note */\nexport const extra = 1;\n" }),
 			/A code comment is forbidden/,
 		);
 	});
 
 	test("refuses a comment at the end of a file", () => {
-		refuses(
+		refuse(
 			gate({ "src/extra.ts": "export const extra = 1;\n// note\n" }),
 			/A code comment is forbidden/,
 		);
 	});
 
 	test("refuses a linter suppression comment", () => {
-		refuses(
+		refuse(
 			gate({
 				"src/extra.ts": `// ${suppression} lint/plugin: silence\n// note\nexport const extra = 1;\n`,
 			}),
@@ -153,7 +178,7 @@ describe("gate", { concurrency: true }, () => {
 
 	for (const directive of ["@ts-expect-error", "@ts-ignore", "@ts-nocheck"]) {
 		test(`refuses a ${directive} comment`, () => {
-			refuses(
+			refuse(
 				gate({
 					"src/extra.ts": `// ${directive}\nexport const extra: number = "one";\n`,
 				}),
@@ -163,7 +188,7 @@ describe("gate", { concurrency: true }, () => {
 	}
 
 	test("accepts comment-like text that is not a comment", () => {
-		accepts(
+		accept(
 			gate({
 				"src/extra.ts": [
 					"#!/usr/bin/env node",
@@ -177,14 +202,14 @@ describe("gate", { concurrency: true }, () => {
 	});
 
 	test("refuses a badly formatted file", () => {
-		refuses(
+		refuse(
 			gate({ "src/extra.ts": "export const extra   =   1\n" }),
 			/Formatter would have printed/,
 		);
 	});
 
 	test("refuses a lint error", () => {
-		refuses(
+		refuse(
 			gate({
 				"src/extra.ts": "export const extra = (): void => {\n\tdebugger;\n};\n",
 			}),
@@ -193,14 +218,14 @@ describe("gate", { concurrency: true }, () => {
 	});
 
 	test("refuses a type error", () => {
-		refuses(
+		refuse(
 			gate({ "src/extra.ts": 'export const extra: number = "one";\n' }),
 			/error TS2322/,
 		);
 	});
 
 	test("refuses a failing test", () => {
-		refuses(
+		refuse(
 			gate({
 				"src/extra.test.ts": [
 					'import assert from "node:assert/strict";',
@@ -217,51 +242,287 @@ describe("gate", { concurrency: true }, () => {
 	});
 });
 
+describe("singular name", { concurrency: true }, () => {
+	test("refuses a plural variable name", () => {
+		refuse(
+			gate({ "src/extra.ts": "export const items = [1];\n" }),
+			/The name "items" holds the plural word "items"/,
+		);
+	});
+
+	test("refuses a plural word inside a name", () => {
+		refuse(
+			gate({ "src/extra.ts": "export const filesIn = 1;\n" }),
+			/The name "filesIn" holds the plural word "files"/,
+		);
+	});
+
+	test("refuses an irregular plural", () => {
+		refuse(
+			gate({ "src/extra.ts": "export const children = [1];\n" }),
+			/The name "children" holds the plural word "children"/,
+		);
+	});
+
+	test("refuses a plural member of an interface", () => {
+		refuse(
+			gate({
+				"src/extra.ts": "export interface Task {\n\tlabels: string;\n}\n",
+			}),
+			/The name "labels" holds the plural word "labels"/,
+		);
+	});
+
+	test("refuses a plural key of a schema", () => {
+		refuse(
+			gate({
+				"src/extra.ts": [
+					'import { z } from "zod";',
+					"",
+					"export const Task = z.strictObject({ labels: z.string() });",
+					"",
+				].join("\n"),
+			}),
+			/The name "labels" holds the plural word "labels"/,
+		);
+	});
+
+	test("accepts the named exceptions and a singular word that ends with s", () => {
+		accept(
+			gate({
+				"src/extra.ts": [
+					'import { z } from "zod";',
+					"",
+					"export const Task = z.strictObject({",
+					"\tbindings: z.string(),",
+					"\texternals: z.string(),",
+					"\tstatus: z.int(),",
+					"\tduration_ms: z.int(),",
+					"});",
+					"export const isReady = true;",
+					"export const hasAccess = false;",
+					"",
+				].join("\n"),
+			}),
+		);
+	});
+
+	test("accepts a plural name that a library owns", () => {
+		accept(
+			gate({
+				"src/extra.ts": [
+					'import { parseArgs } from "node:util";',
+					"",
+					"export const argument = parseArgs({",
+					'\toptions: { file: { type: "string" } },',
+					"});",
+					"",
+				].join("\n"),
+			}),
+		);
+	});
+});
+
+describe("parameter list", { concurrency: true }, () => {
+	test("accepts one, two and three parameters that end with params", () => {
+		accept(
+			gate({
+				"src/extra.ts": [
+					sumParams,
+					"export const one = (params: SumParams): number => params.extra;",
+					"",
+					"export const two = (first: number, params: SumParams): number =>",
+					"\tfirst + params.extra;",
+					"",
+					"export const three = (",
+					"\tfirst: number,",
+					"\tsecond: number,",
+					"\tparams: SumParams,",
+					"): number => first + second + params.extra;",
+					"",
+				].join("\n"),
+			}),
+		);
+	});
+
+	test("refuses four parameters", () => {
+		refuse(
+			gate({
+				"src/extra.ts":
+					"export const sum = (a: number, b: number, c: number, d: number): number =>\n\ta + b + c + d;\n",
+			}),
+			/A parameter list holds at most three parameters/,
+		);
+	});
+
+	test("refuses a third parameter with another name", () => {
+		refuse(
+			gate({
+				"src/extra.ts":
+					"export const sum = (a: number, b: number, c: number): number =>\n\ta + b + c;\n",
+			}),
+			/The third parameter is named `params`/,
+		);
+	});
+
+	test("refuses params before another parameter", () => {
+		refuse(
+			gate({
+				"src/extra.ts": [
+					sumParams,
+					"export const sum = (params: SumParams, first: number): number =>",
+					"\tfirst + params.extra;",
+					"",
+				].join("\n"),
+			}),
+			/The parameter `params` is the last parameter/,
+		);
+	});
+
+	test("refuses params without a named Params type", () => {
+		refuse(
+			gate({
+				"src/extra.ts":
+					"export const sum = (params: number): number => params;\n",
+			}),
+			/The parameter `params` has a named type that ends with `Params`/,
+		);
+	});
+
+	test("refuses a constructor with four parameters", () => {
+		refuse(
+			gate({
+				"src/extra.ts": [
+					"export class Box {",
+					"\twidth: number;",
+					"",
+					"\tconstructor(a: number, b: number, c: number, d: number) {",
+					"\t\tthis.width = a + b + c + d;",
+					"\t}",
+					"}",
+					"",
+				].join("\n"),
+			}),
+			/A parameter list holds at most three parameters/,
+		);
+	});
+});
+
+describe("inline object type", { concurrency: true }, () => {
+	test("refuses an inline object type of a parameter", () => {
+		refuse(
+			gate({
+				"src/extra.ts":
+					"export const width = (box: { width: number }): number => box.width;\n",
+			}),
+			/An inline object type is forbidden/,
+		);
+	});
+
+	test("refuses a type alias of an object type", () => {
+		refuse(
+			gate({ "src/extra.ts": "export type Box = { width: number };\n" }),
+			/An inline object type is forbidden/,
+		);
+	});
+
+	test("accepts an interface with a name", () => {
+		accept(
+			gate({
+				"src/extra.ts": [
+					"export interface Box {",
+					"\twidth: number;",
+					"}",
+					"",
+					"export const width = (box: Box): number => box.width;",
+					"",
+				].join("\n"),
+			}),
+		);
+	});
+});
+
 describe("commit", { concurrency: true }, () => {
 	test("accepts a semantic message on a semantic branch", () => {
-		accepts(commit("feat/#1-init", "feat: add hat wobble", {}));
+		accept(
+			commit({
+				branch: "feat/#1-init",
+				message: "feat: add hat wobble",
+				fileByPath: {},
+			}),
+		);
 	});
 
 	test("accepts a semantic message with a scope", () => {
-		accepts(commit("fix/#2-lease", "fix(server): refuse an expired lease", {}));
+		accept(
+			commit({
+				branch: "fix/#2-lease",
+				message: "fix(server): refuse an expired lease",
+				fileByPath: {},
+			}),
+		);
 	});
 
 	test("accepts a commit on main", () => {
-		accepts(commit("main", "docs: add the plan", {}));
+		accept(
+			commit({
+				branch: "main",
+				message: "docs: add the plan",
+				fileByPath: {},
+			}),
+		);
 	});
 
 	test("refuses a message without a type", () => {
-		refuses(
-			commit("feat/#1-init", "add hat wobble", {}),
+		refuse(
+			commit({
+				branch: "feat/#1-init",
+				message: "add hat wobble",
+				fileByPath: {},
+			}),
 			/does not follow "<type>\(<scope>\): <subject>"/,
 		);
 	});
 
 	test("refuses a message with an unknown type", () => {
-		refuses(
-			commit("feat/#1-init", "feature: add hat wobble", {}),
+		refuse(
+			commit({
+				branch: "feat/#1-init",
+				message: "feature: add hat wobble",
+				fileByPath: {},
+			}),
 			/does not follow "<type>\(<scope>\): <subject>"/,
 		);
 	});
 
 	test("refuses a branch without an issue number", () => {
-		refuses(
-			commit("feat/init", "feat: add hat wobble", {}),
+		refuse(
+			commit({
+				branch: "feat/init",
+				message: "feat: add hat wobble",
+				fileByPath: {},
+			}),
 			/does not follow "<type>\/#<issueNumber>-<alias>"/,
 		);
 	});
 
 	test("refuses a branch without a type", () => {
-		refuses(
-			commit("skeleton", "feat: add hat wobble", {}),
+		refuse(
+			commit({
+				branch: "skeleton",
+				message: "feat: add hat wobble",
+				fileByPath: {},
+			}),
 			/does not follow "<type>\/#<issueNumber>-<alias>"/,
 		);
 	});
 
 	test("refuses a commit that adds a code comment", () => {
-		refuses(
-			commit("feat/#1-init", "feat: add hat wobble", {
-				"src/extra.ts": "// note\nexport const extra = 1;\n",
+		refuse(
+			commit({
+				branch: "feat/#1-init",
+				message: "feat: add hat wobble",
+				fileByPath: { "src/extra.ts": "// note\nexport const extra = 1;\n" },
 			}),
 			/A code comment is forbidden/,
 		);

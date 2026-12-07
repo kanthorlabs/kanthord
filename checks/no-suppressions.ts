@@ -2,8 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 
 const marker = ["biome", "ignore"].join("-");
-const skippedDirectories = new Set(["node_modules", ".git", ".dev"]);
-const checkedExtensions = new Set([
+const skippedDirectorySet = new Set(["node_modules", ".git", ".dev"]);
+const checkedExtensionSet = new Set([
 	".ts",
 	".mts",
 	".cts",
@@ -17,22 +17,22 @@ const checkedExtensions = new Set([
 	".css",
 ]);
 
-const filesIn = (directory: string): string[] =>
+const fileListIn = (directory: string): string[] =>
 	readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
 		const path = join(directory, entry.name);
 		if (entry.isDirectory()) {
-			return skippedDirectories.has(entry.name) ? [] : filesIn(path);
+			return skippedDirectorySet.has(entry.name) ? [] : fileListIn(path);
 		}
-		return entry.isFile() && checkedExtensions.has(extname(entry.name))
+		return entry.isFile() && checkedExtensionSet.has(extname(entry.name))
 			? [path]
 			: [];
 	});
 
-const offenders = filesIn(".").filter((path) =>
+const offenderList = fileListIn(".").filter((path) =>
 	readFileSync(path, "utf8").includes(marker),
 );
 
-for (const path of offenders) {
+for (const path of offenderList) {
 	console.error(`${path}: a suppression comment is forbidden.`);
 }
-process.exitCode = offenders.length === 0 ? 0 : 1;
+process.exitCode = offenderList.length === 0 ? 0 : 1;

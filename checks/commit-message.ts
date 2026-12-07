@@ -18,7 +18,7 @@ const source = Source.parse(
 	}).values,
 );
 
-const subjects =
+const subjectList =
 	"file" in source
 		? [readFileSync(source.file, "utf8").split("\n", 1)[0] ?? ""]
 		: execFileSync("git", ["log", "--no-merges", "--format=%s", source.range], {
@@ -27,7 +27,7 @@ const subjects =
 				.split("\n")
 				.filter((subject) => subject !== "");
 
-const refused = subjects.filter(
+const refused = subjectList.filter(
 	(subject) => !Subject.safeParse(subject).success,
 );
 

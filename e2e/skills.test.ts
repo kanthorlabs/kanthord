@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { z } from "zod";
 
-const skillsDirectory = resolve(import.meta.dirname, "..", ".agents", "skills");
+const skillDirectory = resolve(import.meta.dirname, "..", ".agents", "skills");
 
 const Frontmatter = z.strictObject({
 	name: z
@@ -25,14 +25,14 @@ const frontmatterOf = (content: string): Record<string, string> => {
 	);
 };
 
-const skills = readdirSync(skillsDirectory, { withFileTypes: true })
+const skillList = readdirSync(skillDirectory, { withFileTypes: true })
 	.filter((entry) => entry.isDirectory())
 	.map((entry) => entry.name);
 
-for (const skill of skills) {
+for (const skill of skillList) {
 	test(`skill ${skill} has a valid frontmatter`, () => {
 		const content = readFileSync(
-			join(skillsDirectory, skill, "SKILL.md"),
+			join(skillDirectory, skill, "SKILL.md"),
 			"utf8",
 		);
 		const frontmatter = Frontmatter.parse(frontmatterOf(content));

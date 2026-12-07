@@ -6,17 +6,17 @@ import {
 	type TriviaPiece,
 } from "@biomejs/runtime/plugin";
 
-const commentsOf = (element: JsAstElement): readonly TriviaPiece[] => {
+const commentListOf = (element: JsAstElement): readonly TriviaPiece[] => {
 	if ("childrenWithTokens" in element) {
-		return element.childrenWithTokens().flatMap(commentsOf);
+		return element.childrenWithTokens().flatMap(commentListOf);
 	}
 	return [...element.leadingComments(), ...element.trailingComments()];
 };
 
-export const noComments = defineRule({
+export const noComment = defineRule({
 	query: ast("JS_MODULE", "JS_SCRIPT"),
 	run(root) {
-		for (const comment of commentsOf(root)) {
+		for (const comment of commentListOf(root)) {
 			registerDiagnostic(comment, "error", "A code comment is forbidden.");
 		}
 	},
