@@ -15,7 +15,7 @@ export interface ReadResult<Row> {
 }
 
 interface Body {
-	sectionByColumn: Record<string, string>;
+	sectionByColumn: Record<string, string | null>;
 	faultList: string[];
 }
 
@@ -33,7 +33,7 @@ const readBody = (text: string, sectionList: string[]): Body => {
 	const columnByHeading = new Map(
 		sectionList.map((column) => [headingOf(column), column]),
 	);
-	const sectionByColumn: Record<string, string> = {};
+	const textByColumn: Record<string, string> = {};
 	const faultList: string[] = [];
 	const foundList: string[] = [];
 	let column: string | undefined;
@@ -46,7 +46,7 @@ const readBody = (text: string, sectionList: string[]): Body => {
 		const heading = isFenced ? null : headingPattern.exec(line);
 		if (heading === null) {
 			if (column !== undefined) {
-				sectionByColumn[column] = `${sectionByColumn[column]}${line}\n`;
+				textByColumn[column] = `${textByColumn[column]}${line}\n`;
 			} else if (line.trim() !== "") {
 				faultList.push("The body holds text before the first section.");
 			}
@@ -62,7 +62,7 @@ const readBody = (text: string, sectionList: string[]): Body => {
 			faultList.push(`The section "## ${title}" appears twice.`);
 		}
 		foundList.push(column);
-		sectionByColumn[column] = "";
+		textByColumn[column] = "";
 	}
 
 	for (const column of sectionList) {
@@ -78,9 +78,12 @@ const readBody = (text: string, sectionList: string[]): Body => {
 			`The sections are out of order. The order is ${sectionList.map((column) => `"## ${headingOf(column)}"`).join(", ")}.`,
 		);
 	}
-	for (const column of Object.keys(sectionByColumn)) {
-		sectionByColumn[column] = (sectionByColumn[column] ?? "").trim();
-	}
+	const sectionByColumn = Object.fromEntries(
+		Object.entries(textByColumn).map(([column, text]) => [
+			column,
+			text.trim() === "" ? null : text.trim(),
+		]),
+	);
 	return { sectionByColumn, faultList: [...new Set(faultList)] };
 };
 
@@ -166,7 +169,7 @@ export const writeRecord = <Row extends Record<string, unknown>>(
 	);
 	const isSame = definition.sectionList.every(
 		(column) =>
-			body.sectionByColumn[column] === String(row[column] ?? "").trim(),
+			(body.sectionByColumn[column] ?? "") === String(row[column] ?? "").trim(),
 	);
 	if (body.faultList.length > 0 || !isSame) {
 		throw new Error(

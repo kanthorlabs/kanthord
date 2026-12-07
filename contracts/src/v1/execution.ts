@@ -11,7 +11,7 @@ export const Execution = z
 		started_at: Epoch,
 		ended_at: Epoch.optional(),
 		evidence: z.array(idOf("evidence")),
-		error: z.string(),
+		error: z.string().nullable(),
 	})
 	.refine(
 		(execution) =>

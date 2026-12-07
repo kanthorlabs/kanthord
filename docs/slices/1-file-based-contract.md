@@ -1,6 +1,6 @@
 # Slice 1: file-based contract
 
-Status: ruled by the human. In progress.
+Status: ruled by the human. Built, waiting for its pull request.
 
 ## Result
 
@@ -50,7 +50,8 @@ Out of scope:
 | R20 | An evidence that checks the task holds one map that is named after its kind. The only kind in this slice is `verification`. No `kind` column and no status column exist. |
 | R21 | The link between execution and evidence goes both ways: the execution lists its evidence ids, and each evidence holds `execution_id`. |
 | R22 | An execution holds no copy of the command list. The task is the state of what to do, and the execution is the result at run time. |
-| R23 | Every section of a record always appears. An empty section means no value. An empty `## Error` means no error. |
+| R23 | Every section of a record always appears. An empty section means no value, and it is `NULL` in the database. An empty `## Error` means no error. |
+| R24 | A task does not hold the same command twice. The schema of the task refuses it. |
 | R15 | A repository binding is one string: the Git address, then `#`, then the position. For example `git@github.com:user/repo.git#main`, `git@github.com:user/repo.git#v1.0.0`, `git@github.com:user/repo.git#abc123`. |
 
 ## The task directory
@@ -158,7 +159,7 @@ evidence:
 | `started_at` | frontmatter | integer | `INTEGER` | Epoch milliseconds |
 | `ended_at` | frontmatter | integer | `INTEGER` | Optional. Epoch milliseconds, not before `started_at`. Absent while the attempt runs |
 | `evidence` | frontmatter | array of string | `TEXT` with JSON | The id of each evidence of this execution, in the order of their creation. It can be empty |
-| `error` | section | text | `TEXT` | Why the attempt broke. It can hold a stack trace. Empty when the attempt did not break |
+| `error` | section | text | `TEXT`, can be `NULL` | Why the attempt broke. It can hold a stack trace. Empty when the attempt did not break |
 
 The only section is `## Error`. It always appears, and it is empty when the attempt did not break.
 
@@ -206,7 +207,7 @@ link: file/session.jsonl
 | `name` | frontmatter | string | `TEXT` | 1 to 200 characters, one line |
 | `link` | frontmatter | string | `TEXT` | Optional. A URL, or a path under `output/file/` of a file that exists |
 | `verification` | frontmatter | map | `TEXT` with JSON | Optional. `command`, `exit_code` and `duration_ms` of one command of the task |
-| `content` | section | text | `TEXT` | The large text of the evidence. It can be empty |
+| `content` | section | text | `TEXT`, can be `NULL` | The large text of the evidence. It can be empty |
 
 ## The outcome of an execution
 

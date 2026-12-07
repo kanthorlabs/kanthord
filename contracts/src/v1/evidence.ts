@@ -19,10 +19,10 @@ export const Evidence = z
 			.regex(/^[^\n]+$/),
 		link: z.string().min(1).optional(),
 		verification: Verification.optional(),
-		content: z.string(),
+		content: z.string().nullable(),
 	})
 	.refine(
-		(evidence) => evidence.link !== undefined || evidence.content !== "",
+		(evidence) => evidence.link !== undefined || evidence.content !== null,
 		{ message: "An evidence has a link, a content, or both." },
 	);
 export type Evidence = z.infer<typeof Evidence>;

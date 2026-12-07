@@ -46,8 +46,8 @@ export const Task = z.strictObject({
 		.refine((commandList) => new Set(commandList).size === commandList.length, {
 			message: "A command appears twice.",
 		}),
-	requirement: z.string().min(1, "The section is empty."),
-	criterion: z.string().min(1, "The section is empty."),
+	requirement: z.string("The section is empty."),
+	criterion: z.string("The section is empty."),
 });
 export type Task = z.infer<typeof Task>;
 

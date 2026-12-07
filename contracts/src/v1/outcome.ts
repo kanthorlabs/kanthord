@@ -24,7 +24,7 @@ export const outcomeOf = (params: OutcomeParams): Outcome | undefined => {
 		return undefined;
 	}
 	const isCompleted =
-		params.execution.error === "" &&
+		params.execution.error === null &&
 		params.task.verification.every((command) =>
 			hasPassed(command, params.evidenceList),
 		);

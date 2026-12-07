@@ -55,6 +55,7 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 | 39 | Time unit | Every `_at` column is in epoch milliseconds. |
 | 40 | Result of an execution | The verification decides, and only by program for now. When the verification passes, the task is `completed`. Otherwise the task is `blocked`. An execution has no status of its own. |
 | 41 | Vocabulary | `docs/vocabulary.md` holds the terms of KanthorD. Every document and every name uses a term as that file defines it. The file is split by scope when it grows. |
+| 42 | Empty section | Every section of a record file always appears. An empty section means no value, and it is `NULL` in the database. |
 
 ## Constraints that follow from the rulings
 
