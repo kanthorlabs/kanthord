@@ -2,10 +2,43 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { z } from "zod";
+import { hasWhitespace } from "./text.ts";
 
-const Subject = z
-	.string()
-	.regex(/^(feat|fix|docs|style|refactor|test|chore)(\([^()\s]+\))?: \S.*$/);
+const typeSet = new Set([
+	"feat",
+	"fix",
+	"docs",
+	"style",
+	"refactor",
+	"test",
+	"chore",
+]);
+
+const isScope = (text: string): boolean =>
+	text.length > 2 &&
+	text.startsWith("(") &&
+	text.endsWith(")") &&
+	!hasWhitespace(text) &&
+	!text.slice(1, -1).includes("(") &&
+	!text.slice(1, -1).includes(")");
+
+const isSubject = (text: string): boolean => {
+	const separator = text.indexOf(": ");
+	const head = text.slice(0, Math.max(separator, 0));
+	const summary = text.slice(separator + 2);
+	const open = head.indexOf("(");
+	const type = open === -1 ? head : head.slice(0, open);
+	return (
+		separator !== -1 &&
+		typeSet.has(type) &&
+		(open === -1 || isScope(head.slice(open))) &&
+		summary !== "" &&
+		!hasWhitespace(summary.charAt(0)) &&
+		!summary.includes("\n")
+	);
+};
+
+const Subject = z.string().refine(isSubject);
 
 const Source = z.union([
 	z.strictObject({ file: z.string().min(1) }),

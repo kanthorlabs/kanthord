@@ -198,6 +198,7 @@ describe("gate", { concurrency: true }, () => {
 					"#!/usr/bin/env node",
 					'export const line = "// text";',
 					"export const block = `/* text */ $".concat("{line}`;"),
+					"// allow-regex: the case needs a pattern that looks like a comment",
 					"export const pattern = /\\/\\/text/;",
 					"",
 				].join("\n"),
@@ -647,6 +648,110 @@ describe("inline object type", { concurrency: true }, () => {
 				"src/extra.ts":
 					'export type Flag = { [Key in "on" | "off"]: boolean };\n',
 			}),
+		);
+	});
+});
+
+describe("regular expression", { concurrency: true }, () => {
+	const marker = "// allow-regex: the standard defines this pattern";
+	const hasDigit =
+		"export const hasDigit = (text: string): boolean => /[0-9]/.test(text);";
+
+	test("refuses a regular expression literal", () => {
+		refuse(
+			gate({ "src/extra.ts": `${hasDigit}\n` }),
+			/A regular expression is forbidden/,
+		);
+	});
+
+	for (const construction of ['new RegExp("[0-9]")', 'RegExp("[0-9]")']) {
+		test(`refuses ${construction}`, () => {
+			refuse(
+				gate({ "src/extra.ts": `export const digit = ${construction};\n` }),
+				/A regular expression is forbidden/,
+			);
+		});
+	}
+
+	test("accepts a regular expression under the marker comment", () => {
+		accept(gate({ "src/extra.ts": `${marker}\n${hasDigit}\n` }));
+	});
+
+	test("refuses a marker comment without a reason", () => {
+		refuse(
+			gate({ "src/extra.ts": `// allow-regex:\n${hasDigit}\n` }),
+			/A code comment is forbidden/,
+		);
+	});
+
+	test("refuses a marker comment on a statement with no regular expression", () => {
+		refuse(
+			gate({ "src/extra.ts": `${marker}\nexport const extra = 1;\n` }),
+			/The marker comment has no regular expression in its statement/,
+		);
+	});
+
+	test("refuses a regular expression in the statement after the marked one", () => {
+		refuse(
+			gate({
+				"src/extra.ts": [
+					marker,
+					hasDigit,
+					"export const hasLetter = (text: string): boolean =>",
+					"\t/[a-z]/.test(text);",
+					"",
+				].join("\n"),
+			}),
+			/A regular expression is forbidden/,
+		);
+	});
+
+	test("refuses a marker above a function for a regular expression in its body", () => {
+		refuse(
+			gate({
+				"src/extra.ts": [
+					marker,
+					"export const hasDigit = (text: string): boolean => {",
+					"\treturn /[0-9]/.test(text);",
+					"};",
+					"",
+				].join("\n"),
+			}),
+			/The marker comment has no regular expression in its statement/,
+		);
+	});
+
+	test("accepts a regular expression in a test file", () => {
+		accept(
+			gate({
+				"src/extra.test.ts": [
+					'import assert from "node:assert/strict";',
+					'import { test } from "node:test";',
+					"",
+					'test("extra", () => {',
+					'\tassert.match("a1", /[0-9]/);',
+					"});",
+					"",
+				].join("\n"),
+			}),
+		);
+	});
+
+	test("refuses the marker comment in a test file", () => {
+		refuse(
+			gate({
+				"src/extra.test.ts": [
+					'import assert from "node:assert/strict";',
+					'import { test } from "node:test";',
+					"",
+					'test("extra", () => {',
+					`\t${marker}`,
+					'\tassert.match("a1", /[0-9]/);',
+					"});",
+					"",
+				].join("\n"),
+			}),
+			/A code comment is forbidden/,
 		);
 	});
 });
