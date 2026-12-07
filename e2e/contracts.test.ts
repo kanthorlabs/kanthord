@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import {
 	cpSync,
 	mkdirSync,
@@ -29,36 +29,62 @@ interface EditParams {
 
 type Change = (directory: string) => void;
 
+interface Refusal {
+	name: string;
+	change: Change;
+	reason: RegExp;
+}
+
+interface Acceptance {
+	name: string;
+	change: Change;
+	shown?: RegExp;
+	hidden?: RegExp;
+}
+
 const repository = resolve(import.meta.dirname, "..");
 const command = join(repository, "contracts", "src", "command.ts");
 const exampleDirectory = join(repository, "contracts", "example");
 const executionId = "execution_01M97XEYRE88BQE94WCW644Y64";
+const taskIdLine = "id: task_01M97XEYRA9D1B7D0JV2Y94545";
+const address = "git@github.com:kanthorlabs/example.git#main";
+const verification =
+	"verification:\n  - pnpm run check\n  - pnpm run test:health";
+const acceptedOutput = /The task directory follows the contract/;
 
-const contract = (argumentList: string[]): Run => {
-	const result = spawnSync("node", [command, ...argumentList], {
-		encoding: "utf8",
+const contract = (argumentList: string[]): Promise<Run> =>
+	new Promise((settle) => {
+		execFile(
+			"node",
+			[command, ...argumentList],
+			{ encoding: "utf8" },
+			(error, stdout, stderr) => {
+				const code = error === null ? 0 : error.code;
+				settle({
+					status: typeof code === "number" ? code : null,
+					output: `${stdout}${stderr}`,
+				});
+			},
+		);
 	});
-	return { status: result.status, output: `${result.stdout}${result.stderr}` };
-};
 
-const withDirectory = (use: Change): void => {
+const withDirectory = async <Result>(
+	use: (directory: string) => Promise<Result>,
+): Promise<Result> => {
 	const directory = mkdtempSync(join(tmpdir(), "kanthord-contract-"));
 	try {
-		use(directory);
+		return await use(directory);
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 	}
 };
 
-const validateAfter = (example: string, change: Change): Run => {
-	let result: Run = { status: null, output: "" };
+const validateAfter = (example: string, change: Change): Promise<Run> =>
 	withDirectory((directory) => {
 		cpSync(join(exampleDirectory, example), directory, { recursive: true });
 		change(directory);
-		result = contract(["validate", directory]);
+		return contract(["validate", directory]);
 	});
-	return result;
-};
 
 const pathListOf = (directory: string, prefix: string): string[] =>
 	readdirSync(join(directory, dirname(prefix)))
@@ -95,6 +121,14 @@ const editExecution = (from: string, to: string): Change => {
 		edit({ directory, path: pathOf(directory, "output/execution_"), from, to });
 };
 
+const editEvidence = (
+	position: number,
+	change: Omit<EditParams, "directory" | "path">,
+): Change => {
+	return (directory) =>
+		edit({ directory, path: evidencePathOf(directory, position), ...change });
+};
+
 const otherId = (id: string): string =>
 	`${id.slice(0, -1)}${id.endsWith("0") ? "1" : "0"}`;
 
@@ -108,26 +142,331 @@ const refuse = (result: Run, reason: RegExp): void => {
 
 const accept = (result: Run): void => {
 	assert.equal(result.status, 0, result.output);
-	assert.match(result.output, /The task directory follows the contract/);
+	assert.match(result.output, acceptedOutput);
+};
+
+const refuseEach = async (
+	example: string,
+	refusalList: Refusal[],
+): Promise<void> => {
+	const failureList = await Promise.all(
+		refusalList.map(async (refusal) => {
+			const result = await validateAfter(example, refusal.change);
+			const isRefused =
+				result.status === 1 && refusal.reason.test(result.output);
+			return isRefused ? [] : [`${refusal.name}: ${result.output}`];
+		}),
+	);
+	assert.deepEqual(failureList.flat(), []);
+};
+
+const acceptEach = async (
+	example: string,
+	acceptanceList: Acceptance[],
+): Promise<void> => {
+	const failureList = await Promise.all(
+		acceptanceList.map(async (acceptance) => {
+			const result = await validateAfter(example, acceptance.change);
+			const isAccepted =
+				result.status === 0 &&
+				acceptedOutput.test(result.output) &&
+				(acceptance.shown?.test(result.output) ?? true) &&
+				!(acceptance.hidden?.test(result.output) ?? false);
+			return isAccepted ? [] : [`${acceptance.name}: ${result.output}`];
+		}),
+	);
+	assert.deepEqual(failureList.flat(), []);
 };
 
 const keep: Change = () => {};
 
 describe("validate a task", { concurrency: true }, () => {
-	test("accepts each example", () => {
-		for (const example of readdirSync(exampleDirectory)) {
-			accept(validateAfter(example, keep));
-		}
+	test("happy case: accepts each example", async () => {
+		await Promise.all(
+			readdirSync(exampleDirectory).map(async (example) => {
+				accept(await validateAfter(example, keep));
+			}),
+		);
 	});
 
-	test("accepts a new task after its sections are filled", () => {
-		withDirectory((directory) => {
-			const created = contract(["new", "task", directory]);
+	test("edge case: accepts a level 2 heading that is not a section", async () => {
+		await acceptEach("available", [
+			{
+				name: "inside a fenced code block",
+				change: editTask(
+					"## Criterion",
+					"```\n## Not a section\n```\n\n## Criterion",
+				),
+			},
+			{
+				name: "inside a fence of another character",
+				change: editTask(
+					"## Criterion",
+					"~~~\n```\n## Not a section\n~~~\n\n## Criterion",
+				),
+			},
+			{
+				name: "inside a block quote",
+				change: editTask("## Criterion", "> ## Quoted\n\n## Criterion"),
+			},
+		]);
+	});
+
+	test("edge case: accepts each value at the limit of the schema", async () => {
+		await acceptEach("available", [
+			{
+				name: "a status of the error side",
+				change: editTask("status: 1", "status: -3"),
+			},
+			{
+				name: "an empty verification list",
+				change: editTask(verification, "verification: []"),
+			},
+			{
+				name: "a label prefix of 253 characters",
+				change: editTask(
+					"  worker: coder",
+					`  ${"a".repeat(253)}/worker: coder`,
+				),
+			},
+			{
+				name: "a label key with a prefix",
+				change: editTask("  worker: coder", "  kanthord.io/worker: coder"),
+			},
+			{
+				name: "an empty label value",
+				change: editTask("  worker: coder", '  tier: ""'),
+			},
+			{
+				name: "a label value with a dash, an underscore and a dot",
+				change: editTask(
+					"  worker: coder",
+					"  app.kubernetes.io/name: my-app_1.0",
+				),
+			},
+			...[
+				"https://github.com/kanthorlabs/example.git#v1.0.0",
+				"ssh://git@github.com/kanthorlabs/example.git#3f2a9c1",
+				"file:///srv/git/example.git#main",
+			].map((accepted) => ({
+				name: `the repository binding ${accepted}`,
+				change: editTask(address, accepted),
+			})),
+		]);
+	});
+
+	test("edge case: refuses a record file that breaks the format", async () => {
+		await refuseEach("available", [
+			{
+				name: "an id that differs from the name of the file",
+				change: (directory) => {
+					const path = pathOf(directory, "input/task_");
+					renameSync(
+						join(directory, path),
+						join(directory, "input", `${otherId(idOf(path))}.md`),
+					);
+				},
+				reason: /input\/task_.*: error\.task\.id\.file_name_mismatch/,
+			},
+			{
+				name: "a file with CRLF line endings",
+				change: (directory) => {
+					const file = join(directory, pathOf(directory, "input/task_"));
+					writeFileSync(
+						file,
+						readFileSync(file, "utf8").replaceAll("\n", "\r\n"),
+					);
+				},
+				reason: /input\/task_.*: error\.task\.file\.carriage_return/,
+			},
+			{
+				name: "a key that appears twice",
+				change: editTask("status: 1", "status: 1\nstatus: 1"),
+				reason:
+					/input\/task_.*: error\.task\.frontmatter\.malformed \{"reason":"Map keys must be unique/,
+			},
+			{
+				name: "a missing section",
+				change: editTask("## Criterion", "Criterion"),
+				reason: /input\/task_.*: error\.task\.criterion\.missing_section/,
+			},
+			{
+				name: "an unknown section",
+				change: editTask("## Criterion", "## Note\n\nText.\n\n## Criterion"),
+				reason:
+					/input\/task_.*: error\.task\.section\.unknown \{"heading":"Note"\}/,
+			},
+			{
+				name: "a section out of order",
+				change: (directory) => {
+					editTask("## Requirement", "## Swap")(directory);
+					editTask("## Criterion", "## Requirement")(directory);
+					editTask("## Swap", "## Criterion")(directory);
+				},
+				reason: /input\/task_.*: error\.task\.section\.out_of_order/,
+			},
+			{
+				name: "text before the first section",
+				change: editTask("## Requirement", "Some text.\n\n## Requirement"),
+				reason: /input\/task_.*: error\.task\.body\.text_before_section/,
+			},
+			{
+				name: "two task records",
+				change: (directory) => {
+					const path = pathOf(directory, "input/task_");
+					const id = idOf(path);
+					const copy = `input/${otherId(id)}.md`;
+					cpSync(join(directory, path), join(directory, copy));
+					edit({ directory, path: copy, from: id, to: otherId(id) });
+				},
+				reason: /input: error\.directory\.task\.not_single \{"count":2\}/,
+			},
+		]);
+	});
+
+	test("edge case: refuses a column that breaks the schema", async () => {
+		await refuseEach("available", [
+			{
+				name: "an id of another entity",
+				change: editTask("id: task_", "id: job_"),
+				reason: /input\/task_.*: error\.task\.id\.malformed_pattern/,
+			},
+			...[
+				"task_01m981gb8re1mzat152cfpm7zz",
+				"task_01M981GB8RE1MZAT152CFPM7ZI",
+				"task_01M981GB8RE1MZAT152CFPM7Z",
+				"task_81M981GB8RE1MZAT152CFPM7ZZ",
+				"task_01M981GB8RE1MZAT152CFPM7ZZZ",
+				"task01M981GB8RE1MZAT152CFPM7ZZ",
+				"01M981GB8RE1MZAT152CFPM7ZZ",
+			].map((id) => ({
+				name: `the id ${id}`,
+				change: editTask(taskIdLine, `id: ${id}`),
+				reason: /input\/task_.*: error\.task\.id\.malformed_pattern/,
+			})),
+			{
+				name: "an unknown column",
+				change: editTask("status: 1", "status: 1\npriority: 1"),
+				reason:
+					/input\/task_.*: error\.task\.column\.unknown \{"column":"priority"\}/,
+			},
+			{
+				name: "a missing column",
+				change: editTask("name: Add a health endpoint\n", ""),
+				reason: /input\/task_.*: error\.task\.name\.missing/,
+			},
+			{
+				name: "a column of the wrong type",
+				change: editTask("status: 1", "status: available"),
+				reason: /input\/task_.*: error\.task\.status\.unknown_value/,
+			},
+			{
+				name: "a status outside the enum",
+				change: editTask("status: 1", "status: 4"),
+				reason: /input\/task_.*: error\.task\.status\.unknown_value/,
+			},
+			{
+				name: "another version",
+				change: editTask("version: 1", "version: 2"),
+				reason: /input\/task_.*: error\.task\.version\.unsupported/,
+			},
+			{
+				name: "the same command twice",
+				change: editTask("  - pnpm run test:health", "  - pnpm run check"),
+				reason: /input\/task_.*: error\.task\.verification\.duplicated_command/,
+			},
+			{
+				name: "an external that is not an http or https URL",
+				change: editTask(
+					"https://github.com/kanthorlabs/example/issues/12",
+					"javascript:alert(1)",
+				),
+				reason:
+					/input\/task_.*: error\.task\.externals\.not_web_url \{"path":"externals.github.issue"\}/,
+			},
+		]);
+	});
+
+	test("edge case: refuses a label outside the syntax of Kubernetes", async () => {
+		const keyReason = /input\/task_.*: error\.task\.label\.malformed_key/;
+		const valueReason =
+			/input\/task_.*: error\.task\.label\.malformed_value \{"path":"label.worker"\}/;
+		await refuseEach("available", [
+			...[
+				"co der: x",
+				"-worker: x",
+				"a/b/c: x",
+				`${"a".repeat(254)}/worker: coder`,
+			].map((line) => ({
+				name: `the label ${line}`,
+				change: editTask("  worker: coder", `  ${line}`),
+				reason: keyReason,
+			})),
+			...["co der", "coder-", "x".repeat(64)].map((value) => ({
+				name: `the label value ${value}`,
+				change: editTask("worker: coder", `worker: ${value}`),
+				reason: valueReason,
+			})),
+		]);
+	});
+
+	test("edge case: refuses a binding outside the supported forms", async () => {
+		const addressListByReason = {
+			missing_position: ["git@github.com:kanthorlabs/example.git"],
+			unsupported_protocol: [
+				"http://github.com/kanthorlabs/example.git#main",
+				"git://github.com/kanthorlabs/example.git#main",
+			],
+			malformed: [
+				"ext::sh -c id#main",
+				"--upload-pack=touch /tmp/x#main",
+				"-oProxyCommand=id:repo#main",
+			],
+			credential_in_address: [
+				"https://user:secret@github.com/kanthorlabs/example.git#main",
+				"https://token@github.com/kanthorlabs/example.git#main",
+				"ssh://git:secret@github.com/kanthorlabs/example.git#main",
+			],
+			query_in_address: ["https://github.com/kanthorlabs/example.git?x=1#main"],
+			malformed_host: ["file://host/srv/git/example.git#main"],
+			malformed_path: ["https://github.com/#main", "git@github.com:#main"],
+			malformed_position: [
+				"",
+				"-main",
+				"a..b",
+				"a b",
+				"a~1",
+				"a^",
+				"a:b",
+				"x.lock",
+				"a/",
+			].map((position) => `git@github.com:kanthorlabs/example.git#${position}`),
+		};
+		await refuseEach("available", [
+			{
+				name: "an unknown binding kind",
+				change: editTask("  repository: ", "  storage: "),
+				reason:
+					/input\/task_.*: error\.task\.bindings\.unknown_key \{"path":"bindings","key":"storage"\}/,
+			},
+			...Object.entries(addressListByReason).flatMap(([reason, refusedList]) =>
+				refusedList.map((refused) => ({
+					name: `the repository binding ${refused}`,
+					change: editTask(address, `'${refused}'`),
+					reason: new RegExp(
+						`input/task_.*: error\\.task\\.bindings\\.${reason} \\{"path":"bindings.repository"\\}`,
+					),
+				})),
+			),
+		]);
+	});
+});
+
+describe("new task", { concurrency: true }, () => {
+	test("happy case: writes a task that follows the contract after its sections are filled", async () => {
+		await withDirectory(async (directory) => {
+			const created = await contract(["new", "task", directory]);
 			assert.equal(created.status, 0, created.output);
-			refuse(
-				contract(["validate", directory]),
-				/input\/task_.*: error\.task\.requirement\.empty/,
-			);
 			const path = pathOf(directory, "input/task_");
 			edit({
 				directory,
@@ -141,538 +480,250 @@ describe("validate a task", { concurrency: true }, () => {
 				from: "## Criterion\n",
 				to: "## Criterion\n\nKeep it small.\n",
 			});
-			accept(contract(["validate", directory]));
+			accept(await contract(["validate", directory]));
+		});
+	});
+
+	test("edge case: refuses a task with an empty section, and a second task in one directory", async () => {
+		await withDirectory(async (directory) => {
+			const created = await contract(["new", "task", directory]);
+			assert.equal(created.status, 0, created.output);
 			refuse(
-				contract(["new", "task", directory]),
+				await contract(["validate", directory]),
+				/input\/task_.*: error\.task\.requirement\.empty/,
+			);
+			refuse(
+				await contract(["new", "task", directory]),
 				/input: error\.directory\.task\.already_exists/,
 			);
 		});
 	});
-
-	test("refuses an id of the wrong form", () => {
-		refuse(
-			validateAfter("available", editTask("id: task_", "id: job_")),
-			/input\/task_.*: error\.task\.id\.malformed_pattern/,
-		);
-	});
-
-	test("refuses an id that differs from the name of the file", () => {
-		refuse(
-			validateAfter("available", (directory) => {
-				const path = pathOf(directory, "input/task_");
-				renameSync(
-					join(directory, path),
-					join(directory, "input", `${otherId(idOf(path))}.md`),
-				);
-			}),
-			/input\/task_.*: error\.task\.id\.file_name_mismatch/,
-		);
-	});
-
-	test("refuses a file with CRLF line endings", () => {
-		refuse(
-			validateAfter("available", (directory) => {
-				const file = join(directory, pathOf(directory, "input/task_"));
-				writeFileSync(
-					file,
-					readFileSync(file, "utf8").replaceAll("\n", "\r\n"),
-				);
-			}),
-			/input\/task_.*: error\.task\.file\.carriage_return/,
-		);
-	});
-
-	test("names a key that appears twice", () => {
-		refuse(
-			validateAfter("available", editTask("status: 1", "status: 1\nstatus: 1")),
-			/input\/task_.*: error\.task\.frontmatter\.malformed \{"reason":"Map keys must be unique/,
-		);
-	});
-
-	test("refuses a record path that is a directory", () => {
-		refuse(
-			validateAfter("completed", (directory) => {
-				mkdirSync(
-					join(directory, "output", "execution_01M97XEYRDEXXFFW2QQCVZ46F9.md"),
-				);
-			}),
-			/output\/execution_01M97XEYRDEXXFFW2QQCVZ46F9.md: error\.directory\.record\.not_a_file/,
-		);
-	});
-
-	test("refuses an unknown column", () => {
-		refuse(
-			validateAfter(
-				"available",
-				editTask("status: 1", "status: 1\npriority: 1"),
-			),
-			/input\/task_.*: error\.task\.column\.unknown \{"column":"priority"\}/,
-		);
-	});
-
-	test("refuses a missing column", () => {
-		refuse(
-			validateAfter("available", editTask("name: Add a health endpoint\n", "")),
-			/input\/task_.*: error\.task\.name\.missing/,
-		);
-	});
-
-	test("refuses a column of the wrong type", () => {
-		refuse(
-			validateAfter("available", editTask("status: 1", "status: available")),
-			/input\/task_.*: error\.task\.status\.unknown_value/,
-		);
-	});
-
-	test("refuses a status outside the enum", () => {
-		refuse(
-			validateAfter("available", editTask("status: 1", "status: 4")),
-			/input\/task_.*: error\.task\.status\.unknown_value/,
-		);
-	});
-
-	test("refuses another version", () => {
-		refuse(
-			validateAfter("available", editTask("version: 1", "version: 2")),
-			/input\/task_.*: error\.task\.version\.unsupported/,
-		);
-	});
-
-	test("refuses a missing section", () => {
-		refuse(
-			validateAfter("available", editTask("## Criterion", "Criterion")),
-			/input\/task_.*: error\.task\.criterion\.missing_section/,
-		);
-	});
-
-	test("refuses an unknown section", () => {
-		refuse(
-			validateAfter(
-				"available",
-				editTask("## Criterion", "## Note\n\nText.\n\n## Criterion"),
-			),
-			/input\/task_.*: error\.task\.section\.unknown \{"heading":"Note"\}/,
-		);
-	});
-
-	test("refuses a section out of order", () => {
-		refuse(
-			validateAfter("available", (directory) => {
-				editTask("## Requirement", "## Swap")(directory);
-				editTask("## Criterion", "## Requirement")(directory);
-				editTask("## Swap", "## Criterion")(directory);
-			}),
-			/input\/task_.*: error\.task\.section\.out_of_order/,
-		);
-	});
-
-	test("accepts a level 2 heading inside a fenced code block", () => {
-		accept(
-			validateAfter(
-				"available",
-				editTask("## Criterion", "```\n## Not a section\n```\n\n## Criterion"),
-			),
-		);
-	});
-
-	test("accepts a level 2 heading inside a fence of another character", () => {
-		accept(
-			validateAfter(
-				"available",
-				editTask(
-					"## Criterion",
-					"~~~\n```\n## Not a section\n~~~\n\n## Criterion",
-				),
-			),
-		);
-	});
-
-	test("refuses a label outside the syntax", () => {
-		refuse(
-			validateAfter("available", editTask("worker: coder", "worker: co der")),
-			/input\/task_.*: error\.task\.label\.malformed_value \{"path":"label.worker"\}/,
-		);
-	});
-
-	test("refuses an unknown binding kind", () => {
-		refuse(
-			validateAfter("available", editTask("  repository: ", "  storage: ")),
-			/input\/task_.*: error\.task\.bindings\.unknown_key \{"path":"bindings","key":"storage"\}/,
-		);
-	});
-
-	test("refuses a repository binding without a position", () => {
-		refuse(
-			validateAfter("available", editTask("example.git#main", "example.git")),
-			/input\/task_.*: error\.task\.bindings\.missing_position \{"path":"bindings.repository"\}/,
-		);
-	});
-
-	for (const address of [
-		"https://github.com/kanthorlabs/example.git#v1.0.0",
-		"ssh://git@github.com/kanthorlabs/example.git#3f2a9c1",
-		"file:///srv/git/example.git#main",
-	]) {
-		test(`accepts the repository binding ${address}`, () => {
-			accept(
-				validateAfter(
-					"available",
-					editTask("git@github.com:kanthorlabs/example.git#main", address),
-				),
-			);
-		});
-	}
-
-	for (const [address, reason] of [
-		["http://github.com/kanthorlabs/example.git#main", "unsupported_protocol"],
-		[
-			"https://token@github.com/kanthorlabs/example.git#main",
-			"credential_in_address",
-		],
-		["git@github.com:kanthorlabs/example.git#-main", "malformed_position"],
-	]) {
-		test(`refuses the repository binding ${address}`, () => {
-			const result = validateAfter(
-				"available",
-				editTask("git@github.com:kanthorlabs/example.git#main", address ?? ""),
-			);
-			assert.equal(result.status, 1, result.output);
-			assert.ok(
-				result.output.includes(`error.task.bindings.${reason}`),
-				result.output,
-			);
-		});
-	}
-
-	test("accepts a status of the error side", () => {
-		accept(validateAfter("available", editTask("status: 1", "status: -3")));
-	});
-
-	test("refuses text before the first section", () => {
-		refuse(
-			validateAfter(
-				"available",
-				editTask("## Requirement", "Some text.\n\n## Requirement"),
-			),
-			/input\/task_.*: error\.task\.body\.text_before_section/,
-		);
-	});
-
-	test("accepts a level 2 heading inside a block quote", () => {
-		accept(
-			validateAfter(
-				"available",
-				editTask("## Criterion", "> ## Quoted\n\n## Criterion"),
-			),
-		);
-	});
-
-	test("accepts an empty verification list", () => {
-		accept(
-			validateAfter(
-				"available",
-				editTask(
-					"verification:\n  - pnpm run check\n  - pnpm run test:health",
-					"verification: []",
-				),
-			),
-		);
-	});
-
-	test("refuses the same command twice", () => {
-		refuse(
-			validateAfter(
-				"available",
-				editTask("  - pnpm run test:health", "  - pnpm run check"),
-			),
-			/input\/task_.*: error\.task\.verification\.duplicated_command/,
-		);
-	});
-
-	test("refuses an external that is not an http or https URL", () => {
-		refuse(
-			validateAfter(
-				"available",
-				editTask(
-					"https://github.com/kanthorlabs/example/issues/12",
-					"javascript:alert(1)",
-				),
-			),
-			/input\/task_.*: error\.task\.externals\.not_web_url \{"path":"externals.github.issue"\}/,
-		);
-	});
-
-	test("refuses a label prefix longer than 253 characters", () => {
-		refuse(
-			validateAfter(
-				"available",
-				editTask("  worker: coder", `  ${"a".repeat(254)}/worker: coder`),
-			),
-			/input\/task_.*: error\.task\.label\.malformed_key/,
-		);
-	});
-
-	test("accepts a label prefix of 253 characters", () => {
-		accept(
-			validateAfter(
-				"available",
-				editTask("  worker: coder", `  ${"a".repeat(253)}/worker: coder`),
-			),
-		);
-	});
-
-	test("refuses two task records", () => {
-		refuse(
-			validateAfter("available", (directory) => {
-				const path = pathOf(directory, "input/task_");
-				const id = idOf(path);
-				const copy = `input/${otherId(id)}.md`;
-				cpSync(join(directory, path), join(directory, copy));
-				edit({ directory, path: copy, from: id, to: otherId(id) });
-			}),
-			/input: error\.directory\.task\.not_single \{"count":2\}/,
-		);
-	});
 });
 
 describe("validate an execution", { concurrency: true }, () => {
-	test("refuses an execution of another task", () => {
-		refuse(
-			validateAfter("completed", (directory) => {
-				const id = idOf(pathOf(directory, "input/task_"));
-				editExecution(`task_id: ${id}`, `task_id: ${otherId(id)}`)(directory);
-			}),
-			/output\/execution_.*: error\.execution\.task_id\.mismatch/,
-		);
+	test("happy case: accepts an execution with its evidence and shows its outcome", async () => {
+		const result = await validateAfter("completed", keep);
+		accept(result);
+		assert.match(result.output, /execution_\w+: completed\nOutcome: completed/);
 	});
 
-	test("refuses an end before the start", () => {
-		refuse(
-			validateAfter(
-				"completed",
-				editExecution("ended_at: 1765095240000", "ended_at: 1765000000000"),
-			),
-			/output\/execution_.*: error\.execution\.ended_at\.before_started_at/,
-		);
-	});
-
-	test("refuses a missing error section", () => {
-		refuse(
-			validateAfter("completed", editExecution("## Error", "")),
-			/output\/execution_.*: error\.execution\.error\.missing_section/,
-		);
-	});
-
-	test("refuses an evidence id with no record", () => {
-		refuse(
-			validateAfter("completed", (directory) => {
-				const id = idOf(pathOf(directory, "output/evidence_"));
-				editExecution(`  - ${id}\n`, `  - ${otherId(id)}\n`)(directory);
-			}),
-			/output\/execution_.*: error\.execution\.evidence\.missing_record/,
-		);
-	});
-
-	test("refuses an evidence that the execution does not list", () => {
-		refuse(
-			validateAfter("completed", (directory) => {
-				const id = idOf(evidencePathOf(directory, 2));
-				editExecution(`  - ${id}\n`, "")(directory);
-			}),
-			/output\/execution_.*: error\.execution\.evidence\.unlisted/,
-		);
-	});
-
-	test("refuses an evidence of another execution", () => {
-		refuse(
-			validateAfter("completed", (directory) => {
-				const id = idOf(pathOf(directory, "output/execution_"));
-				edit({
-					directory,
-					path: pathOf(directory, "output/evidence_"),
-					from: `execution_id: ${id}`,
-					to: `execution_id: ${otherId(id)}`,
-				});
-			}),
-			/output\/evidence_.*: error\.evidence\.execution_id\.unknown/,
-		);
-	});
-
-	test("refuses a verification of a command that the task does not hold", () => {
-		refuse(
-			validateAfter("completed", (directory) => {
-				edit({
-					directory,
-					path: pathOf(directory, "output/evidence_"),
-					from: "command: pnpm run check",
-					to: "command: make",
-				});
-			}),
-			/output\/evidence_.*: error\.evidence\.verification\.unknown_command/,
-		);
-	});
-
-	test("refuses an evidence with no link and an empty content", () => {
-		refuse(
-			validateAfter("completed", (directory) => {
-				edit({
-					directory,
-					path: evidencePathOf(directory, 2),
-					from: "link: file/session.jsonl\n",
-					to: "",
-				});
-			}),
-			/output\/evidence_.*: error\.evidence\.content\.missing_without_link/,
-		);
-	});
-
-	test("refuses a link to a file that does not exist", () => {
-		refuse(
-			validateAfter("completed", (directory) => {
-				edit({
-					directory,
-					path: evidencePathOf(directory, 2),
-					from: "file/session.jsonl",
-					to: "file/missing.jsonl",
-				});
-			}),
-			/output\/evidence_.*: error\.evidence\.link\.missing_file/,
-		);
-	});
-
-	test("refuses a link to a path outside the file directory", () => {
-		refuse(
-			validateAfter("completed", (directory) => {
-				edit({
-					directory,
-					path: evidencePathOf(directory, 2),
-					from: "file/session.jsonl",
-					to: "file/../../input/secret",
-				});
-			}),
-			/output\/evidence_.*: error\.evidence\.link\.outside_file_directory/,
-		);
-	});
-
-	for (const link of [
-		"ftp://example.com/session.jsonl",
-		"javascript:alert(1)",
-	]) {
-		test(`refuses the link ${link}`, () => {
-			refuse(
-				validateAfter("completed", (directory) => {
-					edit({
-						directory,
-						path: evidencePathOf(directory, 2),
+	test("edge case: accepts a link to a file whose name starts with two dots, and a link that is a URL", async () => {
+		await acceptEach("completed", [
+			{
+				name: "a file whose name starts with two dots",
+				change: (directory) => {
+					renameSync(
+						join(directory, "output", "file", "session.jsonl"),
+						join(directory, "output", "file", "..session.jsonl"),
+					);
+					editEvidence(2, {
 						from: "file/session.jsonl",
-						to: link,
-					});
-				}),
-				/output\/evidence_.*: error\.evidence\.link\.malformed_pattern/,
-			);
-		});
-	}
-
-	test("refuses an evidence id that the execution lists twice", () => {
-		refuse(
-			validateAfter("completed", (directory) => {
-				const id = idOf(pathOf(directory, "output/evidence_"));
-				editExecution(`  - ${id}\n`, `  - ${id}\n  - ${id}\n`)(directory);
-			}),
-			/output\/execution_.*: error\.execution\.evidence\.duplicated_id/,
-		);
-	});
-
-	test("refuses two verifications of one command in one execution", () => {
-		refuse(
-			validateAfter("completed", (directory) => {
-				const path = pathOf(directory, "output/evidence_");
-				const id = idOf(path);
-				const copyId = otherId(evidencePathOf(directory, 2).slice(7, -3));
-				const copy = `output/${copyId}.md`;
-				cpSync(join(directory, path), join(directory, copy));
-				edit({ directory, path: copy, from: id, to: copyId });
-				editExecution("evidence:\n", `evidence:\n  - ${copyId}\n`)(directory);
-			}),
-			/output\/evidence_.*: error\.evidence\.verification\.duplicated_command/,
-		);
-	});
-
-	test("refuses a link to a symbolic link", () => {
-		refuse(
-			validateAfter("completed", (directory) => {
-				const file = join(directory, "output", "file", "session.jsonl");
-				rmSync(file);
-				symlinkSync("/etc/hosts", file);
-			}),
-			/output\/evidence_.*: error\.evidence\.link\.symbolic_link/,
-		);
-	});
-
-	test("refuses a link through a directory that is a symbolic link", () => {
-		refuse(
-			validateAfter("completed", (directory) => {
-				const file = join(directory, "output", "file");
-				cpSync(file, join(directory, "elsewhere"), { recursive: true });
-				rmSync(file, { recursive: true });
-				symlinkSync(join(directory, "elsewhere"), file);
-			}),
-			/output\/evidence_.*: error\.evidence\.link\.symbolic_link/,
-		);
-	});
-
-	test("accepts a link to a file whose name starts with two dots", () => {
-		accept(
-			validateAfter("completed", (directory) => {
-				renameSync(
-					join(directory, "output", "file", "session.jsonl"),
-					join(directory, "output", "file", "..session.jsonl"),
-				);
-				edit({
-					directory,
-					path: evidencePathOf(directory, 2),
-					from: "file/session.jsonl",
-					to: "file/..session.jsonl",
-				});
-			}),
-		);
-	});
-
-	test("accepts a link that is a URL", () => {
-		accept(
-			validateAfter("completed", (directory) => {
-				edit({
-					directory,
-					path: evidencePathOf(directory, 2),
+						to: "file/..session.jsonl",
+					})(directory);
+				},
+			},
+			{
+				name: "a URL",
+				change: editEvidence(2, {
 					from: "file/session.jsonl",
 					to: "https://example.com/session.jsonl",
-				});
-			}),
-		);
+				}),
+			},
+		]);
 	});
 
-	test("refuses an evidence without an execution", () => {
-		refuse(
-			validateAfter("completed", (directory) => {
-				rmSync(join(directory, pathOf(directory, "output/execution_")));
-			}),
-			/output\/evidence_.*: error\.evidence\.execution_id\.unknown/,
-		);
+	test("edge case: refuses an execution record and an output file that break the contract", async () => {
+		await refuseEach("completed", [
+			{
+				name: "an execution of another task",
+				change: (directory) => {
+					const id = idOf(pathOf(directory, "input/task_"));
+					editExecution(`task_id: ${id}`, `task_id: ${otherId(id)}`)(directory);
+				},
+				reason: /output\/execution_.*: error\.execution\.task_id\.mismatch/,
+			},
+			{
+				name: "an end before the start",
+				change: editExecution(
+					"ended_at: 1765095240000",
+					"ended_at: 1765000000000",
+				),
+				reason:
+					/output\/execution_.*: error\.execution\.ended_at\.before_started_at/,
+			},
+			{
+				name: "a missing error section",
+				change: editExecution("## Error", ""),
+				reason:
+					/output\/execution_.*: error\.execution\.error\.missing_section/,
+			},
+			{
+				name: "a record path that is a directory",
+				change: (directory) => {
+					mkdirSync(
+						join(
+							directory,
+							"output",
+							"execution_01M97XEYRDEXXFFW2QQCVZ46F9.md",
+						),
+					);
+				},
+				reason:
+					/output\/execution_01M97XEYRDEXXFFW2QQCVZ46F9.md: error\.directory\.record\.not_a_file/,
+			},
+			{
+				name: "a file that is no record",
+				change: (directory) => {
+					writeFileSync(join(directory, "output", "note.txt"), "text");
+				},
+				reason: /output\/note.txt: error\.directory\.output\.unknown_file/,
+			},
+		]);
 	});
 
-	test("refuses a file that is no record", () => {
-		refuse(
-			validateAfter("completed", (directory) => {
-				writeFileSync(join(directory, "output", "note.txt"), "text");
-			}),
-			/output\/note.txt: error\.directory\.output\.unknown_file/,
-		);
+	test("edge case: refuses an evidence that does not belong to its execution", async () => {
+		await refuseEach("completed", [
+			{
+				name: "an evidence id with no record",
+				change: (directory) => {
+					const id = idOf(pathOf(directory, "output/evidence_"));
+					editExecution(`  - ${id}\n`, `  - ${otherId(id)}\n`)(directory);
+				},
+				reason:
+					/output\/execution_.*: error\.execution\.evidence\.missing_record/,
+			},
+			{
+				name: "an evidence that the execution does not list",
+				change: (directory) => {
+					const id = idOf(evidencePathOf(directory, 2));
+					editExecution(`  - ${id}\n`, "")(directory);
+				},
+				reason: /output\/execution_.*: error\.execution\.evidence\.unlisted/,
+			},
+			{
+				name: "an evidence id that the execution lists twice",
+				change: (directory) => {
+					const id = idOf(pathOf(directory, "output/evidence_"));
+					editExecution(`  - ${id}\n`, `  - ${id}\n  - ${id}\n`)(directory);
+				},
+				reason:
+					/output\/execution_.*: error\.execution\.evidence\.duplicated_id/,
+			},
+			{
+				name: "an evidence of another execution",
+				change: (directory) => {
+					const id = idOf(pathOf(directory, "output/execution_"));
+					editEvidence(0, {
+						from: `execution_id: ${id}`,
+						to: `execution_id: ${otherId(id)}`,
+					})(directory);
+				},
+				reason: /output\/evidence_.*: error\.evidence\.execution_id\.unknown/,
+			},
+			{
+				name: "an evidence without an execution",
+				change: (directory) => {
+					rmSync(join(directory, pathOf(directory, "output/execution_")));
+				},
+				reason: /output\/evidence_.*: error\.evidence\.execution_id\.unknown/,
+			},
+			{
+				name: "a verification of a command that the task does not hold",
+				change: editEvidence(0, {
+					from: "command: pnpm run check",
+					to: "command: make",
+				}),
+				reason:
+					/output\/evidence_.*: error\.evidence\.verification\.unknown_command/,
+			},
+			{
+				name: "two verifications of one command in one execution",
+				change: (directory) => {
+					const path = pathOf(directory, "output/evidence_");
+					const id = idOf(path);
+					const copyId = otherId(evidencePathOf(directory, 2).slice(7, -3));
+					const copy = `output/${copyId}.md`;
+					cpSync(join(directory, path), join(directory, copy));
+					edit({ directory, path: copy, from: id, to: copyId });
+					editExecution("evidence:\n", `evidence:\n  - ${copyId}\n`)(directory);
+				},
+				reason:
+					/output\/evidence_.*: error\.evidence\.verification\.duplicated_command/,
+			},
+		]);
+	});
+
+	test("edge case: refuses an evidence whose link or content breaks the contract", async () => {
+		const linkReason =
+			/output\/evidence_.*: error\.evidence\.link\.malformed_pattern/;
+		const symbolicLinkReason =
+			/output\/evidence_.*: error\.evidence\.link\.symbolic_link/;
+		await refuseEach("completed", [
+			{
+				name: "no link and an empty content",
+				change: editEvidence(2, { from: "link: file/session.jsonl\n", to: "" }),
+				reason:
+					/output\/evidence_.*: error\.evidence\.content\.missing_without_link/,
+			},
+			{
+				name: "a link to a file that does not exist",
+				change: editEvidence(2, {
+					from: "file/session.jsonl",
+					to: "file/missing.jsonl",
+				}),
+				reason: /output\/evidence_.*: error\.evidence\.link\.missing_file/,
+			},
+			{
+				name: "a link to a path outside the file directory",
+				change: editEvidence(2, {
+					from: "file/session.jsonl",
+					to: "file/../../input/secret",
+				}),
+				reason:
+					/output\/evidence_.*: error\.evidence\.link\.outside_file_directory/,
+			},
+			{
+				name: "the link ftp://example.com/session.jsonl",
+				change: editEvidence(2, {
+					from: "file/session.jsonl",
+					to: "ftp://example.com/session.jsonl",
+				}),
+				reason: linkReason,
+			},
+			{
+				name: "the link javascript:alert(1)",
+				change: editEvidence(2, {
+					from: "file/session.jsonl",
+					to: "javascript:alert(1)",
+				}),
+				reason: linkReason,
+			},
+			{
+				name: "a link to a symbolic link",
+				change: (directory) => {
+					const file = join(directory, "output", "file", "session.jsonl");
+					rmSync(file);
+					symlinkSync("/etc/hosts", file);
+				},
+				reason: symbolicLinkReason,
+			},
+			{
+				name: "a link through a directory that is a symbolic link",
+				change: (directory) => {
+					const file = join(directory, "output", "file");
+					cpSync(file, join(directory, "elsewhere"), { recursive: true });
+					rmSync(file, { recursive: true });
+					symlinkSync(join(directory, "elsewhere"), file);
+				},
+				reason: symbolicLinkReason,
+			},
+		]);
 	});
 });
 
 describe("validate several executions", { concurrency: true }, () => {
-	test("accepts two executions and takes the outcome of the last one", () => {
-		const result = validateAfter("retried", keep);
+	test("happy case: accepts two executions and takes the outcome of the last one", async () => {
+		const result = await validateAfter("retried", keep);
 		accept(result);
 		assert.match(
 			result.output,
@@ -680,120 +731,136 @@ describe("validate several executions", { concurrency: true }, () => {
 		);
 	});
 
-	test("refuses two executions that run", () => {
-		refuse(
-			validateAfter("retried", (directory) => {
-				const pathList = pathListOf(directory, "output/execution_");
-				edit({
-					directory,
-					path: pathList[0] ?? "",
-					from: "ended_at: 1765095240000\n",
-					to: "",
-				});
-				edit({
-					directory,
-					path: pathList[1] ?? "",
-					from: "ended_at: 1765098600000\n",
-					to: "",
-				});
-			}),
-			/output: error\.directory\.execution\.multiple_running \{"count":2\}/,
-		);
+	test("edge case: has no outcome while the last execution runs", async () => {
+		await acceptEach("retried", [
+			{
+				name: "the last execution runs",
+				change: (directory) => {
+					const path = pathListOf(directory, "output/execution_")[1] ?? "";
+					edit({ directory, path, from: "ended_at: 1765098600000\n", to: "" });
+				},
+				shown: /execution_\w+: blocked\nexecution_\w+: running/,
+				hidden: /Outcome/,
+			},
+		]);
 	});
 
-	test("has no outcome while the last execution runs", () => {
-		const result = validateAfter("retried", (directory) => {
-			const path = pathListOf(directory, "output/execution_")[1] ?? "";
-			edit({ directory, path, from: "ended_at: 1765098600000\n", to: "" });
-		});
-		accept(result);
-		assert.match(
-			result.output,
-			/execution_\w+: blocked\nexecution_\w+: running/,
-		);
-		assert.doesNotMatch(result.output, /Outcome/);
-	});
-
-	test("refuses an evidence that two executions list", () => {
-		refuse(
-			validateAfter("retried", (directory) => {
-				const pathList = pathListOf(directory, "output/execution_");
-				const id = idOf(pathOf(directory, "output/evidence_"));
-				edit({
-					directory,
-					path: pathList[1] ?? "",
-					from: "evidence:\n",
-					to: `evidence:\n  - ${id}\n`,
-				});
-			}),
-			/output\/execution_.*: error\.execution\.evidence\.belongs_to_other/,
-		);
+	test("edge case: refuses two executions that run, and an evidence that two executions list", async () => {
+		await refuseEach("retried", [
+			{
+				name: "two executions that run",
+				change: (directory) => {
+					const pathList = pathListOf(directory, "output/execution_");
+					edit({
+						directory,
+						path: pathList[0] ?? "",
+						from: "ended_at: 1765095240000\n",
+						to: "",
+					});
+					edit({
+						directory,
+						path: pathList[1] ?? "",
+						from: "ended_at: 1765098600000\n",
+						to: "",
+					});
+				},
+				reason:
+					/output: error\.directory\.execution\.multiple_running \{"count":2\}/,
+			},
+			{
+				name: "an evidence that two executions list",
+				change: (directory) => {
+					const pathList = pathListOf(directory, "output/execution_");
+					const id = idOf(pathOf(directory, "output/evidence_"));
+					edit({
+						directory,
+						path: pathList[1] ?? "",
+						from: "evidence:\n",
+						to: `evidence:\n  - ${id}\n`,
+					});
+				},
+				reason:
+					/output\/execution_.*: error\.execution\.evidence\.belongs_to_other/,
+			},
+		]);
 	});
 });
 
 describe("outcome", { concurrency: true }, () => {
-	test("is completed when each command has a verification with exit code 0", () => {
-		assert.match(validateAfter("completed", keep).output, /Outcome: completed/);
-	});
-
-	test("is blocked when one command exited with another code", () => {
-		assert.match(validateAfter("blocked", keep).output, /Outcome: blocked/);
-	});
-
-	test("is blocked when one command has no evidence", () => {
-		const result = validateAfter("completed", (directory) => {
-			const path = evidencePathOf(directory, 1);
-			editExecution(`  - ${idOf(path)}\n`, "")(directory);
-			rmSync(join(directory, path));
-		});
-		accept(result);
-		assert.match(result.output, /Outcome: blocked/);
-	});
-
-	test("is blocked when the error section is not empty", () => {
-		const result = validateAfter(
-			"completed",
-			editExecution("## Error", "## Error\n\nError: the model request failed"),
-		);
-		accept(result);
-		assert.match(result.output, /Outcome: blocked/);
-	});
-
-	test("is absent while the execution runs", () => {
-		const result = validateAfter(
-			"completed",
-			editExecution("ended_at: 1765095240000\n", ""),
-		);
-		accept(result);
-		assert.doesNotMatch(result.output, /Outcome/);
-	});
-
-	test("is completed with an empty verification list and an empty error", () => {
-		const result = validateAfter("available", (directory) => {
-			const id = idOf(pathOf(directory, "input/task_"));
-			editTask(
-				"verification:\n  - pnpm run check\n  - pnpm run test:health",
-				"verification: []",
-			)(directory);
-			mkdirSync(join(directory, "output"));
-			writeFileSync(
-				join(directory, "output", `${executionId}.md`),
-				[
-					"---",
-					"version: 1",
-					`id: ${executionId}`,
-					`task_id: ${id}`,
-					"started_at: 1765094400000",
-					"ended_at: 1765095240000",
-					"evidence: []",
-					"---",
-					"",
-					"## Error",
-					"",
-				].join("\n"),
-			);
-		});
+	test("happy case: is completed when each command has a verification with exit code 0", async () => {
+		const result = await validateAfter("completed", keep);
 		accept(result);
 		assert.match(result.output, /Outcome: completed/);
+	});
+
+	test("edge case: is blocked when a command failed, a command has no evidence, or the error section holds text", async () => {
+		await Promise.all([
+			acceptEach("blocked", [
+				{
+					name: "one command exited with another code",
+					change: keep,
+					shown: /Outcome: blocked/,
+				},
+			]),
+			acceptEach("completed", [
+				{
+					name: "one command has no evidence",
+					change: (directory) => {
+						const path = evidencePathOf(directory, 1);
+						editExecution(`  - ${idOf(path)}\n`, "")(directory);
+						rmSync(join(directory, path));
+					},
+					shown: /Outcome: blocked/,
+				},
+				{
+					name: "the error section is not empty",
+					change: editExecution(
+						"## Error",
+						"## Error\n\nError: the model request failed",
+					),
+					shown: /Outcome: blocked/,
+				},
+			]),
+		]);
+	});
+
+	test("edge case: is absent while the execution runs", async () => {
+		await acceptEach("completed", [
+			{
+				name: "the execution runs",
+				change: editExecution("ended_at: 1765095240000\n", ""),
+				hidden: /Outcome/,
+			},
+		]);
+	});
+
+	test("edge case: is completed with an empty verification list and an empty error", async () => {
+		await acceptEach("available", [
+			{
+				name: "an empty verification list and an empty error",
+				change: (directory) => {
+					const id = idOf(pathOf(directory, "input/task_"));
+					editTask(verification, "verification: []")(directory);
+					mkdirSync(join(directory, "output"));
+					writeFileSync(
+						join(directory, "output", `${executionId}.md`),
+						[
+							"---",
+							"version: 1",
+							`id: ${executionId}`,
+							`task_id: ${id}`,
+							"started_at: 1765094400000",
+							"ended_at: 1765095240000",
+							"evidence: []",
+							"---",
+							"",
+							"## Error",
+							"",
+						].join("\n"),
+					);
+				},
+				shown: /Outcome: completed/,
+			},
+		]);
 	});
 });

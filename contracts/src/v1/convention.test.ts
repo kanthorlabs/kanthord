@@ -37,21 +37,21 @@ const definitionList = moduleList
 	.flatMap((module) => Object.values(module))
 	.filter(isRecordDefinition);
 
-test("every record definition is found", () => {
+test("happy case: every record definition follows the naming and type rulings", () => {
 	assert.deepEqual(
 		definitionList.map((definition) => definition.entity).sort(),
 		["evidence", "execution", "task"],
 	);
+	for (const definition of definitionList) {
+		assert.ok(
+			"id" in (z.toJSONSchema(definition.schema).properties ?? {}),
+			definition.entity,
+		);
+		assert.deepEqual(codeListOf(definition.schema), [], definition.entity);
+	}
 });
 
-for (const definition of definitionList) {
-	test(`${definition.entity} follows the naming and type rulings`, () => {
-		assert.ok("id" in (z.toJSONSchema(definition.schema).properties ?? {}));
-		assert.deepEqual(codeListOf(definition.schema), []);
-	});
-}
-
-test("a schema that breaks each ruling is reported", () => {
+test("edge case: a schema that breaks each ruling is reported", () => {
 	const Broken = z.strictObject({
 		id: z.string(),
 		task_id: z.string(),
