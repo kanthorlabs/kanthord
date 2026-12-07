@@ -1,6 +1,6 @@
 # Slice 1: file-based contract
 
-Status: proposal, fifth draft, waiting for the human's rulings on D24, D25 and D26.
+Status: ruled by the human. In progress.
 
 ## Result
 
@@ -46,7 +46,11 @@ Out of scope:
 | R16 | The large text of an evidence is the column `content`, in the section `## Content`. |
 | R17 | The position after `#` in a repository binding is required. |
 | R18 | The end of an execution is the column `ended_at`. |
-| R19 | An execution links its evidence records by the column `evidence`, an array of evidence ids. The result of a verification command is an evidence. A later kind of evidence is the verdict of an LLM judge. |
+| R19 | An execution links its evidence records by the column `evidence`, an array of evidence ids. The result of a verification command is an evidence. |
+| R20 | An evidence that checks the task holds one map that is named after its kind. The only kind in this slice is `verification`. No `kind` column and no status column exist. |
+| R21 | The link between execution and evidence goes both ways: the execution lists its evidence ids, and each evidence holds `execution_id`. |
+| R22 | An execution holds no copy of the command list. The task is the state of what to do, and the execution is the result at run time. |
+| R23 | Every section of a record always appears. An empty section means no value. An empty `## Error` means no error. |
 | R15 | A repository binding is one string: the Git address, then `#`, then the position. For example `git@github.com:user/repo.git#main`, `git@github.com:user/repo.git#v1.0.0`, `git@github.com:user/repo.git#abc123`. |
 
 ## The task directory
@@ -71,7 +75,7 @@ One Markdown file is one row of a table (plan ruling 29).
 - The file name is `<id>.md`.
 - The frontmatter is YAML. Each key is a column, except `version`.
 - Each long text column is a level 2 section of the body. The heading is the column name with a capital first letter: `## Requirement` is the column `requirement`.
-- The body holds only the sections of the record, in a fixed order. A level 2 heading inside the text of a section is refused; the text uses level 3 and deeper. A line inside a fenced code block is never a heading.
+- The body holds every section of the record, in a fixed order, and nothing else. An empty section means no value. A level 2 heading inside the text of a section is refused; the text uses level 3 and deeper. A line inside a fenced code block is never a heading.
 - An unknown key and an unknown section are refused.
 
 ### Task
@@ -140,9 +144,11 @@ started_at: 1765094400000
 ended_at: 1765095240000
 evidence:
   - evidence_01KBTWG4M7A2C9X6V3B8N5K1ZD
-  - evidence_01KBTWG9Q2F8H4J7L1P6R3T5WY
+  - evidence_01KBTWG9Q2F8H4J7M1P6R3T5WY
   - evidence_01KBTWGF5N1D7S3K9M2X8C4VBA
 ---
+
+## Error
 ```
 
 | Column | Place | Type in the file | Type in SQLite | Rule |
@@ -152,13 +158,13 @@ evidence:
 | `started_at` | frontmatter | integer | `INTEGER` | Epoch milliseconds |
 | `ended_at` | frontmatter | integer | `INTEGER` | Optional. Epoch milliseconds, not before `started_at`. Absent while the attempt runs |
 | `evidence` | frontmatter | array of string | `TEXT` with JSON | The id of each evidence of this execution, in the order of their creation. It can be empty |
-| `error` | section | text | `TEXT` | Optional. Why the attempt broke. It can hold a stack trace |
+| `error` | section | text | `TEXT` | Why the attempt broke. It can hold a stack trace. Empty when the attempt did not break |
 
-The only section is `## Error`. It is present only when the attempt broke.
+The only section is `## Error`. It always appears, and it is empty when the attempt did not break.
 
 ### Evidence
 
-An evidence is one piece of proof. Every evidence has a name and a link, a content, or both. An evidence that checks the task also holds one map that is named after its kind.
+An evidence is one piece of proof. Every evidence has a name, and a link, a content that is not empty, or both. An evidence that checks the task also holds one map that is named after its kind.
 
 A verification evidence holds the result of one command of the task:
 
@@ -189,6 +195,8 @@ execution_id: execution_01KBTWF0D9S6E3P1R8T4G5QWNB
 name: Agent session
 link: file/session.jsonl
 ---
+
+## Content
 ```
 
 | Column | Place | Type in the file | Type in SQLite | Rule |
@@ -198,20 +206,17 @@ link: file/session.jsonl
 | `name` | frontmatter | string | `TEXT` | 1 to 200 characters, one line |
 | `link` | frontmatter | string | `TEXT` | Optional. A URL, or a path under `output/file/` of a file that exists |
 | `verification` | frontmatter | map | `TEXT` with JSON | Optional. `command`, `exit_code` and `duration_ms` of one command of the task |
-| `content` | section | text | `TEXT` | Optional. The large text of the evidence |
-
-A later slice adds the judge evidence in the same way: a map `judge` beside `verification`, with the columns that the judge needs. This slice does not define it.
+| `content` | section | text | `TEXT` | The large text of the evidence. It can be empty |
 
 ## The outcome of an execution
 
 The package exports one function that computes the outcome, so that the client, the evaluation and the server decide the same way.
 
 - A verification evidence passes when its `exit_code` is 0.
-- The outcome is `completed` when `ended_at` is set, the `## Error` section is absent, and each command of the task has one verification evidence that passes.
+- The outcome is `completed` when `ended_at` is set, the `## Error` section is empty, and each command of the task has one verification evidence that passes.
 - The outcome is `blocked` in every other case with `ended_at` set.
 - An execution without `ended_at` has no outcome yet.
-- With an empty verification list, the outcome is `completed` when `ended_at` is set and the `## Error` section is absent.
-- When the judge evidence exists, the outcome also requires that every judge evidence passes.
+- With an empty verification list, the outcome is `completed` when `ended_at` is set and the `## Error` section is empty.
 
 ## Label and selector
 
@@ -235,22 +240,23 @@ The package exports one function that computes the outcome, so that the client, 
 | 2 | `new task`, then `validate` after the sections are filled | accepted |
 | 3 | An id of the wrong form, or an id that differs from the file name | refused |
 | 4 | An unknown column, a missing column, a column of the wrong type | refused |
-| 5 | A missing section, an unknown section, a level 2 heading inside a section | refused |
+| 5 | A missing section, an unknown section, a section out of order, a level 2 heading inside a section | refused |
 | 6 | A status outside the enum | refused |
 | 7 | A label key or value outside the syntax | refused |
 | 8 | An unknown binding kind, or a repository binding without `#` and a position | refused |
 | 9 | A task with an empty verification list | accepted |
+| 9a | A task that holds the same command twice | refused |
 | 10 | Two task records in `input/` | refused |
 | 11 | An execution whose `task_id` is not the task of `input/` | refused |
 | 12 | An execution that lists an evidence id with no record in `output/`, or an evidence record that the execution does not list | refused |
 | 13 | An evidence whose `execution_id` is not the execution of `output/` | refused |
 | 14 | A verification evidence whose command is not a command of the task | refused |
-| 15 | An evidence with no link and no content | refused |
+| 15 | An evidence with no link and an empty content | refused |
 | 16 | An evidence link to a file that does not exist, or to a path outside `output/file/` | refused |
 | 17 | A level 2 heading inside a fenced code block of a section | accepted |
 | 18 | An ended execution where each command has a verification evidence with exit code 0 | outcome `completed` |
-| 19 | An ended execution where one command exited with 1, or one command has no evidence, or the `## Error` section is present | outcome `blocked` |
-| 20 | An ended execution of a task with an empty verification list and no `## Error` section | outcome `completed` |
+| 19 | An ended execution where one command exited with 1, or one command has no evidence, or the `## Error` section is not empty | outcome `blocked` |
+| 20 | An ended execution of a task with an empty verification list and an empty `## Error` section | outcome `completed` |
 
 A unit test covers the match of a selector against a label: every pair present, one pair absent, one value different, an empty selector.
 
@@ -262,17 +268,9 @@ A second test enforces the plan rulings on every record schema of the package:
 
 Ruling 32 (singular names) is not part of this test. The singular name lint enforces it for the whole repository.
 
-## Open decisions
-
-| # | Decision | Door | Recommendation |
-| - | -------- | ---- | -------------- |
-| D24 | How an evidence shows its kind and its result | one-way | A map named after the kind: `verification` now, `judge` later. No `kind` column and no status column exist. The result is computed: a verification passes when its `exit_code` is 0. The alternative is a `kind` column with flat columns for every kind, which leaves most columns empty in most records. |
-| D25 | Direction of the link between execution and evidence | one-way | Both. The execution lists its evidence ids, as the human asked. Each evidence also holds `execution_id`, which is the foreign key that the database needs. `validate` refuses a directory where the two disagree. |
-| D26 | Command list in the execution | one-way | None. The task holds the commands. Each verification evidence repeats its own command, so the record of what ran survives a later change of the task. |
-
 ## Steps
 
-1. The human rules D24, D25 and D26.
+1. The human rules every decision. Done.
 2. Write `e2e/contracts.test.ts`, the selector test and the ruling test. They fail.
 3. Add the package, the schemas, the reader, the writer and the commands until all cases pass.
 4. Add the example directories.
