@@ -39,6 +39,12 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 | 23 | Package manager | pnpm. |
 | 24 | Repository | `kanthorlabs/kanthord` on GitHub, public, open to contributors. Each slice is one pull request to `main`. |
 | 25 | Licence | Apache-2.0. The human delegated the choice. |
+| 26 | Names | Every name outside code is in snake_case. Only code uses camelCase or PascalCase. |
+| 27 | Ids | Every id has the form `<entity>_<ulid>`. The ULID follows https://github.com/ulid/javascript. |
+| 28 | State columns | Every state column is an integer in the database and an enum in the code. No column is a boolean. A column that would be a boolean is a timestamp instead: an epoch integer with the suffix `_at`. |
+| 29 | Record files | A file-based record is one Markdown file for one row of a table. The frontmatter holds the columns. A long text column is a section of the body. |
+| 30 | Task | A task has a requirement, a criterion and verifications. The requirement and the criterion are text for the agent to follow. The verifications are an array of commands that decide whether the task passes. |
+| 31 | Contract data types | The file-based contract uses data types that port to the database without change. |
 
 ## Constraints that follow from the rulings
 
