@@ -31,8 +31,8 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | externals | The outside objects of a task that are optional or used at run time, for example a Jira link. | links |
 | status | The state of a task: `pending`, `available`, `executing`, `blocked`, `paused`, `completed`, `discarded`. | state |
 | execution | One attempt of one worker at one task. A task can have several. | run, attempt, job |
-| evidence | Data that an execution produces to prove its work: a link or a large text. | artifact, log |
-| outcome | What an execution means for its task: `completed` when the verification passes, `blocked` otherwise. | result |
+| evidence | One piece of proof that an execution produces: a link, a large text, or both. A verification evidence also holds the result of one command. | artifact, log |
+| outcome | What an ended execution means for its task: `completed` when it has no error and every command passed, `blocked` otherwise. | result |
 | handoff | What a worker passes on when it cannot or need not finish alone: a blocker to fix, or a suggestion for a follow-up task. | escalation |
 | lease | The lock that gives a task to one worker at a time. | claim, reservation |
 

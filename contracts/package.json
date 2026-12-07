@@ -1,0 +1,11 @@
+{
+	"name": "@kanthord/contracts",
+	"private": true,
+	"license": "Apache-2.0",
+	"type": "module",
+	"dependencies": {
+		"ulid": "3.0.2",
+		"yaml": "2.9.1",
+		"zod": "4.6.7"
+	}
+}

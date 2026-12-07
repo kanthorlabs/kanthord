@@ -61,6 +61,7 @@ The goal of these rules: the human spends attention only on what cannot be undon
 | Path                                                               | Level |
 | ------------------------------------------------------------------ | ----- |
 | `docs/`                                                            | 2     |
+| `contracts/`                                                       | 2     |
 | `.agents/skills/`                                                  | 2     |
 | `checks/`, `biome.json`, `tsconfig.json`, `.husky/`, `.github/`    | 2     |
 | `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`            | 2     |
