@@ -24,18 +24,38 @@ const typeNameOf = (parameter: AnyJsAstNode): string | undefined => {
 		: undefined;
 };
 
-const isCallbackArgument = (node: AnyJsAstNode): boolean =>
-	node.parent?.parent?.kind === "JS_CALL_ARGUMENT_LIST";
+const argumentPartKindSet = new Set([
+	"JS_ARROW_FUNCTION_EXPRESSION",
+	"JS_FUNCTION_EXPRESSION",
+	"JS_METHOD_OBJECT_MEMBER",
+	"JS_PROPERTY_OBJECT_MEMBER",
+	"JS_OBJECT_MEMBER_LIST",
+	"JS_OBJECT_EXPRESSION",
+	"JS_ARRAY_ELEMENT_LIST",
+	"JS_ARRAY_EXPRESSION",
+	"JS_PARENTHESIZED_EXPRESSION",
+	"JS_CONDITIONAL_EXPRESSION",
+	"TS_AS_EXPRESSION",
+	"TS_SATISFIES_EXPRESSION",
+	"TS_NON_NULL_ASSERTION_EXPRESSION",
+]);
+
+const isPassedToCall = (node: AnyJsAstNode | undefined): boolean =>
+	node !== undefined &&
+	(node.kind === "JS_CALL_ARGUMENT_LIST" ||
+		(argumentPartKindSet.has(node.kind) && isPassedToCall(node.parent)));
 
 export const parameterList = defineRule({
 	query: ast("JS_PARAMETERS", "JS_CONSTRUCTOR_PARAMETERS"),
 	run(node) {
+		if (isPassedToCall(node.parent)) {
+			return;
+		}
 		const itemList = (
 			node.kind === "JS_PARAMETERS" ? node.items : node.parameters
 		).filter((parameter) => parameter.kind !== "TS_THIS_PARAMETER");
-		const libraryOwned = isCallbackArgument(node);
 
-		if (!libraryOwned && itemList.length > 3) {
+		if (itemList.length > 3) {
 			registerDiagnostic(
 				node,
 				"error",
@@ -43,7 +63,7 @@ export const parameterList = defineRule({
 			);
 		}
 		const third = itemList[2];
-		if (!libraryOwned && third !== undefined && nameOf(third) !== paramsName) {
+		if (third !== undefined && nameOf(third) !== paramsName) {
 			registerDiagnostic(
 				third,
 				"error",
