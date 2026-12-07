@@ -28,6 +28,8 @@ const singularWordSet = new Set([
 
 const singularEndingList = ["ss", "us", "is"];
 
+const wordSeparator = " ";
+
 const irregularPluralWordSet = new Set([
 	"children",
 	"criteria",
@@ -66,20 +68,19 @@ const isWordStart = (
 	);
 };
 
+const isWordPart = (character: string): boolean =>
+	isUpper(character) || isLower(character) || isDigit(character);
+
 const wordListOf = (name: string): string[] => {
-	const wordList: string[] = [""];
 	const characterList = [...name];
-	for (const [position, character] of characterList.entries()) {
-		const isPart =
-			isUpper(character) || isLower(character) || isDigit(character);
-		if (!isPart || isWordStart(characterList, position)) {
-			wordList.push("");
-		}
-		if (isPart) {
-			wordList.push(`${wordList.pop()}${character}`);
-		}
-	}
-	return wordList
+	const pieceList = characterList.map((character, position) => {
+		const part = isWordPart(character) ? character : "";
+		const isBreak = part === "" || isWordStart(characterList, position);
+		return isBreak ? `${wordSeparator}${part}` : part;
+	});
+	return pieceList
+		.join("")
+		.split(wordSeparator)
 		.filter((word) => word.length > 1)
 		.map((word) => word.toLowerCase());
 };
