@@ -1,8 +1,8 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { extname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { extname } from "node:path";
+import { fileListIn } from "./file-list.ts";
 
 const marker = ["biome", "ignore"].join("-");
-const skippedDirectorySet = new Set(["node_modules", ".git", ".dev"]);
 const checkedExtensionSet = new Set([
 	".ts",
 	".mts",
@@ -17,19 +17,10 @@ const checkedExtensionSet = new Set([
 	".css",
 ]);
 
-const fileListIn = (directory: string): string[] =>
-	readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-		const path = join(directory, entry.name);
-		if (entry.isDirectory()) {
-			return skippedDirectorySet.has(entry.name) ? [] : fileListIn(path);
-		}
-		return entry.isFile() && checkedExtensionSet.has(extname(entry.name))
-			? [path]
-			: [];
-	});
-
-const offenderList = fileListIn(".").filter((path) =>
-	readFileSync(path, "utf8").includes(marker),
+const offenderList = fileListIn(".").filter(
+	(path) =>
+		checkedExtensionSet.has(extname(path)) &&
+		readFileSync(path, "utf8").includes(marker),
 );
 
 for (const path of offenderList) {

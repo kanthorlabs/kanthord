@@ -8,6 +8,8 @@
 		"./checks/singular-name.ts",
 		"./checks/parameter-list.ts",
 		"./checks/no-inline-object-type.ts",
-		"./checks/no-regex.ts"
+		"./checks/no-regex.ts",
+		"./checks/happy-case-first.ts",
+		{ "path": "./checks/e2e-boundary.ts", "includes": ["e2e/**"] }
 	]
 }

@@ -1,0 +1,22 @@
+[
+	{
+		"path": "contracts/src/v1/convention.test.ts",
+		"kind": "unit",
+		"reason": "The convention check reads a zod schema in the code. No program takes a schema as its input."
+	},
+	{
+		"path": "contracts/src/v1/label.test.ts",
+		"kind": "unit",
+		"reason": "No program matches a selector with a label before the server slice."
+	},
+	{
+		"path": "contracts/src/v1/record.test.ts",
+		"kind": "unit",
+		"reason": "The only program that writes a record is `new task`, and it writes fixed values. No program shows the class of an error."
+	},
+	{
+		"path": "contracts/src/v1/repository.test.ts",
+		"kind": "unit",
+		"reason": "No program shows the parts of a repository address or the class of its error."
+	}
+]

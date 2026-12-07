@@ -23,7 +23,12 @@ const codeListOf = (act: () => unknown): string[] => {
 	}
 };
 
-test("the writer refuses a row that breaks the schema", () => {
+test("happy case: the reader returns the row that the writer wrote", () => {
+	const text = writeRecord(taskDefinition, task);
+	assert.deepEqual(readRecord(taskDefinition, text), task);
+});
+
+test("edge case: the writer refuses a row that breaks the schema or holds a level 2 heading in a section", () => {
 	assert.deepEqual(
 		codeListOf(() => writeRecord(taskDefinition, { ...task, name: "a\nb" })),
 		["error.task.name.not_single_line"],
@@ -32,9 +37,6 @@ test("the writer refuses a row that breaks the schema", () => {
 		codeListOf(() => writeRecord(taskDefinition, { ...task, id: "bad" })),
 		["error.task.id.malformed_pattern"],
 	);
-});
-
-test("the writer refuses a level 2 heading in the text of a section", () => {
 	assert.deepEqual(
 		codeListOf(() =>
 			writeRecord(taskDefinition, { ...task, requirement: "## Heading" }),
@@ -43,13 +45,13 @@ test("the writer refuses a level 2 heading in the text of a section", () => {
 	);
 });
 
-test("the writer and the reader keep a heading inside a mixed fence", () => {
+test("edge case: the writer and the reader keep a heading inside a mixed fence", () => {
 	const requirement = "~~~\n```\n## Not a section\n~~~";
 	const text = writeRecord(taskDefinition, { ...task, requirement });
 	assert.equal(readRecord(taskDefinition, text).requirement, requirement);
 });
 
-test("an error is an Error of its kind and its message is its code", () => {
+test("edge case: an error is an Error of its kind, its message is its code, and its code has the scoped form", () => {
 	try {
 		readRecord(taskDefinition, "no frontmatter");
 		assert.fail("the reader accepted a file with no frontmatter");
@@ -67,9 +69,6 @@ test("an error is an Error of its kind and its message is its code", () => {
 		assert.equal(error.message, "error.task.record.invalid");
 		assert.ok(error.errors[0] instanceof RecordValueError);
 	}
-});
-
-test("an error code outside the scoped form is refused", () => {
 	assert.throws(() => new RecordFormatError("Something went wrong"));
 	assert.throws(() => new RecordFormatError("error.task"));
 });

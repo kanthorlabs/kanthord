@@ -29,13 +29,13 @@ const skillList = readdirSync(skillDirectory, { withFileTypes: true })
 	.filter((entry) => entry.isDirectory())
 	.map((entry) => entry.name);
 
-for (const skill of skillList) {
-	test(`skill ${skill} has a valid frontmatter`, () => {
+test("happy case: every skill has a valid frontmatter", () => {
+	for (const skill of skillList) {
 		const content = readFileSync(
 			join(skillDirectory, skill, "SKILL.md"),
 			"utf8",
 		);
 		const frontmatter = Frontmatter.parse(frontmatterOf(content));
 		assert.equal(frontmatter.name, skill);
-	});
-}
+	}
+});

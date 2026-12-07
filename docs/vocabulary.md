@@ -64,6 +64,10 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | slice | One layer of the product, delivered by one pull request with one verifiable result. | milestone, sprint |
 | gate | The command `pnpm run check` and the same checks in GitHub Actions. | CI |
 | E2E test | A test that runs our own programs end to end. It fakes only an external platform. | integration test |
+| integration test | A test that runs several of our components together inside the test process. It is allowed only for what no E2E test can cover. | |
+| unit test | A test that calls one function or one class directly. It is allowed only for what no E2E test and no integration test can cover. | |
+| happy case | The main path of a capability: a valid input and the expected result. The first test of a suite. | happy path, golden path |
+| edge case | A case off the main path that the product must handle: a limit, an invalid input, a failure. | corner case |
 | evaluation | A run of the client against real resources: a real model, a real Git remote. | benchmark |
 | external platform | A system that we do not control, for example an LLM provider or GitHub. | third party |
 | quiz | The questions that an agent asks the human about a merged pull request. | review |
