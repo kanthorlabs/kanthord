@@ -1,0 +1,62 @@
+import { z } from "zod";
+import { digit, isEvery, isSingleLine, lowerLetter } from "../text.ts";
+import { idOf } from "./id.ts";
+import { Label } from "./label.ts";
+import type { RecordDefinition } from "./record.ts";
+import { RepositoryBinding } from "./repository.ts";
+import { WebUrl } from "./url.ts";
+
+export const TaskStatus = {
+	discarded: -3,
+	paused: -2,
+	blocked: -1,
+	pending: 0,
+	available: 1,
+	executing: 2,
+	completed: 3,
+} as const;
+export type TaskStatus = (typeof TaskStatus)[keyof typeof TaskStatus];
+
+const separator = "._-";
+
+const isExternalKey = (text: string): boolean =>
+	text !== "" &&
+	isEvery(text, `${lowerLetter}${digit}${separator}`) &&
+	!separator.includes(text.charAt(0)) &&
+	!separator.includes(text.charAt(text.length - 1)) &&
+	[...text].every(
+		(character, position) =>
+			!separator.includes(character) ||
+			!separator.includes(text.charAt(position + 1)),
+	);
+
+const ExternalKey = z.string().refine(isExternalKey, "malformed_key");
+
+const Command = z.string().min(1).refine(isSingleLine, "not_single_line");
+
+const Name = z.string().min(1).max(200).refine(isSingleLine, "not_single_line");
+
+export const Task = z.strictObject({
+	id: idOf("task"),
+	name: Name,
+	status: z.literal(Object.values(TaskStatus)),
+	label: Label.optional(),
+	bindings: z
+		.strictObject({ repository: RepositoryBinding.optional() })
+		.optional(),
+	externals: z.record(ExternalKey, WebUrl).optional(),
+	verification: z
+		.array(Command)
+		.refine((commandList) => new Set(commandList).size === commandList.length, {
+			message: "duplicated_command",
+		}),
+	requirement: z.string(),
+	criterion: z.string(),
+});
+export type Task = z.infer<typeof Task>;
+
+export const taskDefinition: RecordDefinition<Task> = {
+	entity: "task",
+	schema: Task,
+	sectionList: ["requirement", "criterion"],
+};
