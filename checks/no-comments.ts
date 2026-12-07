@@ -5,6 +5,7 @@ import {
 	registerDiagnostic,
 	type TriviaPiece,
 } from "@biomejs/runtime/plugin";
+import { isRegexMarker, isTestFile } from "./regex-marker.ts";
 
 const commentListOf = (element: JsAstElement): readonly TriviaPiece[] => {
 	if ("childrenWithTokens" in element) {
@@ -15,9 +16,12 @@ const commentListOf = (element: JsAstElement): readonly TriviaPiece[] => {
 
 export const noComment = defineRule({
 	query: ast("JS_MODULE", "JS_SCRIPT"),
-	run(root) {
+	run(root, context) {
+		const isMarkerAllowed = !isTestFile(context.filePath);
 		for (const comment of commentListOf(root)) {
-			registerDiagnostic(comment, "error", "A code comment is forbidden.");
+			if (!(isMarkerAllowed && isRegexMarker(comment))) {
+				registerDiagnostic(comment, "error", "A code comment is forbidden.");
+			}
 		}
 	},
 });

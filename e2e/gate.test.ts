@@ -198,6 +198,7 @@ describe("gate", { concurrency: true }, () => {
 					"#!/usr/bin/env node",
 					'export const line = "// text";',
 					"export const block = `/* text */ $".concat("{line}`;"),
+					"// allow-regex: the case needs a pattern that looks like a comment",
 					"export const pattern = /\\/\\/text/;",
 					"",
 				].join("\n"),
@@ -391,6 +392,16 @@ describe("singular name", { concurrency: true }, () => {
 					"",
 				].join("\n"),
 			}),
+		);
+	});
+
+	test("refuses a plural word after a character outside the basic plane", () => {
+		refuse(
+			gate({
+				"src/extra.ts":
+					'export interface Task {\n\t"\u{1F600}itemsList": string;\n}\n',
+			}),
+			/holds the plural word "items"/,
 		);
 	});
 });
@@ -651,6 +662,125 @@ describe("inline object type", { concurrency: true }, () => {
 	});
 });
 
+describe("regular expression", { concurrency: true }, () => {
+	const marker = "// allow-regex: the standard defines this pattern";
+	const hasDigit =
+		"export const hasDigit = (text: string): boolean => /[0-9]/.test(text);";
+
+	test("refuses a regular expression literal", () => {
+		refuse(
+			gate({ "src/extra.ts": `${hasDigit}\n` }),
+			/A regular expression is forbidden/,
+		);
+	});
+
+	for (const construction of [
+		'new RegExp("[0-9]")',
+		'RegExp("[0-9]")',
+		'new globalThis.RegExp("[0-9]")',
+		'new globalThis["RegExp"]("[0-9]")',
+		'new (RegExp)("[0-9]")',
+		"RegExp",
+	]) {
+		test(`refuses ${construction}`, () => {
+			refuse(
+				gate({ "src/extra.ts": `export const digit = ${construction};\n` }),
+				/A regular expression is forbidden/,
+			);
+		});
+	}
+
+	test("accepts a member named RegExp on an object that is not global", () => {
+		accept(
+			gate({
+				"src/extra.ts": "export const extra = { RegExp: 1 }.RegExp;\n",
+			}),
+		);
+	});
+
+	test("accepts a regular expression under the marker comment", () => {
+		accept(gate({ "src/extra.ts": `${marker}\n${hasDigit}\n` }));
+	});
+
+	test("refuses a marker comment without a reason", () => {
+		refuse(
+			gate({ "src/extra.ts": `// allow-regex:\n${hasDigit}\n` }),
+			/A code comment is forbidden/,
+		);
+	});
+
+	test("refuses a marker comment on a statement with no regular expression", () => {
+		refuse(
+			gate({ "src/extra.ts": `${marker}\nexport const extra = 1;\n` }),
+			/The marker comment has no regular expression in its statement/,
+		);
+	});
+
+	test("refuses a regular expression in the statement after the marked one", () => {
+		refuse(
+			gate({
+				"src/extra.ts": [
+					marker,
+					hasDigit,
+					"export const hasLetter = (text: string): boolean =>",
+					"\t/[a-z]/.test(text);",
+					"",
+				].join("\n"),
+			}),
+			/A regular expression is forbidden/,
+		);
+	});
+
+	test("refuses a marker above a function for a regular expression in its body", () => {
+		refuse(
+			gate({
+				"src/extra.ts": [
+					marker,
+					"export const hasDigit = (text: string): boolean => {",
+					"\treturn /[0-9]/.test(text);",
+					"};",
+					"",
+				].join("\n"),
+			}),
+			/The marker comment has no regular expression in its statement/,
+		);
+	});
+
+	test("accepts a regular expression in a test file", () => {
+		accept(
+			gate({
+				"src/extra.test.ts": [
+					'import assert from "node:assert/strict";',
+					'import { test } from "node:test";',
+					"",
+					'test("extra", () => {',
+					'\tassert.match("a1", /[0-9]/);',
+					"});",
+					"",
+				].join("\n"),
+			}),
+		);
+	});
+
+	test("refuses the marker comment in a test file", () => {
+		refuse(
+			gate({
+				"src/extra.test.ts": [
+					'import assert from "node:assert/strict";',
+					'import { test } from "node:test";',
+					"",
+					'test("extra", () => {',
+					`\t${marker}`,
+					'\tassert.match("a1", /[0-9]/);',
+					"});",
+					"",
+				].join("\n"),
+			}),
+			/A code comment is forbidden/,
+		);
+	});
+});
+
 describe("commit", { concurrency: true }, () => {
 	test("accepts a semantic message on a semantic branch", () => {
 		accept(
@@ -698,6 +828,17 @@ describe("commit", { concurrency: true }, () => {
 			commit({
 				branch: "feat/#1-init",
 				message: "feature: add hat wobble",
+				fileByPath: {},
+			}),
+			/does not follow "<type>\(<scope>\): <subject>"/,
+		);
+	});
+
+	test("refuses a line terminator inside the subject", () => {
+		refuse(
+			commit({
+				branch: "feat/#1-init",
+				message: "feat: add hat\rwobble",
 				fileByPath: {},
 			}),
 			/does not follow "<type>\(<scope>\): <subject>"/,

@@ -4,6 +4,7 @@ import {
 	defineRule,
 	registerDiagnostic,
 } from "@biomejs/runtime/plugin";
+import { isDigit, isLower, isUpper } from "./text.ts";
 
 const exceptionWordSet = new Set(["bindings", "externals", "params"]);
 
@@ -25,7 +26,7 @@ const singularWordSet = new Set([
 	"ts",
 ]);
 
-const singularEnding = /(ss|us|is)$/;
+const singularEndingList = ["ss", "us", "is"];
 
 const irregularPluralWordSet = new Set([
 	"children",
@@ -51,19 +52,50 @@ const schemaMethodSet = new Set([
 	"safeExtend",
 ]);
 
-const wordListOf = (name: string): string[] =>
-	name
-		.replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-		.replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
-		.split(/[^A-Za-z0-9]+/)
+const isWordStart = (
+	characterList: readonly string[],
+	position: number,
+): boolean => {
+	const previous = characterList[position - 1] ?? "";
+	const next = characterList[position + 1] ?? "";
+	return (
+		isUpper(characterList[position] ?? "") &&
+		(isLower(previous) ||
+			isDigit(previous) ||
+			(isUpper(previous) && isLower(next)))
+	);
+};
+
+const wordListOf = (name: string): string[] => {
+	const wordList: string[] = [""];
+	const characterList = [...name];
+	for (const [position, character] of characterList.entries()) {
+		const isPart =
+			isUpper(character) || isLower(character) || isDigit(character);
+		if (!isPart || isWordStart(characterList, position)) {
+			wordList.push("");
+		}
+		if (isPart) {
+			wordList.push(`${wordList.pop()}${character}`);
+		}
+	}
+	return wordList
 		.filter((word) => word.length > 1)
 		.map((word) => word.toLowerCase());
+};
+
+const stripQuote = (text: string): string => {
+	const quote = text.charAt(0);
+	const isQuoted =
+		text.length > 1 && (quote === '"' || quote === "'") && text.endsWith(quote);
+	return isQuoted ? text.slice(1, -1) : text;
+};
 
 const isPlural = (word: string): boolean =>
 	!exceptionWordSet.has(word) &&
 	(irregularPluralWordSet.has(word) ||
 		(word.endsWith("s") &&
-			!singularEnding.test(word) &&
+			!singularEndingList.some((ending) => word.endsWith(ending)) &&
 			!singularWordSet.has(word)));
 
 const isSchemaKey = (member: AnyJsAstNode): boolean => {
@@ -108,7 +140,7 @@ export const singularName = defineRule({
 		if (!isDeclaredHere(node)) {
 			return;
 		}
-		const name = node.text.trim().replace(/^["']|["']$/g, "");
+		const name = stripQuote(node.text.trim());
 		const pluralWord = wordListOf(name).find(isPlural);
 		if (pluralWord !== undefined) {
 			registerDiagnostic(

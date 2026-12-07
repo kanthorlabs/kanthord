@@ -7,6 +7,7 @@
 		"./checks/no-comments.ts",
 		"./checks/singular-name.ts",
 		"./checks/parameter-list.ts",
-		"./checks/no-inline-object-type.ts"
+		"./checks/no-inline-object-type.ts",
+		"./checks/no-regex.ts"
 	]
 }
