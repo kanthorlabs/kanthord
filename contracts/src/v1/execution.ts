@@ -10,7 +10,11 @@ export const Execution = z
 		task_id: idOf("task"),
 		started_at: Epoch,
 		ended_at: Epoch.optional(),
-		evidence: z.array(idOf("evidence")),
+		evidence: z
+			.array(idOf("evidence"))
+			.refine((idList) => new Set(idList).size === idList.length, {
+				message: "An evidence id appears twice.",
+			}),
 		error: z.string().nullable(),
 	})
 	.refine(

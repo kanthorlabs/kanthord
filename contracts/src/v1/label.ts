@@ -7,10 +7,15 @@ const prefixPattern =
 const syntaxMessage =
 	"The text does not follow the label syntax of Kubernetes.";
 
+const prefixMaxLength = 253;
+
 const LabelKey = z
 	.string()
-	.max(317, syntaxMessage)
-	.regex(new RegExp(`^(${prefixPattern}/)?${namePattern}$`), syntaxMessage);
+	.regex(new RegExp(`^(${prefixPattern}/)?${namePattern}$`), syntaxMessage)
+	.refine(
+		(key) => !key.includes("/") || key.indexOf("/") <= prefixMaxLength,
+		syntaxMessage,
+	);
 
 const LabelValue = z
 	.string()

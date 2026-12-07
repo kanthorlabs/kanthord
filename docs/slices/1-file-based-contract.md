@@ -1,6 +1,6 @@
 # Slice 1: file-based contract
 
-Status: ruled by the human. Built, waiting for its pull request.
+Status: ruled by the human. Built, in pull request #8.
 
 ## Result
 
@@ -37,12 +37,13 @@ Out of scope:
 | R6 | Every `_at` column is in epoch milliseconds. |
 | R7 | The verification list of a task can be empty. |
 | R8 | The key of the contract version is `version`. The word `revision` is kept for a version of a resource (plan ruling 38). |
-| R9 | The dependencies `yaml` 2.9.1 and `ulid` 3.0.2 are approved. |
+| R9 | The dependencies `yaml` 2.9.1 and `ulid` 3.0.2 are approved. Node has no YAML parser. `ulid` is the official implementation of the ULID specification and is small, so it is preferred over a hand-written ULID. |
 | R10 | The delegation table gets the row `contracts/` at level 2. |
 | R11 | An execution has no status. The verification decides by program: when it passes, the task is `completed`; otherwise the task is `blocked`. |
 | R12 | A task has the sections `## Requirement` and `## Criterion`. |
 | R13 | The client writes two records: `execution` and `evidence`. |
 | R14 | An execution that broke holds a `## Error` section. The text can be large, for example a stack trace. |
+| R15 | A repository binding is one string: the Git address, then `#`, then the position. For example `git@github.com:user/repo.git#main`, `git@github.com:user/repo.git#v1.0.0`, `git@github.com:user/repo.git#abc123`. |
 | R16 | The large text of an evidence is the column `content`, in the section `## Content`. |
 | R17 | The position after `#` in a repository binding is required. |
 | R18 | The end of an execution is the column `ended_at`. |
@@ -53,7 +54,7 @@ Out of scope:
 | R23 | Every section of a record always appears. An empty section means no value, and it is `NULL` in the database. An empty `## Error` means no error. |
 | R24 | A task does not hold the same command twice. The schema of the task refuses it. |
 | R25 | A task directory allows several executions of its task. `output/` is flat: every execution record and every evidence record sits side by side, linked by id. |
-| R15 | A repository binding is one string: the Git address, then `#`, then the position. For example `git@github.com:user/repo.git#main`, `git@github.com:user/repo.git#v1.0.0`, `git@github.com:user/repo.git#abc123`. |
+| R26 | From the review of pull request #8: a URL in `link` and in `externals` is an `http` or `https` URL. A link to a file never resolves through a symbolic link. An execution lists an evidence id once and holds at most one verification evidence for each command. A record file uses LF line endings. |
 
 ## The task directory
 
@@ -77,9 +78,10 @@ Out of scope:
 One Markdown file is one row of a table (plan ruling 29).
 
 - The file name is `<id>.md`.
-- The frontmatter is YAML. Each key is a column, except `version`.
+- The file uses LF line endings. A CRLF line ending is refused.
+- The frontmatter is YAML. Each key is a column, except `version`. A key that appears twice is refused.
 - Each long text column is a level 2 section of the body. The heading is the column name with a capital first letter: `## Requirement` is the column `requirement`.
-- The body holds every section of the record, in a fixed order, and nothing else. An empty section means no value. A level 2 heading inside the text of a section is refused; the text uses level 3 and deeper. A line inside a fenced code block is never a heading.
+- The body holds every section of the record, in a fixed order, and nothing else. An empty section means no value. A level 2 heading inside the text of a section is refused; the text uses level 3 and deeper. A line inside a fenced code block is never a heading. A fence closes only with the same character, repeated at least as many times as the opening fence.
 - An unknown key and an unknown section are refused.
 
 ### Task
@@ -118,7 +120,7 @@ The endpoint needs no token. The existing endpoints keep their behaviour.
 | `status` | frontmatter | integer | `INTEGER` | Enum, see below |
 | `label` | frontmatter | map of string to string | `TEXT` with JSON | Optional |
 | `bindings` | frontmatter | map of binding kind to binding | `TEXT` with JSON | Optional. The only kind is `repository`. Its value is a Git address, then `#`, then a branch, a tag or a commit |
-| `externals` | frontmatter | map of string to URL | `TEXT` with JSON | Optional. A key names an outside object, for example `jira`, `github.issue`, `github.pr` |
+| `externals` | frontmatter | map of string to URL | `TEXT` with JSON | Optional. A key names an outside object, for example `jira`, `github.issue`, `github.pr`. A value is an `http` or `https` URL |
 | `verification` | frontmatter | array of string | `TEXT` with JSON | Each item is one command. The array can be empty |
 | `requirement` | section | text | `TEXT` | Not empty |
 | `criterion` | section | text | `TEXT` | Not empty |
@@ -161,7 +163,7 @@ evidence:
 | `task_id` | frontmatter | string | `TEXT` | The id of the task in `input/` |
 | `started_at` | frontmatter | integer | `INTEGER` | Epoch milliseconds |
 | `ended_at` | frontmatter | integer | `INTEGER` | Optional. Epoch milliseconds, not before `started_at`. Absent while the attempt runs |
-| `evidence` | frontmatter | array of string | `TEXT` with JSON | The id of each evidence of this execution, in the order of their creation. It can be empty |
+| `evidence` | frontmatter | array of string | `TEXT` with JSON | The id of each evidence of this execution, in the order of their creation. An id appears once. It can be empty |
 | `error` | section | text | `TEXT`, can be `NULL` | Why the attempt broke. It can hold a stack trace. Empty when the attempt did not break |
 
 The only section is `## Error`. It always appears, and it is empty when the attempt did not break.
@@ -208,8 +210,8 @@ link: file/session.jsonl
 | `id` | frontmatter | string | `TEXT` primary key | `evidence_<ulid>`, equal to the file name |
 | `execution_id` | frontmatter | string | `TEXT` | The id of an execution in `output/` |
 | `name` | frontmatter | string | `TEXT` | 1 to 200 characters, one line |
-| `link` | frontmatter | string | `TEXT` | Optional. A URL, or a path under `output/file/` of a file that exists |
-| `verification` | frontmatter | map | `TEXT` with JSON | Optional. `command`, `exit_code` and `duration_ms` of one command of the task |
+| `link` | frontmatter | string | `TEXT` | Optional. An `http` or `https` URL, or a path under `output/file/` of a regular file that exists. No part of the path is a symbolic link |
+| `verification` | frontmatter | map | `TEXT` with JSON | Optional. `command`, `exit_code` and `duration_ms` of one command of the task. An execution holds at most one verification evidence for each command |
 | `content` | section | text | `TEXT`, can be `NULL` | The large text of the evidence. It can be empty |
 
 ## The outcome of an execution

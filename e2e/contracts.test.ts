@@ -286,6 +286,38 @@ describe("validate a task", { concurrency: true }, () => {
 		);
 	});
 
+	test("refuses an external that is not an http or https URL", () => {
+		refuse(
+			validateAfter(
+				"available",
+				editTask(
+					"https://github.com/kanthorlabs/example/issues/12",
+					"javascript:alert(1)",
+				),
+			),
+			/input\/task_.*: externals.github.issue: The URL is not an http or https URL/,
+		);
+	});
+
+	test("refuses a label prefix longer than 253 characters", () => {
+		refuse(
+			validateAfter(
+				"available",
+				editTask("  worker: coder", `  ${"a".repeat(254)}/worker: coder`),
+			),
+			/input\/task_.*: label/,
+		);
+	});
+
+	test("accepts a label prefix of 253 characters", () => {
+		accept(
+			validateAfter(
+				"available",
+				editTask("  worker: coder", `  ${"a".repeat(253)}/worker: coder`),
+			),
+		);
+	});
+
 	test("refuses two task records", () => {
 		refuse(
 			validateAfter("available", (directory) => {
@@ -416,6 +448,35 @@ describe("validate an execution", { concurrency: true }, () => {
 				});
 			}),
 			/link: The link is not a URL and not a path under file\//,
+		);
+	});
+
+	for (const link of [
+		"ftp://example.com/session.jsonl",
+		"javascript:alert(1)",
+	]) {
+		test(`refuses the link ${link}`, () => {
+			refuse(
+				validateAfter("completed", (directory) => {
+					edit({
+						directory,
+						path: evidencePathOf(directory, 2),
+						from: "file/session.jsonl",
+						to: link,
+					});
+				}),
+				/output\/evidence_.*: link: The link is not an http or https URL and not a path/,
+			);
+		});
+	}
+
+	test("refuses an evidence id that the execution lists twice", () => {
+		refuse(
+			validateAfter("completed", (directory) => {
+				const id = idOf(pathOf(directory, "output/evidence_"));
+				editExecution(`  - ${id}\n`, `  - ${id}\n  - ${id}\n`)(directory);
+			}),
+			/evidence: An evidence id appears twice/,
 		);
 	});
 

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { idOf } from "./id.ts";
 import { Label } from "./label.ts";
 import type { RecordDefinition } from "./record.ts";
+import { WebUrl } from "./url.ts";
 
 export const TaskStatus = {
 	pending: 0,
@@ -40,7 +41,7 @@ export const Task = z.strictObject({
 	bindings: z
 		.strictObject({ repository: RepositoryBinding.optional() })
 		.optional(),
-	externals: z.record(ExternalKey, z.url()).optional(),
+	externals: z.record(ExternalKey, WebUrl).optional(),
 	verification: z
 		.array(Command)
 		.refine((commandList) => new Set(commandList).size === commandList.length, {
