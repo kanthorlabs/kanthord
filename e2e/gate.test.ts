@@ -511,6 +511,62 @@ describe("parameter list", { concurrency: true }, () => {
 		);
 	});
 
+	const passedFunctionByCase = {
+		"an arrow property of an object": [
+			"export const guarded = new Proxy(",
+			"\t{},",
+			"\t{",
+			"\t\tset: (target, params, value, receiver): boolean =>",
+			"\t\t\tReflect.set(target, params, value, receiver),",
+			"\t},",
+			");",
+		],
+		"an element of an array": [
+			"export const handlerList = Array.from([",
+			"\t(a: number, b: number, c: number, d: number): number => a + b + c + d,",
+			"]);",
+		],
+		"a method of an object that a callback returns": [
+			"export const handlerList = [1].map(() => ({",
+			"\tsum(a: number, b: number, c: number, d: number): number {",
+			"\t\treturn a + b + c + d;",
+			"\t},",
+			"}));",
+		],
+		"a method of an object with satisfies": [
+			"export const guarded = new Proxy({}, {",
+			"\tset(target, params, value, receiver): boolean {",
+			"\t\treturn Reflect.set(target, params, value, receiver);",
+			"\t},",
+			"} satisfies ProxyHandler<object>);",
+		],
+		"a method of an object with as": [
+			"export const guarded = new Proxy({}, {",
+			"\tset(target, params, value, receiver): boolean {",
+			"\t\treturn Reflect.set(target, params, value, receiver);",
+			"\t},",
+			"} as ProxyHandler<object>);",
+		],
+		"a method of an object in a conditional": [
+			"export const guarded = new Proxy(",
+			"\t{},",
+			"\tMath.random() > 0.5",
+			"\t\t? {",
+			"\t\t\t\tset(target, params, value, receiver): boolean {",
+			"\t\t\t\t\treturn Reflect.set(target, params, value, receiver);",
+			"\t\t\t\t},",
+			"\t\t\t}",
+			"\t\t: {},",
+			");",
+		],
+	};
+
+	for (const [name, lineList] of Object.entries(passedFunctionByCase)) {
+		test(`accepts a function passed to a call as ${name}`, () => {
+			accept(gate({ "src/extra.ts": [...lineList, ""].join("\n") }));
+		});
+	}
+
 	test("refuses a method of an object that we define", () => {
 		refuse(
 			gate({

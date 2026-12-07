@@ -34,6 +34,10 @@ const argumentPartKindSet = new Set([
 	"JS_ARRAY_ELEMENT_LIST",
 	"JS_ARRAY_EXPRESSION",
 	"JS_PARENTHESIZED_EXPRESSION",
+	"JS_CONDITIONAL_EXPRESSION",
+	"TS_AS_EXPRESSION",
+	"TS_SATISFIES_EXPRESSION",
+	"TS_NON_NULL_ASSERTION_EXPRESSION",
 ]);
 
 const isPassedToCall = (node: AnyJsAstNode | undefined): boolean =>
