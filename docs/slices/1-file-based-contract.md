@@ -1,6 +1,6 @@
 # Slice 1: file-based contract
 
-Status: proposal, third draft, waiting for the human's rulings on D14, D20, D21 and D22.
+Status: proposal, fourth draft, waiting for the human's rulings on D22 and D23.
 
 ## Result
 
@@ -41,6 +41,9 @@ Out of scope:
 | R10 | The delegation table gets the row `contracts/` at level 2. |
 | R11 | An execution has no status. The verification decides by program: when it passes, the task is `completed`; otherwise the task is `blocked`. |
 | R12 | A task has the sections `## Requirement` and `## Criterion`. |
+| R13 | The client writes two records: `execution` and `evidence`. |
+| R14 | An execution that broke holds a `## Error` section. The text can be large, for example a stack trace. |
+| R15 | A repository binding is one string: the Git address, then `#`, then the position. For example `git@github.com:user/repo.git#main`, `git@github.com:user/repo.git#v1.0.0`, `git@github.com:user/repo.git#abc123`. |
 
 ## The task directory
 
@@ -79,9 +82,7 @@ label:
   worker: coder
   language: typescript
 bindings:
-  repository:
-    url: git@github.com:kanthorlabs/example.git
-    ref: main
+  repository: git@github.com:kanthorlabs/example.git#main
 externals:
   github.issue: https://github.com/kanthorlabs/example/issues/12
 verification:
@@ -104,7 +105,7 @@ The endpoint needs no token. The existing endpoints keep their behaviour.
 | `name` | frontmatter | string | `TEXT` | 1 to 200 characters, one line |
 | `status` | frontmatter | integer | `INTEGER` | Enum, see below |
 | `label` | frontmatter | map of string to string | `TEXT` with JSON | Optional |
-| `bindings` | frontmatter | map of binding kind to binding | `TEXT` with JSON | Optional. The only kind is `repository`, with `url` and `ref` |
+| `bindings` | frontmatter | map of binding kind to binding | `TEXT` with JSON | Optional. The only kind is `repository`. Its value is a Git address, then `#`, then a branch, a tag or a commit |
 | `externals` | frontmatter | map of string to URL | `TEXT` with JSON | Optional. A key names an outside object, for example `jira`, `github.issue`, `github.pr` |
 | `verification` | frontmatter | array of string | `TEXT` with JSON | Each item is one command. The array can be empty |
 | `requirement` | section | text | `TEXT` | Not empty |
@@ -152,9 +153,9 @@ verification:
 | `started_at` | frontmatter | integer | `INTEGER` | Epoch milliseconds |
 | `finished_at` | frontmatter | integer | `INTEGER` | Optional. Epoch milliseconds, not before `started_at`. Absent while the attempt runs |
 | `verification` | frontmatter | array of map | `TEXT` with JSON | One result for each command that ran, in the order of the task |
-| `error` | frontmatter | string | `TEXT` | Optional. One line that says why the attempt stopped before the verification could pass. See D20 |
+| `error` | section | text | `TEXT` | Optional. Why the attempt broke. It can hold a stack trace |
 
-The record has no section.
+The only section is `## Error`. It is present only when the attempt broke.
 
 ### Evidence
 
@@ -185,10 +186,10 @@ An evidence has a link, a content, or both. For example, the transcript of the a
 
 The package exports one function that computes the outcome, so that the client, the evaluation and the server decide the same way.
 
-- The outcome is `completed` when `finished_at` is set, `error` is absent, the execution holds one result for each command of the task, and every `exit_code` is 0.
+- The outcome is `completed` when `finished_at` is set, the `## Error` section is absent, the execution holds one result for each command of the task, and every `exit_code` is 0.
 - The outcome is `blocked` in every other case with `finished_at` set.
 - An execution without `finished_at` has no outcome yet.
-- With an empty verification list, the outcome is `completed` when `finished_at` is set and `error` is absent.
+- With an empty verification list, the outcome is `completed` when `finished_at` is set and the `## Error` section is absent.
 
 ## Label and selector
 
@@ -215,7 +216,7 @@ The package exports one function that computes the outcome, so that the client, 
 | 5 | A missing section, an unknown section, a level 2 heading inside a section | refused |
 | 6 | A status outside the enum | refused |
 | 7 | A label key or value outside the syntax | refused |
-| 8 | An unknown binding kind, or a repository binding without `url` or `ref` | refused |
+| 8 | An unknown binding kind, or a repository binding without `#` and a position | refused |
 | 9 | A task with an empty verification list | accepted |
 | 10 | Two task records in `input/` | refused |
 | 11 | An execution whose `task_id` is not the task of `input/` | refused |
@@ -226,8 +227,8 @@ The package exports one function that computes the outcome, so that the client, 
 | 16 | An evidence link to a file that does not exist, or to a path outside `output/file/` | refused |
 | 17 | A level 2 heading inside a fenced code block of a section | accepted |
 | 18 | A finished execution where every command exited with 0 | outcome `completed` |
-| 19 | A finished execution where one command exited with 1, or one result is missing, or `error` is set | outcome `blocked` |
-| 20 | A finished execution of a task with an empty verification list and no `error` | outcome `completed` |
+| 19 | A finished execution where one command exited with 1, or one result is missing, or the `## Error` section is present | outcome `blocked` |
+| 20 | A finished execution of a task with an empty verification list and no `## Error` section | outcome `completed` |
 
 A unit test covers the match of a selector against a label: every pair present, one pair absent, one value different, an empty selector.
 
@@ -243,14 +244,12 @@ Ruling 32 (singular names) is not part of this test. The singular name lint enfo
 
 | # | Decision | Door | Recommendation |
 | - | -------- | ---- | -------------- |
-| D14 | Records of the output | one-way | Two records. `execution` says what happened and has no section. `evidence` holds one piece of proof, with an optional link and an optional large text. No `## Summary` exists. |
-| D20 | How an attempt that broke is told apart | one-way | An optional `error` column on the execution, one line. Without it, a crash before the verification of a task with an empty verification list would count as `completed`. |
-| D21 | Name of the Git position in a repository binding | one-way | `ref`. It covers a branch, a tag and a commit. `revision` is not free for it, because plan ruling 38 keeps that word for a version of a resource. |
-| D22 | Name of the large text of an evidence | one-way | `content`, so the section is `## Content`. Plan ruling 29 puts a long text column into a section, and an evidence has one such column. |
+| D22 | Name of the large text of an evidence | one-way | `content`, so the section is `## Content`. |
+| D23 | Position of a repository binding | one-way | The part after `#` is required. A task then always names the exact start of the work, and no client has to guess a default branch. |
 
 ## Steps
 
-1. The human rules D14, D20, D21 and D22.
+1. The human rules D22 and D23.
 2. Write `e2e/contracts.test.ts`, the selector test and the ruling test. They fail.
 3. Add the package, the schemas, the reader, the writer and the commands until all cases pass.
 4. Add the example directories.
