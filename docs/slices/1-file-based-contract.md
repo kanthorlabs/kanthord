@@ -15,7 +15,7 @@ In scope:
 - The layout of a task directory.
 - Two commands: `validate` and `new task`.
 - Example task directories.
-- Tests that enforce plan rulings 26 to 28 and 32 on every schema.
+- Tests that enforce plan rulings 26 to 28 on every schema.
 
 Out of scope:
 
@@ -233,13 +233,14 @@ A second test enforces the plan rulings on every record schema of the package:
 - Every name is in snake_case (ruling 26).
 - Every `id` and every `<name>_id` has the form `<entity>_<ulid>` (ruling 27).
 - Every `status` is an integer enum. No column is a boolean. Every column that ends with `_at` is an integer (ruling 28).
-- No name ends with `s`, except the names on an allow-list: `bindings`, `externals`, `status`, `duration_ms` (ruling 32). A new name that ends with `s` fails the test until the human adds it to the list.
+
+Ruling 32 (singular names) is not part of this test. A lint enforces it for the whole repository. That lint is a pull request of its own and merges before this slice is built.
 
 ## Open decisions
 
 | # | Decision | Door | Recommendation |
 | - | -------- | ---- | -------------- |
-| D12 | Reach of the singular rule | one-way | It covers the data design: a table, a column, a key inside a JSON column, a record name. It does not cover a code identifier or a directory. The only exceptions are `bindings` and `externals`, so the columns are `label`, `verification` and `evidence`. |
+| D12 | Singular names in this contract | one-way | The only exceptions are `bindings` and `externals`, so the columns are `label`, `verification` and `evidence`. The reach of the rule in code is decided with the lint. |
 | D13 | Meaning of each task status | one-way | The table above. A failed execution moves the task back to `available`, so that another worker can take it. |
 | D14 | Records of the output | one-way | `execution` holds the outcome: status, verification results and summary. `evidence` is a record of its own, because it holds a large text. No separate `outcome` record exists. |
 | D15 | Execution status | one-way | `executing` 0, `passed` 1, `failed` 2. With an empty verification list, an execution passes when the agent stops without an error. |
