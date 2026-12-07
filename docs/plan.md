@@ -1,0 +1,94 @@
+# KanthorD implementation plan
+
+Status: approved by the human. Items under "Rulings" are decided. Items under "Proposed" get their final form in the slice that uses them.
+
+## What KanthorD is
+
+- **Server**: the control plane. It owns tasks and their resources (links, dependencies, constraints), decides which task a client gets, and receives every output (outcome, evidence, handoff). Clients talk to each other only through the server.
+- **Agent**: our customized pi coding agent, built on the pi SDK and extended through pi extensions. One example is the secret guard, which refuses to read a file that holds a secret. An agent runs on its own from a command.
+- **Worker**: a workflow for one kind of work. It runs agents. Examples: coder, examine. A registered worker is one running instance of a kind.
+- **Client**: the program a person installs. One client process hosts N worker instances and manages the resources they share, credentials included. It takes its input from files first, and from the server API later.
+- **Apps**: the consumers of the control-plane API. The webapp is for humans. The command line is for humans, for harnesses (Claude Code, Pi, OpenCode) and for the client worker. Both use the same mechanism to reach the server.
+
+## Rulings
+
+| # | Area | Ruling |
+| - | ---- | ------ |
+| 1 | Task assignment | Pull-based. A client asks for the next task and the server decides. A client may ask for a specific task; the server checks eligibility (dependencies, constraints) before it grants it. |
+| 2 | Tools | Two categories. Server tools are an MCP server on the stateless revision 2026-07-28. Client tools are pi extensions and depend on the host (macOS and Linux differ, for example Keychain). |
+| 3 | Server surfaces | The control-plane API and the MCP endpoint are separate surfaces of the same server. Each can have its own authentication and authorization rules, both based on our JWT. |
+| 4 | Versioning | One contract version number. A client release lists the contract versions it supports and uses the highest one it shares with the server. Tool sets may differ between versions. |
+| 5 | Identity | JWT with RBAC. A deployment command issues a token with standard claims. The human hands tokens out. No self-serve sign-in. |
+| 6 | Client process | One client process hosts N worker instances and manages their shared resources. One process with one instance is the 1:1 case of the same design. |
+| 7 | Install forms | The user chooses: container (Podman or Docker) or native. The container form comes first because it is the safer one. The native form needs a sandbox integration (`@anthropic-ai/sandbox-runtime`) and comes later. |
+| 8 | Evaluation | It covers the client only, with real resources (LLM, Git, S3 and others). It runs by defined steps, is observable while it runs, and writes file-based results. |
+| 9 | Webapp | It comes after the server, as a viewer. See ruling 21 for the build order. |
+| 10 | Handoff | Two kinds: a blocker that needs fixing (by the same worker or handed to another), and a suggestion that needs a follow-up task. The design is deferred until that work starts. |
+| 11 | Stack | Node.js server, Hono, SQLite, ui-sdk with React 19 and Vite, Podman. |
+| 12 | Deployment | First: Podman on any machine, with the server also serving the webapp. Later: Cloudflare Workers for the API and Cloudflare Pages for the webapp. |
+| 13 | Portability | The server core uses web-standard APIs only. Storage sits behind an adapter: `node:sqlite` first, Cloudflare D1 later. |
+| 14 | Dependencies | Built-in first (`AGENTS.md` rule 9). |
+| 15 | Token kinds | Two kinds: a person's token and a client token. Both are long-lived and come from the deployment command. A client has one client token, and every worker of that client uses it. Another harness (Claude Code, Pi) follows the same rule. The lifetime is defined later. |
+| 16 | Container runs and mounts | Every run of an agent, a worker or a client happens inside a container, to keep the host safe. The container sees only what is mounted on purpose: a file or a directory that the work needs, for example the pi `auth.json`. |
+| 17 | Command line | It is part of `apps/`, at the same level as the webapp. It wraps the control-plane API only. It accepts a person's token or a client token. |
+| 18 | Lease | A task is worked by at most one worker at a time. The server grants a lease on a task to one worker instance, and the lease is the lock. For a call with a client token that reads or changes a task, the server checks that a worker of this client holds the lease on that task. The check applies on both surfaces. A client never holds a person's token. |
+| 19 | E2E tests | An E2E test runs our own programs end to end. It fakes only an external platform, for example an LLM provider or GitHub. Every resource we control is the real one, for example SQLite. |
+| 20 | Lint and format | Biome. The human accepts its limits in exchange for its speed. An agent reports each limit that the work reaches, and the human decides. |
+| 21 | Build order | After the skeleton and the contract come the agent, then the worker and client. The worker and client take file-based input first and API-based input later. The contract between server and client is first defined as a file-based structure. The agent and the client each run from a command. The evaluation follows them. |
+| 22 | Mount rules | The run command takes an explicit list of mounts and mounts nothing by default. A mount is read-only unless the work must write to it. The run command refuses the home directory, the root directory and any directory that contains them. Code enforces these rules. |
+| 23 | Package manager | pnpm. |
+| 24 | Repository | `kanthorlabs/kanthord` on GitHub, public, open to contributors. Each slice is one pull request to `main`. |
+
+## Constraints that follow from the rulings
+
+- **Storage interface.** D1 rejects transaction control statements and offers an atomic `batch()` instead. The storage interface is therefore async and offers single statements and atomic batches, with no interactive transactions. The `node:sqlite` adapter is synchronous inside and implements the same interface.
+- **Server tools never ask for input mid-call.** Pi fails a tool call that requests elicitation or sampling.
+- **A container client is a Linux host**, also on a Mac. The client reports its host kind at registration, and its client tool set follows from that.
+- **Client resources work from files and environment variables alone**, so that the same configuration works in a container.
+- **The webapp is a static build** with a configurable API address, and the server supports an allow-list of origins, so that the later split deployment needs no rewrite.
+- **The server attaches to a task what its worker needs**, for example the outcome of a task it depends on, because a client reads only the tasks it holds. The contracts list what is attached.
+- **Evaluation asserts on results**, not on model wording: task state, submitted outcome, evidence, repository state.
+- **Every external platform has a fake** that an E2E test can put in its place: the model provider, GitHub, hosted object storage. Nothing we control is faked: the database, the containers, Git itself and the file system are real.
+
+## Proposed, not yet ruled
+
+- **P2. Lease renewal.** The client renews a lease by heartbeat. A lease that expires returns the task to the queue.
+- **P4. Roles.** `admin`, `member` (a human) and `client` (a client or another harness).
+- **P5. Paths.** `/api/v<n>/…` for the control plane and `/mcp/v<n>` for MCP.
+- **P6. Tooling defaults.** TypeScript run by Node directly, `node:test`.
+- **P7. Command line details.** Each slice adds the commands for the API it adds. The evaluation steps run the same commands. Every command has a machine-readable output form and stable exit codes, because harnesses consume it. The token issue command stays with the server, because it needs the signing secret.
+
+## Repository layout
+
+| Path | Content |
+| ---- | ------- |
+| `contracts/` | Shared zod schemas. First the file-based structure between server and client. Later the control-plane API, the MCP tool list, error codes, token claims and supported versions. |
+| `server/` | Hono application, both surfaces, storage adapters, token issue command, container build file. |
+| `agent/` | Our customized pi: extensions, client tools per host kind, its command. |
+| `client/` | Client process, worker kinds, the file-based and API-based input, its command, container build file. |
+| `apps/cli/` | Command line. |
+| `apps/web/` | Webapp. |
+| `e2e/` | E2E tests and the fakes of external platforms. |
+| `evals/` | Evaluation step files and runner. |
+| `.dev/` | Local work, ignored by git. Evaluation results go to `.dev/evals/<run>/`. |
+
+## Slices
+
+Each slice is one layer on top of a verified base (`AGENTS.md` rule 10) and one pull request with one verifiable result (rule 6). Each slice writes its E2E test first (rule 12). Each slice carries its own contracts as zod schemas, and the human reviews them (rule 4). A slice is cut finer when it starts.
+
+| # | Slice | What proves it |
+| - | ----- | -------------- |
+| 0 | Skeleton and gates | One command runs Biome (format, lint), the type check and the tests. A check refuses a code comment. |
+| 1 | File-based contract | zod schemas and a directory layout for what the server gives a client (task, resources) and what the client returns (outcome, evidence, handoff). The human approves them. A test validates sample directories against the schemas. |
+| 2 | Agent | E2E in a container with a fake model provider: the agent runs from its command and completes a prompt, and the secret guard refuses to read a file that holds a secret. This slice is cut into several layers when it starts. |
+| 3 | Worker and client, file-based | E2E in a container with a fake model provider and real Git: a task directory goes in, a coder worker completes it, and outcome and evidence files come out. |
+| 4 | Evaluation | Not an E2E test. The same scenario runs with a real model provider and a real hosted Git remote. Results are in `.dev/evals/<run>/`. |
+| 5 | Server: task round trip | E2E: with a person's token from the token issue command, the command line creates a task and shows it. The server runs in a Podman container. |
+| 6 | Server: lease | E2E: with a client token, the command line registers a worker, takes the next task, renews the lease and submits an outcome. A second client is refused on the same task. |
+| 7 | Server tools | E2E: with a client token, calls to the MCP endpoint read the held task, add evidence and submit the outcome. |
+| 8 | Client, API-based | E2E: the command line creates a task, a worker in the client container takes it from the server and completes it, and the command line shows the outcome and evidence. |
+| 9 | Webapp viewer | A human reads tasks, outcomes and evidence in the browser. |
+
+Milestone 1 is slice 4, the first passing evaluation.
+
+Later, in an order to be ruled: examine worker and handoff design, native client with sandbox, Cloudflare deployment.
