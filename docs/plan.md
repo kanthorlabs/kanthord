@@ -43,8 +43,16 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 | 27 | Ids | Every id has the form `<entity>_<ulid>`. The ULID follows https://github.com/ulid/javascript. |
 | 28 | State columns | Every state column is an integer in the database and an enum in the code. No column is a boolean. A column that would be a boolean is a timestamp instead: an epoch integer with the suffix `_at`. |
 | 29 | Record files | A file-based record is one Markdown file for one row of a table. The frontmatter holds the columns. A long text column is a section of the body. |
-| 30 | Task | A task has a requirement, a criterion and verifications. The requirement and the criterion are text for the agent to follow. The verifications are an array of commands that decide whether the task passes. |
+| 30 | Task | A task has a requirement, a criterion and a verification list. The requirement and the criterion are text for the agent to follow. The verification list is an array of commands that decide whether the task passes. It can be empty. |
 | 31 | Contract data types | The file-based contract uses data types that port to the database without change. |
+| 32 | Singular names | Every name in the data design is singular: a table, a column and each other name. A plural name is allowed only when the human names it as an exception. The exceptions so far are `bindings` and `externals`. |
+| 33 | Label and selector | A task matches a worker by the mechanism of Kubernetes. A task defines its labels. A worker sends a selector. The server returns a task whose labels match the selector. |
+| 34 | Bindings and externals | `bindings` binds the mandatory resources of a task. The first binding is the repository; more kinds follow. `externals` binds outside objects that are optional or used at run time. |
+| 35 | Execution | A task can be executed several times, by different workers, for example after a failure. An outcome belongs to one execution. |
+| 36 | Evidence | An evidence holds arbitrary data: a link or a large text. |
+| 37 | Task status | `pending`, `available`, `executing`, `blocked`, `paused`, `completed`, `discarded`. |
+| 38 | Version terms | The key of the contract version in a record file is `version`. The term `revision` names a version in most other cases. |
+| 39 | Time unit | Every `_at` column is in epoch milliseconds. |
 
 ## Constraints that follow from the rulings
 

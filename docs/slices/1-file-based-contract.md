@@ -1,6 +1,6 @@
 # Slice 1: file-based contract
 
-Status: proposal, waiting for the human's rulings.
+Status: proposal, second draft, waiting for the human's rulings.
 
 ## Result
 
@@ -10,20 +10,35 @@ The contract between server and client exists as record files. A command says wh
 
 In scope:
 
-- `contracts/`, the first workspace package: zod schemas, the reader and the writer of a record file.
-- Two records: `task` and `outcome`.
+- `contracts/`, the first workspace package: zod schemas, the reader and the writer of a record file, the match of a selector against a label.
+- Three records: `task`, `execution` and `evidence`.
 - The layout of a task directory.
 - Two commands: `validate` and `new task`.
 - Example task directories.
-- Tests that enforce plan rulings 26 to 28 on every schema.
+- Tests that enforce plan rulings 26 to 28 and 32 on every schema.
 
 Out of scope:
 
 - Dependencies between tasks. They arrive with the server slice that decides eligibility.
-- Files attached to a task.
+- The moves between task statuses. The server slices define them.
 - Handoff (plan ruling 10).
 - A live event stream of a run. Slice 3 adds it.
 - Everything that exists only with a server: API, MCP tools, tokens, leases, registration.
+
+## Ruled so far
+
+| # | Ruling |
+| - | ------ |
+| R1 | The task is in `input/`. What the client writes is in `output/`. |
+| R2 | A task matches a worker by label and selector, as in Kubernetes. No kind column exists. |
+| R3 | A task has `bindings` for its mandatory resources and `externals` for outside objects that are optional or used at run time. The first binding is the repository. |
+| R4 | An outcome belongs to one execution, because a task can be executed several times. An evidence holds arbitrary data: a link or a large text. |
+| R5 | The task status values are `pending`, `available`, `executing`, `blocked`, `paused`, `completed`, `discarded`. |
+| R6 | Every `_at` column is in epoch milliseconds. |
+| R7 | The verification list of a task can be empty. |
+| R8 | The key of the contract version is `version`. |
+| R9 | The dependencies `yaml` 2.9.1 and `ulid` 3.0.2 are approved. |
+| R10 | The delegation table gets the row `contracts/` at level 2. |
 
 ## The task directory
 
@@ -32,19 +47,20 @@ Out of scope:
   input/
     task_<ulid>.md           one task record
   output/
-    evidence/                files that prove the work
-    outcome_<ulid>.md        one outcome record, written last
+    execution_<ulid>.md      one execution record
+    evidence_<ulid>.md       one record for each evidence
+    file/                    files that an evidence links to
 ```
 
 - The giver writes `input/` before the client starts. The client never writes there. The container mounts it read-only (plan ruling 22).
-- The client writes `output/`. The outcome record is the last file it writes, so its presence means the work is finished.
+- The client writes `output/`. It writes the execution record when the work starts and replaces it when the work ends. The work is finished when `finished_at` is set.
 
 ## The record file
 
 One Markdown file is one row of a table (plan ruling 29).
 
 - The file name is `<id>.md`.
-- The frontmatter is YAML. Each key is a column.
+- The frontmatter is YAML. Each key is a column, except `version`.
 - Each long text column is a level 2 section of the body. The heading is the column name with a capital first letter: `## Requirement` is the column `requirement`.
 - The body holds only the sections of the record, in a fixed order. A level 2 heading inside the text of a section is refused; the text uses level 3 and deeper. A line inside a fenced code block is never a heading.
 - An unknown key and an unknown section are refused.
@@ -53,17 +69,20 @@ One Markdown file is one row of a table (plan ruling 29).
 
 ```markdown
 ---
-contract_version: 1
+version: 1
 id: task_01KBTW6R3YQ4N8Z5M2J7H9XCVA
 name: Add a health endpoint
-worker_kind: coder
-status: 0
-external:
+status: 1
+label:
+  worker: coder
+  language: typescript
+bindings:
+  repository:
+    url: git@github.com:kanthorlabs/example.git
+    revision: main
+externals:
   github.issue: https://github.com/kanthorlabs/example/issues/12
-repository:
-  url: git@github.com:kanthorlabs/example.git
-  branch: main
-verifications:
+verification:
   - pnpm run check
   - pnpm run test:health
 ---
@@ -81,75 +100,105 @@ The endpoint needs no token. The existing endpoints keep their behaviour.
 | ------ | ----- | ---------------- | -------------- | ---- |
 | `id` | frontmatter | string | `TEXT` primary key | `task_<ulid>`, equal to the file name |
 | `name` | frontmatter | string | `TEXT` | 1 to 200 characters, one line |
-| `worker_kind` | frontmatter | string | `TEXT` | The worker kind that takes the task, for example `coder` |
 | `status` | frontmatter | integer | `INTEGER` | Enum, see below |
-| `external` | frontmatter | map of string to URL | `TEXT` with JSON | Optional. A key names an outside system, for example `jira`, `github.issue`, `github.pr` |
-| `repository` | frontmatter | map with `url` and `branch` | `TEXT` with JSON | The repository that the task changes |
-| `verifications` | frontmatter | array of string | `TEXT` with JSON | At least one command |
+| `label` | frontmatter | map of string to string | `TEXT` with JSON | Optional. Keys and values follow the label syntax of Kubernetes |
+| `bindings` | frontmatter | map of binding kind to binding | `TEXT` with JSON | Optional. The only kind is `repository`, with `url` and `revision` |
+| `externals` | frontmatter | map of string to URL | `TEXT` with JSON | Optional. A key names an outside object, for example `jira`, `github.issue`, `github.pr` |
+| `verification` | frontmatter | array of string | `TEXT` with JSON | Each item is one command. The array can be empty |
 | `requirement` | section | text | `TEXT` | Not empty |
 | `criterion` | section | text | `TEXT` | Not empty |
 
-A task carries no credential. It names the repository, and the client uses its own credential (plan ruling 6).
+- A task carries no credential. A binding names a resource, and the client uses its own credential for it (plan ruling 6).
+- The `revision` of a repository binding is a Git revision: a branch, a tag or a commit.
 
-### Outcome
+### Execution
+
+One execution is one attempt of one worker at one task. It carries the outcome of that attempt.
 
 ```markdown
 ---
-contract_version: 1
-id: outcome_01KBTWF0D9S6E3P1R8T4G5QWNB
+version: 1
+id: execution_01KBTWF0D9S6E3P1R8T4G5QWNB
 task_id: task_01KBTW6R3YQ4N8Z5M2J7H9XCVA
 status: 1
 started_at: 1765094400000
 finished_at: 1765095240000
-verifications:
+verification:
   - command: pnpm run check
     exit_code: 0
     duration_ms: 15012
-    output: evidence/verification_0.log
+    evidence_id: evidence_01KBTWG4M7A2C9X6V3B8N5K1ZD
   - command: pnpm run test:health
     exit_code: 0
     duration_ms: 2140
-    output: evidence/verification_1.log
-evidence:
-  - kind: file
-    name: session
-    path: evidence/session.jsonl
-  - kind: git
-    name: change
-    branch: kanthord/task_01KBTW6R3YQ4N8Z5M2J7H9XCVA
-    commit: 3f2a9c1d5e7b8a6f4c2d1e0f9a8b7c6d5e4f3a2b
+    evidence_id: evidence_01KBTWG9Q2F8H4J7L1P6R3T5WY
 ---
 
 ## Summary
 
-Added the route and one test. Both verifications pass.
+Added the route and one test. Both verification commands pass.
 ```
 
 | Column | Place | Type in the file | Type in SQLite | Rule |
 | ------ | ----- | ---------------- | -------------- | ---- |
-| `id` | frontmatter | string | `TEXT` primary key | `outcome_<ulid>`, equal to the file name |
+| `id` | frontmatter | string | `TEXT` primary key | `execution_<ulid>`, equal to the file name |
 | `task_id` | frontmatter | string | `TEXT` | The id of the task in `input/` |
 | `status` | frontmatter | integer | `INTEGER` | Enum, see below |
 | `started_at` | frontmatter | integer | `INTEGER` | Epoch milliseconds |
-| `finished_at` | frontmatter | integer | `INTEGER` | Epoch milliseconds, not before `started_at` |
-| `verifications` | frontmatter | array of map | `TEXT` with JSON | One result for each command of the task, in the same order |
-| `evidence` | frontmatter | array of map | `TEXT` with JSON | A `file` item names a file that exists under `output/evidence/`. A `git` item names a branch and a commit |
-| `summary` | section | text | `TEXT` | Not empty |
+| `finished_at` | frontmatter | integer | `INTEGER` | Optional. Epoch milliseconds, not before `started_at`. Present when the status is not `executing` |
+| `verification` | frontmatter | array of map | `TEXT` with JSON | One result for each command of the task, in the same order. Empty while the status is `executing` |
+| `summary` | section | text | `TEXT` | Not empty when `finished_at` is set |
 
-A path in an outcome is relative to `output/` and stays inside it.
+### Evidence
+
+```markdown
+---
+version: 1
+id: evidence_01KBTWG4M7A2C9X6V3B8N5K1ZD
+execution_id: execution_01KBTWF0D9S6E3P1R8T4G5QWNB
+name: Output of pnpm run check
+---
+
+## Content
+
+Checked 12 files in 4ms. No fixes applied.
+```
+
+| Column | Place | Type in the file | Type in SQLite | Rule |
+| ------ | ----- | ---------------- | -------------- | ---- |
+| `id` | frontmatter | string | `TEXT` primary key | `evidence_<ulid>`, equal to the file name |
+| `execution_id` | frontmatter | string | `TEXT` | The id of the execution in `output/` |
+| `name` | frontmatter | string | `TEXT` | 1 to 200 characters, one line |
+| `link` | frontmatter | string | `TEXT` | Optional. A URL, or a path under `output/file/` of a file that exists |
+| `content` | section | text | `TEXT` | Optional |
+
+An evidence has a link, a content, or both. For example, the transcript of the agent session is an evidence with the link `file/session.jsonl` and no content.
 
 ### Status values
 
-| Record | Value | Name | Meaning |
-| ------ | ----- | ---- | ------- |
-| task | 0 | `open` | Nobody works on the task. The server slices add the later states. |
-| outcome | 0 | `running` | The work is in progress. This value never appears in a file, because the outcome is written last. The database uses it. |
-| outcome | 1 | `passed` | Every verification command exited with 0. |
-| outcome | 2 | `failed` | A verification command exited with another code, or the work stopped before the verifications. |
+| Record | Value | Name | Meaning as the plan reads it |
+| ------ | ----- | ---- | ---------------------------- |
+| task | 0 | `pending` | The task exists and no worker can take it yet. |
+| task | 1 | `available` | A worker can take the task. |
+| task | 2 | `executing` | One worker holds the task. |
+| task | 3 | `blocked` | A blocker stops the task until someone resolves it. |
+| task | 4 | `paused` | A human stopped the task for now. |
+| task | 5 | `completed` | The task is done. |
+| task | 6 | `discarded` | The task will not be done. |
+| execution | 0 | `executing` | The attempt is in progress. |
+| execution | 1 | `passed` | The agent stopped without an error and every verification command exited with 0. |
+| execution | 2 | `failed` | A verification command exited with another code, or the attempt stopped before the verification. |
+
+## Label and selector
+
+- A label is a key and a value on a task. A selector is a map of keys to values that a worker sends.
+- A selector matches a task when the task holds every pair of the selector. An empty selector matches every task.
+- The package exports the match as one function, so that the client and the server decide the same way.
+- Kubernetes also has set-based selectors (`In`, `NotIn`, `Exists`). This slice leaves them out.
 
 ## Commands
 
-- `validate <directory>` reads a task directory. It checks `input/` always and `output/` when an outcome exists. It prints one line for each fault, with the file and the column, and exits with 1 when it finds a fault.
+- `validate <directory>` reads a task directory. It checks `input/` always and `output/` when an execution exists. It prints one line for each fault, with the file and the column, and exits with 1 when it finds a fault.
 - `new task <directory>` writes `input/task_<ulid>.md` with a new id and empty sections, so that a human or an agent does not write a ULID by hand.
 
 ## Tests, written first
@@ -164,49 +213,45 @@ A path in an outcome is relative to `output/` and stays inside it.
 | 4 | An unknown column, a missing column, a column of the wrong type | refused |
 | 5 | A missing section, an unknown section, a level 2 heading inside a section | refused |
 | 6 | A status outside the enum | refused |
-| 7 | No verification command | refused |
-| 8 | Two task records in `input/` | refused |
-| 9 | An outcome whose `task_id` is not the task of `input/` | refused |
-| 10 | An outcome whose verification results do not match the commands of the task | refused |
-| 11 | A `passed` outcome with a verification that exited with another code than 0 | refused |
-| 12 | An evidence file that does not exist, or a path that leaves `output/` | refused |
-| 13 | A level 2 heading inside a fenced code block of a section | accepted |
+| 7 | A label key or value outside the syntax | refused |
+| 8 | An unknown binding kind, or a repository binding without `url` or `revision` | refused |
+| 9 | A task with an empty verification list | accepted |
+| 10 | Two task records in `input/` | refused |
+| 11 | An execution whose `task_id` is not the task of `input/` | refused |
+| 12 | A finished execution whose verification results do not match the commands of the task | refused |
+| 13 | A `passed` execution with a verification that exited with another code than 0 | refused |
+| 14 | A finished execution without a summary | refused |
+| 15 | An evidence whose `execution_id` is not the execution of `output/` | refused |
+| 16 | An evidence with no link and no content | refused |
+| 17 | An evidence link to a file that does not exist, or to a path outside `output/file/` | refused |
+| 18 | A level 2 heading inside a fenced code block of a section | accepted |
+
+A unit test covers the match of a selector against a label: every pair present, one pair absent, one value different, an empty selector.
 
 A second test enforces the plan rulings on every record schema of the package:
 
-- Every column name is in snake_case (ruling 26).
+- Every name is in snake_case (ruling 26).
 - Every `id` and every `<name>_id` has the form `<entity>_<ulid>` (ruling 27).
 - Every `status` is an integer enum. No column is a boolean. Every column that ends with `_at` is an integer (ruling 28).
+- No name ends with `s`, except the names on an allow-list: `bindings`, `externals`, `status`, `duration_ms` (ruling 32). A new name that ends with `s` fails the test until the human adds it to the list.
 
-## Decisions
+## Open decisions
 
 | # | Decision | Door | Recommendation |
 | - | -------- | ---- | -------------- |
-| D1 | Records and layout | one-way | Two records, `task` and `outcome`, in `input/` and `output/` as shown. |
-| D2 | Task columns | one-way | The table above. `worker_kind` and `repository` are additions to the human's example. |
-| D3 | Outcome columns | one-way | The table above. Evidence is an array column of the outcome. The alternative is an `evidence` record of its own, with one file for each item; it is easier to query later and heavier to write now. |
-| D4 | Status values | one-way | The table above. 0 is the first state of a record. |
-| D5 | Unit of every `_at` column | one-way | Epoch milliseconds. A ULID and JavaScript both use milliseconds. |
-| D6 | Kind columns | one-way | A kind is a name, not an integer: `worker_kind: coder`, `kind: file`. A kind is a type and not a state, so ruling 28 does not cover it, and the file stays readable. |
-| D7 | Who decides that a task passed | one-way | Our code. After the agent stops, the worker runs every verification command in order in the repository root and writes the results. The agent may run the same commands while it works. A task has at least one command. |
-| D8 | `contract_version` | one-way | A key in the frontmatter of every record file. A client refuses a version that it does not support. The key is not a database column. |
-| D9 | Enum in the code | two-way | A constant object with a union type. The `enum` keyword of TypeScript is not available, because Node runs the files directly (slice 0, D8). |
-| D10 | Dependencies | level 2 | The two in the table below. |
-| D11 | Row for the delegation table in `AGENTS.md` | level 1 | `contracts/` at level 2. |
-
-### D10 dependencies
-
-| Package | Version | Built-in considered | Gap | Cost |
-| ------- | ------- | ------------------- | --- | ---- |
-| `yaml` | 2.9.1 | None exists | Reads and writes the frontmatter. | ISC licence, no dependency. |
-| `ulid` | 3.0.2 | `crypto.randomUUID` gives no ULID | Creates the ids. Plan ruling 27. | MIT licence, no dependency. |
-
-zod checks the form of an id with a pattern of its own. The built-in `z.ulid()` also accepts lowercase letters.
+| D12 | Reach of the singular rule | one-way | It covers the data design: a table, a column, a key inside a JSON column, a record name. It does not cover a code identifier or a directory. The only exceptions are `bindings` and `externals`, so the columns are `label`, `verification` and `evidence`. |
+| D13 | Meaning of each task status | one-way | The table above. A failed execution moves the task back to `available`, so that another worker can take it. |
+| D14 | Records of the output | one-way | `execution` holds the outcome: status, verification results and summary. `evidence` is a record of its own, because it holds a large text. No separate `outcome` record exists. |
+| D15 | Execution status | one-way | `executing` 0, `passed` 1, `failed` 2. With an empty verification list, an execution passes when the agent stops without an error. |
+| D16 | Shape of `bindings` | one-way | A map from the binding kind to the binding, so a task has at most one binding of each kind. The alternative is an array of bindings with a `kind` key, which allows two repositories and costs a longer form. |
+| D17 | Label syntax and selector | one-way | The label syntax of Kubernetes for keys and values. The selector is equality-based only. |
+| D18 | Use of `revision` | two-way | The Git revision of a repository binding. An execution gets no revision number; the order of its ULID gives the order of the attempts. |
+| D19 | Who decides that an execution passed | one-way | Our code. After the agent stops, the worker runs every verification command in order in the repository root and writes the results. The agent may run the same commands while it works. |
 
 ## Steps
 
-1. The human rules D1 to D8, D10 and D11.
-2. Write `e2e/contracts.test.ts` and the ruling test. They fail.
+1. The human rules D12 to D19.
+2. Write `e2e/contracts.test.ts`, the selector test and the ruling test. They fail.
 3. Add the package, the schemas, the reader, the writer and the commands until all cases pass.
 4. Add the example directories.
 5. Report in the shape of `AGENTS.md` rule 8 and open the pull request.
