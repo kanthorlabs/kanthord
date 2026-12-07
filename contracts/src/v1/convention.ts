@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type KanthordError, throwAny } from "../error.ts";
+import { isSnakeCase } from "../text.ts";
 import { ConventionError } from "./error.ts";
 
 type Node = Record<string, unknown>;
@@ -13,9 +14,6 @@ interface Rule {
 	reason: string;
 	isBroken: (column: Column) => boolean;
 }
-
-const snakeCasePattern = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
-const ulidPattern = "[0-7][0-9A-HJKMNP-TV-Z]{25}";
 
 const isNode = (value: unknown): value is Node =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
@@ -53,7 +51,7 @@ const isIntegerEnum = (column: Column): boolean =>
 const ruleList: Rule[] = [
 	{
 		reason: "name.not_snake_case",
-		isBroken: (column) => !snakeCasePattern.test(column.name),
+		isBroken: (column) => !isSnakeCase(column.name),
 	},
 	{
 		reason: "column.boolean",
@@ -67,7 +65,7 @@ const ruleList: Rule[] = [
 	{
 		reason: "id.malformed_pattern",
 		isBroken: (column) =>
-			isId(column) && !String(column.node.pattern).includes(ulidPattern),
+			isId(column) && typeof column.node.entity !== "string",
 	},
 	{
 		reason: "status.not_integer_enum",

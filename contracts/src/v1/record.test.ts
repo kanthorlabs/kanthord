@@ -26,7 +26,7 @@ const codeListOf = (act: () => unknown): string[] => {
 test("the writer refuses a row that breaks the schema", () => {
 	assert.deepEqual(
 		codeListOf(() => writeRecord(taskDefinition, { ...task, name: "a\nb" })),
-		["error.task.name.malformed_pattern"],
+		["error.task.name.not_single_line"],
 	);
 	assert.deepEqual(
 		codeListOf(() => writeRecord(taskDefinition, { ...task, id: "bad" })),

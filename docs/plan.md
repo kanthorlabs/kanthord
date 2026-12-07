@@ -50,7 +50,7 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 | 34 | Bindings and externals | `bindings` binds the mandatory resources of a task. The first binding is the repository; more kinds follow. `externals` binds outside objects that are optional or used at run time. |
 | 35 | Execution | A task can be executed several times, by different workers, for example after a failure. An outcome belongs to one execution. |
 | 36 | Evidence | An evidence holds arbitrary data: a link or a large text. |
-| 37 | Task status | `pending`, `available`, `executing`, `blocked`, `paused`, `completed`, `discarded`. |
+| 37 | Task status | `pending` 0. The success side is positive: `available` 1, `executing` 2, `completed` 3. The error side is negative: `blocked` -1, `paused` -2, `discarded` -3. In the code it is a constant object with a union type, because Node runs the files directly and cannot run an `enum`. |
 | 38 | Version and revision | `revision` is the KanthorD term for a version of a resource. A change to a resource in use creates a new revision, and whoever uses the old revision keeps it. The rotation of a credential is the first case. The word `version` stays for the contract version, where the key in a record file is `version`. |
 | 39 | Time unit | Every `_at` column is in epoch milliseconds. |
 | 40 | Result of an execution | The verification decides, and only by program for now. When the verification passes, the task is `completed`. Otherwise the task is `blocked`. An execution has no status of its own. |
@@ -58,6 +58,8 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 | 42 | Empty section | Every section of a record file always appears. An empty section means no value, and it is `NULL` in the database. |
 | 43 | Error class | An error is an instance of the `Error` class of the language, and of a class that extends it for each kind of error. No function returns a second value that holds an error. |
 | 44 | Error code | The message of an error is a scoped code, for example `error.outcome.id.malformed_pattern`. A client uses the code as the key of its translation. |
+| 45 | Regular expression | A lint refuses a regular expression outside test files. The exception is the marker comment `// allow-regex: <reason>` on its statement. A validation parses its text and checks the parts. |
+| 46 | Markdown parser | A record file is read by a standard Markdown parser, by the rules of CommonMark. |
 
 ## Constraints that follow from the rulings
 

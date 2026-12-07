@@ -226,7 +226,7 @@ describe("validate a task", { concurrency: true }, () => {
 
 	test("refuses a status outside the enum", () => {
 		refuse(
-			validateAfter("available", editTask("status: 1", "status: 9")),
+			validateAfter("available", editTask("status: 1", "status: 4")),
 			/input\/task_.*: error\.task\.status\.unknown_value/,
 		);
 	});
@@ -290,7 +290,7 @@ describe("validate a task", { concurrency: true }, () => {
 	test("refuses a label outside the syntax", () => {
 		refuse(
 			validateAfter("available", editTask("worker: coder", "worker: co der")),
-			/input\/task_.*: error\.task\.label\.malformed_pattern/,
+			/input\/task_.*: error\.task\.label\.malformed_value \{"path":"label.worker"\}/,
 		);
 	});
 
@@ -304,7 +304,66 @@ describe("validate a task", { concurrency: true }, () => {
 	test("refuses a repository binding without a position", () => {
 		refuse(
 			validateAfter("available", editTask("example.git#main", "example.git")),
-			/input\/task_.*: error\.task\.bindings\.malformed_pattern \{"path":"bindings.repository"\}/,
+			/input\/task_.*: error\.task\.bindings\.missing_position \{"path":"bindings.repository"\}/,
+		);
+	});
+
+	for (const address of [
+		"https://github.com/kanthorlabs/example.git#v1.0.0",
+		"ssh://git@github.com/kanthorlabs/example.git#3f2a9c1",
+		"file:///srv/git/example.git#main",
+	]) {
+		test(`accepts the repository binding ${address}`, () => {
+			accept(
+				validateAfter(
+					"available",
+					editTask("git@github.com:kanthorlabs/example.git#main", address),
+				),
+			);
+		});
+	}
+
+	for (const [address, reason] of [
+		["http://github.com/kanthorlabs/example.git#main", "unsupported_protocol"],
+		[
+			"https://token@github.com/kanthorlabs/example.git#main",
+			"credential_in_address",
+		],
+		["git@github.com:kanthorlabs/example.git#-main", "malformed_position"],
+	]) {
+		test(`refuses the repository binding ${address}`, () => {
+			const result = validateAfter(
+				"available",
+				editTask("git@github.com:kanthorlabs/example.git#main", address ?? ""),
+			);
+			assert.equal(result.status, 1, result.output);
+			assert.ok(
+				result.output.includes(`error.task.bindings.${reason}`),
+				result.output,
+			);
+		});
+	}
+
+	test("accepts a status of the error side", () => {
+		accept(validateAfter("available", editTask("status: 1", "status: -3")));
+	});
+
+	test("refuses text before the first section", () => {
+		refuse(
+			validateAfter(
+				"available",
+				editTask("## Requirement", "Some text.\n\n## Requirement"),
+			),
+			/input\/task_.*: error\.task\.body\.text_before_section/,
+		);
+	});
+
+	test("accepts a level 2 heading inside a block quote", () => {
+		accept(
+			validateAfter(
+				"available",
+				editTask("## Criterion", "> ## Quoted\n\n## Criterion"),
+			),
 		);
 	});
 
@@ -339,7 +398,7 @@ describe("validate a task", { concurrency: true }, () => {
 					"javascript:alert(1)",
 				),
 			),
-			/input\/task_.*: error\.task\.externals\.malformed_pattern \{"path":"externals.github.issue"\}/,
+			/input\/task_.*: error\.task\.externals\.not_web_url \{"path":"externals.github.issue"\}/,
 		);
 	});
 

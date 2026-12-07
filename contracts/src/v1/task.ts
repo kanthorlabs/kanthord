@@ -1,36 +1,44 @@
 import { z } from "zod";
+import { digit, isEvery, isSingleLine, lowerLetter } from "../text.ts";
 import { idOf } from "./id.ts";
 import { Label } from "./label.ts";
 import type { RecordDefinition } from "./record.ts";
+import { RepositoryBinding } from "./repository.ts";
 import { WebUrl } from "./url.ts";
 
 export const TaskStatus = {
+	discarded: -3,
+	paused: -2,
+	blocked: -1,
 	pending: 0,
 	available: 1,
 	executing: 2,
-	blocked: 3,
-	paused: 4,
-	completed: 5,
-	discarded: 6,
+	completed: 3,
 } as const;
 export type TaskStatus = (typeof TaskStatus)[keyof typeof TaskStatus];
 
-const RepositoryBinding = z.string().regex(/^[^\s#]+#[^\s#]+$/);
+const separator = "._-";
 
-const ExternalKey = z.string().regex(/^[a-z0-9]+([._-][a-z0-9]+)*$/);
+const isExternalKey = (text: string): boolean =>
+	text !== "" &&
+	isEvery(text, `${lowerLetter}${digit}${separator}`) &&
+	!separator.includes(text.charAt(0)) &&
+	!separator.includes(text.charAt(text.length - 1)) &&
+	[...text].every(
+		(character, position) =>
+			!separator.includes(character) ||
+			!separator.includes(text.charAt(position + 1)),
+	);
 
-const Command = z
-	.string()
-	.min(1)
-	.regex(/^[^\n]+$/);
+const ExternalKey = z.string().refine(isExternalKey, "malformed_key");
+
+const Command = z.string().min(1).refine(isSingleLine, "not_single_line");
+
+const Name = z.string().min(1).max(200).refine(isSingleLine, "not_single_line");
 
 export const Task = z.strictObject({
 	id: idOf("task"),
-	name: z
-		.string()
-		.min(1)
-		.max(200)
-		.regex(/^[^\n]+$/),
+	name: Name,
 	status: z.literal(Object.values(TaskStatus)),
 	label: Label.optional(),
 	bindings: z

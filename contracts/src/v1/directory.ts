@@ -7,7 +7,7 @@ import { type Execution, executionDefinition } from "./execution.ts";
 import { type Outcome, outcomeOf } from "./outcome.ts";
 import { type RecordDefinition, readRecord } from "./record.ts";
 import { type Task, taskDefinition } from "./task.ts";
-import { webUrlPattern } from "./url.ts";
+import { isWebUrl } from "./url.ts";
 
 export interface ExecutionOutcome {
 	executionId: string;
@@ -135,7 +135,7 @@ const hasSymbolicLink = (base: string, target: string): boolean => {
 };
 
 const checkLink = (evidence: Evidence, params: EvidenceParams): void => {
-	if (evidence.link === undefined || webUrlPattern.test(evidence.link)) {
+	if (evidence.link === undefined || isWebUrl(evidence.link)) {
 		return;
 	}
 	const detail = { file: `output/${evidence.id}.md`, link: evidence.link };

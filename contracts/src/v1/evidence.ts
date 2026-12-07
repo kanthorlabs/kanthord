@@ -1,12 +1,13 @@
 import { z } from "zod";
+import { isSingleLine } from "../text.ts";
 import { idOf } from "./id.ts";
 import type { RecordDefinition } from "./record.ts";
-import { WebUrl } from "./url.ts";
+import { hasScheme, WebUrl } from "./url.ts";
 
 const FilePath = z
 	.string()
 	.min(1)
-	.regex(/^(?![a-z][a-z0-9+.-]*:)/i);
+	.refine((text) => !hasScheme(text), "unsupported_scheme");
 
 const Link = z.union([WebUrl, FilePath]);
 
@@ -20,11 +21,7 @@ export const Evidence = z
 	.strictObject({
 		id: idOf("evidence"),
 		execution_id: idOf("execution"),
-		name: z
-			.string()
-			.min(1)
-			.max(200)
-			.regex(/^[^\n]+$/),
+		name: z.string().min(1).max(200).refine(isSingleLine, "not_single_line"),
 		link: Link.optional(),
 		verification: Verification.optional(),
 		content: z.string().nullable(),

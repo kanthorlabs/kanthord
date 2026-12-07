@@ -34,6 +34,7 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | evidence | One piece of proof that an execution produces: a link, a large text, or both. A verification evidence also holds the result of one command. | artifact, log |
 | outcome | What an ended execution means for its task: `completed` when it has no error and every command passed, `blocked` otherwise. | result |
 | handoff | What a worker passes on when it cannot or need not finish alone: a blocker to fix, or a suggestion for a follow-up task. | escalation |
+| position | The branch, the tag or the commit after `#` in a repository binding. | ref, revision |
 | lease | The lock that gives a task to one worker at a time. | claim, reservation |
 
 ## Data

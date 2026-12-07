@@ -1,3 +1,6 @@
+import { fromMarkdown } from "mdast-util-from-markdown";
+import { frontmatterFromMarkdown } from "mdast-util-frontmatter";
+import { frontmatter } from "micromark-extension-frontmatter";
 import { parse, stringify } from "yaml";
 import type { z } from "zod";
 import { type KanthordError, throwAny } from "../error.ts";
@@ -17,16 +20,25 @@ interface Body {
 	errorList: KanthordError[];
 }
 
+type Node = ReturnType<typeof fromMarkdown>["children"][number];
+
+interface HeadingKind {
+	type: "heading";
+}
+
+type Heading = Extract<Node, HeadingKind>;
+
+interface Document {
+	text: string;
+	nodeList: Node[];
+}
+
 interface RowParams {
 	candidate: unknown;
 	missingList: string[];
 }
 
 type Issue = z.core.$ZodIssue;
-
-const frontmatterPattern = /^---\n([\s\S]*?)\n---(?:\n|$)/;
-const fencePattern = /^(`{3,}|~{3,})(.*)$/;
-const headingPattern = /^## (.*)$/;
 
 const reasonByIssueCode: Record<string, string> = {
 	too_small: "too_small",
@@ -49,48 +61,41 @@ const valueAt = (value: unknown, path: PropertyKey[]): unknown =>
 		value,
 	);
 
+const parseDocument = (text: string): Document => ({
+	text,
+	nodeList: fromMarkdown(text, {
+		extensions: [frontmatter(["yaml"])],
+		mdastExtensions: [frontmatterFromMarkdown(["yaml"])],
+	}).children,
+});
+
+const titleOf = (heading: Heading): string =>
+	heading.children
+		.map((child) => ("value" in child ? child.value : ""))
+		.join("");
+
 const readBody = <Row>(
 	definition: RecordDefinition<Row>,
-	text: string,
+	document: Document,
 ): Body => {
 	const scope = `error.${definition.entity}`;
 	const columnByHeading = new Map(
 		definition.sectionList.map((name) => [headingOf(name), name]),
 	);
-	const textByColumn: Record<string, string> = {};
+	const bodyList = document.nodeList.filter((node) => node.type !== "yaml");
+	const headingList = bodyList.filter(
+		(node) => node.type === "heading" && node.depth === 2,
+	);
+	const sectionByColumn: Record<string, string | null> = {};
 	const errorList: KanthordError[] = [];
 	const foundList: string[] = [];
-	let column: string | undefined;
-	let openFence: string | undefined;
-	let hasHeading = false;
-	let hasTextBefore = false;
 
-	for (const line of text.split("\n")) {
-		const fence = fencePattern.exec(line);
-		if (fence !== null) {
-			const marker = fence[1] ?? "";
-			const isClosing =
-				openFence !== undefined &&
-				marker.startsWith(openFence) &&
-				fence[2]?.trim() === "";
-			if (openFence === undefined) {
-				openFence = marker;
-			} else if (isClosing) {
-				openFence = undefined;
-			}
-		}
-		const heading = openFence !== undefined ? null : headingPattern.exec(line);
-		if (heading === null) {
-			if (column !== undefined) {
-				textByColumn[column] = `${textByColumn[column]}${line}\n`;
-			} else if (line.trim() !== "" && !hasHeading) {
-				hasTextBefore = true;
-			}
-			continue;
-		}
-		const title = heading[1] ?? "";
-		hasHeading = true;
-		column = columnByHeading.get(title);
+	if (bodyList[0] !== undefined && bodyList[0] !== headingList[0]) {
+		errorList.push(new RecordFormatError(`${scope}.body.text_before_section`));
+	}
+	for (const [position, heading] of headingList.entries()) {
+		const title = heading.type === "heading" ? titleOf(heading) : "";
+		const column = columnByHeading.get(title);
 		if (column === undefined) {
 			errorList.push(
 				new RecordFormatError(`${scope}.section.unknown`, {
@@ -104,13 +109,16 @@ const readBody = <Row>(
 				new RecordFormatError(`${scope}.${column}.duplicated_section`),
 			);
 		}
+		const content = document.text
+			.slice(
+				heading.position?.end.offset,
+				headingList[position + 1]?.position?.start.offset,
+			)
+			.trim();
 		foundList.push(column);
-		textByColumn[column] = "";
+		sectionByColumn[column] = content === "" ? null : content;
 	}
 
-	if (hasTextBefore) {
-		errorList.push(new RecordFormatError(`${scope}.body.text_before_section`));
-	}
 	const missingList = definition.sectionList.filter(
 		(name) => !foundList.includes(name),
 	);
@@ -123,34 +131,29 @@ const readBody = <Row>(
 	if ([...new Set(foundList)].join("\n") !== expectedOrder.join("\n")) {
 		errorList.push(new RecordFormatError(`${scope}.section.out_of_order`));
 	}
-	const sectionByColumn = Object.fromEntries(
-		Object.entries(textByColumn).map(([name, content]) => [
-			name,
-			content.trim() === "" ? null : content.trim(),
-		]),
-	);
 	return { sectionByColumn, missingList, errorList };
 };
 
 const readFrontmatter = (
 	entity: string,
-	text: string,
+	document: Document,
 ): Record<string, unknown> => {
 	const scope = `error.${entity}.frontmatter`;
-	const block = frontmatterPattern.exec(text);
-	if (block === null) {
+	const block = document.nodeList[0];
+	if (block?.type !== "yaml") {
 		throw new RecordFormatError(`${scope}.missing`);
 	}
 	try {
-		const frontmatter: unknown = parse(block[1] ?? "");
-		if (isMap(frontmatter)) {
-			return frontmatter;
+		const value: unknown = parse(block.value);
+		if (isMap(value)) {
+			return value;
 		}
 	} catch (cause) {
 		const message = cause instanceof Error ? cause.message : String(cause);
+		const reason = message.split("\n")[0] ?? "";
 		throw new RecordFormatError(`${scope}.malformed`, {
 			cause,
-			detail: { reason: message.split("\n")[0]?.replace(/:$/, "") },
+			detail: { reason: reason.endsWith(":") ? reason.slice(0, -1) : reason },
 		});
 	}
 	throw new RecordFormatError(`${scope}.malformed`, {
@@ -222,11 +225,12 @@ export const readRecord = <Row>(
 	if (text.includes("\r")) {
 		throw new RecordFormatError(`${scope}.file.carriage_return`);
 	}
-	const { version, ...columnByName } = readFrontmatter(definition.entity, text);
-	const body = readBody(
-		definition,
-		text.slice((frontmatterPattern.exec(text)?.[0] ?? "").length),
+	const document = parseDocument(text);
+	const { version, ...columnByName } = readFrontmatter(
+		definition.entity,
+		document,
 	);
+	const body = readBody(definition, document);
 	const errorList = [...body.errorList];
 	if (version !== contractVersion) {
 		errorList.push(
@@ -270,10 +274,7 @@ export const writeRecord = <Row extends Record<string, unknown>>(
 			: `## ${headingOf(column)}\n\n${content}\n`;
 	});
 	const text = `---\n${stringify(frontmatter)}---\n\n${sectionList.join("\n")}`;
-	const body = readBody(
-		definition,
-		text.slice((frontmatterPattern.exec(text)?.[0] ?? "").length),
-	);
+	const body = readBody(definition, parseDocument(text));
 	for (const column of definition.sectionList) {
 		const isSame =
 			(body.sectionByColumn[column] ?? "") === String(row[column] ?? "").trim();

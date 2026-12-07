@@ -58,6 +58,10 @@ Out of scope:
 | R27 | An error is an instance of the `Error` class and of a class that extends it. No second value holds an error. |
 | R28 | The message of an error is a scoped code, for example `error.task.id.malformed_pattern`. A client uses it as the key of its translation. |
 | R29 | Data stays out of an error code. A file name, a key or a position is in the `detail` of the error. A nested column reports under its top-level column. |
+| R30 | `TaskStatus` is a constant object with a union type, not an `enum`. The values are grouped: `pending` 0, the success side positive (`available` 1, `executing` 2, `completed` 3), the error side negative (`blocked` -1, `paused` -2, `discarded` -3). |
+| R31 | A repository address takes the short SSH form, `ssh://`, `https://` or `file://`. `http://` and an address with a password are refused. |
+| R32 | A validation parses its text and checks the parts. A regular expression is used only when no other way exists, under the marker comment of the regular expression lint. |
+| R33 | A record file is read by a standard Markdown parser: `mdast-util-from-markdown` 2.1.0, `micromark-extension-frontmatter` 2.0.0 and `mdast-util-frontmatter` 2.0.1. They add 47 packages to the lock file in total. |
 
 ## The task directory
 
@@ -84,7 +88,7 @@ One Markdown file is one row of a table (plan ruling 29).
 - The file uses LF line endings. A CRLF line ending is refused.
 - The frontmatter is YAML. Each key is a column, except `version`. A key that appears twice is refused.
 - Each long text column is a level 2 section of the body. The heading is the column name with a capital first letter: `## Requirement` is the column `requirement`.
-- The body holds every section of the record, in a fixed order, and nothing else. An empty section means no value. A level 2 heading inside the text of a section is refused; the text uses level 3 and deeper. A line inside a fenced code block is never a heading. A fence closes only with the same character, repeated at least as many times as the opening fence.
+- The body holds every section of the record, in a fixed order, and nothing else. An empty section means no value. The file is read by the rules of CommonMark, with a standard Markdown parser. A section is a level 2 heading at the top level of the body. A level 2 heading inside a fenced code block, a block quote or a list is text. Any other level 2 heading inside the text of a section is refused; the text uses level 3 and deeper.
 - An unknown key and an unknown section are refused.
 
 ### Task
@@ -122,7 +126,7 @@ The endpoint needs no token. The existing endpoints keep their behaviour.
 | `name` | frontmatter | string | `TEXT` | 1 to 200 characters, one line |
 | `status` | frontmatter | integer | `INTEGER` | Enum, see below |
 | `label` | frontmatter | map of string to string | `TEXT` with JSON | Optional |
-| `bindings` | frontmatter | map of binding kind to binding | `TEXT` with JSON | Optional. The only kind is `repository`. Its value is a Git address, then `#`, then a branch, a tag or a commit |
+| `bindings` | frontmatter | map of binding kind to binding | `TEXT` with JSON | Optional. The only kind is `repository`. Its value is a repository address, then `#`, then a branch, a tag or a commit. See below |
 | `externals` | frontmatter | map of string to URL | `TEXT` with JSON | Optional. A key names an outside object, for example `jira`, `github.issue`, `github.pr`. A value is an `http` or `https` URL |
 | `verification` | frontmatter | array of string | `TEXT` with JSON | Each item is one command. The array can be empty |
 | `requirement` | section | text | `TEXT` | Not empty |
@@ -130,15 +134,22 @@ The endpoint needs no token. The existing endpoints keep their behaviour.
 
 A task carries no credential. A binding names a resource, and the client uses its own credential for it (plan ruling 6).
 
-| Value | Status | Meaning |
-| ----- | ------ | ------- |
-| 0 | `pending` | The task exists and no worker can take it yet. |
-| 1 | `available` | A worker can take the task. |
-| 2 | `executing` | One worker holds the task. |
-| 3 | `blocked` | A blocker stops the task until someone resolves it. |
-| 4 | `paused` | A human stopped the task for now. |
-| 5 | `completed` | The task is done. |
-| 6 | `discarded` | The task will not be done. |
+A repository binding is parsed, and each part is validated:
+
+- The accepted forms are the short SSH form `git@github.com:user/repo.git`, `ssh://`, `https://` and `file://`. `http://` and every other protocol are refused.
+- An address with a password is refused. An `https://` address with a user name is refused, because a token can hide there.
+- An address with a query is refused. Every segment of the path is present, and none is `.` or `..`.
+- The position after `#` is required. It follows the rules of a Git reference name. It does not start with `-`, so that Git never reads it as an option. The same holds for the address.
+
+| Value | Status | Side | Meaning |
+| ----- | ------ | ---- | ------- |
+| 0 | `pending` | start | The task exists and no worker can take it yet. |
+| 1 | `available` | success | A worker can take the task. |
+| 2 | `executing` | success | One worker holds the task. |
+| 3 | `completed` | success | The task is done. |
+| -1 | `blocked` | error | A blocker stops the task until someone resolves it. |
+| -2 | `paused` | error | A human stopped the task for now. |
+| -3 | `discarded` | error | The task will not be done. |
 
 ### Execution
 

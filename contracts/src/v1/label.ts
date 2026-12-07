@@ -1,20 +1,38 @@
 import { z } from "zod";
+import { digit, isEvery, letter, lowerLetter } from "../text.ts";
 
-const namePattern = "[A-Za-z0-9]([A-Za-z0-9_.-]{0,61}[A-Za-z0-9])?";
-const prefixPattern =
-	"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*";
-
+const nameMaxLength = 63;
 const prefixMaxLength = 253;
+const alphanumeric = `${letter}${digit}`;
 
-const LabelKey = z
-	.string()
-	.regex(new RegExp(`^(${prefixPattern}/)?${namePattern}$`))
-	.refine(
-		(key) => !key.includes("/") || key.indexOf("/") <= prefixMaxLength,
-		"malformed_pattern",
-	);
+const isName = (text: string): boolean =>
+	text.length >= 1 &&
+	text.length <= nameMaxLength &&
+	isEvery(text, `${alphanumeric}_.-`) &&
+	alphanumeric.includes(text.charAt(0)) &&
+	alphanumeric.includes(text.charAt(text.length - 1));
 
-const LabelValue = z.string().regex(new RegExp(`^(${namePattern})?$`));
+const isPrefixPart = (text: string): boolean =>
+	text !== "" &&
+	isEvery(text, `${lowerLetter}${digit}-`) &&
+	!text.startsWith("-") &&
+	!text.endsWith("-");
+
+const isPrefix = (text: string): boolean =>
+	text.length <= prefixMaxLength && text.split(".").every(isPrefixPart);
+
+const isKey = (text: string): boolean => {
+	const slash = text.indexOf("/");
+	return slash === -1
+		? isName(text)
+		: isPrefix(text.slice(0, slash)) && isName(text.slice(slash + 1));
+};
+
+const isValue = (text: string): boolean => text === "" || isName(text);
+
+const LabelKey = z.string().refine(isKey, "malformed_key");
+
+const LabelValue = z.string().refine(isValue, "malformed_value");
 
 export const Label = z.record(LabelKey, LabelValue);
 export type Label = z.infer<typeof Label>;

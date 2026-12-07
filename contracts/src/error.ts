@@ -1,6 +1,14 @@
 import { z } from "zod";
+import { isSnakeCase } from "./text.ts";
 
-const Code = z.string().regex(/^error(\.[a-z][a-z0-9_]*){2,}$/);
+const isCode = (text: string): boolean => {
+	const [root, ...partList] = text.split(".");
+	return (
+		root === "error" && partList.length >= 2 && partList.every(isSnakeCase)
+	);
+};
+
+const Code = z.string().refine(isCode);
 
 export type ErrorDetail = Record<string, unknown>;
 
