@@ -1,0 +1,67 @@
+# Vocabulary
+
+The terms of KanthorD. Every document, every name in the code and every name in the data uses a term as this file defines it. A new term enters this file in the pull request that first uses it. This is one file for now and is split by scope when it grows.
+
+## System
+
+| Term | Meaning | Do not say |
+| ---- | ------- | ---------- |
+| server | The control plane. It owns every task, decides which client gets which task, and receives every result. | backend, daemon |
+| client | The program that a person installs. One client process hosts one or more workers and holds the resources that they share. | runner, node |
+| worker | A workflow for one kind of work, hosted by a client. It runs agents. | bot |
+| agent | Our customized pi coding agent. A worker starts it to do the work of a task. | model, assistant |
+| apps | The consumers of the control-plane API: the webapp and the command line. | frontend |
+| harness | Another program that drives an agent, for example Claude Code, Pi or OpenCode. | |
+| control-plane API | The HTTP surface of the server for the client, the command line and the webapp. | REST API |
+| server tool | A tool that the server offers to an agent through its MCP endpoint. | remote tool |
+| client tool | A tool that the client adds to an agent as a pi extension. It can depend on the host. | local tool |
+| contract | Anything that another party depends on: a schema, a record file, command input and output, an error code. | interface, spec |
+
+## Task
+
+| Term | Meaning | Do not say |
+| ---- | ------- | ---------- |
+| task | One unit of work that a worker takes. | job, ticket, issue |
+| requirement | The text of a task that says what to do. | description, spec |
+| criterion | The text of a task that says what the result must respect. | acceptance criteria |
+| verification | The list of commands of a task. Each command passes when it exits with 0. | check, test |
+| label | A key and a value on a task. It describes the task for the match. | tag |
+| selector | The keys and values that a worker sends. A task matches when it holds every pair. | filter |
+| bindings | The mandatory resources of a task, by kind. The first kind is `repository`. | resources |
+| externals | The outside objects of a task that are optional or used at run time, for example a Jira link. | links |
+| status | The state of a task: `pending`, `available`, `executing`, `blocked`, `paused`, `completed`, `discarded`. | state |
+| execution | One attempt of one worker at one task. A task can have several. | run, attempt, job |
+| evidence | Data that an execution produces to prove its work: a link or a large text. | artifact, log |
+| outcome | What an execution means for its task: `completed` when the verification passes, `blocked` otherwise. | result |
+| handoff | What a worker passes on when it cannot or need not finish alone: a blocker to fix, or a suggestion for a follow-up task. | escalation |
+| lease | The lock that gives a task to one worker at a time. | claim, reservation |
+
+## Data
+
+| Term | Meaning | Do not say |
+| ---- | ------- | ---------- |
+| record | One row of a table. | row, entry, document |
+| record file | One Markdown file that holds one record: the frontmatter holds the columns, and a section holds a long text column. | |
+| task directory | The directory that holds the record files of one task: `input/` from the giver, `output/` from the client. | workspace |
+| id | The identity of a record, in the form `<entity>_<ulid>`. | key, uuid |
+| revision | A version of a resource. A change to a resource in use creates a new revision, and whoever uses the old revision keeps it. | version |
+| version | The version of the contract. In a record file, the key `version`. | revision |
+
+## Identity
+
+| Term | Meaning | Do not say |
+| ---- | ------- | ---------- |
+| person's token | The long-lived token of a human. | user token |
+| client token | The long-lived token of one client. Every worker of that client uses it. Another harness follows the same rule. | worker token |
+
+## Process
+
+| Term | Meaning | Do not say |
+| ---- | ------- | ---------- |
+| slice | One layer of the product, delivered by one pull request with one verifiable result. | milestone, sprint |
+| gate | The command `pnpm run check` and the same checks in GitHub Actions. | CI |
+| E2E test | A test that runs our own programs end to end. It fakes only an external platform. | integration test |
+| evaluation | A run of the client against real resources: a real model, a real Git remote. | benchmark |
+| external platform | A system that we do not control, for example an LLM provider or GitHub. | third party |
+| quiz | The questions that an agent asks the human about a merged pull request. | review |
+| ruling | A decision of the human, recorded in `docs/plan.md` or in a slice plan. | |

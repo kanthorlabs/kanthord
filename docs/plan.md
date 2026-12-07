@@ -51,8 +51,10 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 | 35 | Execution | A task can be executed several times, by different workers, for example after a failure. An outcome belongs to one execution. |
 | 36 | Evidence | An evidence holds arbitrary data: a link or a large text. |
 | 37 | Task status | `pending`, `available`, `executing`, `blocked`, `paused`, `completed`, `discarded`. |
-| 38 | Version terms | The key of the contract version in a record file is `version`. The term `revision` names a version in most other cases. |
+| 38 | Version and revision | `revision` is the KanthorD term for a version of a resource. A change to a resource in use creates a new revision, and whoever uses the old revision keeps it. The rotation of a credential is the first case. The word `version` stays for the contract version, where the key in a record file is `version`. |
 | 39 | Time unit | Every `_at` column is in epoch milliseconds. |
+| 40 | Result of an execution | The verification decides, and only by program for now. When the verification passes, the task is `completed`. Otherwise the task is `blocked`. An execution has no status of its own. |
+| 41 | Vocabulary | `docs/vocabulary.md` holds the terms of KanthorD. Every document and every name uses a term as that file defines it. The file is split by scope when it grows. |
 
 ## Constraints that follow from the rulings
 
