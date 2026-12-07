@@ -169,6 +169,16 @@ const valueFunctionOf = (...lineList: string[]): string =>
 		"};",
 	);
 
+const boxFunctionOf = (...lineList: string[]): string =>
+	lineListOf(
+		"export const boxOf = (width: number): object => {",
+		"\tclass Box {",
+		...indent(indent(lineList)),
+		"\t}",
+		"\treturn new Box();",
+		"};",
+	);
+
 const logIfSeveral = [
 	"if (valueList.length > 1) {",
 	"\tconsole.log(valueList);",
@@ -1170,6 +1180,17 @@ describe("linear branch", { concurrency: true }, () => {
 					"\t}",
 					"}",
 				),
+				"src/accessor.ts": lineListOf(
+					"export const sized = (target: object): object =>",
+					"\tObject.assign(target, {",
+					"\t\tget size(): number {",
+					"\t\t\treturn 1;",
+					"\t\t},",
+					"\t\tset size(value: number) {",
+					"\t\t\tconsole.log(value);",
+					"\t\t},",
+					"\t});",
+				),
 			}),
 		);
 	});
@@ -1288,11 +1309,39 @@ describe("linear branch", { concurrency: true }, () => {
 					"\t}",
 					"}",
 				),
-				"src/for-in-if.ts": valueListFunctionOf(
+				"src/for-of-in-if.ts": valueListFunctionOf(
 					"if (valueList.length > 1) {",
 					"\tfor (const value of valueList) {",
 					"\t\tconsole.log(value);",
 					"\t}",
+					"}",
+				),
+				"src/for-in-in-if.ts": valueListFunctionOf(
+					"if (valueList.length > 1) {",
+					"\tfor (const key in valueList) {",
+					"\t\tconsole.log(key);",
+					"\t}",
+					"}",
+				),
+				"src/for-in-if.ts": valueListFunctionOf(
+					"if (valueList.length > 1) {",
+					"\tfor (let step = 0; step < 2; step += 1) {",
+					"\t\tconsole.log(step);",
+					"\t}",
+					"}",
+				),
+				"src/while-in-if.ts": valueListFunctionOf(
+					"if (valueList.length > 1) {",
+					"\twhile (valueList.length > 0) {",
+					"\t\tvalueList.pop();",
+					"\t}",
+					"}",
+				),
+				"src/do-while-in-if.ts": valueListFunctionOf(
+					"if (valueList.length > 1) {",
+					"\tdo {",
+					"\t\tvalueList.pop();",
+					"\t} while (valueList.length > 0);",
 					"}",
 				),
 				"src/for-in-for.ts": valueListFunctionOf(
@@ -1384,6 +1433,67 @@ describe("linear branch", { concurrency: true }, () => {
 					"\tconst double = (input: number): number => input * 2;",
 					"\tassert.equal(double(1), 2);",
 					"});",
+				),
+				"src/function-expression.ts": lineListOf(
+					"export const run = (value: number): number[] => {",
+					"\tconst count = function* (): Generator<number> {",
+					"\t\tyield value;",
+					"\t};",
+					"\treturn [...count()];",
+					"};",
+				),
+				"src/default.ts": lineListOf(
+					"export default function (value: number): number {",
+					"\tconst double = (input: number): number => input * 2;",
+					"\treturn double(value);",
+					"}",
+				),
+				"src/getter.ts": valueFunctionOf(
+					"const holder = {",
+					"\tget double(): number {",
+					"\t\treturn value * 2;",
+					"\t},",
+					"};",
+					"return holder.double;",
+				),
+				"src/setter.ts": valueFunctionOf(
+					"const holder = {",
+					"\ttotal: 0,",
+					"\tset step(input: number) {",
+					"\t\tthis.total += input;",
+					"\t},",
+					"};",
+					"holder.step = value;",
+					"return holder.total;",
+				),
+				"src/class-method.ts": boxFunctionOf(
+					"grow(step: number): number {",
+					"\treturn width + step;",
+					"}",
+				),
+				"src/class-constructor.ts": boxFunctionOf(
+					"constructor() {",
+					"\tthis.width = width;",
+					"}",
+					"width: number;",
+				),
+				"src/class-getter.ts": boxFunctionOf(
+					"get double(): number {",
+					"\treturn width * 2;",
+					"}",
+				),
+				"src/class-setter.ts": boxFunctionOf(
+					"set step(value: number) {",
+					"\tthis.total = width + value;",
+					"}",
+					"total = 0;",
+				),
+				"src/class-static-block.ts": boxFunctionOf(
+					"static {",
+					"\tBox.width = width;",
+					"}",
+					"static width = 0;",
+					"height = 0;",
 				),
 			}),
 		);
