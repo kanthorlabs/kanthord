@@ -866,13 +866,15 @@ describe("E2E boundary", { concurrency: true }, () => {
 	});
 
 	test("edge case: refuses each use of mock", async () => {
-		const mockTestOf = (name: string, read: string): string =>
+		const readOf = (source: string): string =>
+			`\tconst read = ${source}.fn(() => 42);`;
+		const mockTestOf = (name: string, read: string | string[]): string =>
 			lineListOf(
 				assertImport,
 				`import { ${name} } from "node:test";`,
 				"",
 				'test("happy case: the answer is 42", (context) => {',
-				`\tconst read = ${read}.fn(() => 42);`,
+				...(typeof read === "string" ? [readOf(read)] : read),
 				"\tassert.equal(read(), 42, context.name);",
 				"});",
 			);
@@ -882,6 +884,15 @@ describe("E2E boundary", { concurrency: true }, () => {
 				"e2e/alias.test.ts": mockTestOf("mock as spy, test", "spy"),
 				"e2e/context.test.ts": mockTestOf("test", "context.mock"),
 				"e2e/member.test.ts": mockTestOf("test", "test.mock"),
+				"e2e/computed.test.ts": mockTestOf("test", 'context["mock"]'),
+				"e2e/destructured.test.ts": mockTestOf("test", [
+					"\tconst { mock } = context;",
+					readOf("mock"),
+				]),
+				"e2e/renamed.test.ts": mockTestOf("test", [
+					"\tconst { mock: spy } = context;",
+					readOf("spy"),
+				]),
 			}),
 		);
 	});

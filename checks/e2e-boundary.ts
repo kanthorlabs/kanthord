@@ -71,11 +71,39 @@ export const e2eMockImport = defineRule({
 	},
 });
 
+const unquote = (text: string): string => {
+	const quote = text.at(0);
+	const isQuoted =
+		text.length > 1 &&
+		(quote === '"' || quote === "'" || quote === "`") &&
+		text.at(-1) === quote;
+	return isQuoted ? text.slice(1, -1) : text;
+};
+
+const memberOf = (node: AnyJsAstNode): AnyJsAstNode | undefined => {
+	switch (node.kind) {
+		case "JS_STATIC_MEMBER_EXPRESSION":
+		case "JS_COMPUTED_MEMBER_EXPRESSION":
+		case "JS_OBJECT_BINDING_PATTERN_PROPERTY":
+			return node.member;
+		case "JS_OBJECT_BINDING_PATTERN_SHORTHAND_PROPERTY":
+			return node.identifier;
+		default:
+			return undefined;
+	}
+};
+
 export const e2eMockMember = defineRule({
-	query: ast("JS_STATIC_MEMBER_EXPRESSION"),
+	query: ast(
+		"JS_STATIC_MEMBER_EXPRESSION",
+		"JS_COMPUTED_MEMBER_EXPRESSION",
+		"JS_OBJECT_BINDING_PATTERN_PROPERTY",
+		"JS_OBJECT_BINDING_PATTERN_SHORTHAND_PROPERTY",
+	),
 	run(node) {
-		if (textOf(node.member) === mockName) {
-			registerDiagnostic(node.member ?? node, "error", mockMessage);
+		const member = memberOf(node);
+		if (unquote(textOf(member)) === mockName) {
+			registerDiagnostic(member ?? node, "error", mockMessage);
 		}
 	},
 });
