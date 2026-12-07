@@ -4,6 +4,7 @@ import {
 	defineRule,
 	registerDiagnostic,
 } from "@biomejs/runtime/plugin";
+import { isDigit, isLower, isUpper } from "./text.ts";
 
 const exceptionWordSet = new Set(["bindings", "externals", "params"]);
 
@@ -51,20 +52,14 @@ const schemaMethodSet = new Set([
 	"safeExtend",
 ]);
 
-const isUpper = (character: string): boolean =>
-	character >= "A" && character <= "Z";
-
-const isLower = (character: string): boolean =>
-	character >= "a" && character <= "z";
-
-const isDigit = (character: string): boolean =>
-	character >= "0" && character <= "9";
-
-const isWordStart = (name: string, position: number): boolean => {
-	const previous = name.charAt(position - 1);
-	const next = name.charAt(position + 1);
+const isWordStart = (
+	characterList: readonly string[],
+	position: number,
+): boolean => {
+	const previous = characterList[position - 1] ?? "";
+	const next = characterList[position + 1] ?? "";
 	return (
-		isUpper(name.charAt(position)) &&
+		isUpper(characterList[position] ?? "") &&
 		(isLower(previous) ||
 			isDigit(previous) ||
 			(isUpper(previous) && isLower(next)))
@@ -73,10 +68,11 @@ const isWordStart = (name: string, position: number): boolean => {
 
 const wordListOf = (name: string): string[] => {
 	const wordList: string[] = [""];
-	for (const [position, character] of [...name].entries()) {
+	const characterList = [...name];
+	for (const [position, character] of characterList.entries()) {
 		const isPart =
 			isUpper(character) || isLower(character) || isDigit(character);
-		if (!isPart || isWordStart(name, position)) {
+		if (!isPart || isWordStart(characterList, position)) {
 			wordList.push("");
 		}
 		if (isPart) {

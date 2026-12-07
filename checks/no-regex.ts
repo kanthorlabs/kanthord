@@ -19,12 +19,37 @@ const scopeListKindSet = new Set([
 	"JS_CLASS_MEMBER_LIST",
 ]);
 
-const isConstruction = (node: AnyJsAstNode): boolean =>
-	(node.kind === "JS_NEW_EXPRESSION" || node.kind === "JS_CALL_EXPRESSION") &&
-	node.callee?.text.trim() === "RegExp";
+const regexName = "RegExp";
+
+const quotedRegexNameSet = new Set(
+	["'", '"', "`"].map((quote) => `${quote}${regexName}${quote}`),
+);
+
+const globalObjectNameSet = new Set(["globalThis", "global", "window", "self"]);
+
+const isGlobalObject = (node: AnyJsAstNode | undefined): boolean =>
+	globalObjectNameSet.has(node?.text.trim() ?? "");
+
+const isRegexReference = (node: AnyJsAstNode): boolean => {
+	switch (node.kind) {
+		case "JS_IDENTIFIER_EXPRESSION":
+			return node.name?.text.trim() === regexName;
+		case "JS_STATIC_MEMBER_EXPRESSION":
+			return (
+				isGlobalObject(node.object) && node.member?.text.trim() === regexName
+			);
+		case "JS_COMPUTED_MEMBER_EXPRESSION":
+			return (
+				isGlobalObject(node.object) &&
+				quotedRegexNameSet.has(node.member?.text.trim() ?? "")
+			);
+		default:
+			return false;
+	}
+};
 
 const isRegex = (node: AnyJsAstNode): boolean =>
-	node.kind === "JS_REGEX_LITERAL_EXPRESSION" || isConstruction(node);
+	node.kind === "JS_REGEX_LITERAL_EXPRESSION" || isRegexReference(node);
 
 const report = (scope: Scope): void => {
 	if (scope.markerList.length === 0) {

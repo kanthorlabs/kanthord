@@ -394,6 +394,16 @@ describe("singular name", { concurrency: true }, () => {
 			}),
 		);
 	});
+
+	test("refuses a plural word after a character outside the basic plane", () => {
+		refuse(
+			gate({
+				"src/extra.ts":
+					'export interface Task {\n\t"\u{1F600}itemsList": string;\n}\n',
+			}),
+			/holds the plural word "items"/,
+		);
+	});
 });
 
 describe("parameter list", { concurrency: true }, () => {
@@ -664,7 +674,14 @@ describe("regular expression", { concurrency: true }, () => {
 		);
 	});
 
-	for (const construction of ['new RegExp("[0-9]")', 'RegExp("[0-9]")']) {
+	for (const construction of [
+		'new RegExp("[0-9]")',
+		'RegExp("[0-9]")',
+		'new globalThis.RegExp("[0-9]")',
+		'new globalThis["RegExp"]("[0-9]")',
+		'new (RegExp)("[0-9]")',
+		"RegExp",
+	]) {
 		test(`refuses ${construction}`, () => {
 			refuse(
 				gate({ "src/extra.ts": `export const digit = ${construction};\n` }),
@@ -672,6 +689,14 @@ describe("regular expression", { concurrency: true }, () => {
 			);
 		});
 	}
+
+	test("accepts a member named RegExp on an object that is not global", () => {
+		accept(
+			gate({
+				"src/extra.ts": "export const extra = { RegExp: 1 }.RegExp;\n",
+			}),
+		);
+	});
 
 	test("accepts a regular expression under the marker comment", () => {
 		accept(gate({ "src/extra.ts": `${marker}\n${hasDigit}\n` }));
@@ -803,6 +828,17 @@ describe("commit", { concurrency: true }, () => {
 			commit({
 				branch: "feat/#1-init",
 				message: "feature: add hat wobble",
+				fileByPath: {},
+			}),
+			/does not follow "<type>\(<scope>\): <subject>"/,
+		);
+	});
+
+	test("refuses a line terminator inside the subject", () => {
+		refuse(
+			commit({
+				branch: "feat/#1-init",
+				message: "feat: add hat\rwobble",
 				fileByPath: {},
 			}),
 			/does not follow "<type>\(<scope>\): <subject>"/,

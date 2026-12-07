@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { hasWhitespace } from "./text.ts";
+import { hasLineTerminator, hasWhitespace } from "./text.ts";
 
 const typeSet = new Set([
 	"feat",
@@ -34,7 +34,7 @@ const isSubject = (text: string): boolean => {
 		(open === -1 || isScope(head.slice(open))) &&
 		summary !== "" &&
 		!hasWhitespace(summary.charAt(0)) &&
-		!summary.includes("\n")
+		!hasLineTerminator(summary)
 	);
 };
 
