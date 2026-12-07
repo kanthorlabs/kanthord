@@ -126,5 +126,13 @@ Every agent report and every pull request description uses this shape, in this o
 
 - The first test for a capability is an E2E test.
 - Write an integration test only for what an E2E test cannot cover.
-- Write a unit test only for the rest.
+- Write a unit test only for what neither of them can cover.
+- A test file lives in `e2e/`. A test file outside `e2e/` is an exception: `checks/e2e-first.json` lists it with its kind and the reason that no E2E test can cover it. A new entry is a level 2 decision. Check: `checks/e2e-first.ts`.
+- An E2E test runs our own programs end to end. It fakes only an external platform, for example GitHub, Slack or Jira. Everything that we control is the real one, for example the database and the file system. Check: `checks/e2e-boundary.ts` refuses, inside `e2e/`, an import from outside `e2e/` and `mock` of `node:test`. Gap: no check decides whether a faked thing is external.
 - Verify every schema and every parameter with zod.
+
+## 13. Happy case first, then the edge cases
+
+- The first test of a suite is its happy case. A suite has one happy case. Check: `checks/happy-case-first.ts`.
+- Every other test covers an edge case that the product must handle, and its title says so. Check: `checks/happy-case-first.ts` for the title. Gap: no check decides whether the product must handle the case.
+- Related edge cases share one test and one setup. A test is never declared in a loop: the loop over the cases goes inside the test. Check: `checks/happy-case-first.ts` for the loop. Gap: no check decides whether two cases are related.
