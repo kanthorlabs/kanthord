@@ -52,7 +52,7 @@ Out of scope:
 | R22 | An execution holds no copy of the command list. The task is the state of what to do, and the execution is the result at run time. |
 | R23 | Every section of a record always appears. An empty section means no value, and it is `NULL` in the database. An empty `## Error` means no error. |
 | R24 | A task does not hold the same command twice. The schema of the task refuses it. |
-| R25 | A task directory allows several executions of its task. |
+| R25 | A task directory allows several executions of its task. `output/` is flat: every execution record and every evidence record sits side by side, linked by id. |
 | R15 | A repository binding is one string: the Git address, then `#`, then the position. For example `git@github.com:user/repo.git#main`, `git@github.com:user/repo.git#v1.0.0`, `git@github.com:user/repo.git#abc123`. |
 
 ## The task directory
