@@ -344,7 +344,7 @@ describe("validate an execution", { concurrency: true }, () => {
 				const id = idOf(evidencePathOf(directory, 2));
 				editExecution(`  - ${id}\n`, "")(directory);
 			}),
-			/The execution does not list this evidence/,
+			/The execution execution_.* does not list this evidence/,
 		);
 	});
 
@@ -359,7 +359,7 @@ describe("validate an execution", { concurrency: true }, () => {
 					to: `execution_id: ${otherId(id)}`,
 				});
 			}),
-			/execution_id: The id is not the id of the execution/,
+			/execution_id: The id is not the id of an execution of the directory/,
 		);
 	});
 
@@ -437,7 +437,7 @@ describe("validate an execution", { concurrency: true }, () => {
 			validateAfter("completed", (directory) => {
 				rmSync(join(directory, pathOf(directory, "output/execution_")));
 			}),
-			/output: The directory holds an evidence record and no execution record/,
+			/execution_id: The id is not the id of an execution of the directory/,
 		);
 	});
 
@@ -447,6 +447,67 @@ describe("validate an execution", { concurrency: true }, () => {
 				writeFileSync(join(directory, "output", "note.txt"), "text");
 			}),
 			/output\/note.txt: The file is not an execution record/,
+		);
+	});
+});
+
+describe("validate several executions", { concurrency: true }, () => {
+	test("accepts two executions and takes the outcome of the last one", () => {
+		const result = validateAfter("retried", keep);
+		accept(result);
+		assert.match(
+			result.output,
+			/execution_\w+: blocked\nexecution_\w+: completed\nOutcome: completed/,
+		);
+	});
+
+	test("refuses two executions that run", () => {
+		refuse(
+			validateAfter("retried", (directory) => {
+				const pathList = pathListOf(directory, "output/execution_");
+				edit({
+					directory,
+					path: pathList[0] ?? "",
+					from: "ended_at: 1765095240000\n",
+					to: "",
+				});
+				edit({
+					directory,
+					path: pathList[1] ?? "",
+					from: "ended_at: 1765098600000\n",
+					to: "",
+				});
+			}),
+			/At most one execution runs at a time/,
+		);
+	});
+
+	test("has no outcome while the last execution runs", () => {
+		const result = validateAfter("retried", (directory) => {
+			const path = pathListOf(directory, "output/execution_")[1] ?? "";
+			edit({ directory, path, from: "ended_at: 1765098600000\n", to: "" });
+		});
+		accept(result);
+		assert.match(
+			result.output,
+			/execution_\w+: blocked\nexecution_\w+: running/,
+		);
+		assert.doesNotMatch(result.output, /Outcome/);
+	});
+
+	test("refuses an evidence that two executions list", () => {
+		refuse(
+			validateAfter("retried", (directory) => {
+				const pathList = pathListOf(directory, "output/execution_");
+				const id = idOf(pathOf(directory, "output/evidence_"));
+				edit({
+					directory,
+					path: pathList[1] ?? "",
+					from: "evidence:\n",
+					to: `evidence:\n  - ${id}\n`,
+				});
+			}),
+			/evidence: The evidence evidence_\w+ belongs to another execution/,
 		);
 	});
 });

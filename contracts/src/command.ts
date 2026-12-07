@@ -32,6 +32,11 @@ const validate = (directory: string): number => {
 		return 1;
 	}
 	console.log("The task directory follows the contract.");
+	for (const execution of result.executionOutcomeList) {
+		console.log(
+			`${execution.executionId}: ${execution.outcome === undefined ? "running" : nameOfStatus(execution.outcome)}`,
+		);
+	}
 	if (result.outcome !== undefined) {
 		console.log(`Outcome: ${nameOfStatus(result.outcome)}`);
 	}

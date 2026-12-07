@@ -52,6 +52,7 @@ Out of scope:
 | R22 | An execution holds no copy of the command list. The task is the state of what to do, and the execution is the result at run time. |
 | R23 | Every section of a record always appears. An empty section means no value, and it is `NULL` in the database. An empty `## Error` means no error. |
 | R24 | A task does not hold the same command twice. The schema of the task refuses it. |
+| R25 | A task directory allows several executions of its task. |
 | R15 | A repository binding is one string: the Git address, then `#`, then the position. For example `git@github.com:user/repo.git#main`, `git@github.com:user/repo.git#v1.0.0`, `git@github.com:user/repo.git#abc123`. |
 
 ## The task directory
@@ -61,13 +62,15 @@ Out of scope:
   input/
     task_<ulid>.md           one task record
   output/
-    execution_<ulid>.md      one execution record
+    execution_<ulid>.md      one execution record for each attempt
     evidence_<ulid>.md       one record for each evidence
     file/                    files that an evidence links to
 ```
 
 - The giver writes `input/` before the client starts. The client never writes there. The container mounts it read-only (plan ruling 22).
-- The client writes `output/`. It writes the execution record when the work starts and replaces it when the work ends. The work is over when `ended_at` is set.
+- The client writes `output/`. For each attempt it writes one execution record when the work starts and replaces it when the work ends. An attempt is over when `ended_at` is set.
+- A task directory holds every execution of its task. At most one execution runs at a time. The order of the ids is the order of the attempts.
+- A worker puts the files of an attempt under `file/<execution id>/`, so that two attempts never write the same file.
 
 ## The record file
 
@@ -203,7 +206,7 @@ link: file/session.jsonl
 | Column | Place | Type in the file | Type in SQLite | Rule |
 | ------ | ----- | ---------------- | -------------- | ---- |
 | `id` | frontmatter | string | `TEXT` primary key | `evidence_<ulid>`, equal to the file name |
-| `execution_id` | frontmatter | string | `TEXT` | The id of the execution in `output/` |
+| `execution_id` | frontmatter | string | `TEXT` | The id of an execution in `output/` |
 | `name` | frontmatter | string | `TEXT` | 1 to 200 characters, one line |
 | `link` | frontmatter | string | `TEXT` | Optional. A URL, or a path under `output/file/` of a file that exists |
 | `verification` | frontmatter | map | `TEXT` with JSON | Optional. `command`, `exit_code` and `duration_ms` of one command of the task |
@@ -217,6 +220,7 @@ The package exports one function that computes the outcome, so that the client, 
 - The outcome is `completed` when `ended_at` is set, the `## Error` section is empty, and each command of the task has one verification evidence that passes.
 - The outcome is `blocked` in every other case with `ended_at` set.
 - An execution without `ended_at` has no outcome yet.
+- The outcome of the task is the outcome of its last execution.
 - With an empty verification list, the outcome is `completed` when `ended_at` is set and the `## Error` section is empty.
 
 ## Label and selector
@@ -228,7 +232,7 @@ The package exports one function that computes the outcome, so that the client, 
 
 ## Commands
 
-- `validate <directory>` reads a task directory. It checks `input/` always and `output/` when an execution exists. It prints one line for each fault, with the file and the column, and exits with 1 when it finds a fault. For an ended execution it also prints the outcome.
+- `validate <directory>` reads a task directory. It checks `input/` always and `output/` when an execution exists. It prints one line for each fault, with the file and the column, and exits with 1 when it finds a fault. It also prints one line for each execution with its outcome, and the outcome of the task.
 - `new task <directory>` writes `input/task_<ulid>.md` with a new id and empty sections, so that a human or an agent does not write a ULID by hand.
 
 ## Tests, written first
@@ -250,7 +254,10 @@ The package exports one function that computes the outcome, so that the client, 
 | 10 | Two task records in `input/` | refused |
 | 11 | An execution whose `task_id` is not the task of `input/` | refused |
 | 12 | An execution that lists an evidence id with no record in `output/`, or an evidence record that the execution does not list | refused |
-| 13 | An evidence whose `execution_id` is not the execution of `output/` | refused |
+| 13 | An evidence whose `execution_id` is not an execution of `output/` | refused |
+| 13a | Two executions without `ended_at` | refused |
+| 13b | An evidence that two executions list | refused |
+| 13c | Two ended executions, the first `blocked` and the last `completed` | accepted, outcome `completed` |
 | 14 | A verification evidence whose command is not a command of the task | refused |
 | 15 | An evidence with no link and an empty content | refused |
 | 16 | An evidence link to a file that does not exist, or to a path outside `output/file/` | refused |

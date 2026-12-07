@@ -6,8 +6,14 @@ import { type Outcome, outcomeOf } from "./outcome.ts";
 import { type RecordDefinition, readRecord } from "./record.ts";
 import { type Task, taskDefinition } from "./task.ts";
 
+export interface ExecutionOutcome {
+	executionId: string;
+	outcome: Outcome | undefined;
+}
+
 export interface DirectoryResult {
 	faultList: string[];
+	executionOutcomeList: ExecutionOutcome[];
 	outcome: Outcome | undefined;
 }
 
@@ -31,8 +37,13 @@ interface OutputParams {
 interface EvidenceParams {
 	directory: string;
 	task: Task | undefined;
-	execution: Execution | undefined;
+	executionList: Execution[];
 	faultList: string[];
+}
+
+interface Output {
+	executionOutcomeList: ExecutionOutcome[];
+	outcome: Outcome | undefined;
 }
 
 const urlPattern = /^[a-z][a-z0-9+.-]*:\/\//i;
@@ -108,11 +119,13 @@ const readEvidenceList = (params: EvidenceParams): Evidence[] => {
 		isRecordOf("evidence", name),
 	);
 	const idList = nameList.map((name) => name.slice(0, -3));
-	for (const id of params.execution?.evidence ?? []) {
-		if (!idList.includes(id)) {
-			params.faultList.push(
-				`output/${params.execution?.id}.md: evidence: The evidence ${id} has no record.`,
-			);
+	for (const execution of params.executionList) {
+		for (const id of execution.evidence) {
+			if (!idList.includes(id)) {
+				params.faultList.push(
+					`output/${execution.id}.md: evidence: The evidence ${id} has no record.`,
+				);
+			}
 		}
 	}
 	const evidenceList: Evidence[] = [];
@@ -128,18 +141,24 @@ const readEvidenceList = (params: EvidenceParams): Evidence[] => {
 			continue;
 		}
 		evidenceList.push(evidence);
-		if (params.execution === undefined) {
-			continue;
-		}
-		if (evidence.execution_id !== params.execution.id) {
+		const execution = params.executionList.find(
+			(candidate) => candidate.id === evidence.execution_id,
+		);
+		if (execution === undefined) {
 			params.faultList.push(
-				`${path}: execution_id: The id is not the id of the execution.`,
+				`${path}: execution_id: The id is not the id of an execution of the directory.`,
+			);
+		} else if (!execution.evidence.includes(evidence.id)) {
+			params.faultList.push(
+				`${path}: The execution ${execution.id} does not list this evidence.`,
 			);
 		}
-		if (!params.execution.evidence.includes(evidence.id)) {
-			params.faultList.push(
-				`${path}: The execution does not list this evidence.`,
-			);
+		for (const other of params.executionList) {
+			if (other !== execution && other.evidence.includes(evidence.id)) {
+				params.faultList.push(
+					`output/${other.id}.md: evidence: The evidence ${evidence.id} belongs to another execution.`,
+				);
+			}
 		}
 		const command = evidence.verification?.command;
 		if (
@@ -156,12 +175,41 @@ const readEvidenceList = (params: EvidenceParams): Evidence[] => {
 	return evidenceList;
 };
 
-const readOutput = (params: OutputParams): Outcome | undefined => {
-	const nameList = nameListOf(join(params.directory, "output"));
-	const executionNameList = nameList.filter((name) =>
-		isRecordOf("execution", name),
+const readExecutionList = (params: OutputParams): Execution[] => {
+	const executionList: Execution[] = [];
+	for (const name of nameListOf(join(params.directory, "output"))) {
+		if (!isRecordOf("execution", name)) {
+			continue;
+		}
+		const execution = readRecordFile({
+			definition: executionDefinition,
+			directory: params.directory,
+			path: `output/${name}`,
+			faultList: params.faultList,
+		});
+		if (execution === undefined) {
+			continue;
+		}
+		executionList.push(execution);
+		if (params.task !== undefined && execution.task_id !== params.task.id) {
+			params.faultList.push(
+				`output/${name}: task_id: The id is not the id of the task.`,
+			);
+		}
+	}
+	const runningList = executionList.filter(
+		(execution) => execution.ended_at === undefined,
 	);
-	for (const name of nameList) {
+	if (runningList.length > 1) {
+		params.faultList.push(
+			`output: ${runningList.length} executions have no ended_at. At most one execution runs at a time.`,
+		);
+	}
+	return executionList;
+};
+
+const readOutput = (params: OutputParams): Output => {
+	for (const name of nameListOf(join(params.directory, "output"))) {
 		const isKnown =
 			name === "file" ||
 			isRecordOf("execution", name) ||
@@ -172,49 +220,31 @@ const readOutput = (params: OutputParams): Outcome | undefined => {
 			);
 		}
 	}
-	if (executionNameList.length > 1) {
-		params.faultList.push(
-			`output: The directory holds ${executionNameList.length} execution records. It holds at most one.`,
-		);
-		return undefined;
-	}
-	const execution =
-		executionNameList.length === 1
-			? readRecordFile({
-					definition: executionDefinition,
-					directory: params.directory,
-					path: `output/${executionNameList[0]}`,
-					faultList: params.faultList,
-				})
-			: undefined;
-	if (
-		execution !== undefined &&
-		params.task !== undefined &&
-		execution.task_id !== params.task.id
-	) {
-		params.faultList.push(
-			`output/${execution.id}.md: task_id: The id is not the id of the task.`,
-		);
-	}
+	const executionList = readExecutionList(params);
 	const evidenceList = readEvidenceList({
 		directory: params.directory,
 		task: params.task,
-		execution,
+		executionList,
 		faultList: params.faultList,
 	});
-	if (executionNameList.length === 0 && evidenceList.length > 0) {
-		params.faultList.push(
-			"output: The directory holds an evidence record and no execution record.",
-		);
+	const task = params.task;
+	if (params.faultList.length > 0 || task === undefined) {
+		return { executionOutcomeList: [], outcome: undefined };
 	}
-	if (
-		params.faultList.length > 0 ||
-		params.task === undefined ||
-		execution === undefined
-	) {
-		return undefined;
-	}
-	return outcomeOf({ task: params.task, execution, evidenceList });
+	const executionOutcomeList = executionList.map((execution) => ({
+		executionId: execution.id,
+		outcome: outcomeOf({
+			task,
+			execution,
+			evidenceList: evidenceList.filter(
+				(evidence) => evidence.execution_id === execution.id,
+			),
+		}),
+	}));
+	return {
+		executionOutcomeList,
+		outcome: executionOutcomeList.at(-1)?.outcome,
+	};
 };
 
 export const readDirectory = (directory: string): DirectoryResult => {
@@ -222,10 +252,11 @@ export const readDirectory = (directory: string): DirectoryResult => {
 	if (!existsSync(join(directory, "input"))) {
 		return {
 			faultList: ["input: The directory is missing."],
+			executionOutcomeList: [],
 			outcome: undefined,
 		};
 	}
 	const task = readTask(directory, faultList);
-	const outcome = readOutput({ directory, task, faultList });
-	return { faultList, outcome };
+	const output = readOutput({ directory, task, faultList });
+	return { faultList, ...output };
 };
