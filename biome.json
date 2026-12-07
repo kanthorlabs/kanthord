@@ -3,5 +3,10 @@
 	"files": {
 		"includes": ["**", "!.dev", "!**/*.md"]
 	},
-	"plugins": ["./checks/no-comments.ts"]
+	"plugins": [
+		"./checks/no-comments.ts",
+		"./checks/singular-name.ts",
+		"./checks/parameter-list.ts",
+		"./checks/no-inline-object-type.ts"
+	]
 }
