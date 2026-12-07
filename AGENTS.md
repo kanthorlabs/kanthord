@@ -136,3 +136,7 @@ Every agent report and every pull request description uses this shape, in this o
 - The first test of a suite is its happy case. A suite has one happy case. Check: `checks/happy-case-first.ts`.
 - Every other test covers an edge case that the product must handle, and its title says so. Check: `checks/happy-case-first.ts` for the title. Gap: no check decides whether the product must handle the case.
 - Related edge cases share one test and one setup. A test is never declared in a loop: the loop over the cases goes inside the test. Check: `checks/happy-case-first.ts` for the loop. Gap: no check decides whether two cases are related.
+
+## 14. Linear branches
+
+- Branches are linear: no `else`, no branch inside a branch, no function inside a function unless a call receives it. Check: `checks/linear-branch.ts`.
