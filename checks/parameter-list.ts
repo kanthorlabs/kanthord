@@ -24,33 +24,37 @@ const typeNameOf = (parameter: AnyJsAstNode): string | undefined => {
 		: undefined;
 };
 
+const isCallbackArgument = (node: AnyJsAstNode): boolean =>
+	node.parent?.parent?.kind === "JS_CALL_ARGUMENT_LIST";
+
 export const parameterList = defineRule({
 	query: ast("JS_PARAMETERS", "JS_CONSTRUCTOR_PARAMETERS"),
 	run(node) {
-		const parameterList = (
+		const itemList = (
 			node.kind === "JS_PARAMETERS" ? node.items : node.parameters
 		).filter((parameter) => parameter.kind !== "TS_THIS_PARAMETER");
+		const libraryOwned = isCallbackArgument(node);
 
-		if (parameterList.length > 3) {
+		if (!libraryOwned && itemList.length > 3) {
 			registerDiagnostic(
 				node,
 				"error",
 				"A parameter list holds at most three parameters. Move the others into `params`.",
 			);
 		}
-		const third = parameterList[2];
-		if (third !== undefined && nameOf(third) !== paramsName) {
+		const third = itemList[2];
+		if (!libraryOwned && third !== undefined && nameOf(third) !== paramsName) {
 			registerDiagnostic(
 				third,
 				"error",
 				"The third parameter is named `params`.",
 			);
 		}
-		for (const [position, parameter] of parameterList.entries()) {
+		for (const [position, parameter] of itemList.entries()) {
 			if (nameOf(parameter) !== paramsName) {
 				continue;
 			}
-			if (position !== parameterList.length - 1) {
+			if (position !== itemList.length - 1) {
 				registerDiagnostic(
 					parameter,
 					"error",

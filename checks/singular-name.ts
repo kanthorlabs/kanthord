@@ -8,28 +8,24 @@ import {
 const exceptionWordSet = new Set(["bindings", "externals", "params"]);
 
 const singularWordSet = new Set([
-	"access",
-	"address",
 	"alias",
 	"as",
-	"class",
-	"css",
+	"atlas",
+	"canvas",
 	"fs",
 	"has",
 	"https",
-	"is",
 	"js",
-	"less",
+	"lens",
 	"ms",
+	"news",
 	"os",
-	"previous",
-	"process",
-	"progress",
-	"status",
-	"success",
-	"this",
+	"series",
+	"species",
 	"ts",
 ]);
+
+const singularEnding = /(ss|us|is)$/;
 
 const irregularPluralWordSet = new Set([
 	"children",
@@ -46,7 +42,14 @@ const irregularPluralWordSet = new Set([
 	"women",
 ]);
 
-const schemaCallee = /^z\.(object|strictObject|looseObject)$/;
+const schemaMethodSet = new Set([
+	"object",
+	"strictObject",
+	"looseObject",
+	"interface",
+	"extend",
+	"safeExtend",
+]);
 
 const wordListOf = (name: string): string[] =>
 	name
@@ -59,13 +62,19 @@ const wordListOf = (name: string): string[] =>
 const isPlural = (word: string): boolean =>
 	!exceptionWordSet.has(word) &&
 	(irregularPluralWordSet.has(word) ||
-		(word.endsWith("s") && !singularWordSet.has(word)));
+		(word.endsWith("s") &&
+			!singularEnding.test(word) &&
+			!singularWordSet.has(word)));
 
 const isSchemaKey = (member: AnyJsAstNode): boolean => {
 	const call = member.parent?.parent?.parent?.parent?.parent;
+	if (call?.kind !== "JS_CALL_EXPRESSION") {
+		return false;
+	}
+	const callee = call.callee;
 	return (
-		call?.kind === "JS_CALL_EXPRESSION" &&
-		schemaCallee.test(call.callee?.text.trim() ?? "")
+		callee?.kind === "JS_STATIC_MEMBER_EXPRESSION" &&
+		schemaMethodSet.has(callee.member?.text.trim() ?? "")
 	);
 };
 
@@ -93,6 +102,7 @@ export const singularName = defineRule({
 		"TS_IDENTIFIER_BINDING",
 		"TS_TYPE_PARAMETER_NAME",
 		"JS_LITERAL_MEMBER_NAME",
+		"JS_PRIVATE_CLASS_MEMBER_NAME",
 	),
 	run(node) {
 		if (!isDeclaredHere(node)) {

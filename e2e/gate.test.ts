@@ -54,7 +54,11 @@ const passingTest = [
 ].join("\n");
 const sumParams = "export interface SumParams {\n\textra: number;\n}\n";
 
-const { NODE_TEST_CONTEXT: _, ...environment } = process.env;
+const environment = Object.fromEntries(
+	Object.entries(process.env).filter(
+		([key]) => key !== "NODE_TEST_CONTEXT" && !key.startsWith("GIT_"),
+	),
+);
 
 const run = (params: RunParams): Run => {
 	const result = spawnSync(params.command, params.argumentList, {
@@ -321,6 +325,74 @@ describe("singular name", { concurrency: true }, () => {
 			}),
 		);
 	});
+
+	test("refuses a plural key of a schema that the formatter breaks across lines", () => {
+		refuse(
+			gate({
+				"src/extra.ts": [
+					'import { z } from "zod";',
+					"",
+					"export const Task = z",
+					"\t.strictObject({",
+					"\t\tlabels: z.string(),",
+					"\t\totherFieldWithAVeryLongNameToForceWrap: z.string(),",
+					"\t})",
+					"\t.describe(",
+					'\t\t"a very long description that forces the chain to break across lines",',
+					"\t);",
+					"",
+				].join("\n"),
+			}),
+			/The name "labels" holds the plural word "labels"/,
+		);
+	});
+
+	test("refuses a plural key of an extended schema", () => {
+		refuse(
+			gate({
+				"src/extra.ts": [
+					'import { z } from "zod";',
+					"",
+					"export const Base = z.strictObject({ name: z.string() });",
+					"export const Task = Base.extend({ labels: z.string() });",
+					"",
+				].join("\n"),
+			}),
+			/The name "labels" holds the plural word "labels"/,
+		);
+	});
+
+	test("refuses a plural private field", () => {
+		refuse(
+			gate({
+				"src/extra.ts": [
+					"export class Box {",
+					"\t#items: number[] = [];",
+					"",
+					"\tsize(): number {",
+					"\t\treturn this.#items.length;",
+					"\t}",
+					"}",
+					"",
+				].join("\n"),
+			}),
+			/The name "#items" holds the plural word "items"/,
+		);
+	});
+
+	test("accepts a singular word that ends with ss, us or is", () => {
+		accept(
+			gate({
+				"src/extra.ts": [
+					"export const glass = 1;",
+					"export const bonus = 2;",
+					"export const analysis = 3;",
+					"export const series = 4;",
+					"",
+				].join("\n"),
+			}),
+		);
+	});
 });
 
 describe("parameter list", { concurrency: true }, () => {
@@ -406,6 +478,44 @@ describe("parameter list", { concurrency: true }, () => {
 			/A parameter list holds at most three parameters/,
 		);
 	});
+
+	test("accepts a library callback with three parameters", () => {
+		accept(
+			gate({
+				"src/extra.ts": [
+					"export const total = [1, 2].reduce(",
+					"\t(sum, value, index) => sum + value + index,",
+					"\t0,",
+					");",
+					"",
+				].join("\n"),
+			}),
+		);
+	});
+
+	test("refuses a function type with four parameters", () => {
+		refuse(
+			gate({
+				"src/extra.ts":
+					"export type Handler = (a: number, b: number, c: number, d: number) => void;\n",
+			}),
+			/A parameter list holds at most three parameters/,
+		);
+	});
+
+	test("refuses params with a wrapped Params type", () => {
+		refuse(
+			gate({
+				"src/extra.ts": [
+					sumParams,
+					"export const sum = (params: Partial<SumParams>): number =>",
+					"\tparams.extra ?? 0;",
+					"",
+				].join("\n"),
+			}),
+			/The parameter `params` has a named type that ends with `Params`/,
+		);
+	});
 });
 
 describe("inline object type", { concurrency: true }, () => {
@@ -437,6 +547,15 @@ describe("inline object type", { concurrency: true }, () => {
 					"export const width = (box: Box): number => box.width;",
 					"",
 				].join("\n"),
+			}),
+		);
+	});
+
+	test("accepts a mapped type", () => {
+		accept(
+			gate({
+				"src/extra.ts":
+					'export type Flag = { [Key in "on" | "off"]: boolean };\n',
 			}),
 		);
 	});
