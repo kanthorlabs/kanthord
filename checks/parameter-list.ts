@@ -4,6 +4,7 @@ import {
 	defineRule,
 	registerDiagnostic,
 } from "@biomejs/runtime/plugin";
+import { isPassedToCall } from "./call-argument.ts";
 
 const paramsName = "params";
 const paramsTypeSuffix = "Params";
@@ -24,26 +25,25 @@ const typeNameOf = (parameter: AnyJsAstNode): string | undefined => {
 		: undefined;
 };
 
-const argumentPartKindSet = new Set([
-	"JS_ARROW_FUNCTION_EXPRESSION",
-	"JS_FUNCTION_EXPRESSION",
-	"JS_METHOD_OBJECT_MEMBER",
-	"JS_PROPERTY_OBJECT_MEMBER",
-	"JS_OBJECT_MEMBER_LIST",
-	"JS_OBJECT_EXPRESSION",
-	"JS_ARRAY_ELEMENT_LIST",
-	"JS_ARRAY_EXPRESSION",
-	"JS_PARENTHESIZED_EXPRESSION",
-	"JS_CONDITIONAL_EXPRESSION",
-	"TS_AS_EXPRESSION",
-	"TS_SATISFIES_EXPRESSION",
-	"TS_NON_NULL_ASSERTION_EXPRESSION",
-]);
-
-const isPassedToCall = (node: AnyJsAstNode | undefined): boolean =>
-	node !== undefined &&
-	(node.kind === "JS_CALL_ARGUMENT_LIST" ||
-		(argumentPartKindSet.has(node.kind) && isPassedToCall(node.parent)));
+const checkParams = (parameter: AnyJsAstNode, isLast: boolean): void => {
+	if (nameOf(parameter) !== paramsName) {
+		return;
+	}
+	if (!isLast) {
+		registerDiagnostic(
+			parameter,
+			"error",
+			"The parameter `params` is the last parameter.",
+		);
+	}
+	if (!typeNameOf(parameter)?.endsWith(paramsTypeSuffix)) {
+		registerDiagnostic(
+			parameter,
+			"error",
+			"The parameter `params` has a named type that ends with `Params`, for example `FooParams`.",
+		);
+	}
+};
 
 export const parameterList = defineRule({
 	query: ast("JS_PARAMETERS", "JS_CONSTRUCTOR_PARAMETERS"),
@@ -71,23 +71,7 @@ export const parameterList = defineRule({
 			);
 		}
 		for (const [position, parameter] of itemList.entries()) {
-			if (nameOf(parameter) !== paramsName) {
-				continue;
-			}
-			if (position !== itemList.length - 1) {
-				registerDiagnostic(
-					parameter,
-					"error",
-					"The parameter `params` is the last parameter.",
-				);
-			}
-			if (!typeNameOf(parameter)?.endsWith(paramsTypeSuffix)) {
-				registerDiagnostic(
-					parameter,
-					"error",
-					"The parameter `params` has a named type that ends with `Params`, for example `FooParams`.",
-				);
-			}
+			checkParams(parameter, position === itemList.length - 1);
 		}
 	},
 });

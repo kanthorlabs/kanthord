@@ -3,6 +3,13 @@
 	"files": {
 		"includes": ["**", "!.dev", "!**/*.md"]
 	},
+	"linter": {
+		"rules": {
+			"style": {
+				"noNestedTernary": "error"
+			}
+		}
+	},
 	"plugins": [
 		"./checks/no-comments.ts",
 		"./checks/singular-name.ts",
@@ -10,6 +17,7 @@
 		"./checks/no-inline-object-type.ts",
 		"./checks/no-regex.ts",
 		"./checks/happy-case-first.ts",
+		"./checks/linear-branch.ts",
 		{ "path": "./checks/e2e-boundary.ts", "includes": ["e2e/**"] }
 	]
 }

@@ -73,6 +73,11 @@ const placeReason =
 	"A test is declared at the top level of a file or of a `describe`";
 const importReason = "An E2E test imports nothing from outside `e2e/`";
 const mockReason = "An E2E test does not use `mock` of `node:test`";
+const elseReason = "An `else` is forbidden";
+const nestedBranchReason = "A branch sits inside no other branch";
+const nestedFunctionReason =
+	"A function is declared at the top level of a file";
+const nestedTernaryReason = "noNestedTernary";
 const subjectReason = /does not follow "<type>\(<scope>\): <subject>"/;
 const branchReason = /does not follow "<type>\/#<issueNumber>-<alias>"/;
 
@@ -117,6 +122,68 @@ const sumParams = "export interface SumParams {\n\textra: number;\n}\n";
 const marker = "// allow-regex: the standard defines this pattern";
 const hasDigit =
 	"export const hasDigit = (text: string): boolean => /[0-9]/.test(text);";
+
+const digitOf = (construction: string): string =>
+	`export const digit = ${construction};\n`;
+
+const dynamicOf = (specifier: string, ...lineList: string[]): string =>
+	testSourceOf(
+		...lineList,
+		'test("happy case: the answer is 42", async () => {',
+		`\tconst { answer } = await import(${specifier});`,
+		"\tassert.equal(answer, 42);",
+		"});",
+	);
+
+const readOf = (source: string): string =>
+	`\tconst read = ${source}.fn(() => 42);`;
+
+const mockTestOf = (name: string, read: string | string[]): string =>
+	lineListOf(
+		assertImport,
+		`import { ${name} } from "node:test";`,
+		"",
+		'test("happy case: the answer is 42", (context) => {',
+		...(typeof read === "string" ? [readOf(read)] : read),
+		"\tassert.equal(read(), 42, context.name);",
+		"});",
+	);
+
+const importOf = (clause: string): string[] => [
+	assertImport,
+	`import ${clause} from "node:test";`,
+	"",
+];
+
+const valueListFunctionOf = (...lineList: string[]): string =>
+	lineListOf(
+		"export const run = (valueList: number[]): void => {",
+		...indent(lineList),
+		"};",
+	);
+
+const valueFunctionOf = (...lineList: string[]): string =>
+	lineListOf(
+		"export const run = (value: number): number => {",
+		...indent(lineList),
+		"};",
+	);
+
+const boxFunctionOf = (...lineList: string[]): string =>
+	lineListOf(
+		"export const boxOf = (width: number): object => {",
+		"\tclass Box {",
+		...indent(indent(lineList)),
+		"\t}",
+		"\treturn new Box();",
+		"};",
+	);
+
+const logIfSeveral = [
+	"if (valueList.length > 1) {",
+	"\tconsole.log(valueList);",
+	"}",
+];
 const proxyHandler = [
 	"\tset(target, params, value, receiver): boolean {",
 	"\t\treturn Reflect.set(target, params, value, receiver);",
@@ -152,17 +219,21 @@ const writeFileByPath = (directory: string, fileByPath: FileByPath): void => {
 	}
 };
 
+const copyGate = (directory: string): void => {
+	for (const file of gateFileList) {
+		cpSync(join(repository, file), join(directory, file), {
+			recursive: true,
+		});
+	}
+};
+
 const withProject = async <Result>(
 	fileByPath: FileByPath,
 	use: (directory: string) => Promise<Result>,
 ): Promise<Result> => {
 	const directory = mkdtempSync(join(tmpdir(), "kanthord-gate-"));
 	try {
-		for (const file of gateFileList) {
-			cpSync(join(repository, file), join(directory, file), {
-				recursive: true,
-			});
-		}
+		copyGate(directory);
 		symlinkSync(
 			join(repository, "node_modules"),
 			join(directory, "node_modules"),
@@ -184,21 +255,23 @@ const gate = (fileByPath: FileByPath): Promise<Run> =>
 		run({ directory, command: "pnpm", argumentList: ["run", "check"] }),
 	);
 
+const git = (directory: string, argumentList: string[]): Promise<Run> =>
+	run({ directory, command: "git", argumentList });
+
 const withRepository = <Result>(
 	use: (commit: Commit) => Promise<Result>,
 ): Promise<Result> =>
 	withProject({ ".gitignore": "node_modules\n" }, async (directory) => {
-		const git = (argumentList: string[]): Promise<Run> =>
-			run({ directory, command: "git", argumentList });
-		await git(["init", "--quiet"]);
-		await git(["config", "user.name", "gate"]);
-		await git(["config", "user.email", "gate@kanthord.test"]);
+		await git(directory, ["init", "--quiet"]);
+		await git(directory, ["config", "user.name", "gate"]);
+		await git(directory, ["config", "user.email", "gate@kanthord.test"]);
 		await run({ directory, command: "pnpm", argumentList: ["exec", "husky"] });
 		return use(async (attempt) => {
 			writeFileByPath(directory, attempt.fileByPath);
-			await git(["symbolic-ref", "HEAD", `refs/heads/${attempt.branch}`]);
-			await git(["add", "--all"]);
-			return git(["commit", "--message", attempt.message]);
+			const head = `refs/heads/${attempt.branch}`;
+			await git(directory, ["symbolic-ref", "HEAD", head]);
+			await git(directory, ["add", "--all"]);
+			return git(directory, ["commit", "--message", attempt.message]);
 		});
 	});
 
@@ -234,7 +307,7 @@ const refusalListOf = (reason: string, sourceByPath: FileByPath): Refusal[] =>
 const refuseEach = async (
 	refusalList: Refusal[],
 	fileByPath: FileByPath = {},
-): Promise<void> => {
+): Promise<Run> => {
 	const result = await gate({
 		...fileByPath,
 		...Object.fromEntries(
@@ -248,6 +321,7 @@ const refuseEach = async (
 		[],
 		result.output,
 	);
+	return result;
 };
 
 describe("gate", { concurrency: true }, () => {
@@ -666,8 +740,6 @@ describe("regular expression", { concurrency: true }, () => {
 	});
 
 	test("edge case: refuses each regular expression without the marker comment", async () => {
-		const digitOf = (construction: string): string =>
-			`export const digit = ${construction};\n`;
 		await refuseEach(
 			refusalListOf(regexReason, {
 				"src/literal.ts": `${hasDigit}\n`,
@@ -818,14 +890,6 @@ describe("E2E boundary", { concurrency: true }, () => {
 	});
 
 	test("edge case: refuses each import from outside e2e", async () => {
-		const dynamicOf = (specifier: string, ...lineList: string[]): string =>
-			testSourceOf(
-				...lineList,
-				'test("happy case: the answer is 42", async () => {',
-				`\tconst { answer } = await import(${specifier});`,
-				"\tassert.equal(answer, 42);",
-				"});",
-			);
 		await refuseEach(
 			refusalListOf(importReason, {
 				"e2e/parent.test.ts": answerTestOf(
@@ -866,18 +930,6 @@ describe("E2E boundary", { concurrency: true }, () => {
 	});
 
 	test("edge case: refuses each use of mock", async () => {
-		const readOf = (source: string): string =>
-			`\tconst read = ${source}.fn(() => 42);`;
-		const mockTestOf = (name: string, read: string | string[]): string =>
-			lineListOf(
-				assertImport,
-				`import { ${name} } from "node:test";`,
-				"",
-				'test("happy case: the answer is 42", (context) => {',
-				...(typeof read === "string" ? [readOf(read)] : read),
-				"\tassert.equal(read(), 42, context.name);",
-				"});",
-			);
 		await refuseEach(
 			refusalListOf(mockReason, {
 				"e2e/named.test.ts": mockTestOf("mock, test", "mock"),
@@ -926,11 +978,6 @@ describe("happy case first", { concurrency: true }, () => {
 	});
 
 	test("edge case: refuses each title and each order that breaks a rule", async () => {
-		const importOf = (clause: string): string[] => [
-			assertImport,
-			`import ${clause} from "node:test";`,
-			"",
-		];
 		await refuseEach([
 			{
 				path: "e2e/no-prefix.test.ts",
@@ -1053,6 +1100,414 @@ describe("happy case first", { concurrency: true }, () => {
 				),
 			}),
 		);
+	});
+});
+
+describe("linear branch", { concurrency: true }, () => {
+	test("happy case: accepts guards that return early, and then the happy case", async () => {
+		accept(
+			await gate({
+				"src/guard.ts": lineListOf(
+					"export const signOf = (value: number): string => {",
+					"\tif (Number.isNaN(value)) {",
+					'\t\tthrow new TypeError("The value is not a number.");',
+					"\t}",
+					"\tif (value < 0) {",
+					'\t\treturn "negative";',
+					"\t}",
+					'\treturn value === 0 ? "zero" : "positive";',
+					"};",
+				),
+				"src/sequence.ts": valueListFunctionOf(
+					...logIfSeveral,
+					"for (const value of valueList) {",
+					"\tconsole.log(value);",
+					"}",
+				),
+				"src/switch.ts": lineListOf(
+					"export const nameOf = (code: number): string => {",
+					"\tswitch (code) {",
+					"\t\tcase 0:",
+					'\t\t\treturn "zero";',
+					"\t\tdefault:",
+					'\t\t\treturn "other";',
+					"\t}",
+					"};",
+				),
+				"src/try.ts": lineListOf(
+					"export const parse = (text: string): unknown => {",
+					"\ttry {",
+					"\t\treturn JSON.parse(text);",
+					"\t} catch {",
+					"\t\treturn undefined;",
+					"\t}",
+					"};",
+				),
+			}),
+		);
+	});
+
+	test("edge case: accepts a function that a call receives, and a branch inside it", async () => {
+		accept(
+			await gate({
+				"src/callback.ts": valueListFunctionOf(
+					"for (const value of valueList) {",
+					"\tqueueMicrotask(() => {",
+					"\t\tif (value > 0) {",
+					"\t\t\tconsole.log(value);",
+					"\t\t}",
+					"\t});",
+					"}",
+				),
+				"src/handler.ts": lineListOf(
+					"export const guard = (target: object): object =>",
+					"\tnew Proxy(target, {",
+					"\t\tget(inner, key): unknown {",
+					"\t\t\treturn Reflect.get(inner, key);",
+					"\t\t},",
+					"\t\thas: (inner, key): boolean => Reflect.has(inner, key),",
+					"\t});",
+				),
+				"src/member.ts": lineListOf(
+					"export class Box {",
+					"\twidth = 0;",
+					"",
+					"\tgrow(step: number): number {",
+					"\t\tif (step < 0) {",
+					"\t\t\treturn this.width;",
+					"\t\t}",
+					"\t\tthis.width += step;",
+					"\t\treturn this.width;",
+					"\t}",
+					"}",
+				),
+				"src/accessor.ts": lineListOf(
+					"export const sized = (target: object): object =>",
+					"\tObject.assign(target, {",
+					"\t\tget size(): number {",
+					"\t\t\treturn 1;",
+					"\t\t},",
+					"\t\tset size(value: number) {",
+					"\t\t\tconsole.log(value);",
+					"\t\t},",
+					"\t});",
+				),
+			}),
+		);
+	});
+
+	test("edge case: accepts an if inside each kind of loop", async () => {
+		accept(
+			await gate({
+				"src/if-in-for-of.ts": valueListFunctionOf(
+					"for (const value of valueList) {",
+					"\tif (value > 0) {",
+					"\t\tcontinue;",
+					"\t}",
+					"\tconsole.log(value);",
+					"}",
+				),
+				"src/if-in-for-in.ts": valueListFunctionOf(
+					"for (const key in valueList) {",
+					...indent(logIfSeveral),
+					"\tconsole.log(key);",
+					"}",
+				),
+				"src/if-in-for.ts": valueListFunctionOf(
+					"for (let step = 0; step < 2; step += 1) {",
+					...indent(logIfSeveral),
+					"}",
+				),
+				"src/if-in-while.ts": valueListFunctionOf(
+					"while (valueList.length > 0) {",
+					...indent(logIfSeveral),
+					"\tvalueList.pop();",
+					"}",
+				),
+				"src/if-in-do-while.ts": valueListFunctionOf(
+					"do {",
+					...indent(logIfSeveral),
+					"\tvalueList.pop();",
+					"} while (valueList.length > 0);",
+				),
+			}),
+		);
+	});
+
+	test("edge case: refuses each else, each nested ternary and each branch inside a branch", async () => {
+		const logIfAny = ["if (valueList.length > 0) {", "\tconsole.log(1);"];
+		await refuseEach([
+			{
+				path: "src/else-in-for.ts",
+				source: valueListFunctionOf(
+					"for (const value of valueList) {",
+					"\tif (value > 0) {",
+					"\t\tconsole.log(1);",
+					"\t} else {",
+					"\t\tconsole.log(0);",
+					"\t}",
+					"}",
+				),
+				reason: elseReason,
+			},
+			{
+				path: "src/else.ts",
+				source: valueListFunctionOf(
+					...logIfAny,
+					"} else {",
+					"\tconsole.log(0);",
+					"}",
+				),
+				reason: elseReason,
+			},
+			{
+				path: "src/else-if.ts",
+				source: valueListFunctionOf(
+					...logIfAny,
+					"} else if (valueList.length > 1) {",
+					"\tconsole.log(2);",
+					"}",
+				),
+				reason: elseReason,
+			},
+			{
+				path: "src/ternary.ts",
+				source: lineListOf(
+					"export const signOf = (value: number): string =>",
+					'\tvalue < 0 ? "negative" : value === 0 ? "zero" : "positive";',
+				),
+				reason: nestedTernaryReason,
+			},
+			...refusalListOf(nestedBranchReason, {
+				"src/if-in-if.ts": valueListFunctionOf(
+					"if (valueList.length > 0) {",
+					...indent(logIfSeveral),
+					"}",
+				),
+				"src/if-in-if-in-for.ts": valueListFunctionOf(
+					"for (const value of valueList) {",
+					"\tif (value > 0) {",
+					...indent(indent(logIfSeveral)),
+					"\t}",
+					"}",
+				),
+				"src/switch-in-for.ts": valueListFunctionOf(
+					"for (const value of valueList) {",
+					"\tswitch (value) {",
+					"\t\tcase 0:",
+					"\t\t\tbreak;",
+					"\t\tdefault:",
+					"\t\t\tconsole.log(value);",
+					"\t}",
+					"}",
+				),
+				"src/try-in-for.ts": valueListFunctionOf(
+					"for (const value of valueList) {",
+					"\ttry {",
+					"\t\tconsole.log(value);",
+					"\t} catch {",
+					"\t\tvalueList.pop();",
+					"\t}",
+					"}",
+				),
+				"src/for-of-in-if.ts": valueListFunctionOf(
+					"if (valueList.length > 1) {",
+					"\tfor (const value of valueList) {",
+					"\t\tconsole.log(value);",
+					"\t}",
+					"}",
+				),
+				"src/for-in-in-if.ts": valueListFunctionOf(
+					"if (valueList.length > 1) {",
+					"\tfor (const key in valueList) {",
+					"\t\tconsole.log(key);",
+					"\t}",
+					"}",
+				),
+				"src/for-in-if.ts": valueListFunctionOf(
+					"if (valueList.length > 1) {",
+					"\tfor (let step = 0; step < 2; step += 1) {",
+					"\t\tconsole.log(step);",
+					"\t}",
+					"}",
+				),
+				"src/while-in-if.ts": valueListFunctionOf(
+					"if (valueList.length > 1) {",
+					"\twhile (valueList.length > 0) {",
+					"\t\tvalueList.pop();",
+					"\t}",
+					"}",
+				),
+				"src/do-while-in-if.ts": valueListFunctionOf(
+					"if (valueList.length > 1) {",
+					"\tdo {",
+					"\t\tvalueList.pop();",
+					"\t} while (valueList.length > 0);",
+					"}",
+				),
+				"src/for-in-for.ts": valueListFunctionOf(
+					"for (const value of valueList) {",
+					"\tfor (const other of valueList) {",
+					"\t\tconsole.log(value + other);",
+					"\t}",
+					"}",
+				),
+				"src/if-in-switch.ts": valueListFunctionOf(
+					"switch (valueList.length) {",
+					"\tcase 0:",
+					"\t\tbreak;",
+					"\tdefault:",
+					...indent(indent(logIfSeveral)),
+					"}",
+				),
+				"src/switch-in-if.ts": valueListFunctionOf(
+					"if (valueList.length > 1) {",
+					"\tswitch (valueList.length) {",
+					"\t\tcase 2:",
+					"\t\t\tbreak;",
+					"\t\tdefault:",
+					"\t\t\tconsole.log(valueList);",
+					"\t}",
+					"}",
+				),
+				"src/if-in-try.ts": valueListFunctionOf(
+					"try {",
+					...indent(logIfSeveral),
+					"} finally {",
+					"\tvalueList.pop();",
+					"}",
+				),
+				"src/if-in-catch.ts": valueListFunctionOf(
+					"try {",
+					"\tvalueList.pop();",
+					"} catch {",
+					...indent(logIfSeveral),
+					"}",
+				),
+				"src/try-in-if.ts": valueListFunctionOf(
+					"if (valueList.length > 1) {",
+					"\ttry {",
+					"\t\tvalueList.pop();",
+					"\t} catch {",
+					"\t\tconsole.log(valueList);",
+					"\t}",
+					"}",
+				),
+			}),
+		]);
+	});
+
+	test("edge case: refuses each function inside a function that no call receives", async () => {
+		const result = await refuseEach(
+			refusalListOf(nestedFunctionReason, {
+				"src/declaration.ts": valueFunctionOf(
+					"function double(input: number): number {",
+					"\treturn input * 2;",
+					"}",
+					"return double(value);",
+				),
+				"src/arrow.ts": valueFunctionOf(
+					"const double = (input: number): number => input * 2;",
+					"return double(value);",
+				),
+				"src/method.ts": valueFunctionOf(
+					"const handler = {",
+					"\tdouble(): number {",
+					"\t\treturn value * 2;",
+					"\t},",
+					"};",
+					"return handler.double();",
+				),
+				"src/returned.ts": lineListOf(
+					"export const adderOf = (step: number): ((value: number) => number) => {",
+					"\treturn (value) => value + step;",
+					"};",
+				),
+				"src/in-callback.ts": lineListOf(
+					"export const doubleList = [1].map((value) => {",
+					"\tconst double = (input: number): number => input * 2;",
+					"\treturn double(value);",
+					"});",
+				),
+				"e2e/extra.test.ts": testSourceOf(
+					'test("happy case: two is twice one", () => {',
+					"\tconst double = (input: number): number => input * 2;",
+					"\tassert.equal(double(1), 2);",
+					"});",
+				),
+				"src/function-expression.ts": lineListOf(
+					"export const run = (value: number): number[] => {",
+					"\tconst count = function* (): Generator<number> {",
+					"\t\tyield value;",
+					"\t};",
+					"\treturn [...count()];",
+					"};",
+				),
+				"src/default.ts": lineListOf(
+					"export default function (value: number): number {",
+					"\tconst double = (input: number): number => input * 2;",
+					"\treturn double(value);",
+					"}",
+				),
+				"src/getter.ts": valueFunctionOf(
+					"const holder = {",
+					"\tget double(): number {",
+					"\t\treturn value * 2;",
+					"\t},",
+					"};",
+					"return holder.double;",
+				),
+				"src/setter.ts": valueFunctionOf(
+					"const holder = {",
+					"\ttotal: 0,",
+					"\tset step(input: number) {",
+					"\t\tthis.total += input;",
+					"\t},",
+					"};",
+					"holder.step = value;",
+					"return holder.total;",
+				),
+				"src/class-method.ts": boxFunctionOf(
+					"grow(step: number): number {",
+					"\treturn width + step;",
+					"}",
+				),
+				"src/class-constructor.ts": boxFunctionOf(
+					"constructor() {",
+					"\tthis.width = width;",
+					"}",
+					"width: number;",
+				),
+				"src/class-getter.ts": boxFunctionOf(
+					"get double(): number {",
+					"\treturn width * 2;",
+					"}",
+				),
+				"src/class-setter.ts": boxFunctionOf(
+					"set step(value: number) {",
+					"\tthis.total = width + value;",
+					"}",
+					"total = 0;",
+				),
+				"src/class-static-block.ts": boxFunctionOf(
+					"static {",
+					"\tBox.width = width;",
+					"}",
+					"static width = 0;",
+					"height = 0;",
+				),
+			}),
+		);
+		const classMemberPlaceList = [
+			"src/class-method.ts:3:3",
+			"src/class-constructor.ts:3:3",
+			"src/class-getter.ts:3:3",
+			"src/class-setter.ts:3:3",
+			"src/class-static-block.ts:3:3",
+		];
+		for (const place of classMemberPlaceList) {
+			assert.ok(result.output.includes(`${place} plugin`), result.output);
+		}
 	});
 });
 

@@ -39,24 +39,29 @@ const roleByName = new Map<string, Role>([
 const variantNameSet = new Set(["skip", "only", "todo"]);
 const callKindSet = nodeKinds("JS_CALL_EXPRESSION");
 
+const localNameOf = (node: AnyJsAstNode | undefined): string =>
+	node?.kind === "JS_IDENTIFIER_EXPRESSION" ? textOf(node.name) : "";
+
+const importOf = (
+	node: AnyJsAstNode | undefined,
+	importList: RunnerImport[],
+): RunnerImport | undefined =>
+	importList.find(
+		(runnerImport) => runnerImport.localName === localNameOf(node),
+	);
+
 const roleOf = (
 	callee: AnyJsAstNode | undefined,
 	importList: RunnerImport[],
 ): Role | undefined => {
-	const localNameOf = (node: AnyJsAstNode | undefined): string =>
-		node?.kind === "JS_IDENTIFIER_EXPRESSION" ? textOf(node.name) : "";
-	const importOf = (node: AnyJsAstNode | undefined): RunnerImport | undefined =>
-		importList.find(
-			(runnerImport) => runnerImport.localName === localNameOf(node),
-		);
 	if (callee?.kind === "JS_IDENTIFIER_EXPRESSION") {
-		return roleByName.get(importOf(callee)?.name ?? "");
+		return roleByName.get(importOf(callee, importList)?.name ?? "");
 	}
 	if (callee?.kind !== "JS_STATIC_MEMBER_EXPRESSION") {
 		return undefined;
 	}
 	const memberName = textOf(callee.member);
-	if (importOf(callee.object)?.name === namespaceName) {
+	if (importOf(callee.object, importList)?.name === namespaceName) {
 		return roleByName.get(memberName);
 	}
 	const objectRole = roleOf(callee.object, importList);
@@ -105,21 +110,30 @@ const isInFileOrSuite = (
 const hasPrefix = (title: string, prefix: string): boolean =>
 	title.startsWith(prefix) && title.slice(prefix.length).trim() !== "";
 
+const titleMessageOf = (
+	title: string,
+	isFirst: boolean,
+): string | undefined => {
+	const isHappy = hasPrefix(title, happyPrefix);
+	if (!(isHappy || hasPrefix(title, edgePrefix))) {
+		return titleMessage;
+	}
+	if (isFirst && !isHappy) {
+		return firstTestMessage;
+	}
+	return !isFirst && isHappy ? oneHappyCaseMessage : undefined;
+};
+
 const checkTitle = (call: JsCallExpression, suite: Suite): void => {
 	const first = call.arguments?.args[0];
 	const title =
 		first?.kind === "JS_STRING_LITERAL_EXPRESSION"
 			? textOf(first).slice(1, -1)
 			: "";
-	const isHappy = hasPrefix(title, happyPrefix);
-	const isFirst = suite.testCount === 0;
+	const message = titleMessageOf(title, suite.testCount === 0);
 	suite.testCount += 1;
-	if (!(isHappy || hasPrefix(title, edgePrefix))) {
-		registerDiagnostic(first ?? call, "error", titleMessage);
-	} else if (isFirst && !isHappy) {
-		registerDiagnostic(first ?? call, "error", firstTestMessage);
-	} else if (!isFirst && isHappy) {
-		registerDiagnostic(first ?? call, "error", oneHappyCaseMessage);
+	if (message !== undefined) {
+		registerDiagnostic(first ?? call, "error", message);
 	}
 };
 
@@ -145,7 +159,8 @@ export const happyCaseFirst = defineRule({
 				}
 				if (role === "suite") {
 					suiteList.push({ testCount: 0 });
-				} else if (isPlaced) {
+				}
+				if (role === "test" && isPlaced) {
 					checkTitle(call, suite);
 				}
 			},

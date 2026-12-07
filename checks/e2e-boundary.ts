@@ -63,10 +63,11 @@ export const e2eImport = defineRule({
 export const e2eMockImport = defineRule({
 	query: ast("JS_MODULE", "JS_SCRIPT"),
 	run(root) {
-		for (const runnerImport of runnerImportListOf(root)) {
-			if (runnerImport.name === mockName) {
-				registerDiagnostic(runnerImport.node, "error", mockMessage);
-			}
+		const mockImportList = runnerImportListOf(root).filter(
+			(runnerImport) => runnerImport.name === mockName,
+		);
+		for (const mockImport of mockImportList) {
+			registerDiagnostic(mockImport.node, "error", mockMessage);
 		}
 	},
 });

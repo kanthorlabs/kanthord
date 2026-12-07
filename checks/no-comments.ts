@@ -18,10 +18,11 @@ export const noComment = defineRule({
 	query: ast("JS_MODULE", "JS_SCRIPT"),
 	run(root, context) {
 		const isMarkerAllowed = !isTestFile(context.filePath);
-		for (const comment of commentListOf(root)) {
-			if (!(isMarkerAllowed && isRegexMarker(comment))) {
-				registerDiagnostic(comment, "error", "A code comment is forbidden.");
-			}
+		const refusedList = commentListOf(root).filter(
+			(comment) => !(isMarkerAllowed && isRegexMarker(comment)),
+		);
+		for (const comment of refusedList) {
+			registerDiagnostic(comment, "error", "A code comment is forbidden.");
 		}
 	},
 });

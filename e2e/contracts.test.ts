@@ -27,7 +27,14 @@ interface EditParams {
 	to: string;
 }
 
-type Change = (directory: string) => void;
+interface RecordEdit {
+	prefix: string;
+	position: number;
+	from: string;
+	to: string;
+}
+
+type Change = RecordEdit | ((directory: string) => void);
 
 interface Refusal {
 	name: string;
@@ -82,7 +89,7 @@ const withDirectory = async <Result>(
 const validateAfter = (example: string, change: Change): Promise<Run> =>
 	withDirectory((directory) => {
 		cpSync(join(exampleDirectory, example), directory, { recursive: true });
-		change(directory);
+		applyChange(directory, change);
 		return contract(["validate", directory]);
 	});
 
@@ -111,22 +118,40 @@ const edit = (params: EditParams): void => {
 	writeFileSync(file, text.replace(params.from, params.to));
 };
 
-const editTask = (from: string, to: string): Change => {
-	return (directory) =>
-		edit({ directory, path: pathOf(directory, "input/task_"), from, to });
-};
+const editTask = (from: string, to: string): RecordEdit => ({
+	prefix: "input/task_",
+	position: 0,
+	from,
+	to,
+});
 
-const editExecution = (from: string, to: string): Change => {
-	return (directory) =>
-		edit({ directory, path: pathOf(directory, "output/execution_"), from, to });
-};
+const editExecution = (from: string, to: string): RecordEdit => ({
+	prefix: "output/execution_",
+	position: 0,
+	from,
+	to,
+});
 
 const editEvidence = (
 	position: number,
 	change: Omit<EditParams, "directory" | "path">,
-): Change => {
-	return (directory) =>
-		edit({ directory, path: evidencePathOf(directory, position), ...change });
+): RecordEdit => ({ prefix: "output/evidence_", position, ...change });
+
+const editRecord = (directory: string, recordEdit: RecordEdit): void => {
+	const path = pathListOf(directory, recordEdit.prefix)[recordEdit.position];
+	assert.ok(
+		path,
+		`no file starts with ${recordEdit.prefix} at position ${recordEdit.position}`,
+	);
+	edit({ directory, path, from: recordEdit.from, to: recordEdit.to });
+};
+
+const applyChange = (directory: string, change: Change): void => {
+	if (typeof change === "function") {
+		change(directory);
+		return;
+	}
+	editRecord(directory, change);
 };
 
 const otherId = (id: string): string =>
@@ -299,9 +324,9 @@ describe("validate a task", { concurrency: true }, () => {
 			{
 				name: "a section out of order",
 				change: (directory) => {
-					editTask("## Requirement", "## Swap")(directory);
-					editTask("## Criterion", "## Requirement")(directory);
-					editTask("## Swap", "## Criterion")(directory);
+					applyChange(directory, editTask("## Requirement", "## Swap"));
+					applyChange(directory, editTask("## Criterion", "## Requirement"));
+					applyChange(directory, editTask("## Swap", "## Criterion"));
 				},
 				reason: /input\/task_.*: error\.task\.section\.out_of_order/,
 			},
@@ -516,10 +541,13 @@ describe("validate an execution", { concurrency: true }, () => {
 						join(directory, "output", "file", "session.jsonl"),
 						join(directory, "output", "file", "..session.jsonl"),
 					);
-					editEvidence(2, {
-						from: "file/session.jsonl",
-						to: "file/..session.jsonl",
-					})(directory);
+					applyChange(
+						directory,
+						editEvidence(2, {
+							from: "file/session.jsonl",
+							to: "file/..session.jsonl",
+						}),
+					);
 				},
 			},
 			{
@@ -538,7 +566,10 @@ describe("validate an execution", { concurrency: true }, () => {
 				name: "an execution of another task",
 				change: (directory) => {
 					const id = idOf(pathOf(directory, "input/task_"));
-					editExecution(`task_id: ${id}`, `task_id: ${otherId(id)}`)(directory);
+					applyChange(
+						directory,
+						editExecution(`task_id: ${id}`, `task_id: ${otherId(id)}`),
+					);
 				},
 				reason: /output\/execution_.*: error\.execution\.task_id\.mismatch/,
 			},
@@ -587,7 +618,10 @@ describe("validate an execution", { concurrency: true }, () => {
 				name: "an evidence id with no record",
 				change: (directory) => {
 					const id = idOf(pathOf(directory, "output/evidence_"));
-					editExecution(`  - ${id}\n`, `  - ${otherId(id)}\n`)(directory);
+					applyChange(
+						directory,
+						editExecution(`  - ${id}\n`, `  - ${otherId(id)}\n`),
+					);
 				},
 				reason:
 					/output\/execution_.*: error\.execution\.evidence\.missing_record/,
@@ -596,7 +630,7 @@ describe("validate an execution", { concurrency: true }, () => {
 				name: "an evidence that the execution does not list",
 				change: (directory) => {
 					const id = idOf(evidencePathOf(directory, 2));
-					editExecution(`  - ${id}\n`, "")(directory);
+					applyChange(directory, editExecution(`  - ${id}\n`, ""));
 				},
 				reason: /output\/execution_.*: error\.execution\.evidence\.unlisted/,
 			},
@@ -604,7 +638,10 @@ describe("validate an execution", { concurrency: true }, () => {
 				name: "an evidence id that the execution lists twice",
 				change: (directory) => {
 					const id = idOf(pathOf(directory, "output/evidence_"));
-					editExecution(`  - ${id}\n`, `  - ${id}\n  - ${id}\n`)(directory);
+					applyChange(
+						directory,
+						editExecution(`  - ${id}\n`, `  - ${id}\n  - ${id}\n`),
+					);
 				},
 				reason:
 					/output\/execution_.*: error\.execution\.evidence\.duplicated_id/,
@@ -613,10 +650,13 @@ describe("validate an execution", { concurrency: true }, () => {
 				name: "an evidence of another execution",
 				change: (directory) => {
 					const id = idOf(pathOf(directory, "output/execution_"));
-					editEvidence(0, {
-						from: `execution_id: ${id}`,
-						to: `execution_id: ${otherId(id)}`,
-					})(directory);
+					applyChange(
+						directory,
+						editEvidence(0, {
+							from: `execution_id: ${id}`,
+							to: `execution_id: ${otherId(id)}`,
+						}),
+					);
 				},
 				reason: /output\/evidence_.*: error\.evidence\.execution_id\.unknown/,
 			},
@@ -645,7 +685,10 @@ describe("validate an execution", { concurrency: true }, () => {
 					const copy = `output/${copyId}.md`;
 					cpSync(join(directory, path), join(directory, copy));
 					edit({ directory, path: copy, from: id, to: copyId });
-					editExecution("evidence:\n", `evidence:\n  - ${copyId}\n`)(directory);
+					applyChange(
+						directory,
+						editExecution("evidence:\n", `evidence:\n  - ${copyId}\n`),
+					);
 				},
 				reason:
 					/output\/evidence_.*: error\.evidence\.verification\.duplicated_command/,
@@ -807,7 +850,7 @@ describe("outcome", { concurrency: true }, () => {
 					name: "one command has no evidence",
 					change: (directory) => {
 						const path = evidencePathOf(directory, 1);
-						editExecution(`  - ${idOf(path)}\n`, "")(directory);
+						applyChange(directory, editExecution(`  - ${idOf(path)}\n`, ""));
 						rmSync(join(directory, path));
 					},
 					shown: /Outcome: blocked/,
@@ -840,7 +883,7 @@ describe("outcome", { concurrency: true }, () => {
 				name: "an empty verification list and an empty error",
 				change: (directory) => {
 					const id = idOf(pathOf(directory, "input/task_"));
-					editTask(verification, "verification: []")(directory);
+					applyChange(directory, editTask(verification, "verification: []"));
 					mkdirSync(join(directory, "output"));
 					writeFileSync(
 						join(directory, "output", `${executionId}.md`),
