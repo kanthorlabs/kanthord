@@ -62,6 +62,7 @@ Out of scope:
 | R31 | A repository address takes the short SSH form, `ssh://`, `https://` or `file://`. `http://` and an address with a password are refused. |
 | R32 | A validation parses its text and checks the parts. A regular expression is used only when no other way exists, under the marker comment of the regular expression lint. |
 | R33 | A record file is read by a standard Markdown parser: `mdast-util-from-markdown` 2.1.0, `micromark-extension-frontmatter` 2.0.0 and `mdast-util-frontmatter` 2.0.1. They add 47 packages to the lock file in total. |
+| R34 | The human approved the security rules of the repository address: no user name in an `https://` address, no query, no address and no position that starts with `-`, and a position that follows the rules of a Git reference name. |
 
 ## The task directory
 
