@@ -307,7 +307,7 @@ const refusalListOf = (reason: string, sourceByPath: FileByPath): Refusal[] =>
 const refuseEach = async (
 	refusalList: Refusal[],
 	fileByPath: FileByPath = {},
-): Promise<void> => {
+): Promise<Run> => {
 	const result = await gate({
 		...fileByPath,
 		...Object.fromEntries(
@@ -321,6 +321,7 @@ const refuseEach = async (
 		[],
 		result.output,
 	);
+	return result;
 };
 
 describe("gate", { concurrency: true }, () => {
@@ -1397,7 +1398,7 @@ describe("linear branch", { concurrency: true }, () => {
 	});
 
 	test("edge case: refuses each function inside a function that no call receives", async () => {
-		await refuseEach(
+		const result = await refuseEach(
 			refusalListOf(nestedFunctionReason, {
 				"src/declaration.ts": valueFunctionOf(
 					"function double(input: number): number {",
@@ -1497,6 +1498,16 @@ describe("linear branch", { concurrency: true }, () => {
 				),
 			}),
 		);
+		const classMemberPlaceList = [
+			"src/class-method.ts:3:3",
+			"src/class-constructor.ts:3:3",
+			"src/class-getter.ts:3:3",
+			"src/class-setter.ts:3:3",
+			"src/class-static-block.ts:3:3",
+		];
+		for (const place of classMemberPlaceList) {
+			assert.ok(result.output.includes(`${place} plugin`), result.output);
+		}
 	});
 });
 

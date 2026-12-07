@@ -59,7 +59,7 @@ const isReceivedByCall = (node: AnyJsAstNode): boolean =>
 	isPassedToCall(accessorKindSet.has(node) ? node.parent : node);
 
 const headOf = (node: AnyJsAstNode): JsAstElement =>
-	node.childrenWithTokens()[0] ?? node;
+	node.childrenWithTokens().find((child) => child.text !== "") ?? node;
 
 const scopeOf = (node: AnyJsAstNode): Scope => {
 	if (functionKindSet.has(node)) {
