@@ -493,6 +493,40 @@ describe("parameter list", { concurrency: true }, () => {
 		);
 	});
 
+	test("accepts a method of an object that a library call receives", () => {
+		accept(
+			gate({
+				"src/extra.ts": [
+					"export const guarded = new Proxy(",
+					"\t{},",
+					"\t{",
+					"\t\tset(target, params, value, receiver): boolean {",
+					"\t\t\treturn Reflect.set(target, params, value, receiver);",
+					"\t\t},",
+					"\t},",
+					");",
+					"",
+				].join("\n"),
+			}),
+		);
+	});
+
+	test("refuses a method of an object that we define", () => {
+		refuse(
+			gate({
+				"src/extra.ts": [
+					"export const handler = {",
+					"\tsum(a: number, b: number, c: number, d: number): number {",
+					"\t\treturn a + b + c + d;",
+					"\t},",
+					"};",
+					"",
+				].join("\n"),
+			}),
+			/A parameter list holds at most three parameters/,
+		);
+	});
+
 	test("refuses a function type with four parameters", () => {
 		refuse(
 			gate({
