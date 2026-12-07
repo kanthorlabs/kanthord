@@ -1,6 +1,6 @@
 # Slice 1: file-based contract
 
-Status: proposal, fourth draft, waiting for the human's rulings on D22 and D23.
+Status: proposal, fifth draft, waiting for the human's rulings on D24, D25 and D26.
 
 ## Result
 
@@ -43,6 +43,10 @@ Out of scope:
 | R12 | A task has the sections `## Requirement` and `## Criterion`. |
 | R13 | The client writes two records: `execution` and `evidence`. |
 | R14 | An execution that broke holds a `## Error` section. The text can be large, for example a stack trace. |
+| R16 | The large text of an evidence is the column `content`, in the section `## Content`. |
+| R17 | The position after `#` in a repository binding is required. |
+| R18 | The end of an execution is the column `ended_at`. |
+| R19 | An execution links its evidence records by the column `evidence`, an array of evidence ids. The result of a verification command is an evidence. A later kind of evidence is the verdict of an LLM judge. |
 | R15 | A repository binding is one string: the Git address, then `#`, then the position. For example `git@github.com:user/repo.git#main`, `git@github.com:user/repo.git#v1.0.0`, `git@github.com:user/repo.git#abc123`. |
 
 ## The task directory
@@ -58,7 +62,7 @@ Out of scope:
 ```
 
 - The giver writes `input/` before the client starts. The client never writes there. The container mounts it read-only (plan ruling 22).
-- The client writes `output/`. It writes the execution record when the work starts and replaces it when the work ends. The work is over when `finished_at` is set.
+- The client writes `output/`. It writes the execution record when the work starts and replaces it when the work ends. The work is over when `ended_at` is set.
 
 ## The record file
 
@@ -125,7 +129,7 @@ A task carries no credential. A binding names a resource, and the client uses it
 
 ### Execution
 
-One execution is one attempt of one worker at one task. The record says what happened: when the attempt ran, and how each verification command ended.
+One execution is one attempt of one worker at one task. The record says when the attempt ran and which evidence it produced.
 
 ```markdown
 ---
@@ -133,16 +137,11 @@ version: 1
 id: execution_01KBTWF0D9S6E3P1R8T4G5QWNB
 task_id: task_01KBTW6R3YQ4N8Z5M2J7H9XCVA
 started_at: 1765094400000
-finished_at: 1765095240000
-verification:
-  - command: pnpm run check
-    exit_code: 0
-    duration_ms: 15012
-    evidence_id: evidence_01KBTWG4M7A2C9X6V3B8N5K1ZD
-  - command: pnpm run test:health
-    exit_code: 0
-    duration_ms: 2140
-    evidence_id: evidence_01KBTWG9Q2F8H4J7L1P6R3T5WY
+ended_at: 1765095240000
+evidence:
+  - evidence_01KBTWG4M7A2C9X6V3B8N5K1ZD
+  - evidence_01KBTWG9Q2F8H4J7L1P6R3T5WY
+  - evidence_01KBTWGF5N1D7S3K9M2X8C4VBA
 ---
 ```
 
@@ -151,25 +150,45 @@ verification:
 | `id` | frontmatter | string | `TEXT` primary key | `execution_<ulid>`, equal to the file name |
 | `task_id` | frontmatter | string | `TEXT` | The id of the task in `input/` |
 | `started_at` | frontmatter | integer | `INTEGER` | Epoch milliseconds |
-| `finished_at` | frontmatter | integer | `INTEGER` | Optional. Epoch milliseconds, not before `started_at`. Absent while the attempt runs |
-| `verification` | frontmatter | array of map | `TEXT` with JSON | One result for each command that ran, in the order of the task |
+| `ended_at` | frontmatter | integer | `INTEGER` | Optional. Epoch milliseconds, not before `started_at`. Absent while the attempt runs |
+| `evidence` | frontmatter | array of string | `TEXT` with JSON | The id of each evidence of this execution, in the order of their creation. It can be empty |
 | `error` | section | text | `TEXT` | Optional. Why the attempt broke. It can hold a stack trace |
 
 The only section is `## Error`. It is present only when the attempt broke.
 
 ### Evidence
 
+An evidence is one piece of proof. Every evidence has a name and a link, a content, or both. An evidence that checks the task also holds one map that is named after its kind.
+
+A verification evidence holds the result of one command of the task:
+
 ```markdown
 ---
 version: 1
 id: evidence_01KBTWG4M7A2C9X6V3B8N5K1ZD
 execution_id: execution_01KBTWF0D9S6E3P1R8T4G5QWNB
-name: Output of pnpm run check
+name: pnpm run check
+verification:
+  command: pnpm run check
+  exit_code: 0
+  duration_ms: 15012
 ---
 
 ## Content
 
 Checked 12 files in 4ms. No fixes applied.
+```
+
+A plain evidence holds data and no check:
+
+```markdown
+---
+version: 1
+id: evidence_01KBTWGF5N1D7S3K9M2X8C4VBA
+execution_id: execution_01KBTWF0D9S6E3P1R8T4G5QWNB
+name: Agent session
+link: file/session.jsonl
+---
 ```
 
 | Column | Place | Type in the file | Type in SQLite | Rule |
@@ -178,18 +197,21 @@ Checked 12 files in 4ms. No fixes applied.
 | `execution_id` | frontmatter | string | `TEXT` | The id of the execution in `output/` |
 | `name` | frontmatter | string | `TEXT` | 1 to 200 characters, one line |
 | `link` | frontmatter | string | `TEXT` | Optional. A URL, or a path under `output/file/` of a file that exists |
+| `verification` | frontmatter | map | `TEXT` with JSON | Optional. `command`, `exit_code` and `duration_ms` of one command of the task |
 | `content` | section | text | `TEXT` | Optional. The large text of the evidence |
 
-An evidence has a link, a content, or both. For example, the transcript of the agent session is an evidence with the link `file/session.jsonl` and no content.
+A later slice adds the judge evidence in the same way: a map `judge` beside `verification`, with the columns that the judge needs. This slice does not define it.
 
 ## The outcome of an execution
 
 The package exports one function that computes the outcome, so that the client, the evaluation and the server decide the same way.
 
-- The outcome is `completed` when `finished_at` is set, the `## Error` section is absent, the execution holds one result for each command of the task, and every `exit_code` is 0.
-- The outcome is `blocked` in every other case with `finished_at` set.
-- An execution without `finished_at` has no outcome yet.
-- With an empty verification list, the outcome is `completed` when `finished_at` is set and the `## Error` section is absent.
+- A verification evidence passes when its `exit_code` is 0.
+- The outcome is `completed` when `ended_at` is set, the `## Error` section is absent, and each command of the task has one verification evidence that passes.
+- The outcome is `blocked` in every other case with `ended_at` set.
+- An execution without `ended_at` has no outcome yet.
+- With an empty verification list, the outcome is `completed` when `ended_at` is set and the `## Error` section is absent.
+- When the judge evidence exists, the outcome also requires that every judge evidence passes.
 
 ## Label and selector
 
@@ -200,7 +222,7 @@ The package exports one function that computes the outcome, so that the client, 
 
 ## Commands
 
-- `validate <directory>` reads a task directory. It checks `input/` always and `output/` when an execution exists. It prints one line for each fault, with the file and the column, and exits with 1 when it finds a fault. For a finished execution it also prints the outcome.
+- `validate <directory>` reads a task directory. It checks `input/` always and `output/` when an execution exists. It prints one line for each fault, with the file and the column, and exits with 1 when it finds a fault. For an ended execution it also prints the outcome.
 - `new task <directory>` writes `input/task_<ulid>.md` with a new id and empty sections, so that a human or an agent does not write a ULID by hand.
 
 ## Tests, written first
@@ -220,15 +242,15 @@ The package exports one function that computes the outcome, so that the client, 
 | 9 | A task with an empty verification list | accepted |
 | 10 | Two task records in `input/` | refused |
 | 11 | An execution whose `task_id` is not the task of `input/` | refused |
-| 12 | An execution whose verification results name a command that the task does not hold, or in another order | refused |
+| 12 | An execution that lists an evidence id with no record in `output/`, or an evidence record that the execution does not list | refused |
 | 13 | An evidence whose `execution_id` is not the execution of `output/` | refused |
-| 14 | A verification result whose `evidence_id` names no evidence of `output/` | refused |
+| 14 | A verification evidence whose command is not a command of the task | refused |
 | 15 | An evidence with no link and no content | refused |
 | 16 | An evidence link to a file that does not exist, or to a path outside `output/file/` | refused |
 | 17 | A level 2 heading inside a fenced code block of a section | accepted |
-| 18 | A finished execution where every command exited with 0 | outcome `completed` |
-| 19 | A finished execution where one command exited with 1, or one result is missing, or the `## Error` section is present | outcome `blocked` |
-| 20 | A finished execution of a task with an empty verification list and no `## Error` section | outcome `completed` |
+| 18 | An ended execution where each command has a verification evidence with exit code 0 | outcome `completed` |
+| 19 | An ended execution where one command exited with 1, or one command has no evidence, or the `## Error` section is present | outcome `blocked` |
+| 20 | An ended execution of a task with an empty verification list and no `## Error` section | outcome `completed` |
 
 A unit test covers the match of a selector against a label: every pair present, one pair absent, one value different, an empty selector.
 
@@ -244,12 +266,13 @@ Ruling 32 (singular names) is not part of this test. The singular name lint enfo
 
 | # | Decision | Door | Recommendation |
 | - | -------- | ---- | -------------- |
-| D22 | Name of the large text of an evidence | one-way | `content`, so the section is `## Content`. |
-| D23 | Position of a repository binding | one-way | The part after `#` is required. A task then always names the exact start of the work, and no client has to guess a default branch. |
+| D24 | How an evidence shows its kind and its result | one-way | A map named after the kind: `verification` now, `judge` later. No `kind` column and no status column exist. The result is computed: a verification passes when its `exit_code` is 0. The alternative is a `kind` column with flat columns for every kind, which leaves most columns empty in most records. |
+| D25 | Direction of the link between execution and evidence | one-way | Both. The execution lists its evidence ids, as the human asked. Each evidence also holds `execution_id`, which is the foreign key that the database needs. `validate` refuses a directory where the two disagree. |
+| D26 | Command list in the execution | one-way | None. The task holds the commands. Each verification evidence repeats its own command, so the record of what ran survives a later change of the task. |
 
 ## Steps
 
-1. The human rules D22 and D23.
+1. The human rules D24, D25 and D26.
 2. Write `e2e/contracts.test.ts`, the selector test and the ruling test. They fail.
 3. Add the package, the schemas, the reader, the writer and the commands until all cases pass.
 4. Add the example directories.
