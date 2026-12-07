@@ -139,4 +139,4 @@ Every agent report and every pull request description uses this shape, in this o
 
 ## 14. Linear branches
 
-- Branches are linear: no `else`, no branch inside a branch, no function inside a function unless a call receives it. Check: `checks/linear-branch.ts`.
+- Branches are linear: no `else`, no branch inside a branch except an `if` inside a loop, no function inside a function unless a call receives it. Check: `checks/linear-branch.ts`.
