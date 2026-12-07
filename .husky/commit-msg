@@ -1,0 +1,1 @@
+node checks/commit-message.ts --file "$1"

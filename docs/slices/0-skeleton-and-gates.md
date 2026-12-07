@@ -14,13 +14,14 @@ In scope:
 - The gate: Biome (format and lint), the type check, the tests.
 - The check for `AGENTS.md` rule 11 (no code comments).
 - The E2E test of the gate itself, in `e2e/`.
-- A git hook that runs the gate before a commit.
+- Git hooks, installed by husky: the gate and the branch name check before a commit, and the commit message check.
+- The checks for a semantic commit message and a semantic branch name.
+- The GitHub Actions workflow that runs the same checks on a pull request.
 - The first commits.
 
 Out of scope:
 
 - Product directories. `contracts/`, `agent/`, `client/`, `server/`, `apps/` and `evals/` are created by the slice that first needs them (rule 10).
-- zod. Slice 1 adds it.
 - Containers. Slice 2 adds the first one.
 
 ## E2E test, written first
@@ -29,16 +30,26 @@ Out of scope:
 
 | # | Case | Expected |
 | - | ---- | -------- |
-| 1 | A clean project | pass |
-| 2 | A line comment | fail |
-| 3 | A block comment and a doc comment | fail |
-| 4 | A comment at the end of a file | fail |
-| 5 | A suppression comment: `biome-ignore`, `@ts-expect-error`, `@ts-ignore`, `@ts-nocheck` | fail |
-| 6 | Comment-like text inside a string, a template or a regular expression, and a `#!` first line | pass |
-| 7 | A badly formatted file | fail |
-| 8 | A lint error | fail |
-| 9 | A type error | fail |
-| 10 | A failing test | fail |
+| 1 | A clean project, and its tests run | pass |
+| 2 | A line comment, a block comment, a doc comment | fail |
+| 3 | A comment at the end of a file | fail |
+| 4 | A suppression comment: `biome-ignore`, `@ts-expect-error`, `@ts-ignore`, `@ts-nocheck` | fail |
+| 5 | Comment-like text inside a string, a template or a regular expression, and a `#!` first line | pass |
+| 6 | A badly formatted file | fail |
+| 7 | A lint error | fail |
+| 8 | A type error | fail |
+| 9 | A failing test | fail |
+
+The same file runs real `git commit` commands in a temporary repository with the hooks installed.
+
+| # | Case | Expected |
+| - | ---- | -------- |
+| 10 | `feat: add hat wobble` on branch `feat/#1-init` | accepted |
+| 11 | `fix(server): refuse an expired lease` on branch `fix/#2-lease` | accepted |
+| 12 | A semantic message on `main` | accepted |
+| 13 | A message without a type, or with an unknown type | refused |
+| 14 | A branch without an issue number, or without a type | refused |
+| 15 | A commit that adds a code comment | refused |
 
 ## How the comment check works
 
@@ -62,31 +73,35 @@ A Biome JavaScript plugin walks every token of a file and reports each comment. 
 | D6 | Package manager | pnpm. |
 | D7 | Install scripts | pnpm does not run the install script of a dependency unless the project allows it. No dependency is allowed. Versions are exact. |
 | D8 | TypeScript execution | Node 24 runs `.ts` files directly, with no build step. `tsconfig.json` sets `erasableSyntaxOnly`. |
-| D9 | Local gate | `.githooks/pre-commit` runs `pnpm run check`. `pnpm run hooks` sets `core.hooksPath` in a clone. |
+| D9 | Local gate | husky installs the hooks on `pnpm install`. `.husky/pre-commit` runs the branch name check and `pnpm run check`. `.husky/commit-msg` runs the commit message check. |
+| D10 | Commit message | `<type>(<scope>): <subject>`. The scope is optional. The type is one of `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`. |
+| D11 | Branch name | `<type>/#<issueNumber>-<alias>`. The type is one of the commit types or `feature`. `main` is exempt. |
 
 ### Dependencies
 
-All four are development dependencies with exact versions.
+All six are development dependencies with exact versions.
 
 | Package | Version | Built-in considered | Gap | Cost |
 | ------- | ------- | ------------------- | --- | ---- |
 | `@biomejs/biome` | 2.6.10 | None exists | Format and lint. Ruling 20 of the plan. | One binary per platform, no install script. |
 | `@biomejs/runtime` | 2.6.10 | None exists | Types for the comment plugin. | Types only. Tied to the Biome version. |
 | `typescript` | 7.0.2 | Node strips types but does not check them | The type check. | One binary. |
-| `@types/node` | latest for Node 24 | None exists | Types of the Node built-ins. | Types only. |
+| `@types/node` | 24.19.4 | None exists | Types of the Node built-ins. | Types only. |
+| `husky` | 9.1.7 | `git config core.hooksPath` | The human ruled husky. It installs the hooks on `pnpm install`. | 4 kB, no dependency. |
+| `zod` | 4.6.7 | None exists | `AGENTS.md` rule 12: zod verifies the parameters of the check commands. | No dependency. |
 
 ## Steps
 
 1. The human rules D1, D2 and D3. Done.
 2. Commit the baseline: `AGENTS.md` and `docs/`.
 3. Write `e2e/gate.test.ts`. It fails, because no gate exists.
-4. Add the root files, the dependencies and the comment check until all ten cases pass.
-5. Add the git hook and the GitHub Actions workflow.
+4. Add the root files, the dependencies and the checks until all cases pass.
+5. Add the hooks and the GitHub Actions workflow.
 6. Report in the shape of `AGENTS.md` rule 8.
 
 ## Done when
 
 - `pnpm run check` passes on the repository.
-- All ten cases of `e2e/gate.test.ts` pass.
-- A commit with a code comment is refused by the hook.
+- All cases of `e2e/gate.test.ts` pass.
+- The pull request passes the GitHub Actions workflow.
 - The delegation table holds the new rows.

@@ -1,0 +1,7 @@
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"files": {
+		"includes": ["**", "!.dev", "!**/*.md"]
+	},
+	"plugins": ["./checks/no-comments.ts"]
+}
