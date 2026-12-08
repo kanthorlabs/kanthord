@@ -1,26 +1,40 @@
 import { z } from "zod";
 import { hasControlCharacter, isSingleLine } from "../text.ts";
 import { idOf } from "./id.ts";
-import { fileDirectory, fileDirectoryOf } from "./layout.ts";
+import {
+	fileDirectory,
+	fileDirectoryOf,
+	fileLinkOf,
+	isFileLink,
+	partListOf,
+} from "./layout.ts";
 import { asLine, type ReasonOf, trimmed, withReason } from "./reason.ts";
 import type { RecordDefinition } from "./record.ts";
 import { SectionText } from "./section.ts";
-import { hasCredential, hasScheme, isWebUrl } from "./url.ts";
+import { hasCredential, isObjectUrl, isWebUrl } from "./url.ts";
 
 const executionTable = "execution";
 const filePartCount = 4;
 const lastExitCode = 255;
+const nullCharacter = "\u0000";
 
-const webLinkReasonOf: ReasonOf = (text) => {
-	if (!isWebUrl(text)) {
+const remoteLinkReasonOf: ReasonOf = (text) => {
+	if (!(isWebUrl(text) || isObjectUrl(text))) {
 		return "malformed_pattern";
 	}
 	return hasCredential(text) ? "credential_in_url" : undefined;
 };
 
+const isPart = (part: string | undefined): part is string =>
+	part !== undefined && !part.includes(nullCharacter);
+
 const fileLinkReasonOf: ReasonOf = (text) => {
-	const partList = text.split("/");
-	if (hasControlCharacter(text) || !isSingleLine(text)) {
+	const partList = partListOf(text).filter(isPart);
+	if (
+		partList.length !== partListOf(text).length ||
+		hasControlCharacter(text) ||
+		!isSingleLine(text)
+	) {
 		return "malformed_pattern";
 	}
 	const isOutside =
@@ -31,11 +45,13 @@ const fileLinkReasonOf: ReasonOf = (text) => {
 	if (isOutside) {
 		return "outside_file_directory";
 	}
-	return partList.includes("") ? "malformed_pattern" : undefined;
+	return fileLinkOf(partList.join("/")) === text && !partList.includes("")
+		? undefined
+		: "malformed_pattern";
 };
 
 const linkReasonOf: ReasonOf = (text) =>
-	hasScheme(text) ? webLinkReasonOf(text) : fileLinkReasonOf(text);
+	isFileLink(text) ? fileLinkReasonOf(text) : remoteLinkReasonOf(text);
 
 const Link = withReason(trimmed(), linkReasonOf);
 
@@ -64,8 +80,10 @@ export const Evidence = z
 	.refine(
 		(evidence) =>
 			evidence.link === undefined ||
-			hasScheme(evidence.link) ||
-			evidence.link.startsWith(`${fileDirectoryOf(evidence.execution_id)}/`),
+			!isFileLink(evidence.link) ||
+			evidence.link.startsWith(
+				`${fileLinkOf(fileDirectoryOf(evidence.execution_id))}/`,
+			),
 		{ message: "outside_execution_directory", path: ["link"] },
 	);
 export type Evidence = z.infer<typeof Evidence>;

@@ -16,7 +16,10 @@ import { type Evidence, evidenceDefinition } from "./evidence.ts";
 import { type Execution, executionDefinition } from "./execution.ts";
 import {
 	fileDirectoryOf,
+	fileLinkOf,
+	isFileLink,
 	nameListByTable,
+	placeOf as placeOfLink,
 	recordDirectoryOf,
 	recordFileOf,
 	runtimeFileOf,
@@ -33,7 +36,6 @@ import {
 	TaskStatus,
 	taskDefinition,
 } from "./task.ts";
-import { isWebUrl } from "./url.ts";
 
 export interface ExecutionOutcome {
 	executionId: string;
@@ -459,7 +461,8 @@ const linkErrorCodeOf = (
 	params: EvidenceParams,
 ): string | undefined => {
 	const base = resolve(params.root);
-	const target = resolve(base, link);
+	const place = placeOfLink(link);
+	const target = resolve(base, place);
 	if (!isInside(join(base, fileDirectoryOf(evidence.execution_id)), target)) {
 		return "error.evidence.link.outside_file_directory";
 	}
@@ -467,13 +470,13 @@ const linkErrorCodeOf = (
 		return "error.evidence.link.symbolic_link";
 	}
 	const isFile = params.fileEntryList.some(
-		(fileEntry) => fileEntry.place === link && fileEntry.entry.isFile(),
+		(fileEntry) => fileEntry.place === place && fileEntry.entry.isFile(),
 	);
 	return isFile ? undefined : "error.evidence.link.missing_file";
 };
 
 const checkLink = (evidence: Evidence, params: EvidenceParams): void => {
-	if (evidence.link === undefined || isWebUrl(evidence.link)) {
+	if (evidence.link === undefined || !isFileLink(evidence.link)) {
 		return;
 	}
 	const code = linkErrorCodeOf(evidence, evidence.link, params);
@@ -644,7 +647,7 @@ const fileErrorListOf = (params: FileParams): KanthordError[] => {
 		(fileEntry) =>
 			fileEntry.entry.isFile() &&
 			!runningList.includes(fileEntry.executionId) &&
-			!linkList.includes(fileEntry.place),
+			!linkList.includes(fileLinkOf(fileEntry.place)),
 	);
 	return [
 		...params.fileEntryList

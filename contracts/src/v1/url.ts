@@ -1,24 +1,11 @@
-import {
-	digit,
-	hasControlCharacter,
-	hasWhitespace,
-	isEvery,
-	letter,
-} from "../text.ts";
+import { hasControlCharacter, hasWhitespace } from "../text.ts";
 import { type ReasonOf, trimmed, withReason } from "./reason.ts";
 
 const webPrefixList = ["http://", "https://"];
+const objectPrefixList = ["s3://", "r2://"];
+const keyEndList = ["?", "#"];
 const authoritySeparator = "://";
 const authorityEndList = ["/", "?", "#"];
-
-export const hasScheme = (text: string): boolean => {
-	const colon = text.indexOf(":");
-	return (
-		colon > 0 &&
-		letter.includes(text.charAt(0)) &&
-		isEvery(text.slice(0, colon), `${letter}${digit}+.-`)
-	);
-};
 
 export const authorityOf = (text: string): string => {
 	const rest = text.slice(
@@ -30,13 +17,30 @@ export const authorityOf = (text: string): string => {
 	return rest.slice(0, Math.min(rest.length, ...endList));
 };
 
-export const isWebUrl = (text: string): boolean =>
-	webPrefixList.some((prefix) => text.startsWith(prefix)) &&
+const isUrlOf = (prefixList: string[], text: string): boolean =>
+	prefixList.some((prefix) => text.startsWith(prefix)) &&
 	!hasWhitespace(text) &&
 	!hasControlCharacter(text) &&
 	!text.includes("\\") &&
 	authorityOf(text) !== "" &&
 	URL.canParse(text);
+
+const keyOf = (text: string): string => {
+	const rest = text.slice(
+		text.indexOf(authoritySeparator) +
+			authoritySeparator.length +
+			authorityOf(text).length,
+	);
+	const endList = keyEndList
+		.map((end) => rest.indexOf(end))
+		.filter((position) => position !== -1);
+	return rest.slice(1, Math.min(rest.length, ...endList));
+};
+
+export const isWebUrl = (text: string): boolean => isUrlOf(webPrefixList, text);
+
+export const isObjectUrl = (text: string): boolean =>
+	isUrlOf(objectPrefixList, text) && keyOf(text) !== "";
 
 const hasParsedCredential = (text: string): boolean => {
 	const url = URL.parse(text);
