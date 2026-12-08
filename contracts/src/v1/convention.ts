@@ -19,7 +19,14 @@ const isNode = (value: unknown): value is Node =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
 
 const childListOf = (node: Node): Node[] =>
-	[node.items, node.additionalProperties, node.anyOf, node.oneOf, node.allOf]
+	[
+		node.items,
+		node.prefixItems,
+		node.additionalProperties,
+		node.anyOf,
+		node.oneOf,
+		node.allOf,
+	]
 		.flat()
 		.filter(isNode);
 
@@ -41,6 +48,17 @@ const typeListOf = (node: Node): unknown[] => [
 	...childListOf(node).flatMap(typeListOf),
 ];
 
+const optionListOf = (node: Node): Node[] => [node.anyOf].flat().filter(isNode);
+
+const isInteger = (node: Node): boolean => {
+	const typeList = optionListOf(node).map((option) => option.type);
+	return (
+		node.type === "integer" ||
+		(typeList.includes("integer") &&
+			typeList.every((type) => type === "integer" || type === "null"))
+	);
+};
+
 const isId = (column: Column): boolean =>
 	column.name === "id" || column.name.endsWith("_id");
 
@@ -60,7 +78,7 @@ const ruleList: Rule[] = [
 	{
 		reason: "timestamp.not_integer",
 		isBroken: (column) =>
-			column.name.endsWith("_at") && column.node.type !== "integer",
+			column.name.endsWith("_at") && !isInteger(column.node),
 	},
 	{
 		reason: "id.malformed_pattern",
@@ -84,9 +102,20 @@ const errorListOf = (column: Column): KanthordError[] =>
 				}),
 		);
 
+const nodeOf = (schema: z.ZodType): Node => {
+	try {
+		return z.toJSONSchema(schema);
+	} catch (cause) {
+		throw new ConventionError("error.convention.schema.unrepresentable", {
+			cause,
+			detail: { reason: cause instanceof Error ? cause.message : "" },
+		});
+	}
+};
+
 export const checkConvention = (schema: z.ZodType): void => {
 	throwAny(
-		columnListOf(z.toJSONSchema(schema)).flatMap(errorListOf),
+		columnListOf(nodeOf(schema)).flatMap(errorListOf),
 		"error.convention.schema.invalid",
 	);
 };

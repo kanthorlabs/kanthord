@@ -1,3 +1,4 @@
+import { RecordLinkError } from "./error.ts";
 import type { Evidence } from "./evidence.ts";
 import type { Execution } from "./execution.ts";
 import { type Task, TaskStatus } from "./task.ts";
@@ -20,13 +21,19 @@ const hasPassed = (command: string, evidenceList: Evidence[]): boolean => {
 };
 
 export const outcomeOf = (params: OutcomeParams): Outcome | undefined => {
+	if (params.execution.task_id !== params.task.id) {
+		throw new RecordLinkError("error.execution.task_id.mismatch", {
+			detail: { execution: params.execution.id },
+		});
+	}
 	if (params.execution.ended_at === undefined) {
 		return undefined;
 	}
+	const ownList = params.evidenceList.filter(
+		(evidence) => evidence.execution_id === params.execution.id,
+	);
 	const isCompleted =
 		params.execution.error === null &&
-		params.task.verification.every((command) =>
-			hasPassed(command, params.evidenceList),
-		);
+		params.task.verification.every((command) => hasPassed(command, ownList));
 	return isCompleted ? TaskStatus.completed : TaskStatus.blocked;
 };

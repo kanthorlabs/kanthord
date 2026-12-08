@@ -41,4 +41,6 @@ export const Selector = Label;
 export type Selector = z.infer<typeof Selector>;
 
 export const matchSelector = (selector: Selector, label: Label): boolean =>
-	Object.entries(selector).every(([key, value]) => label[key] === value);
+	Object.entries(selector).every(
+		([key, value]) => Object.hasOwn(label, key) && label[key] === value,
+	);

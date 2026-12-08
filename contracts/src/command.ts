@@ -1,15 +1,17 @@
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseArgs } from "node:util";
 import { z } from "zod";
 import { errorListOf } from "./error.ts";
 import { readDirectory } from "./v1/directory.ts";
 import { DirectoryLayoutError } from "./v1/error.ts";
 import { newId } from "./v1/id.ts";
-import { writeRecord } from "./v1/record.ts";
+import { writeDraft } from "./v1/record.ts";
 import { TaskStatus, taskDefinition } from "./v1/task.ts";
 
-const Directory = z.string().min(1);
+const Directory = z
+	.string()
+	.min(1)
+	.refine((text) => !text.startsWith("-"));
 
 const Argument = z.union([
 	z.tuple([z.literal("validate"), Directory]),
@@ -52,27 +54,47 @@ const validate = (directory: string): number => {
 	return 0;
 };
 
-const newTask = (directory: string): number => {
+const isDirectory = (path: string): boolean => {
+	try {
+		return statSync(path).isDirectory();
+	} catch {
+		return false;
+	}
+};
+
+const refusalCodeOf = (inputDirectory: string): string => {
+	if (!isDirectory(inputDirectory)) {
+		return "error.directory.input.not_a_directory";
+	}
+	return readdirSync(inputDirectory).some((name) => name.startsWith("task_"))
+		? "error.directory.task.already_exists"
+		: "error.directory.input.already_exists";
+};
+
+const createInput = (directory: string): string => {
 	const inputDirectory = join(directory, "input");
-	const hasTask =
-		existsSync(inputDirectory) &&
-		readdirSync(inputDirectory).some((name) => name.startsWith("task_"));
-	if (hasTask) {
-		throw new DirectoryLayoutError("error.directory.task.already_exists", {
+	try {
+		mkdirSync(directory, { recursive: true });
+		mkdirSync(inputDirectory);
+		return inputDirectory;
+	} catch (cause) {
+		throw new DirectoryLayoutError(refusalCodeOf(inputDirectory), {
+			cause,
 			detail: { file: "input" },
 		});
 	}
+};
+
+const newTask = (directory: string): number => {
+	const inputDirectory = createInput(directory);
 	const id = newId("task");
-	mkdirSync(inputDirectory, { recursive: true });
 	writeFileSync(
 		join(inputDirectory, `${id}.md`),
-		writeRecord(taskDefinition, {
+		writeDraft(taskDefinition, {
 			id,
 			name: "New task",
-			status: TaskStatus.available,
+			status: TaskStatus.pending,
 			verification: [],
-			requirement: "",
-			criterion: "",
 		}),
 	);
 	console.log(join(inputDirectory, `${id}.md`));
@@ -90,9 +112,7 @@ const run = (argument: Argument): number => {
 };
 
 const main = (): number => {
-	const argument = Argument.safeParse(
-		parseArgs({ allowPositionals: true }).positionals,
-	);
+	const argument = Argument.safeParse(process.argv.slice(2));
 	if (!argument.success) {
 		console.error(usage);
 		return 2;

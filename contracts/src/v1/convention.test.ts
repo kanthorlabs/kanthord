@@ -71,3 +71,21 @@ test("edge case: a schema that breaks each ruling is reported", () => {
 		"error.convention.name.not_snake_case hasChild",
 	]);
 });
+
+test("edge case: the check looks inside a tuple, accepts a time that can be null, and reports a type that no JSON schema holds", () => {
+	assert.deepEqual(
+		codeListOf(z.strictObject({ pair: z.tuple([z.boolean(), z.string()]) })),
+		["error.convention.column.boolean pair"],
+	);
+	assert.deepEqual(
+		codeListOf(z.strictObject({ ended_at: z.int().nullable() })),
+		[],
+	);
+	assert.deepEqual(
+		codeListOf(z.strictObject({ ended_at: z.int().optional() })),
+		[],
+	);
+	assert.deepEqual(codeListOf(z.strictObject({ created_at: z.date() })), [
+		"error.convention.schema.unrepresentable undefined",
+	]);
+});

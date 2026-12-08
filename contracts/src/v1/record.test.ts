@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { errorListOf } from "../error.ts";
 import { RecordFormatError, RecordValueError } from "./error.ts";
-import { readRecord, writeRecord } from "./record.ts";
-import { TaskStatus, taskDefinition } from "./task.ts";
+import { Evidence, evidenceDefinition } from "./evidence.ts";
+import { Execution } from "./execution.ts";
+import { readRecord, writeDraft, writeRecord } from "./record.ts";
+import { Task, TaskStatus, taskDefinition } from "./task.ts";
 
 const task = {
 	id: "task_01M981GB8RE1MZAT152CFPM7ZZ",
@@ -45,6 +47,94 @@ test("edge case: the writer refuses a row that breaks the schema or holds a leve
 	);
 });
 
+test("edge case: a section column refuses an empty text, a carriage return and a blank line around the text, in memory as in a file", () => {
+	const reasonByText = {
+		"": "empty",
+		"   ": "empty",
+		"a\r\nb": "carriage_return",
+		"a\u0000b": "null_character",
+		"\n\ntext": "surrounding_blank",
+		"text\n": "surrounding_blank",
+	};
+	for (const [requirement, reason] of Object.entries(reasonByText)) {
+		assert.deepEqual(
+			codeListOf(() => writeRecord(taskDefinition, { ...task, requirement })),
+			[`error.task.requirement.${reason}`],
+			JSON.stringify(requirement),
+		);
+		assert.equal(Task.safeParse({ ...task, requirement }).success, false);
+	}
+	const execution = {
+		id: "execution_01M981GB8V1CQZ5GG4FAQQJ6X4",
+		task_id: task.id,
+		started_at: 1,
+		ended_at: 2,
+		evidence: [],
+	};
+	const evidence = {
+		id: "evidence_01M981GB8V1CQZ5GG4FAQQJ6X5",
+		execution_id: execution.id,
+		name: "Note",
+	};
+	assert.equal(
+		Execution.safeParse({ ...execution, error: null }).success,
+		true,
+	);
+	assert.equal(Execution.safeParse({ ...execution, error: "" }).success, false);
+	assert.equal(Evidence.safeParse({ ...evidence, content: "" }).success, false);
+	assert.equal(
+		Evidence.safeParse({ ...evidence, content: null }).success,
+		false,
+	);
+	assert.equal(
+		Evidence.safeParse({
+			...evidence,
+			content: null,
+			verification: { command: "make", exit_code: 0, duration_ms: 1 },
+		}).success,
+		true,
+	);
+	assert.equal(
+		Evidence.safeParse({ ...evidence, content: null, link: "/etc/passwd" })
+			.success,
+		false,
+	);
+});
+
+test("edge case: the reader returns the text of a section as the writer got it, with the indentation of its first line", () => {
+	const requirement = "    code\n\ntext";
+	const text = writeRecord(taskDefinition, { ...task, requirement });
+	assert.equal(readRecord(taskDefinition, text).requirement, requirement);
+	const content = "line 1\n\n  line 2";
+	const evidence = {
+		id: "evidence_01M981GB8V1CQZ5GG4FAQQJ6X5",
+		execution_id: "execution_01M981GB8V1CQZ5GG4FAQQJ6X4",
+		name: "Note",
+		content,
+	};
+	assert.deepEqual(
+		readRecord(evidenceDefinition, writeRecord(evidenceDefinition, evidence)),
+		evidence,
+	);
+});
+
+test("edge case: a draft holds valid columns and empty sections, and the reader refuses it until the sections are filled", () => {
+	const draft = writeDraft(taskDefinition, {
+		id: task.id,
+		name: task.name,
+		status: TaskStatus.pending,
+		verification: [],
+	});
+	assert.deepEqual(
+		codeListOf(() => readRecord(taskDefinition, draft)),
+		["error.task.requirement.empty", "error.task.criterion.empty"],
+	);
+	assert.deepEqual(
+		codeListOf(() => writeDraft(taskDefinition, { ...task, id: "bad" })),
+		["error.task.id.malformed_pattern"],
+	);
+});
+
 test("edge case: the writer and the reader keep a heading inside a mixed fence", () => {
 	const requirement = "~~~\n```\n## Not a section\n~~~";
 	const text = writeRecord(taskDefinition, { ...task, requirement });
@@ -71,4 +161,6 @@ test("edge case: an error is an Error of its kind, its message is its code, and 
 	}
 	assert.throws(() => new RecordFormatError("Something went wrong"));
 	assert.throws(() => new RecordFormatError("error.task"));
+	assert.throws(() => new RecordFormatError("error.task.bad"));
+	assert.throws(() => new RecordFormatError("error.task.id.bad.more"));
 });

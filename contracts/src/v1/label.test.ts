@@ -26,3 +26,9 @@ test("edge case: an empty selector matches every label, and a different value or
 	assert.equal(matchSelector({ ...label, region: "eu" }, label), false);
 	assert.equal(matchSelector({ worker: "coder" }, {}), false);
 });
+
+test("edge case: a selector matches only a key that the label holds itself", () => {
+	const loose: Record<string, string | undefined> = { worker: undefined };
+	assert.equal(matchSelector(loose as Record<string, string>, {}), false);
+	assert.equal(matchSelector({ constructor: "x" }, {}), false);
+});

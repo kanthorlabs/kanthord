@@ -1,10 +1,14 @@
 import { z } from "zod";
 import { isSnakeCase } from "./text.ts";
 
+const codePartCount = 3;
+
 const isCode = (text: string): boolean => {
 	const [root, ...partList] = text.split(".");
 	return (
-		root === "error" && partList.length >= 2 && partList.every(isSnakeCase)
+		root === "error" &&
+		partList.length === codePartCount &&
+		partList.every(isSnakeCase)
 	);
 };
 
