@@ -1,0 +1,65 @@
+import { appendFileSync, copyFileSync, cpSync } from "node:fs";
+
+const argumentList = process.argv.slice(2);
+const command = argumentList.slice(0, 2).join(" ");
+
+const optionOf = (option: string): string =>
+	argumentList[argumentList.indexOf(option) + 1] ?? "";
+
+const refuse = (): number => {
+	console.error(`gh: ${command} is refused`);
+	return 1;
+};
+
+const listRun = (): number => {
+	console.log(process.env.FAKE_GH_RUN ?? "[]");
+	return 0;
+};
+
+const downloadRun = (): number => {
+	const state = process.env.FAKE_GH_STATE ?? "";
+	if (state === "") {
+		return refuse();
+	}
+	cpSync(state, optionOf("--dir"), { recursive: true });
+	return 0;
+};
+
+const listIssue = (): number => {
+	console.log(process.env.FAKE_GH_OPEN ?? "[]");
+	return 0;
+};
+
+const createIssue = (): number => {
+	copyFileSync(optionOf("--body-file"), process.env.FAKE_GH_BODY ?? "");
+	console.log("https://github.com/kanthorlabs/kanthord/issues/7");
+	return 0;
+};
+
+const askApi = (): number =>
+	process.env.FAKE_GH_ASSIGNABLE === "no" ? refuse() : 0;
+
+const accept = (): number => 0;
+
+const handlerByCommand: Record<string, () => number> = {
+	"run list": listRun,
+	"run download": downloadRun,
+	"issue list": listIssue,
+	"issue create": createIssue,
+	"label create": accept,
+};
+
+const main = (): number => {
+	appendFileSync(
+		process.env.FAKE_GH_LOG ?? "",
+		`${JSON.stringify(argumentList)}\n`,
+	);
+	if (process.env.FAKE_GH_REFUSED === command) {
+		return refuse();
+	}
+	const handler =
+		argumentList[0] === "api" ? askApi : handlerByCommand[command];
+	return handler === undefined ? refuse() : handler();
+};
+
+process.exitCode = main();
