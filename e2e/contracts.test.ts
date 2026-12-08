@@ -219,7 +219,7 @@ describe("validate a task", { concurrency: true }, () => {
 		);
 	});
 
-	test("edge case: accepts a level 2 heading that is not a section", async () => {
+	test("edge case: accepts a heading inside a section that is not the heading of a section", async () => {
 		await acceptEach("available", [
 			{
 				name: "inside a fenced code block",
@@ -234,6 +234,10 @@ describe("validate a task", { concurrency: true }, () => {
 					"## Criterion",
 					"~~~\n```\n## Not a section\n~~~\n\n## Criterion",
 				),
+			},
+			{
+				name: "a level 1 heading inside a section",
+				change: editTask("## Criterion", "# Note\n\nText.\n\n## Criterion"),
 			},
 			{
 				name: "inside a block quote",
@@ -863,10 +867,16 @@ describe("validate an execution", { concurrency: true }, () => {
 			},
 			{
 				name: "a URL",
-				change: editEvidence(2, {
-					from: sessionLink,
-					to: "https://example.com/session.jsonl",
-				}),
+				change: (directory) => {
+					rmSync(sessionFileOf(directory));
+					applyChange(
+						directory,
+						editEvidence(2, {
+							from: sessionLink,
+							to: "https://example.com/session.jsonl",
+						}),
+					);
+				},
 			},
 		]);
 	});
@@ -885,6 +895,20 @@ describe("validate an execution", { concurrency: true }, () => {
 				},
 				shown: /execution_\w+: running/,
 				hidden: /Outcome/,
+			},
+			{
+				name: "a file that the running execution wrote and no evidence links yet",
+				change: (directory) => {
+					applyChange(
+						directory,
+						editExecution("ended_at: 1765095240000\n", ""),
+					);
+					writeFileSync(
+						join(dirname(sessionFileOf(directory)), "build.log"),
+						"text",
+					);
+				},
+				shown: /execution_\w+: running/,
 			},
 			{
 				name: "a file in output whose name starts with a dot",
@@ -966,6 +990,28 @@ describe("validate an execution", { concurrency: true }, () => {
 					writeFileSync(join(directory, "output", "file"), "text");
 				},
 				reason: /output\/file: error\.directory\.file\.not_a_directory/,
+			},
+			{
+				name: "a file of an ended execution that no evidence links",
+				change: (directory) => {
+					writeFileSync(
+						join(dirname(sessionFileOf(directory)), "build.log"),
+						"text",
+					);
+				},
+				reason:
+					/output\/file\/execution_\w+\/build\.log: error\.directory\.file\.unlinked/,
+			},
+			{
+				name: "a file under output/file outside the directory of an execution",
+				change: (directory) => {
+					applyChange(
+						directory,
+						editExecution("ended_at: 1765095240000\n", ""),
+					);
+					writeFileSync(join(directory, "output", "file", "build.log"), "x");
+				},
+				reason: /output\/file\/build\.log: error\.directory\.file\.unlinked/,
 			},
 			{
 				name: "a symbolic link under output/file that no evidence links",

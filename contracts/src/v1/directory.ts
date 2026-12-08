@@ -1,4 +1,5 @@
 import {
+	type Dirent,
 	existsSync,
 	lstatSync,
 	readdirSync,
@@ -55,6 +56,13 @@ interface EvidenceParams {
 	executionList: Execution[];
 	evidenceList: Evidence[];
 	errorList: KanthordError[];
+}
+
+interface FileParams {
+	directory: string;
+	entryList: Dirent[];
+	executionList: Execution[];
+	evidenceList: Evidence[];
 }
 
 interface SystemError {
@@ -456,24 +464,47 @@ const readExecutionList = (params: OutputParams): Execution[] => {
 	return executionList;
 };
 
-const fileErrorListOf = (params: LayoutParams): KanthordError[] =>
+const fileEntryListOf = (params: LayoutParams): Dirent[] =>
 	entryListOf(
 		"output/file",
 		(path) => readdirSync(path, { recursive: true, withFileTypes: true }),
 		params,
-	)
+	);
+
+const placeOf = (entry: Dirent, directory: string): string =>
+	relative(directory, join(entry.parentPath, entry.name)).split(sep).join("/");
+
+const symbolicLinkErrorListOf = (params: FileParams): KanthordError[] =>
+	params.entryList
 		.filter((entry) => entry.isSymbolicLink())
 		.map(
 			(entry) =>
 				new DirectoryLayoutError("error.directory.file.symbolic_link", {
-					detail: {
-						file: relative(
-							params.directory,
-							join(entry.parentPath, entry.name),
-						),
-					},
+					detail: { file: placeOf(entry, params.directory) },
 				}),
 		);
+
+const unlinkedErrorListOf = (params: FileParams): KanthordError[] => {
+	const outputDirectory = join(params.directory, "output");
+	const linkList = params.evidenceList.map((evidence) => evidence.link);
+	const runningList = params.executionList
+		.filter((execution) => execution.ended_at === undefined)
+		.map((execution) => execution.id);
+	return params.entryList
+		.filter((entry) => entry.isFile())
+		.map((entry) => placeOf(entry, outputDirectory))
+		.filter(
+			(link) =>
+				!linkList.includes(link) &&
+				!runningList.includes(link.split("/")[1] ?? ""),
+		)
+		.map(
+			(link) =>
+				new DirectoryLayoutError("error.directory.file.unlinked", {
+					detail: { file: `output/${link}` },
+				}),
+		);
+};
 
 const isKnownOutput = (name: string): boolean =>
 	name === "file" ||
@@ -491,7 +522,7 @@ const readOutput = (params: OutputParams): DirectoryResult => {
 			}),
 		);
 	}
-	params.errorList.push(...fileErrorListOf(params));
+	const entryList = fileEntryListOf(params);
 	const executionList = readExecutionList(params);
 	const evidenceList = readEvidenceList({
 		directory: params.directory,
@@ -501,6 +532,16 @@ const readOutput = (params: OutputParams): DirectoryResult => {
 		evidenceList: [],
 		errorList: params.errorList,
 	});
+	const fileParams = {
+		directory: params.directory,
+		entryList,
+		executionList,
+		evidenceList,
+	};
+	params.errorList.push(
+		...symbolicLinkErrorListOf(fileParams),
+		...unlinkedErrorListOf(fileParams),
+	);
 	throwAny(params.errorList, "error.directory.record.invalid");
 	const task = params.task;
 	if (task === undefined) {
