@@ -198,7 +198,7 @@ The worker then keeps the checkpoint and writes the handoff. In slice 4 there is
 
 ## Checkpoint and resume
 
-Ruled as R9. The human asked for a design of how the work of an execution that stopped is kept and given back to the next agent. And the human ruled the limit: for now, only the same worker on the same machine resumes. The design below is proposed.
+Ruled as R9. The human asked for a design of how the work of an execution that stopped is kept and given back to the next agent. And the human ruled the limit: for now, only the same worker on the same machine resumes. The human approved the design below as R10. Its numbers and its names are ruled when layer 5b starts: see H1 to H7.
 
 **A checkpoint** is what a worker keeps of an execution that stopped. It has four parts:
 
@@ -301,12 +301,11 @@ Ruled by the human on 2026-12-08. A ruling of this slice is recorded here, so th
 | R7 | A contract defines what an agent produces for its worker (plan ruling 59). The human added it to the ruling on M1 and M2, and said that it changes the plan of slice 2. That plan is on `main` since pull request #22, and its R16 records the ruling. |
 | R8 | The output of an agent is built in a new layer 2e of slice 2, after 2d and before slice 3. Layer 2a stays as it is planned. And the status at a limit stays `blocked`: the human asked for a better one, and approved the proposal to keep it. It was D4. |
 | R9 | A resume needs a design of how the work of an execution that stopped is kept and given back to the next agent. For now, only the same worker on the same machine resumes: workers on several machines register to KanthorD, and what one of them keeps does not travel to another (plan ruling 60). |
+| R10 | The design under "Checkpoint and resume" is approved. The worker keeps the mounted directories as they are and copies nothing. The handoff names the worker, the commit and the session file. The next agent run gets the same working directory, the same session continued, and a resume prompt that the worker writes by a program. Only the worker of the checkpoint resumes, and it checks its id and its checkpoint first. The other choice was a resume with a new session that receives the handoff as a text. H1 to H7 are the parts of the design, and each one is ruled with its numbers and its names when layer 5b starts. It was D5. |
 
 ## Decisions to rule now
 
-| # | Decision | Recommendation | Other choice |
-| - | -------- | -------------- | ------------ |
-| D5 | The design under "Checkpoint and resume": the worker keeps the mounted directories as they are, the handoff names them, the next agent run continues the same session with a resume prompt, and only the worker of the checkpoint resumes. | Yes. T10 proves the mechanism with the fake. H1 to H7 below are its parts, and each one is ruled again with its numbers and its names when layer 5b starts. | A resume with a new session, which receives the handoff as a text. It costs less for a long session, and it loses what the agent knew. |
+None is open. D1 to D5 are ruled: see R1, R2, R3, R8 and R10.
 
 ## To rule when this slice starts
 
@@ -317,7 +316,7 @@ Each one carries a recommendation. The human rules.
 | O1 | The form of the output file (R7). | The table under "Output of an agent". Its schema is a contract in `contracts/src/v1/`. | One-way: a contract. |
 | O2 | How the agent comes to write the output file. | The worker says it in the prompt first. A client tool that takes the parts and writes the file comes when the numbers show that the agent forgets the file or breaks its form. | Two-way: an internal of the agent. |
 | O3 | The hold time and the claim (R4). | With the claim `completed`, the worker runs the verification at once and does not wait. The hold time is for the claim `blocked` and for no output file. This narrows R4. | One-way: a contract. |
-| H1 | Whether a resume continues the session of pi, or starts a new session with the handoff as its input. | It continues the session. This changes the first proposal, which was a new session so that another worker could resume: R9 keeps a resume on one machine, and T10 shows that a continued session works. When the session file cannot be opened, the worker starts a new session in the same working directory, with the handoff as its input, and the execution record says so. | One-way: a contract. |
+| H1 | What a resume does when the session file cannot be opened. R10 rules that a resume continues the session of pi. | When the session file cannot be opened, the worker starts a new session in the same working directory, with the handoff as its input, and the execution record says so. | One-way: a contract. |
 | H2 | The record of a handoff, and where the giver writes its answer. | Its own table under the root, `handoff/` (R59 of slice 1). The worker writes the record. The giver writes its answer as a runtime column of the task in `runtime.json`, in the same write as its move to `available`: R60 of slice 1 says that the giver writes that file for its moves, and that a later runtime column enters it. With two files, a worker could take the task between the move and the answer. This changes the first proposal, which was a file of the giver in the handoff record. | One-way: a contract. |
 | H3 | Whether the worker pushes the work of an execution that stopped. | No. Nothing is pushed before the task passes its verification. The change is an evidence, as a patch. This changes the first proposal, which pushed the work so that another worker could take it. | Two-way |
 | H5 | The id of a worker, and the column of the execution that names it (R9). | `worker_<ulid>`, kept in the directory of the client. The execution record gains `worker_id`. | One-way: a contract. |

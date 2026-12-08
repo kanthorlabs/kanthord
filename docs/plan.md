@@ -73,7 +73,7 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 | 57 | Pull request of a task | The worker pushes the branch and makes the pull request, on the repository that the task binds (ruling 34). So the container of an agent needs no credential of the repository. |
 | 58 | Limit | An execution has a limit of time and a limit of cost, and the human sets the numbers. At a limit the worker stops its agent (ruling 52), the execution ends with an error, and the task becomes `blocked`. A handoff (ruling 10) then says what the execution left. The next execution of the task either resumes that work or starts fresh. The design of this handoff is part of slice 5, and it changes the contract. |
 | 59 | Output of an agent | A contract defines what an agent produces for its worker. A layer of slice 2 builds it, before slice 3. |
-| 60 | Checkpoint and resume | A worker keeps what an execution that stopped left, as a checkpoint, and a resume gives the checkpoint back to the next agent run. For now, only the same worker on the same machine resumes. Workers on several machines register to KanthorD, and a checkpoint does not travel between them. Any other worker starts the task fresh. |
+| 60 | Checkpoint and resume | A worker keeps what an execution that stopped left, as a checkpoint, and a resume gives the checkpoint back to the next agent run: the same working directory, the same session continued, and a prompt that says why the execution stopped. For now, only the same worker on the same machine resumes. Workers on several machines register to KanthorD, and a checkpoint does not travel between them. Any other worker starts the task fresh. |
 
 ## Constraints that follow from the rulings
 
