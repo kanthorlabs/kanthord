@@ -60,6 +60,7 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 | 44 | Error code | The message of an error is a scoped code, for example `error.outcome.id.malformed_pattern`. A client uses the code as the key of its translation. |
 | 45 | Regular expression | A lint refuses a regular expression outside test files. The exception is the marker comment `// allow-regex: <reason>` on its statement. A validation parses its text and checks the parts. |
 | 46 | Markdown parser | A record file is read by a standard Markdown parser, by the rules of CommonMark. |
+| 47 | Public by default | KanthorD is open source, so every agent and every program assumes that it works in a public place. A report, a finding, a log and an artifact are published, so that every contributor sees the progress. Nothing that is published holds sensitive information: a credential, a key or a token. Code checks it before the publication, and the publication is refused when the check fails. |
 
 ## Constraints that follow from the rulings
 
