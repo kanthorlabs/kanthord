@@ -611,6 +611,8 @@ describe("validate a task", { concurrency: true }, () => {
 				"git@-oProxyCommand=id:example.git#main",
 				"https://-oproxy.example/kanthorlabs/example.git#main",
 				"https://GitHub.com/kanthorlabs/example.git#main",
+				"git@GitHub.com:kanthorlabs/example.git#main",
+				"ssh://git@GitHub.com/kanthorlabs/example.git#main",
 				"https://github.com:443/kanthorlabs/example.git#main",
 				"ssh://git@github.com:/kanthorlabs/example.git#main",
 			],

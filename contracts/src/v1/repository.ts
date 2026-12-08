@@ -124,6 +124,7 @@ const checkUrl = (url: URL, address: string): void => {
 		authority.startsWith("-") ||
 		authority.slice(authority.lastIndexOf("@") + 1) !== url.host ||
 		url.hostname.startsWith("-") ||
+		url.hostname !== url.hostname.toLowerCase() ||
 		(isFile ? url.hostname !== "" : url.hostname === "");
 	if (isHostRefused) {
 		fail("malformed_host");
