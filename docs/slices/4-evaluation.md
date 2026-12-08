@@ -1,6 +1,6 @@
 # Slice 4: evaluation
 
-Status: planned, as an outline. Ruled in part by the human on 2026-12-08: see "Ruled so far". Not started. It starts after slice 3 is done. Its session details this plan, and the human rules what is still open, before the build.
+Status: planned, as an outline. Ruled in part by the human on 2026-12-08: see "Ruled so far". Not started. It starts after slice 3 is done. Its session details this plan, and the human rules what is still open, before the build. Read against `main` at `419bbd5` on 2026-12-08.
 
 `5-dogfooding.md` holds the loop that this slice is one half of: run, measure, improve.
 
@@ -65,6 +65,21 @@ Slice 5 adds the messages of the orchestrator and what happened to the pull requ
 
 Read on 2026-12-08 from a session file that pi 1.8.0 wrote in trial T8 (`5-dogfooding.md`): each message of the agent holds `usage` with `input`, `output`, `cacheRead`, `cacheWrite`, `totalTokens` and `cost`, and each entry holds a timestamp. So the cost and the effort need no new output of the agent. The format of the session file belongs to pi, so the code that reads it is the one place that a new version of pi can break.
 
+**Trial T11**, on 2026-12-08, with the machine and the versions of T9. The scripts are in `.dev/trial-slice-4/`. The fake reported a usage of 1,000,000 input tokens and 1,000,000 output tokens for one turn. The models file defined three models:
+
+| The model in the models file | The cost that pi wrote for the turn |
+| ---------------------------- | ----------------------------------- |
+| With `cost.input` 3 and `cost.output` 15, in USD for a million tokens | 18 |
+| With no `cost` | 0, with no error and no warning |
+| With each price 0 | 0 |
+
+What T11 showed:
+
+- **The cost in USD comes from the prices of the models file,** and not from the model provider. pi marks it so: `totalFromProvider` is `false`.
+- **A model with no price costs 0.** A limit of cost then never stops its execution. E9 takes this in.
+- **The tokens are there in each case.** They do not depend on a price.
+- **Not tried:** a real model provider, and a model that pi knows without a models file.
+
 ## Report
 
 - For each scenario of one evaluation: how many of its executions passed, and the middle value of the cost and of the duration.
@@ -77,7 +92,7 @@ Ruled by the human on 2026-12-08. A ruling of this slice is recorded here, so th
 
 | # | Ruling |
 | - | ------ |
-| R1 | The agent uses the authentication file of pi as the credential of the model provider (plan ruling 56). The run command mounts the file, and `agent prompt` takes its path by an option. The human proposed `--credentials-path` and left the name open. It is `--credential <file>`: a name is singular (plan ruling 32), and `--models <file>` of slice 2a has the same form. It was E1. |
+| R1 | The agent uses the authentication file of pi as the credential of the model provider (plan ruling 56). The run command mounts the file, and `agent prompt` takes its path by an option. The human proposed `--credentials-path` and left the name open. It is `--credential <file>`: a name is singular (plan ruling 32), and the option has the form `--<name> <file>` of `--models <file>` of slice 2a. `--models` itself is a plural name, and the human named it as an exception, because it is the name of the file `models.json` of pi (R17 of slice 2). It was E1. |
 | R2 | The worker pushes the branch and makes the pull request, on the repository that the task binds (plan ruling 57). It was E2. |
 | R3 | An execution has a limit of time and a limit of cost. At a limit the worker stops its agent, the execution ends with an error, and the task becomes `blocked` (plan ruling 58). It was E3. The numbers are still to set. |
 
@@ -105,8 +120,8 @@ What T9 showed, with what the code of pi 1.8.0 says:
 | Slice | Need | State |
 | ----- | ---- | ----- |
 | 2 | The option `--credential` of `agent prompt` (R1). | Layer 4a adds it, with an E2E test in the form of T9: the fake receives the key of the mounted file. |
-| 2 | The agent reports the usage of each turn while it runs. Without it the worker cannot stop an execution at its limit of cost (R3). | It is the event part of the output of an agent (plan ruling 59). See "Output of an agent" in `5-dogfooding.md`. |
-| 2b | The mount rule accepts the authentication file of pi as a file. The plan of 2b asks whether `~/.pi` is refused as a directory. | To rule in 2b. |
+| 2 | The agent reports the usage of each turn while it runs. Without it the worker cannot stop an execution at its limit of cost (R3). | Layer 2e of slice 2 builds it, as the event part of the output of an agent (plan ruling 59, and R16 of slice 2). Its plan asks whether the usage holds a cost: see T11. |
+| 2b | The mount rule accepts the authentication file of pi as a file. The plan of 2b asks whether `~/.pi` is refused as a directory. | The plan of 2b lists it under what is ruled when it starts. |
 | 3 | An execution names its variant: the model, the image of the agent and the kind of the worker. | Slice 3 has no plan yet. |
 | 3 | An execution has a limit of time, and the worker stops its agent at the limit, by the stop of plan ruling 52. The error of the execution names the limit, for example `error.execution.limit.time`. | Slice 3 has no plan yet. |
 | 3 | The session file of an execution is kept with its evidence. | Slice 3 has no plan yet. |
@@ -120,7 +135,7 @@ Each one carries a recommendation. The human rules.
 | - | -------- | -------------- | ---- |
 | E7 | Which credential the authentication file holds, and how it is mounted (R1, T9). | A key of the kind `api_key`, in a file of its own that is mounted read-only. A login that pi renews needs a read-write mount of a directory that holds this file and nothing else, with a login of its own, so that no renewal touches the login of the human. The directory `~/.pi/agent` is never mounted: it holds the sessions and the settings of the human. | One-way: a security boundary. Level 1: a credential. |
 | E8 | Which repository a scenario binds, and the credential of the client for it (R2). | A repository of its own under `kanthorlabs`, and a credential that can write to that repository only. A scenario never binds `kanthorlabs/kanthord`, or each evaluation opens pull requests in the public repository. | One-way: a credential. Level 1. |
-| E9 | The numbers of R3: the limit of time and of cost for one execution, and the limit of cost for one evaluation. | The human sets them. The runner stops at the limit of the evaluation. | One-way: a recurring cost. |
+| E9 | The numbers of R3: the limit of time and of cost for one execution, and the limit of cost for one evaluation. | The human sets them. The runner stops at the limit of the evaluation. A limit of cost needs a price: the worker refuses to start an execution with a limit of cost when the models file gives its model no price, with an error code (T11). | One-way: a recurring cost. |
 | E4 | How many times a scenario runs for one variant. | Three times to begin with. The first baseline shows whether three is enough. | Two-way |
 | E5 | Where an evaluation runs. | By a command on the machine of a contributor first. A schedule in GitHub Actions comes later, as its own decision. | Two-way now. A schedule is one-way: a recurring cost. |
 | E6 | What is published (plan ruling 47). `.dev/` is ignored by git, so a result is on one machine only. | The summary of an evaluation that justifies a change of the agent or of the worker goes into the pull request of that change. The raw result stays in `.dev/evals/<run>/`. A session file is published only after the scanner of slice 2c passed it. | Two-way |
