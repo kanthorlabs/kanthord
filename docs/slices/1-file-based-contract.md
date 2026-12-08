@@ -103,7 +103,7 @@ Closed after the check:
 
 ## Ruled with issue #28
 
-The human ruled R59 to R65 on 2026-12-08, in issue #28. R66 to R71 are proposed with the pull request of issue #28. They are level 2 and two-way, and the human rules them with the approval of that pull request.
+The human ruled R59 to R65 on 2026-12-08, in issue #28. R66 to R75 are proposed with the pull request of issue #28. R72 to R75 come from the DbC check of that pull request. They are level 2 and two-way, and the human rules them with the approval of that pull request.
 
 | # | Ruling |
 | - | ------ |
@@ -120,6 +120,14 @@ The human ruled R59 to R65 on 2026-12-08, in issue #28. R66 to R71 are proposed 
 | R69 | Proposed. The terms `root`, `record directory`, `runtime file`, `giver` and `move` enter `docs/vocabulary.md`. The term for the directory of one task leaves it, because a reader would now take it for `task/`. |
 | R70 | Proposed. The move function also refuses a move that starts from a pair that `validate` refuses, for example `blocked` to `available` for a task with no execution. Issue #28 names only the pair of the result. The stricter form is taken, because a function that refuses more can be relaxed later. |
 | R71 | Proposed. `runtime.json` follows the rules of a record file where they apply: a key that appears twice is refused, and a byte order mark at the start is removed (R50). |
+| R72 | Proposed. A name of the layout counts as the directory lists it, character for character. `TASK/` is not `task/`, and a link names its file in the same case and in the same Unicode form. So a root gets one answer on every machine, also on a file system that takes two such names for one. `new task` refuses a root that holds `task/` under another form of the name. |
+| R73 | Proposed. Under `file/` only a regular file and a directory are accepted. Anything else, for example a named pipe, is `error.directory.file.not_a_file`, because it cannot be linked and cannot be published (R55). |
+| R74 | Proposed. `validate` prints the file of an error on one line: a line break and a control character in a name are printed as `\uXXXX`. |
+| R75 | Proposed. The table of moves is not exported, so no caller changes it. The check of the pair answers no for a row that does not exist. The function that names the row refuses a value that is no outcome with `error.task.outcome.invalid`. A reader refuses a file that is no text with `error.<entity>.file.invalid_type`, and with `error.task.runtime.malformed` for the runtime file. |
+
+Open after the DbC check of pull request #41:
+
+- A root that follows the contract is refused from `new task` until the giver fills the two sections of the new task, because the reader refuses an empty section in every task. With one task in a root this harmed nobody. With many tasks, every reader of the root is stopped by one draft. Finding F27. It needs a ruling.
 
 ## The root
 
@@ -143,13 +151,15 @@ The human ruled R59 to R65 on 2026-12-08, in issue #28. R66 to R71 are proposed 
 - A table directory holds only record directories of its table. A record directory holds only the names of the layout above. Every other name is refused.
 - A name that starts with a dot is ignored in a table directory and in a record directory, and not under `file/`. So a writer replaces a file by a rename, and makes a new record directory under a dot name and renames it.
 - An unknown name in the root is ignored.
+- A name counts as the directory lists it, character for character. `TASK/` is an unknown name and not the table `task/`, also on a file system that takes the two for one name.
 - A table directory, a record directory and `file/` are directories and not symbolic links. No symbolic link sits under `file/`.
 - The giver writes the task record before a worker starts. The worker writes each execution record and each evidence record (plan ruling 49). An agent writes no record: its container gets its input read-only and one writable place for its output, and no directory of a table (plan ruling 22).
 - For each attempt the worker writes one execution record when the work starts and replaces it when the work ends. An attempt is over when `ended_at` is set.
 - The worker writes an evidence record first, and then replaces the execution record that lists it. A reader accepts an evidence that a running execution does not list yet.
 - A root holds every execution of each task. The rules of the executions hold for each task, and not for the root. At most one execution of a task runs at a time. The order of the ids is the order of the attempts. Only the last execution of a task can run, and an execution does not start before the execution before it ended. No execution follows one that ended as `completed`. The `task_id` of an execution is a task of the root.
 - A worker puts the files of an attempt under `file/` of the record directory of its execution, so that two attempts never write the same file. An evidence links only a file of its own execution.
-- Each file under `file/` is linked by an evidence. The worker writes the file first, then the evidence record that links it, so a file with no evidence yet is accepted while its execution runs.
+- Under `file/` only a regular file and a directory are accepted. A named pipe, for example, is refused.
+- Each file under `file/` is linked by an evidence. A link names its file as the directory lists it, in the same case and in the same Unicode form. The worker writes the file first, then the evidence record that links it, so a file with no evidence yet is accepted while its execution runs.
 
 ## The record file
 
@@ -288,6 +298,7 @@ The package exports one move function, so that every writer of a status and the 
 - It refuses a move whose result is a pair that `validate` refuses. This one check holds the column "When" of every row. For example, it refuses `executing` to `completed` while the execution runs.
 - So a human cannot resume or discard a paused task while its execution runs. The worker or whoever cleans up ends the execution first.
 - After a completed execution the moves lead only to `completed`: from `executing` the function accepts `completed` and `paused`, and from `paused` only `completed`.
+- The table of moves is not exported, so no caller changes it. The function checks its parameters with their schemas and refuses the rest with `error.task.move.invalid`.
 
 ### Execution
 
@@ -403,8 +414,8 @@ The package exports one function that computes the outcome, so that the client, 
 
 ## Commands
 
-- `validate <root>` reads a root with one task or more. It checks every table directory that exists. It prints one line for each error, with the file and the error code, and exits with 1 when it finds an error. For a root with no error it prints one line for each task, `task_<ulid>: <status>`, and after it one line for each execution of that task, with its outcome or `running`. A path that is not what the layout expects is an error with a code, and never a stack trace. A directory or a file that cannot be read is `error.directory.<task|execution|evidence|record|runtime|file>.unreadable`.
-- `new task <root>` adds one task to the root. It creates `task/` when the root has none, and writes `task/task_<ulid>/record.md` with a new id and empty sections, and `runtime.json` with the status `pending`, so that a human or an agent does not write a ULID by hand. It prints the path of the new `record.md`. It accepts a root that already holds a task. It writes the record directory under a name that starts with a dot and renames it, so a reader never sees a task without its runtime file.
+- `validate <root>` reads a root with one task or more. It checks every table directory that exists. It prints one line for each error, with the file and the error code, and exits with 1 when it finds an error. A line break and a control character in the name of a file are printed as `\uXXXX`, so that an error stays on one line. For a root with no error it prints one line for each task, `task_<ulid>: <status>`, and after it one line for each execution of that task, with its outcome or `running`. A path that is not what the layout expects is an error with a code, and never a stack trace. A directory or a file that cannot be read is `error.directory.<task|execution|evidence|record|runtime|file>.unreadable`.
+- `new task <root>` adds one task to the root. It creates `task/` when the root has none, and writes `task/task_<ulid>/record.md` with a new id and empty sections, and `runtime.json` with the status `pending`, so that a human or an agent does not write a ULID by hand. It prints the path of the new `record.md`. It accepts a root that already holds a task. It refuses a root that holds `task/` under another form of the name, for example `TASK/`. It writes the record directory under a name that starts with a dot and renames it, so a reader never sees a task without its runtime file.
 - A command line that a command does not know gets the usage text and the exit code 2.
 
 ## Tests, written first
@@ -447,6 +458,9 @@ The package exports one function that computes the outcome, so that the client, 
 | 25 | Each of the 15 pairs of a status and the executions that the moves can reach | accepted |
 | 26 | Each of the 13 other pairs | refused |
 | 27 | `new task` in a root that holds a task, and two `new task` at the same time | one more task for each command |
+| 28 | A table directory under another case of its name; a link that differs from the name of its file in the case or in the Unicode form of a letter | refused |
+| 29 | A named pipe under `file/` | refused |
+| 30 | An error on a file whose name holds a line feed | one line, with `\u000a` in the name |
 
 A unit test covers the match of a selector against a label: every pair present, one pair absent, one value different, an empty selector.
 
