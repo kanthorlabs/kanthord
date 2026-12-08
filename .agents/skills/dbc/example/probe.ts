@@ -60,8 +60,15 @@ const endLineOf = (file: string): string => {
 
 const readWithTwoRunning = (): unknown => {
 	const directory = copyOf(retried);
-	for (const file of fileListOf(join(directory, "output"), "execution_")) {
-		replaceIn(file, { from: endLineOf(file), to: "" });
+	const recordDirectoryList = fileListOf(
+		join(directory, "execution"),
+		"execution_",
+	);
+	for (const recordDirectory of recordDirectoryList) {
+		replaceIn(join(recordDirectory, "record.md"), {
+			from: endLineOf(recordDirectory),
+			to: "",
+		});
 	}
 	return readDirectory(directory);
 };
@@ -70,10 +77,10 @@ export const clauseList: Clause[] = [
 	{
 		operation: "readDirectory",
 		kind: "invariant",
-		statement: "At most one execution runs at a time.",
+		statement: "At most one execution of a task runs at a time.",
 		basis: "stated",
 		source: sliceDocument,
-		quote: "At most one execution runs at a time.",
+		quote: "At most one execution of a task runs at a time.",
 		probeList: [
 			{
 				name: "the example `retried` as it is",
