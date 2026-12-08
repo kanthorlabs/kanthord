@@ -1272,6 +1272,8 @@ describe("validate an execution", { concurrency: true }, () => {
 	});
 });
 
+const thirdExecutionId = "execution_01M981GB8XVZ5VE0P64ZNP9VR4";
+
 const afterCompletedReason =
 	/output\/execution_01M981GB8WVZ5VE0P64ZNP9VR4\.md: error\.directory\.execution\.after_completed/;
 
@@ -1420,6 +1422,31 @@ describe("validate several executions", { concurrency: true }, () => {
 				name: "a completed execution after a completed one",
 				change: completeFirstExecution,
 				reason: afterCompletedReason,
+			},
+			{
+				name: "each of two executions after a completed one",
+				change: (directory) => {
+					completeFirstExecution(directory);
+					writeFileSync(
+						join(directory, `output/${thirdExecutionId}.md`),
+						[
+							"---",
+							"version: 1",
+							`id: ${thirdExecutionId}`,
+							"task_id: task_01M981GB8RE1MZAT152CFPM7ZZ",
+							"started_at: 1765098700000",
+							"ended_at: 1765098800000",
+							"evidence: []",
+							"---",
+							"",
+							"## Error",
+							"",
+						].join("\n"),
+					);
+				},
+				reason: new RegExp(
+					`${afterCompletedReason.source}\noutput/${thirdExecutionId}\\.md: error\\.directory\\.execution\\.after_completed`,
+				),
 			},
 		]);
 	});
