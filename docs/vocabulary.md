@@ -8,8 +8,8 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | ---- | ------- | ---------- |
 | server | The control plane. It owns every task, decides which client gets which task, and receives every result. | backend, daemon |
 | client | The program that a person installs. One client process hosts one or more workers and holds the resources that they share. | runner, node |
-| worker | A workflow for one kind of work, hosted by a client. It runs agents. | bot |
-| agent | Our customized pi coding agent. A worker starts it to do the work of a task. | model, assistant |
+| worker | A workflow for one kind of work, hosted by a client. It runs agents: it prepares the input of an agent, takes its output and decides what the system does with it. | bot |
+| agent | Our customized pi coding agent. A worker starts it to do the work of a task. It receives an input and produces an output. | model, assistant |
 | apps | The consumers of the control-plane API: the webapp and the command line. | frontend |
 | harness | Another program that drives an agent, for example Claude Code, Pi or OpenCode. | |
 | control-plane API | The HTTP surface of the server for the client, the command line and the webapp. | REST API |
