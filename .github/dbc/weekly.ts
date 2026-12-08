@@ -18,6 +18,7 @@ class WeeklyError extends KanthordError {}
 type Status = "open" | "fixed";
 
 interface Finding {
+	title: string;
 	status: Status;
 	digest: string;
 }
@@ -44,6 +45,9 @@ const labelDescription = "A weekly DbC report. Open means not read yet.";
 const statusPrefix = "- Status:";
 const titlePrefix = "# ";
 const answerLimit = 55000;
+const fence = "```";
+const mention = "@";
+const zeroWidthSpace = "\u200b";
 const hourOffset = 7;
 const millisecondInHour = 3600000;
 const bitInByte = 8;
@@ -86,12 +90,17 @@ const Summary = z.strictObject({
 	fixedList: z.array(z.string()),
 	changedList: z.array(z.string()),
 	openList: z.array(z.string()),
+	removedList: z.array(z.string()),
 });
 type Summary = z.infer<typeof Summary>;
 
 const Before = z.record(
 	z.string(),
-	z.strictObject({ status: z.enum(["open", "fixed"]), digest: z.string() }),
+	z.strictObject({
+		title: z.string(),
+		status: z.enum(["open", "fixed"]),
+		digest: z.string(),
+	}),
 );
 
 const RunList = z.array(z.looseObject({ databaseId: z.int() }));
@@ -161,6 +170,7 @@ const findingByFileOf = (): FindingByFile =>
 		findingListOf().map((name) => [
 			name,
 			{
+				title: titleOf(name),
 				status: statusOf(name),
 				digest: createHash("sha256").update(textOf(name)).digest("hex"),
 			},
@@ -317,10 +327,13 @@ const summary = (): void => {
 		openList: nameList
 			.filter((name) => after[name]?.status === "open")
 			.map(titleOf),
+		removedList: Object.entries(before)
+			.filter(([name]) => after[name] === undefined)
+			.map(([, finding]) => finding.title),
 	};
 	writeFileSync(summaryFile, JSON.stringify(value));
 	console.log(
-		`New: ${value.newList.length}. Fixed: ${value.fixedList.length}. Changed: ${value.changedList.length}. Open: ${value.openList.length}.`,
+		`New: ${value.newList.length}. Fixed: ${value.fixedList.length}. Changed: ${value.changedList.length}. Open: ${value.openList.length}. Removed: ${value.removedList.length}.`,
 	);
 };
 
@@ -339,15 +352,28 @@ const unreadLineOf = (numberList: number[]): string[] =>
 				`- Report issues that are still open: ${numberList.map((number) => `#${number}`).join(", ")}.`,
 			];
 
+const quietOf = (text: string): string =>
+	text.split(mention).join(`${mention}${zeroWidthSpace}`);
+
 const sectionOf = (title: string, itemList: string[]): string[] =>
 	itemList.length === 0
 		? []
-		: ["", `**${title}**`, "", ...itemList.map((item) => `- ${item}`)];
+		: ["", `**${title}**`, "", ...itemList.map((item) => `- ${quietOf(item)}`)];
+
+const removedPartOf = (count: number): string =>
+	count === 0 ? "" : `, ${count} removed`;
+
+const closedOf = (text: string): string => {
+	const fenceCount = text
+		.split("\n")
+		.filter((line) => line.trimStart().startsWith(fence)).length;
+	return fenceCount % 2 === 0 ? text : `${text}\n${fence}`;
+};
 
 const answerOf = (): string => {
-	const answer = readFileSync(answerFile, "utf8").trim();
+	const answer = quietOf(readFileSync(answerFile, "utf8").trim());
 	return answer.length > answerLimit
-		? `${answer.slice(0, answerLimit)}\n\nThe report is cut here. The whole text is in the artifact of the run.`
+		? `${closedOf(answer.slice(0, answerLimit))}\n\nThe report is cut here. The whole text is in the artifact of the run.`
 		: answer;
 };
 
@@ -377,7 +403,7 @@ const passedIssueOf = (
 				]
 			: [];
 	return {
-		title: `DbC report ${dateOf()}: ${value.newList.length} new, ${value.fixedList.length} fixed, ${value.changedList.length} changed, ${value.openList.length} open`,
+		title: `DbC report ${dateOf()}: ${value.newList.length} new, ${value.fixedList.length} fixed, ${value.changedList.length} changed, ${value.openList.length} open${removedPartOf(value.removedList.length)}`,
 		body: [
 			`@${environment.READER}: read this report, then close this issue. An open report issue means that the report is not read yet.`,
 			"",
@@ -388,6 +414,10 @@ const passedIssueOf = (
 			...sectionOf("New this week", value.newList),
 			...sectionOf("Fixed since the last report", value.fixedList),
 			...sectionOf("Open, with new rows this week", value.changedList),
+			...sectionOf(
+				"Removed without a fix: the skill keeps a finding file until it is fixed, so check the run",
+				value.removedList,
+			),
 			"",
 			"---",
 			"",

@@ -86,6 +86,15 @@ const mixedSource = [
 	'\t\tquote: "Apache License",',
 	'\t\tprobeList: [{ name: "an accepted input", way: "control", expected: "returned", run: () => 1 }],',
 	"\t},",
+	"\t{",
+	'\t\toperation: "operation",',
+	'\t\tkind: "invariant",',
+	'\t\tstatement: "A stated clause with a short quote of a long sentence",',
+	'\t\tbasis: "stated",',
+	'\t\tsource: "docs/slices/1-file-based-contract.md",',
+	'\t\tquote: "at a time",',
+	'\t\tprobeList: [{ name: "an accepted input", way: "control", expected: "returned", run: () => 1 }],',
+	"\t},",
 	"];",
 	"",
 ].join("\n");
@@ -175,11 +184,15 @@ test("happy case: runs the example probe file, and every clause holds", async ()
 	);
 });
 
-test("edge case: reports a clause that an accepted input, a refused input, a crash or a judge breaks", async () => {
+test("edge case: reports a clause that an accepted input, a refused input, a crash or a judge breaks, and a sentence that only a short quote covers", async () => {
 	const result = await dbcWith(mixedSource);
 	assert.equal(result.status, 0, result.output);
 	assert.match(result.output, /- broken implied: 4\n/);
-	assert.match(result.output, /- held stated: 1\n- held implied: 1\n/);
+	assert.match(result.output, /- held stated: 2\n- held implied: 1\n/);
+	assert.match(
+		result.output,
+		/- docs\/slices\/1-file-based-contract\.md:\d+: At most one execution runs at a time/,
+	);
 	assert.match(
 		result.output,
 		/- held: \[form\] a refused input\. Expected refused, observed refused: error\.probe\.input\.refused/,

@@ -44,7 +44,7 @@ const reportEnvironment: EnvironmentParams = {
 	RESULT: "success",
 };
 const answer =
-	"## Conclusion\n\nOne finding is new and one is fixed.\n\n## One-way decisions\n\nNone.\n";
+	"## Conclusion\n\nOne finding is new and one is fixed. Ask @octocat.\n\n## One-way decisions\n\nNone.\n";
 
 const findingOf = (title: string, status: string): string =>
 	[`# ${title}`, "", `- Status: ${status}`, "- Severity: breach", ""].join(
@@ -240,13 +240,15 @@ test("happy case: restores the last findings, counts what the run changed and op
 			/\*\*Open, with new rows this week\*\*\n\n- F04: The commands crash\n/,
 		);
 		assert.match(body, /One finding is new and one is fixed\./);
+		assert.ok(body.includes("Ask @\u200boctocat."), "the answer pings nobody");
+		assert.doesNotMatch(body, /removed/i);
 		assert.match(body, /gh run download 42 --repo kanthorlabs\/kanthord/);
 		assert.doesNotMatch(body, /This report is the base/);
 		assert.doesNotMatch(body, /The report of last week/);
 	});
 });
 
-test("edge case: reports a first run with no earlier findings, a reader that cannot be assigned and a run that failed", async () => {
+test("edge case: reports a first run with no earlier findings, a reader that cannot be assigned, an answer cut inside a code block, a run that failed and a finding file that the run removed", async () => {
 	await withPlace(async (place) => {
 		const restored = await pass(place, "restore", {
 			GITHUB_REPOSITORY: "kanthorlabs/kanthord",
@@ -263,7 +265,7 @@ test("edge case: reports a first run with no earlier findings, a reader that can
 			name: "F02-b.md",
 			text: findingOf("F02: B", "open"),
 		});
-		writeAnswer(place, `${"x".repeat(70000)}THE END`);
+		writeAnswer(place, `\`\`\`text\n${"x".repeat(70000)}THE END`);
 		await pass(place, "summary");
 		await pass(place, "report", {
 			...reportEnvironment,
@@ -277,7 +279,7 @@ test("edge case: reports a first run with no earlier findings, a reader that can
 		assert.match(body, /^@tuanatelsa: read this report/);
 		assert.match(body, /This report is the base/);
 		assert.doesNotMatch(body, /Report issues that are still open/);
-		assert.match(body, /The report is cut here/);
+		assert.match(body, /x\n```\n\nThe report is cut here/);
 		assert.doesNotMatch(body, /THE END/);
 		assert.ok(body.length < 65536, "the body fits into an issue");
 
@@ -289,6 +291,21 @@ test("edge case: reports a first run with no earlier findings, a reader that can
 		const failedBody = readFileSync(place.body, "utf8");
 		assert.match(failedBody, /^@kanthorlabs: the weekly DbC run failed/);
 		assert.match(failedBody, /actions\/runs\/42/);
+
+		await pass(place, "snapshot", { ANTHROPIC_API_KEY: key });
+		rmSync(join(place.directory, ".dev", "findings", "F01-a.md"));
+		writeAnswer(place, answer);
+		const counted = await pass(place, "summary");
+		assert.match(counted.output, /Open: 1\. Removed: 1\./);
+		await pass(place, "report", reportEnvironment);
+		assert.match(
+			titleOf(place),
+			/: 0 new, 0 fixed, 0 changed, 1 open, 1 removed$/,
+		);
+		assert.match(
+			readFileSync(place.body, "utf8"),
+			/\*\*Removed without a fix: [^*]+\*\*\n\n- F01: A\n/,
+		);
 	});
 });
 

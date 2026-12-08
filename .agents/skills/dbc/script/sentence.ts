@@ -99,6 +99,7 @@ export const isQuoted = (sentence: Sentence, quoteList: string[]): boolean => {
 	const text = bareOf(sentence.text);
 	return quoteList.some((quote) => {
 		const bare = bareOf(quote);
-		return bare.includes(text) || text.includes(bare);
+		const isMostOf = bare.length * 2 >= text.length;
+		return bare.includes(text) || (isMostOf && text.includes(bare));
 	});
 };
