@@ -124,8 +124,8 @@ The human ruled R59 to R65 on 2026-12-08, in issue #28. R66 to R75 are proposed 
 | R73 | Proposed. Under `file/` only a regular file and a directory are accepted. Anything else, for example a named pipe, is `error.directory.file.not_a_file`, because it cannot be linked and cannot be published (R55). |
 | R74 | Proposed. `validate` prints the file of an error on one line: a line break and a control character in a name are printed as `\uXXXX`. |
 | R75 | Proposed. The table of moves is not exported, so no caller changes it. The check of the pair answers no for a row that does not exist. The function that names the row refuses a value that is no outcome with `error.task.outcome.invalid`. A reader refuses a file that is no text with `error.<entity>.file.invalid_type`, and with `error.task.runtime.malformed` for the runtime file. |
-| R76 | Ruled by the human on 2026-12-08, after the DbC check of pull request #41 (finding F27). The reader accepts an empty `## Requirement` and an empty `## Criterion` while the status of the task is `pending`, and refuses them for every other status with `error.task.<column>.empty`. A task with an empty requirement or an empty criterion is a draft. `new task` writes a draft, so a root that follows the contract still follows it after the command. The move to `available` is the moment that needs the text. This changes R35 for these two columns, and the sentence of R46 on the sections. |
-| R77 | Proposed. The move function also takes whether the task is a draft, and refuses every move of a draft with `error.task.move.draft`. The only status of a draft is `pending`, and `validate` refuses the result of each move out of it. So a draft is not discarded by a move: the giver fills it or removes its record directory. The package exports the function that says whether a task is a draft. |
+| R76 | Ruled by the human on 2026-12-08, after the DbC check of pull request #41 (finding F27). The reader accepts an empty `## Requirement` and an empty `## Criterion` while the status of the task is `pending`, and refuses them for every other status with `error.task.<column>.empty`. `new task` writes a pending task with two empty sections, so a root that follows the contract still follows it after the command. The move to `available` is the moment that needs the text. This changes R35 for these two columns, and the sentence of R46 on the sections. |
+| R77 | Proposed. A move has conditions on the task, and the move function checks each one. So it also takes the task record. The first condition: a task that leaves `pending` holds its requirement and its criterion, or the move is `error.task.move.not_ready`. This is the precondition that keeps the invariant of R76: a task that is not `pending` holds both texts. No flag names a task with empty sections: the status `pending` and the record say it. A later condition of a move is one more row in the list of conditions, with no new parameter. |
 
 Closed after the DbC check of pull request #41:
 
@@ -293,8 +293,9 @@ A file shows a state and not a move. So `validate` checks that the pair of the s
 
 The package exports one move function, so that every writer of a status and the server decide the same way.
 
-- It takes the status before, the status after, what the executions of the task say (one row of the table above), who makes the move, and whether the task is a draft.
-- It refuses every move of a draft. A draft is a task with an empty requirement or an empty criterion, and its only status is `pending`.
+- It takes the status before, the status after, what the executions of the task say (one row of the table above), who makes the move, and the task record.
+- A move has conditions, and the function checks each one in a list. A condition is the precondition of the move that keeps an invariant of the state after it. A later condition is one more row of the list.
+- It refuses a move of a task that is not ready, with `error.task.move.not_ready`: a task that leaves `pending` holds its requirement and its criterion. So an empty task becomes neither `available` nor `discarded`: the giver fills it, or removes its record directory.
 - It refuses a move that is not in the table of moves. So it refuses every move out of `completed` and out of `discarded`.
 - It refuses a move of the other mover.
 - It refuses a move that starts from a pair that `validate` refuses.
@@ -418,7 +419,7 @@ The package exports one function that computes the outcome, so that the client, 
 ## Commands
 
 - `validate <root>` reads a root with one task or more. It checks every table directory that exists. It prints one line for each error, with the file and the error code, and exits with 1 when it finds an error. A line break and a control character in the name of a file are printed as `\uXXXX`, so that an error stays on one line. For a root with no error it prints one line for each task, `task_<ulid>: <status>`, and after it one line for each execution of that task, with its outcome or `running`. A path that is not what the layout expects is an error with a code, and never a stack trace. A directory or a file that cannot be read is `error.directory.<task|execution|evidence|record|runtime|file>.unreadable`.
-- `new task <root>` adds one task to the root. It creates `task/` when the root has none, and writes `task/task_<ulid>/record.md` with a new id and empty sections, and `runtime.json` with the status `pending`, so that a human or an agent does not write a ULID by hand. The new task is a draft: the root still follows the contract, and the giver fills the two sections before the task becomes `available`. It prints the path of the new `record.md`. It accepts a root that already holds a task. It refuses a root that holds `task/` under another form of the name, for example `TASK/`. It writes the record directory under a name that starts with a dot and renames it, so a reader never sees a task without its runtime file.
+- `new task <root>` adds one task to the root. It creates `task/` when the root has none, and writes `task/task_<ulid>/record.md` with a new id and empty sections, and `runtime.json` with the status `pending`, so that a human or an agent does not write a ULID by hand. The root still follows the contract, because a pending task can have empty sections (R76). The giver fills the two sections before the task becomes `available`. It prints the path of the new `record.md`. It accepts a root that already holds a task. It refuses a root that holds `task/` under another form of the name, for example `TASK/`. It writes the record directory under a name that starts with a dot and renames it, so a reader never sees a task without its runtime file.
 - A command line that a command does not know gets the usage text and the exit code 2.
 
 ## Tests, written first
@@ -428,7 +429,7 @@ The package exports one function that computes the outcome, so that the client, 
 | # | Case | Expected |
 | - | ---- | -------- |
 | 1 | Each example root | accepted |
-| 2 | `new task`, then `validate` | accepted, with the new task as a pending draft |
+| 2 | `new task`, then `validate` | accepted, with the new task as `pending` |
 | 3 | An id of the wrong form, or an id that differs from the name of its record directory | refused |
 | 4 | An unknown column, a missing column, a column of the wrong type | refused |
 | 5 | A missing section, an unknown section, a section out of order, a level 2 heading inside a section | refused |
@@ -471,9 +472,9 @@ A unit test covers the match of a selector against a label: every pair present, 
 
 A unit test covers the move function, because no program makes a move before the worker of slice 3:
 
-- Each refusal: a move outside the table, a move of the other mover, a move of a draft, a move from or to a pair that cannot be reached.
+- Each refusal: a move outside the table, a move of the other mover, a move of a task with an empty section, a move from or to a pair that cannot be reached.
 - Every move out of `completed` and out of `discarded` is refused, for each row of what the executions say.
-- The walk. It starts at a pending draft with no execution. A step is a move that the function accepts, the giver who fills the sections of a draft, or one of three steps of an execution: the worker starts one when the status is `executing`, none runs and the last one did not end as `completed`; a running one ends as `completed`; a running one ends as `blocked`. The walk reaches the 15 pairs that `validate` accepts and no other, a draft stays `pending`, and it starts no execution after a completed one. The case 25 and the case 26 check the same 15 pairs with the real command.
+- The walk. It starts at a pending task with two empty sections and no execution. A step is a move that the function accepts, the giver who fills the two sections, or one of three steps of an execution: the worker starts one when the status is `executing`, none runs and the last one did not end as `completed`; a running one ends as `completed`; a running one ends as `blocked`. The walk reaches the 15 pairs that `validate` accepts and no other, the task stays `pending` until its sections are filled, and it starts no execution after a completed one. The case 25 and the case 26 check the same 15 pairs with the real command.
 
 A second test enforces the plan rulings on every record schema of the package, and on the schema of the runtime columns:
 
