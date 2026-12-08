@@ -9,7 +9,33 @@ export const isEvery = (text: string, allowed: string): boolean =>
 export const hasWhitespace = (text: string): boolean =>
 	[...text].some((character) => character.trim() === "");
 
-export const isSingleLine = (text: string): boolean => !text.includes("\n");
+const lineTerminator = "\n\r\u000b\u000c\u0085\u2028\u2029";
+const lastControlCode = 31;
+const deleteCode = 127;
+const lastC1ControlCode = 159;
+
+const isLineTerminator = (character: string): boolean =>
+	lineTerminator.includes(character);
+
+const isControl = (character: string): boolean => {
+	const code = character.charCodeAt(0);
+	return (
+		(code <= lastControlCode ||
+			(code >= deleteCode && code <= lastC1ControlCode)) &&
+		!isLineTerminator(character)
+	);
+};
+
+export const isSingleLine = (text: string): boolean =>
+	![...text].some(isLineTerminator);
+
+export const hasControlCharacter = (text: string): boolean =>
+	[...text].some(isControl);
+
+export const hasText = (text: string): boolean => text.trim() !== "";
+
+export const toLineFeed = (text: string): string =>
+	text.replaceAll("\r\n", "\n");
 
 export const isSnakeCase = (text: string): boolean =>
 	lowerLetter.includes(text.charAt(0)) &&

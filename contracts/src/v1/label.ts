@@ -32,7 +32,7 @@ const isValue = (text: string): boolean => text === "" || isName(text);
 
 const LabelKey = z.string().refine(isKey, "malformed_key");
 
-const LabelValue = z.string().refine(isValue, "malformed_value");
+const LabelValue = z.string().trim().refine(isValue, "malformed_value");
 
 export const Label = z.record(LabelKey, LabelValue);
 export type Label = z.infer<typeof Label>;
@@ -41,4 +41,6 @@ export const Selector = Label;
 export type Selector = z.infer<typeof Selector>;
 
 export const matchSelector = (selector: Selector, label: Label): boolean =>
-	Object.entries(selector).every(([key, value]) => label[key] === value);
+	Object.entries(selector).every(
+		([key, value]) => Object.hasOwn(label, key) && label[key] === value,
+	);

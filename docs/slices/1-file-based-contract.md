@@ -1,6 +1,6 @@
 # Slice 1: file-based contract
 
-Status: ruled by the human. Built, in pull request #8.
+Status: ruled by the human. Built, in pull request #8. Changed after the DbC check of issue #19: see "Ruled after the DbC check".
 
 ## Result
 
@@ -63,6 +63,40 @@ Out of scope:
 | R32 | A validation parses its text and checks the parts. A regular expression is used only when no other way exists, under the marker comment of the regular expression lint. |
 | R33 | A record file is read by a standard Markdown parser: `mdast-util-from-markdown` 2.1.0, `micromark-extension-frontmatter` 2.0.0 and `mdast-util-frontmatter` 2.0.1. They add 47 packages to the lock file in total. |
 | R34 | The human approved the security rules of the repository address: no user name in an `https://` address, no query, no address and no position that starts with `-`, and a position that follows the rules of a Git reference name. |
+| R48 | Ruled by the human on 2026-12-08, in the review of pull request #20. A repository host is refused when the URL parser would rewrite it: an upper case letter, a default port and an empty port. `git@GitHub.com:...` is refused. An upper case letter in a host is refused in every form, also in the SSH forms, where the URL parser keeps it. |
+| R49 | Ruled by the human on 2026-12-08, in the review of pull request #20. A directory of the layout that cannot be read is the error `error.directory.<input\|output\|file>.unreadable`, with the system code as its reason. |
+| R50 | Ruled by the human on 2026-12-08, after the first weekly DbC report (issue #23). Sanitize first, then refuse what is still invalid (plan ruling 48). The reader and the writer remove whitespace at both ends of every text value, a blank line around the text of a section, whitespace around a section heading and a byte order mark at the start of a file. They refuse only what is still invalid after that. |
+| R51 | Ruled by the human on 2026-12-08. A CRLF line ending is read as LF, in a file and in the text of a section, by R50. This changes the part of R26 that refused it. A carriage return with no line feed after it is still refused. The writer writes LF. |
+| R52 | Ruled by the human on 2026-12-08. A token in the query of a URL is accepted as it is. No check can tell it from another value of a query, and a refusal of every query would break an ordinary link. The giver keeps a credential out of a URL. |
+| R53 | Ruled by the human on 2026-12-08. An integer column takes every form that YAML reads as that integer, for example `1.0` and `0x1` for 1. The value in memory and in the database is the same integer. |
+| R54 | Ruled by the human on 2026-12-08. The `## Error` section of an execution follows the rule of every section: no line that Markdown reads as a level 2 heading. The client replaces such a line before it writes the record, and keeps the text as it was in a file that an evidence links. An execution gets no link of its own. |
+| R55 | Ruled by the human on 2026-12-08. A file under `output/file/` that no evidence links is refused, because everything in `output/` is published (plan ruling 47) and a file that no record names is a file that nobody reviewed. A file under `file/<execution id>/` is accepted while that execution has no `ended_at`: the client writes the file first, then the evidence record that links it. |
+| R56 | Ruled by the human on 2026-12-08. A level 1 heading inside the text of a section is accepted. A line that starts with `# ` is common in a real text, for example a comment of a shell script. Only a level 2 heading is refused there. |
+| R57 | Ruled by the human on 2026-12-08. The file-based contract will be organized by table, then record, then column file: `<table>/<id>/record.md`, and `runtime.json` for the runtime columns of a task. `status` moves to `runtime.json`. Issue #28 does it, in its own pull request. Until it merges, the layout of this document stands. |
+
+## Ruled after the DbC check
+
+The DbC check of issue #19 found clauses of this document that the code did not keep, and places where the document did not decide. The human ruled each row, R35 to R47, on 2026-12-08, with the approval of pull request #20. Where two forms were possible, the row takes the stricter one, because a reader that refuses more can be relaxed later without a change to a file that exists. R50 comes first: a row refuses only what is still invalid after the value is sanitized.
+
+| # | Ruling |
+| - | ------ |
+| R35 | A section column holds a text or no value. The blank lines before the text and the whitespace after it are removed (R50). What is left has a character that is not whitespace, no carriage return on its own (R51) and no NUL character. `""` is not a value in memory, as an empty section is not a text in a file. |
+| R36 | The client writes an evidence record first, and then replaces the execution record that lists it. While an execution has no `ended_at`, an evidence of that execution that it does not list yet is accepted. A name in `output/` that starts with a dot is ignored, so that the client can replace a record by a rename. |
+| R37 | Only the last execution can be without `ended_at`. An execution does not start before the execution before it ended. |
+| R38 | A check reads the text that is stored and used, and not a form that a parser rewrote. This holds for a repository address, for a URL and for a link. Whitespace at both ends is removed first, and the stored text has none (R50). A change of a letter or of a path is not sanitizing: R48 refuses it. |
+| R39 | A URL in `externals` and in `link` holds no user name and no password. |
+| R40 | An evidence links only a file under `file/<execution id>/` of its own execution. `input/` and `output/` are not symbolic links, and no symbolic link sits under `output/file/`. |
+| R41 | A verification evidence needs no link and no content, because its result is in `verification`. The output of a command goes to a file under `file/<execution id>/` that the evidence links. The `content` section is for a short text. |
+| R42 | `exit_code` is from 0 to 255. A command that a signal killed is recorded as 128 plus the number of the signal. An execution with an error has an `ended_at`. The `evidence` list is in the order of the ids. A time is at most 8640000000000000, the last moment of a date. |
+| R43 | A name and a command are one line with no control character. Whitespace at both ends is removed first (R50), so two commands that differ only there are the same command. |
+| R44 | A section heading is a level 2 heading in the `#` form whose text is the name, with no other markup. Whitespace around it and a closing `##` carry no meaning (R50). A heading in the underline form and a heading with inline code are refused. A byte order mark at the start of a record file is removed (R50). A NUL character is refused. |
+| R45 | An error code has exactly three parts after `error`. |
+| R46 | `new task` creates `input/` itself and refuses a directory that already holds `input/`. The new task has the status `pending`. |
+| R47 | `outcomeOf` reads only the evidence of its execution and refuses an execution of another task. `matchSelector` matches only a key that the label holds itself. `outcomeOf` checks its three inputs with their schemas. |
+
+Open after the check:
+
+- How the status of a task relates to its executions. Issue #28 rules it, with the new layout of R57.
 
 ## The task directory
 
@@ -78,19 +112,22 @@ Out of scope:
 
 - The giver writes `input/` before the client starts. The client never writes there. The container mounts it read-only (plan ruling 22).
 - The client writes `output/`. For each attempt it writes one execution record when the work starts and replaces it when the work ends. An attempt is over when `ended_at` is set.
-- A task directory holds every execution of its task. At most one execution runs at a time. The order of the ids is the order of the attempts.
-- A worker puts the files of an attempt under `file/<execution id>/`, so that two attempts never write the same file.
+- The client writes an evidence record first, and then replaces the execution record that lists it. A reader accepts an evidence that a running execution does not list yet. The client replaces a record by a rename. A name in `output/` that starts with a dot is ignored, so the temporary file has a place.
+- A task directory holds every execution of its task. At most one execution runs at a time. The order of the ids is the order of the attempts. Only the last execution can run, and an execution does not start before the execution before it ended.
+- A worker puts the files of an attempt under `file/<execution id>/`, so that two attempts never write the same file. An evidence links only a file of its own execution.
+- `input/` and `output/` are directories and not symbolic links. No symbolic link sits under `output/file/`.
+- Each file under `output/file/` is linked by an evidence. The client writes the file first, then the evidence record that links it, so a file under `file/<execution id>/` with no evidence yet is accepted while that execution runs.
 
 ## The record file
 
 One Markdown file is one row of a table (plan ruling 29).
 
 - The file name is `<id>.md`.
-- The file uses LF line endings. A CRLF line ending is refused.
-- The frontmatter is YAML. Each key is a column, except `version`. A key that appears twice is refused.
-- Each long text column is a level 2 section of the body. The heading is the column name with a capital first letter: `## Requirement` is the column `requirement`.
-- The body holds every section of the record, in a fixed order, and nothing else. An empty section means no value. The file is read by the rules of CommonMark, with a standard Markdown parser. A section is a level 2 heading at the top level of the body. A level 2 heading inside a fenced code block, a block quote or a list is text. Any other level 2 heading inside the text of a section is refused; the text uses level 3 and deeper.
-- An unknown key and an unknown section are refused.
+- The file uses LF line endings. A CRLF line ending is read as LF, and a byte order mark at the start of the file is removed, before the file is checked. A carriage return with no line feed after it and a NUL character are refused.
+- The frontmatter is YAML. An integer column takes every form that YAML reads as that integer, for example `1.0` and `0x1` for 1. Each key is a column, except `version`. A key that appears twice is refused.
+- Each long text column is a level 2 section of the body. The heading is the column name with a capital first letter: `## Requirement` is the column `requirement`. Whitespace around the heading carries no meaning. A level 2 heading in the underline form, and one whose text holds other markup such as inline code, are refused.
+- The body holds every section of the record, in a fixed order, and nothing else. An empty section means no value. The text of a section starts at its first line that is not blank, with the indentation of that line, and ends at its last character that is not whitespace. In memory a text is brought to the same form, and `""` is not a text. The file is read by the rules of CommonMark, with a standard Markdown parser. A section is a level 2 heading at the top level of the body. A level 2 heading inside a fenced code block, a block quote or a list is text. Any other level 2 heading inside the text of a section is refused; the text uses every other level.
+- An unknown key and an unknown section are refused. The key `__proto__` is refused in every map.
 
 ### Task
 
@@ -124,12 +161,12 @@ The endpoint needs no token. The existing endpoints keep their behaviour.
 | Column | Place | Type in the file | Type in SQLite | Rule |
 | ------ | ----- | ---------------- | -------------- | ---- |
 | `id` | frontmatter | string | `TEXT` primary key | `task_<ulid>`, equal to the file name |
-| `name` | frontmatter | string | `TEXT` | 1 to 200 characters, one line |
+| `name` | frontmatter | string | `TEXT` | 1 to 200 characters, one line, with no control character. Whitespace at both ends is removed |
 | `status` | frontmatter | integer | `INTEGER` | Enum, see below |
 | `label` | frontmatter | map of string to string | `TEXT` with JSON | Optional |
 | `bindings` | frontmatter | map of binding kind to binding | `TEXT` with JSON | Optional. The only kind is `repository`. Its value is a repository address, then `#`, then a branch, a tag or a commit. See below |
-| `externals` | frontmatter | map of string to URL | `TEXT` with JSON | Optional. A key names an outside object, for example `jira`, `github.issue`, `github.pr`. A value is an `http` or `https` URL |
-| `verification` | frontmatter | array of string | `TEXT` with JSON | Each item is one command. The array can be empty |
+| `externals` | frontmatter | map of string to URL | `TEXT` with JSON | Optional. A key names an outside object, for example `jira`, `github.issue`, `github.pr`. A value is an `http` or `https` URL with no user name and no password. Whitespace at both ends is removed, and the rest is checked as it is written. A token in a query is not detected, so the giver keeps it out |
+| `verification` | frontmatter | array of string | `TEXT` with JSON | Each item is one command: one line with no control character. Whitespace at both ends is removed. The array can be empty |
 | `requirement` | section | text | `TEXT` | Not empty |
 | `criterion` | section | text | `TEXT` | Not empty |
 
@@ -137,10 +174,12 @@ A task carries no credential. A binding names a resource, and the client uses it
 
 A repository binding is parsed, and each part is validated:
 
-- The accepted forms are the short SSH form `git@github.com:user/repo.git`, `ssh://`, `https://` and `file://`. `http://` and every other protocol are refused.
-- An address with a password is refused. An `https://` address with a user name is refused, because a token can hide there.
+- The accepted forms are the short SSH form `git@github.com:user/repo.git`, `ssh://`, `https://` and `file://`. `http://` and every other protocol are refused. An address of a Git transport helper, `<name>::<text>`, is refused.
+- Whitespace at both ends of the binding is removed. The check reads the rest as it is written. An address that the URL parser would rewrite is refused, and so is an address with `\`. A host and a user name do not start with `-`. A host is written as the URL parser writes it: in lower case, with no default port and no empty port.
+- The parser returns the protocol, the user, the host, the port, the path and the position.
+- An address with a password is refused, also when the password is empty. An `https://` address with a user name is refused, because a token can hide there.
 - An address with a query is refused. Every segment of the path is present, and none is `.` or `..`.
-- The position after `#` is required. It follows the rules of a Git reference name. It does not start with `-`, so that Git never reads it as an option. The same holds for the address.
+- The position after `#` is required. It follows the rules of a Git reference name. A test checks that the parser refuses each position that `git check-ref-format` refuses. It does not start with `-`, so that Git never reads it as an option. The same holds for the address.
 
 | Value | Status | Side | Meaning |
 | ----- | ------ | ---- | ------- |
@@ -151,6 +190,8 @@ A repository binding is parsed, and each part is validated:
 | -1 | `blocked` | error | A blocker stops the task until someone resolves it. |
 | -2 | `paused` | error | A human stopped the task for now. |
 | -3 | `discarded` | error | The task will not be done. |
+
+The status in `input/` is the status at the moment the giver wrote the task. The client cannot write `input/`, so an outcome does not change the file. Issue #28 moves the status to a file that can change (R57), and relates it to the executions.
 
 ### Execution
 
@@ -176,16 +217,16 @@ evidence:
 | ------ | ----- | ---------------- | -------------- | ---- |
 | `id` | frontmatter | string | `TEXT` primary key | `execution_<ulid>`, equal to the file name |
 | `task_id` | frontmatter | string | `TEXT` | The id of the task in `input/` |
-| `started_at` | frontmatter | integer | `INTEGER` | Epoch milliseconds |
+| `started_at` | frontmatter | integer | `INTEGER` | Epoch milliseconds, at most 8640000000000000. Not before `ended_at` of the execution before this one |
 | `ended_at` | frontmatter | integer | `INTEGER` | Optional. Epoch milliseconds, not before `started_at`. Absent while the attempt runs |
-| `evidence` | frontmatter | array of string | `TEXT` with JSON | The id of each evidence of this execution, in the order of their creation. An id appears once. It can be empty |
-| `error` | section | text | `TEXT`, can be `NULL` | Why the attempt broke. It can hold a stack trace. Empty when the attempt did not break |
+| `evidence` | frontmatter | array of string | `TEXT` with JSON | The id of each evidence of this execution, in the order of their creation, which is the order of the ids. An id appears once. It can be empty |
+| `error` | section | text | `TEXT`, can be `NULL` | Why the attempt broke. It can hold a stack trace. Empty when the attempt did not break. An execution with an error has an `ended_at`. The client replaces a line that Markdown reads as a level 2 heading, and keeps the text as it was in a file that an evidence links |
 
 The only section is `## Error`. It always appears, and it is empty when the attempt did not break.
 
 ### Evidence
 
-An evidence is one piece of proof. Every evidence has a name, and a link, a content that is not empty, or both. An evidence that checks the task also holds one map that is named after its kind.
+An evidence is one piece of proof. Every evidence has a name, and a link, a content that is not empty, or both. An evidence that checks the task also holds one map that is named after its kind. A verification evidence can have neither a link nor a content, because its result is in the map.
 
 A verification evidence holds the result of one command of the task:
 
@@ -214,7 +255,7 @@ version: 1
 id: evidence_01KBTWGF5N1D7S3K9M2X8C4VBA
 execution_id: execution_01KBTWF0D9S6E3P1R8T4G5QWNB
 name: Agent session
-link: file/session.jsonl
+link: file/execution_01KBTWF0D9S6E3P1R8T4G5QWNB/session.jsonl
 ---
 
 ## Content
@@ -224,10 +265,10 @@ link: file/session.jsonl
 | ------ | ----- | ---------------- | -------------- | ---- |
 | `id` | frontmatter | string | `TEXT` primary key | `evidence_<ulid>`, equal to the file name |
 | `execution_id` | frontmatter | string | `TEXT` | The id of an execution in `output/` |
-| `name` | frontmatter | string | `TEXT` | 1 to 200 characters, one line |
-| `link` | frontmatter | string | `TEXT` | Optional. An `http` or `https` URL, or a path under `output/file/` of a regular file that exists. No part of the path is a symbolic link |
-| `verification` | frontmatter | map | `TEXT` with JSON | Optional. `command`, `exit_code` and `duration_ms` of one command of the task. An execution holds at most one verification evidence for each command |
-| `content` | section | text | `TEXT`, can be `NULL` | The large text of the evidence. It can be empty |
+| `name` | frontmatter | string | `TEXT` | 1 to 200 characters, one line, with no control character. Whitespace at both ends is removed |
+| `link` | frontmatter | string | `TEXT` | Optional. An `http` or `https` URL with no user name and no password, or a path under `output/file/` of a regular file that exists. The path starts with `file/<execution id>/` of the execution of the evidence. No part of the path is a symbolic link, `.` or `..` |
+| `verification` | frontmatter | map | `TEXT` with JSON | Optional. `command`, `exit_code` and `duration_ms` of one command of the task. `exit_code` is from 0 to 255, and a command that a signal killed is recorded as 128 plus the number of the signal. An execution holds at most one verification evidence for each command |
+| `content` | section | text | `TEXT`, can be `NULL` | The text of the evidence. It can be empty. The output of a command goes to a file that the evidence links, because a line that Markdown reads as a level 2 heading cannot be in a section |
 
 ## The outcome of an execution
 
@@ -239,11 +280,12 @@ The package exports one function that computes the outcome, so that the client, 
 - An execution without `ended_at` has no outcome yet.
 - The outcome of the task is the outcome of its last execution.
 - With an empty verification list, the outcome is `completed` when `ended_at` is set and the `## Error` section is empty.
+- The function reads only the evidence of the execution. It refuses an execution of another task. It checks its three inputs with their schemas, and refuses a row that a schema refuses.
 
 ## Label and selector
 
 - A label is a key and a value on a task. A selector is a map of keys to values that a worker sends.
-- A selector matches a task when the task holds every pair of the selector. An empty selector matches every task.
+- A selector matches a task when the task holds every pair of the selector. An empty selector matches every task. A key counts only when the label holds it itself.
 - The package exports the match as one function, so that the client and the server decide the same way.
 - Kubernetes also has set-based selectors (`In`, `NotIn`, `Exists`). This slice leaves them out.
 
@@ -251,15 +293,16 @@ The package exports one function that computes the outcome, so that the client, 
 
 - An error is an instance of the `Error` class. No function returns a second value that holds an error.
 - `KanthordError` extends `Error`. It is the base of every error of KanthorD. Each kind of error extends it: `RecordFormatError`, `RecordValueError`, `RecordLinkError`, `DirectoryLayoutError`, `ConventionError`.
-- The message of an error is its code. A code is scoped: `error.<scope>.<name>.<reason>`, for example `error.task.id.malformed_pattern`. A client uses the code as the key of its translation.
+- The message of an error is its code. A code is scoped: `error.<scope>.<name>.<reason>`, for example `error.task.id.malformed_pattern`. It has exactly these three parts after `error`. A client uses the code as the key of its translation.
 - The data of one error is in its `detail`, for example the file and the path of the column. The detail is never part of the code.
 - A reader that finds several errors throws one `AggregateError` that holds them. Its message is a code too.
 - A code that does not have the scoped form is refused when the error is created.
 
 ## Commands
 
-- `validate <directory>` reads a task directory. It checks `input/` always and `output/` when an execution exists. It prints one line for each error, with the file and the error code, and exits with 1 when it finds an error. It also prints one line for each execution with its outcome, and the outcome of the task.
-- `new task <directory>` writes `input/task_<ulid>.md` with a new id and empty sections, so that a human or an agent does not write a ULID by hand.
+- `validate <directory>` reads a task directory. It checks `input/` always and `output/` when an execution exists. It prints one line for each error, with the file and the error code, and exits with 1 when it finds an error. It also prints one line for each execution with its outcome, and the outcome of the task. A path that is not what the layout expects is an error with a code, and never a stack trace. A directory that cannot be read is `error.directory.<input|output|file>.unreadable`.
+- `new task <directory>` creates `input/` and writes `input/task_<ulid>.md` with a new id, the status `pending` and empty sections, so that a human or an agent does not write a ULID by hand. It refuses a directory that already holds `input/`, so two commands at the same time write one task.
+- A command line that a command does not know gets the usage text and the exit code 2.
 
 ## Tests, written first
 
@@ -291,6 +334,7 @@ The package exports one function that computes the outcome, so that the client, 
 | 18 | An ended execution where each command has a verification evidence with exit code 0 | outcome `completed` |
 | 19 | An ended execution where one command exited with 1, or one command has no evidence, or the `## Error` section is not empty | outcome `blocked` |
 | 20 | An ended execution of a task with an empty verification list and an empty `## Error` section | outcome `completed` |
+| 21 | Each ruling R35 to R47 of the DbC check: one accepted or refused case for each sentence that the ruling adds | as the ruling says |
 
 A unit test covers the match of a selector against a label: every pair present, one pair absent, one value different, an empty selector.
 

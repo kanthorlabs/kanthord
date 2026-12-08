@@ -53,6 +53,8 @@ const repository = resolve(import.meta.dirname, "..");
 const command = join(repository, "contracts", "src", "command.ts");
 const exampleDirectory = join(repository, "contracts", "example");
 const executionId = "execution_01M97XEYRE88BQE94WCW644Y64";
+const completedExecutionId = "execution_01M97XEYRDEXXFFW2QQCVZ46F4";
+const sessionLink = `file/${completedExecutionId}/session.jsonl`;
 const taskIdLine = "id: task_01M97XEYRA9D1B7D0JV2Y94545";
 const address = "git@github.com:kanthorlabs/example.git#main";
 const verification =
@@ -203,6 +205,9 @@ const acceptEach = async (
 	assert.deepEqual(failureList.flat(), []);
 };
 
+const sessionFileOf = (directory: string): string =>
+	join(directory, "output", "file", completedExecutionId, "session.jsonl");
+
 const keep: Change = () => {};
 
 describe("validate a task", { concurrency: true }, () => {
@@ -214,7 +219,7 @@ describe("validate a task", { concurrency: true }, () => {
 		);
 	});
 
-	test("edge case: accepts a level 2 heading that is not a section", async () => {
+	test("edge case: accepts a heading inside a section that is not the heading of a section", async () => {
 		await acceptEach("available", [
 			{
 				name: "inside a fenced code block",
@@ -229,6 +234,10 @@ describe("validate a task", { concurrency: true }, () => {
 					"## Criterion",
 					"~~~\n```\n## Not a section\n~~~\n\n## Criterion",
 				),
+			},
+			{
+				name: "a level 1 heading inside a section",
+				change: editTask("## Criterion", "# Note\n\nText.\n\n## Criterion"),
 			},
 			{
 				name: "inside a block quote",
@@ -280,6 +289,73 @@ describe("validate a task", { concurrency: true }, () => {
 		]);
 	});
 
+	test("edge case: accepts a record after it removed what carries no meaning", async () => {
+		await acceptEach("available", [
+			{
+				name: "a byte order mark at the start of the file",
+				change: (directory) => {
+					const file = join(directory, pathOf(directory, "input/task_"));
+					writeFileSync(file, `\uFEFF${readFileSync(file, "utf8")}`);
+				},
+			},
+			{
+				name: "a file with CRLF line endings",
+				change: (directory) => {
+					const file = join(directory, pathOf(directory, "input/task_"));
+					writeFileSync(
+						file,
+						readFileSync(file, "utf8").replaceAll("\n", "\r\n"),
+					);
+				},
+			},
+			{
+				name: "a status in another form of the same integer",
+				change: editTask("status: 1", "status: 1.0"),
+			},
+			{
+				name: "an external with a query",
+				change: editTask(
+					"https://github.com/kanthorlabs/example/issues/12",
+					"https://github.com/kanthorlabs/example/issues?q=is%3Aopen",
+				),
+			},
+			{
+				name: "a section heading with spaces before it and after it",
+				change: editTask("## Criterion", "  ## Criterion  "),
+			},
+			{
+				name: "a section heading with a closing sequence",
+				change: editTask("## Criterion", "##  Criterion ##"),
+			},
+			{
+				name: "a name with spaces around it",
+				change: editTask(
+					"name: Add a health endpoint",
+					"name: '  Add a health endpoint  '",
+				),
+			},
+			{
+				name: "a command with a space at the end",
+				change: editTask("  - pnpm run check", "  - 'pnpm run check '"),
+			},
+			{
+				name: "an external with spaces around it",
+				change: editTask(
+					"https://github.com/kanthorlabs/example/issues/12",
+					"' https://github.com/kanthorlabs/example/issues/12 '",
+				),
+			},
+			{
+				name: "a repository binding with spaces around it",
+				change: editTask(address, `' ${address} '`),
+			},
+			{
+				name: "an id with a space after it",
+				change: editTask(taskIdLine, `id: '${taskIdLine.slice(4)} '`),
+			},
+		]);
+	});
+
 	test("edge case: refuses a record file that breaks the format", async () => {
 		await refuseEach("available", [
 			{
@@ -294,14 +370,11 @@ describe("validate a task", { concurrency: true }, () => {
 				reason: /input\/task_.*: error\.task\.id\.file_name_mismatch/,
 			},
 			{
-				name: "a file with CRLF line endings",
-				change: (directory) => {
-					const file = join(directory, pathOf(directory, "input/task_"));
-					writeFileSync(
-						file,
-						readFileSync(file, "utf8").replaceAll("\n", "\r\n"),
-					);
-				},
+				name: "a carriage return with no line feed after it",
+				change: editTask(
+					"The endpoint needs no token.",
+					"The endpoint\rneeds no token.",
+				),
 				reason: /input\/task_.*: error\.task\.file\.carriage_return/,
 			},
 			{
@@ -334,6 +407,42 @@ describe("validate a task", { concurrency: true }, () => {
 				name: "text before the first section",
 				change: editTask("## Requirement", "Some text.\n\n## Requirement"),
 				reason: /input\/task_.*: error\.task\.body\.text_before_section/,
+			},
+			{
+				name: "a NUL character in a section",
+				change: editTask(
+					"The endpoint needs no token.",
+					"The endpoint\u0000needs no token.",
+				),
+				reason: /input\/task_.*: error\.task\.file\.null_character/,
+			},
+			{
+				name: "a section heading that is inline code",
+				change: editTask("## Criterion", "## `Criterion`"),
+				reason:
+					/input\/task_.*: error\.task\.section\.malformed_heading \{"heading":"Criterion"\}/,
+			},
+			{
+				name: "a section heading in the setext form",
+				change: editTask("## Criterion", "Criterion\n---"),
+				reason:
+					/input\/task_.*: error\.task\.section\.malformed_heading \{"heading":"Criterion"\}/,
+			},
+			{
+				name: "input that is a file",
+				change: (directory) => {
+					rmSync(join(directory, "input"), { recursive: true });
+					writeFileSync(join(directory, "input"), "text");
+				},
+				reason: /input: error\.directory\.input\.not_a_directory/,
+			},
+			{
+				name: "input that is a symbolic link",
+				change: (directory) => {
+					renameSync(join(directory, "input"), join(directory, "elsewhere"));
+					symlinkSync(join(directory, "elsewhere"), join(directory, "input"));
+				},
+				reason: /input: error\.directory\.input\.symbolic_link/,
 			},
 			{
 				name: "two task records",
@@ -401,6 +510,62 @@ describe("validate a task", { concurrency: true }, () => {
 				reason: /input\/task_.*: error\.task\.verification\.duplicated_command/,
 			},
 			{
+				name: "a name of one space",
+				change: editTask("name: Add a health endpoint", "name: ' '"),
+				reason: /input\/task_.*: error\.task\.name\.too_small/,
+			},
+			{
+				name: "a name with a carriage return",
+				change: editTask("name: Add a health endpoint", 'name: "a\\rb"'),
+				reason: /input\/task_.*: error\.task\.name\.not_single_line/,
+			},
+			{
+				name: "a name with a tab",
+				change: editTask("name: Add a health endpoint", 'name: "a\\tb"'),
+				reason: /input\/task_.*: error\.task\.name\.control_character/,
+			},
+			{
+				name: "a name with a C1 control character",
+				change: editTask("name: Add a health endpoint", 'name: "a\\x9bb"'),
+				reason: /input\/task_.*: error\.task\.name\.control_character/,
+			},
+			{
+				name: "the same command twice, one of them with a space at the end",
+				change: editTask("  - pnpm run test:health", "  - 'pnpm run check '"),
+				reason: /input\/task_.*: error\.task\.verification\.duplicated_command/,
+			},
+			{
+				name: "an external with a user name and a password",
+				change: editTask(
+					"https://github.com/kanthorlabs/example/issues/12",
+					"https://user:secret@jira.example.com/browse/K-1",
+				),
+				reason:
+					/input\/task_.*: error\.task\.externals\.credential_in_url \{"path":"externals.github.issue"\}/,
+			},
+			{
+				name: "an external with a password after an empty host",
+				change: editTask(
+					"https://github.com/kanthorlabs/example/issues/12",
+					"https:///user:secret@jira.example.com/browse/K-1",
+				),
+				reason: /input\/task_.*: error\.task\.externals\.not_web_url/,
+			},
+			{
+				name: "an external with no slash after the protocol",
+				change: editTask(
+					"https://github.com/kanthorlabs/example/issues/12",
+					"'https:example.com'",
+				),
+				reason: /input\/task_.*: error\.task\.externals\.not_web_url/,
+			},
+			{
+				name: "an external key that is __proto__",
+				change: editTask("  github.issue: ", "  __proto__: "),
+				reason:
+					/input\/task_.*: error\.task\.externals\.malformed_key \{"path":"externals.__proto__"\}/,
+			},
+			{
 				name: "an external that is not an http or https URL",
 				change: editTask(
 					"https://github.com/kanthorlabs/example/issues/12",
@@ -421,6 +586,7 @@ describe("validate a task", { concurrency: true }, () => {
 				"co der: x",
 				"-worker: x",
 				"a/b/c: x",
+				"__proto__: x",
 				`${"a".repeat(254)}/worker: coder`,
 			].map((line) => ({
 				name: `the label ${line}`,
@@ -441,20 +607,45 @@ describe("validate a task", { concurrency: true }, () => {
 			unsupported_protocol: [
 				"http://github.com/kanthorlabs/example.git#main",
 				"git://github.com/kanthorlabs/example.git#main",
+				"ext::sh#main",
+				"fd::17#main",
 			],
 			malformed: [
 				"ext::sh -c id#main",
 				"--upload-pack=touch /tmp/x#main",
 				"-oProxyCommand=id:repo#main",
+				"https://a.invalid\\@b.invalid/example.git#main",
 			],
 			credential_in_address: [
 				"https://user:secret@github.com/kanthorlabs/example.git#main",
 				"https://token@github.com/kanthorlabs/example.git#main",
 				"ssh://git:secret@github.com/kanthorlabs/example.git#main",
+				"ssh://git:@github.com/kanthorlabs/example.git#main",
 			],
-			query_in_address: ["https://github.com/kanthorlabs/example.git?x=1#main"],
-			malformed_host: ["file://host/srv/git/example.git#main"],
-			malformed_path: ["https://github.com/#main", "git@github.com:#main"],
+			query_in_address: [
+				"https://github.com/kanthorlabs/example.git?x=1#main",
+				"https://github.com/kanthorlabs/example.git?#main",
+			],
+			malformed_host: [
+				"file://host/srv/git/example.git#main",
+				"ssh://-oProxyCommand=id/example.git#main",
+				"ssh://-x@github.com/kanthorlabs/example.git#main",
+				"git@-oProxyCommand=id:example.git#main",
+				"https://-oproxy.example/kanthorlabs/example.git#main",
+				"https://GitHub.com/kanthorlabs/example.git#main",
+				"git@GitHub.com:kanthorlabs/example.git#main",
+				"ssh://git@GitHub.com/kanthorlabs/example.git#main",
+				"https://github.com:443/kanthorlabs/example.git#main",
+				"ssh://git@github.com:/kanthorlabs/example.git#main",
+			],
+			malformed_path: [
+				"https://github.com/#main",
+				"git@github.com:#main",
+				"https://github.com/kanthorlabs/../example.git#main",
+				"https://github.com/kanthorlabs/./example.git#main",
+				"https://github.com/kanthorlabs/%2e%2e/example.git#main",
+				"git@github.com:kanthorlabs/../example.git#main",
+			],
 			malformed_position: [
 				"",
 				"-main",
@@ -465,6 +656,10 @@ describe("validate a task", { concurrency: true }, () => {
 				"a:b",
 				"x.lock",
 				"a/",
+				"a//b",
+				"a/.b",
+				".a",
+				"a.lock/b",
 			].map((position) => `git@github.com:kanthorlabs/example.git#${position}`),
 		};
 		await refuseEach("available", [
@@ -484,6 +679,96 @@ describe("validate a task", { concurrency: true }, () => {
 				})),
 			),
 		]);
+	});
+});
+
+const isGitPosition = (position: string): Promise<boolean> =>
+	new Promise((settle) => {
+		execFile("git", ["check-ref-format", `refs/heads/${position}`], (error) => {
+			settle(error === null);
+		});
+	});
+
+describe("position of a repository binding", { concurrency: true }, () => {
+	test("happy case: accepts a branch, a tag and a commit that git accepts", async () => {
+		const positionList = ["main", "feature/x", "v1.0.0", "3f2a9c1"];
+		assert.deepEqual(await Promise.all(positionList.map(isGitPosition)), [
+			true,
+			true,
+			true,
+			true,
+		]);
+		await acceptEach(
+			"available",
+			positionList.map((position) => ({
+				name: `the position ${position}`,
+				change: editTask(address, `'${address.replace("main", position)}'`),
+			})),
+		);
+	});
+
+	test("edge case: refuses each position that git check-ref-format refuses", async () => {
+		const positionList = [
+			"a..b",
+			"x.lock",
+			"a.lock/b",
+			"a//b",
+			"a/.b",
+			".a",
+			"a/",
+			"a.",
+			"a@{b",
+			"a~1",
+			"a^",
+			"a:b",
+			"a b",
+			"a[b",
+			"a*",
+		];
+		assert.deepEqual(
+			(await Promise.all(positionList.map(isGitPosition))).filter(
+				(isAccepted) => isAccepted,
+			),
+			[],
+		);
+		await refuseEach(
+			"available",
+			positionList.map((position) => ({
+				name: `the position ${position}`,
+				change: editTask(address, `'${address.replace("main", position)}'`),
+				reason: /error\.task\.bindings\.malformed_position/,
+			})),
+		);
+	});
+});
+
+describe("usage", { concurrency: true }, () => {
+	test("happy case: prints the path of the new task and the outcome of a directory, with exit code 0", async () => {
+		await withDirectory(async (directory) => {
+			const created = await contract(["new", "task", directory]);
+			assert.equal(created.status, 0, created.output);
+			assert.match(created.output, /input\/task_\w+\.md\n$/);
+		});
+		const validated = await contract([
+			"validate",
+			join(exampleDirectory, "completed"),
+		]);
+		assert.equal(validated.status, 0, validated.output);
+		assert.match(validated.output, /Outcome: completed\n$/);
+	});
+
+	test("edge case: answers a command line that it does not know with the usage text and exit code 2", async () => {
+		const runList = await Promise.all([
+			contract(["validate", "--json", join(exampleDirectory, "completed")]),
+			contract(["validate", "-x"]),
+			contract(["new", "task", "--force"]),
+			contract(["remove", "x"]),
+			contract([]),
+		]);
+		for (const run of runList) {
+			assert.equal(run.status, 2, run.output);
+			assert.match(run.output, /^Usage:/);
+		}
 	});
 });
 
@@ -509,10 +794,14 @@ describe("new task", { concurrency: true }, () => {
 		});
 	});
 
-	test("edge case: refuses a task with an empty section, and a second task in one directory", async () => {
+	test("edge case: refuses a task with an empty section, a second task, and a directory whose input is already there", async () => {
 		await withDirectory(async (directory) => {
 			const created = await contract(["new", "task", directory]);
 			assert.equal(created.status, 0, created.output);
+			assert.match(
+				readFileSync(join(directory, pathOf(directory, "input/task_")), "utf8"),
+				/\nstatus: 0\n/,
+			);
 			refuse(
 				await contract(["validate", directory]),
 				/input\/task_.*: error\.task\.requirement\.empty/,
@@ -521,6 +810,32 @@ describe("new task", { concurrency: true }, () => {
 				await contract(["new", "task", directory]),
 				/input: error\.directory\.task\.already_exists/,
 			);
+		});
+		await withDirectory(async (directory) => {
+			mkdirSync(join(directory, "input"));
+			writeFileSync(join(directory, "input", "note.txt"), "text");
+			refuse(
+				await contract(["new", "task", directory]),
+				/input: error\.directory\.input\.already_exists/,
+			);
+		});
+		await withDirectory(async (directory) => {
+			writeFileSync(join(directory, "input"), "text");
+			refuse(
+				await contract(["new", "task", directory]),
+				/input: error\.directory\.input\.not_a_directory/,
+			);
+		});
+	});
+
+	test("edge case: writes one task record when two commands run at the same time", async () => {
+		await withDirectory(async (directory) => {
+			const runList = await Promise.all([
+				contract(["new", "task", directory]),
+				contract(["new", "task", directory]),
+			]);
+			assert.deepEqual(runList.map((run) => run.status).sort(), [0, 1]);
+			assert.equal(pathListOf(directory, "input/task_").length, 1);
 		});
 	});
 });
@@ -538,30 +853,173 @@ describe("validate an execution", { concurrency: true }, () => {
 				name: "a file whose name starts with two dots",
 				change: (directory) => {
 					renameSync(
-						join(directory, "output", "file", "session.jsonl"),
-						join(directory, "output", "file", "..session.jsonl"),
+						sessionFileOf(directory),
+						join(dirname(sessionFileOf(directory)), "..session.jsonl"),
 					);
 					applyChange(
 						directory,
 						editEvidence(2, {
-							from: "file/session.jsonl",
-							to: "file/..session.jsonl",
+							from: sessionLink,
+							to: `file/${completedExecutionId}/..session.jsonl`,
 						}),
 					);
 				},
 			},
 			{
 				name: "a URL",
-				change: editEvidence(2, {
-					from: "file/session.jsonl",
-					to: "https://example.com/session.jsonl",
+				change: (directory) => {
+					rmSync(sessionFileOf(directory));
+					applyChange(
+						directory,
+						editEvidence(2, {
+							from: sessionLink,
+							to: "https://example.com/session.jsonl",
+						}),
+					);
+				},
+			},
+		]);
+	});
+
+	test("edge case: accepts a directory that the client still writes, and a command that printed nothing", async () => {
+		await acceptEach("completed", [
+			{
+				name: "an evidence that the running execution does not list yet",
+				change: (directory) => {
+					const id = idOf(evidencePathOf(directory, 2));
+					applyChange(
+						directory,
+						editExecution("ended_at: 1765095240000\n", ""),
+					);
+					applyChange(directory, editExecution(`  - ${id}\n`, ""));
+				},
+				shown: /execution_\w+: running/,
+				hidden: /Outcome/,
+			},
+			{
+				name: "a file that the running execution wrote and no evidence links yet",
+				change: (directory) => {
+					applyChange(
+						directory,
+						editExecution("ended_at: 1765095240000\n", ""),
+					);
+					writeFileSync(
+						join(dirname(sessionFileOf(directory)), "build.log"),
+						"text",
+					);
+				},
+				shown: /execution_\w+: running/,
+			},
+			{
+				name: "a file in output whose name starts with a dot",
+				change: (directory) => {
+					writeFileSync(
+						join(directory, "output", `.${completedExecutionId}.md.tmp`),
+						"text",
+					);
+				},
+				shown: /Outcome: completed/,
+			},
+			{
+				name: "a verification evidence with no content and no link",
+				change: editEvidence(0, {
+					from: "## Content\n\nChecked 12 files in 4ms. No fixes applied.\n",
+					to: "## Content\n",
 				}),
+				shown: /Outcome: completed/,
 			},
 		]);
 	});
 
 	test("edge case: refuses an execution record and an output file that break the contract", async () => {
 		await refuseEach("completed", [
+			{
+				name: "an execution that runs and holds an error",
+				change: (directory) => {
+					applyChange(
+						directory,
+						editExecution("ended_at: 1765095240000\n", ""),
+					);
+					applyChange(directory, editExecution("## Error", "## Error\n\nboom"));
+				},
+				reason:
+					/output\/execution_.*: error\.execution\.error\.without_ended_at/,
+			},
+			{
+				name: "an exit code of 256",
+				change: editEvidence(0, { from: "exit_code: 0", to: "exit_code: 256" }),
+				reason:
+					/output\/evidence_.*: error\.evidence\.verification\.too_big \{"path":"verification.exit_code"\}/,
+			},
+			{
+				name: "an evidence list that is not in the order of the ids",
+				change: (directory) => {
+					const first = idOf(evidencePathOf(directory, 0));
+					const second = idOf(evidencePathOf(directory, 1));
+					applyChange(
+						directory,
+						editExecution(
+							`  - ${first}\n  - ${second}\n`,
+							`  - ${second}\n  - ${first}\n`,
+						),
+					);
+				},
+				reason:
+					/output\/execution_.*: error\.execution\.evidence\.out_of_order/,
+			},
+			{
+				name: "output that is a file",
+				change: (directory) => {
+					rmSync(join(directory, "output"), { recursive: true });
+					writeFileSync(join(directory, "output"), "text");
+				},
+				reason: /output: error\.directory\.output\.not_a_directory/,
+			},
+			{
+				name: "output that is a symbolic link",
+				change: (directory) => {
+					renameSync(join(directory, "output"), join(directory, "elsewhere"));
+					symlinkSync(join(directory, "elsewhere"), join(directory, "output"));
+				},
+				reason: /output: error\.directory\.output\.symbolic_link/,
+			},
+			{
+				name: "output/file that is a file",
+				change: (directory) => {
+					rmSync(join(directory, "output", "file"), { recursive: true });
+					writeFileSync(join(directory, "output", "file"), "text");
+				},
+				reason: /output\/file: error\.directory\.file\.not_a_directory/,
+			},
+			{
+				name: "a file of an ended execution that no evidence links",
+				change: (directory) => {
+					writeFileSync(
+						join(dirname(sessionFileOf(directory)), "build.log"),
+						"text",
+					);
+				},
+				reason:
+					/output\/file\/execution_\w+\/build\.log: error\.directory\.file\.unlinked/,
+			},
+			{
+				name: "a file under output/file outside the directory of an execution",
+				change: (directory) => {
+					applyChange(
+						directory,
+						editExecution("ended_at: 1765095240000\n", ""),
+					);
+					writeFileSync(join(directory, "output", "file", "build.log"), "x");
+				},
+				reason: /output\/file\/build\.log: error\.directory\.file\.unlinked/,
+			},
+			{
+				name: "a symbolic link under output/file that no evidence links",
+				change: (directory) => {
+					symlinkSync("/etc/hosts", join(directory, "output", "file", "leak"));
+				},
+				reason: /output\/file\/leak: error\.directory\.file\.symbolic_link/,
+			},
 			{
 				name: "an execution of another task",
 				change: (directory) => {
@@ -704,22 +1162,22 @@ describe("validate an execution", { concurrency: true }, () => {
 		await refuseEach("completed", [
 			{
 				name: "no link and an empty content",
-				change: editEvidence(2, { from: "link: file/session.jsonl\n", to: "" }),
+				change: editEvidence(2, { from: `link: ${sessionLink}\n`, to: "" }),
 				reason:
 					/output\/evidence_.*: error\.evidence\.content\.missing_without_link/,
 			},
 			{
 				name: "a link to a file that does not exist",
 				change: editEvidence(2, {
-					from: "file/session.jsonl",
-					to: "file/missing.jsonl",
+					from: sessionLink,
+					to: `file/${completedExecutionId}/missing.jsonl`,
 				}),
 				reason: /output\/evidence_.*: error\.evidence\.link\.missing_file/,
 			},
 			{
 				name: "a link to a path outside the file directory",
 				change: editEvidence(2, {
-					from: "file/session.jsonl",
+					from: sessionLink,
 					to: "file/../../input/secret",
 				}),
 				reason:
@@ -728,7 +1186,7 @@ describe("validate an execution", { concurrency: true }, () => {
 			{
 				name: "the link ftp://example.com/session.jsonl",
 				change: editEvidence(2, {
-					from: "file/session.jsonl",
+					from: sessionLink,
 					to: "ftp://example.com/session.jsonl",
 				}),
 				reason: linkReason,
@@ -736,15 +1194,65 @@ describe("validate an execution", { concurrency: true }, () => {
 			{
 				name: "the link javascript:alert(1)",
 				change: editEvidence(2, {
-					from: "file/session.jsonl",
+					from: sessionLink,
 					to: "javascript:alert(1)",
 				}),
 				reason: linkReason,
 			},
 			{
+				name: "a link with a user name and a password",
+				change: editEvidence(2, {
+					from: sessionLink,
+					to: "https://user:secret@example.com/session.jsonl",
+				}),
+				reason: /output\/evidence_.*: error\.evidence\.link\.credential_in_url/,
+			},
+			{
+				name: "a link with a password after an empty host",
+				change: editEvidence(2, {
+					from: sessionLink,
+					to: "https:///user:secret@example.com/session.jsonl",
+				}),
+				reason: linkReason,
+			},
+			{
+				name: "a link with a slash at the end",
+				change: editEvidence(2, { from: sessionLink, to: `${sessionLink}/` }),
+				reason: linkReason,
+			},
+			{
+				name: "a link that goes up after a directory",
+				change: editEvidence(2, {
+					from: sessionLink,
+					to: `file/${completedExecutionId}/door/../session.jsonl`,
+				}),
+				reason:
+					/output\/evidence_.*: error\.evidence\.link\.outside_file_directory/,
+			},
+			{
+				name: "a link of 5000 characters",
+				change: editEvidence(2, {
+					from: sessionLink,
+					to: `file/${completedExecutionId}/${"a".repeat(5000)}`,
+				}),
+				reason: /output\/evidence_.*: error\.evidence\.link\.missing_file/,
+			},
+			{
+				name: "a link to a file outside the directory of its execution",
+				change: (directory) => {
+					writeFileSync(join(directory, "output", "file", "shared.txt"), "x");
+					applyChange(
+						directory,
+						editEvidence(2, { from: sessionLink, to: "file/shared.txt" }),
+					);
+				},
+				reason:
+					/output\/evidence_.*: error\.evidence\.link\.outside_execution_directory/,
+			},
+			{
 				name: "a link to a symbolic link",
 				change: (directory) => {
-					const file = join(directory, "output", "file", "session.jsonl");
+					const file = sessionFileOf(directory);
 					rmSync(file);
 					symlinkSync("/etc/hosts", file);
 				},
@@ -788,7 +1296,7 @@ describe("validate several executions", { concurrency: true }, () => {
 		]);
 	});
 
-	test("edge case: refuses two executions that run, and an evidence that two executions list", async () => {
+	test("edge case: refuses executions that run or overlap out of order, and an evidence that belongs to two of them", async () => {
 		await refuseEach("retried", [
 			{
 				name: "two executions that run",
@@ -809,6 +1317,46 @@ describe("validate several executions", { concurrency: true }, () => {
 				},
 				reason:
 					/output: error\.directory\.execution\.multiple_running \{"count":2\}/,
+			},
+			{
+				name: "a first execution that still runs after the last one ended",
+				change: (directory) => {
+					edit({
+						directory,
+						path: pathListOf(directory, "output/execution_")[0] ?? "",
+						from: "ended_at: 1765095240000\n",
+						to: "",
+					});
+				},
+				reason:
+					/output\/execution_.*: error\.directory\.execution\.running_not_last/,
+			},
+			{
+				name: "a second execution that starts before the first one ends",
+				change: (directory) => {
+					edit({
+						directory,
+						path: pathListOf(directory, "output/execution_")[1] ?? "",
+						from: "started_at: 1765098000000",
+						to: "started_at: 1765094500000",
+					});
+				},
+				reason:
+					/output\/execution_.*: error\.execution\.started_at\.before_previous_end/,
+			},
+			{
+				name: "an evidence that links a file of the other execution",
+				change: (directory) => {
+					const pathList = pathListOf(directory, "output/execution_");
+					edit({
+						directory,
+						path: pathListOf(directory, "output/evidence_").at(-1) ?? "",
+						from: `file/${idOf(pathList[1] ?? "")}/`,
+						to: `file/${idOf(pathList[0] ?? "")}/`,
+					});
+				},
+				reason:
+					/output\/evidence_.*: error\.evidence\.link\.outside_execution_directory/,
 			},
 			{
 				name: "an evidence that two executions list",

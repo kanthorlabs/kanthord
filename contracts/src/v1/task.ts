@@ -1,9 +1,11 @@
 import { z } from "zod";
-import { digit, isEvery, isSingleLine, lowerLetter } from "../text.ts";
+import { digit, isEvery, lowerLetter } from "../text.ts";
 import { idOf } from "./id.ts";
 import { Label } from "./label.ts";
+import { asLine, trimmed } from "./reason.ts";
 import type { RecordDefinition } from "./record.ts";
 import { RepositoryBinding } from "./repository.ts";
+import { SectionText } from "./section.ts";
 import { WebUrl } from "./url.ts";
 
 export const TaskStatus = {
@@ -32,9 +34,9 @@ const isExternalKey = (text: string): boolean =>
 
 const ExternalKey = z.string().refine(isExternalKey, "malformed_key");
 
-const Command = z.string().min(1).refine(isSingleLine, "not_single_line");
+const Command = asLine(trimmed().min(1));
 
-const Name = z.string().min(1).max(200).refine(isSingleLine, "not_single_line");
+const Name = asLine(trimmed().min(1).max(200));
 
 export const Task = z.strictObject({
 	id: idOf("task"),
@@ -50,8 +52,8 @@ export const Task = z.strictObject({
 		.refine((commandList) => new Set(commandList).size === commandList.length, {
 			message: "duplicated_command",
 		}),
-	requirement: z.string(),
-	criterion: z.string(),
+	requirement: SectionText,
+	criterion: SectionText,
 });
 export type Task = z.infer<typeof Task>;
 

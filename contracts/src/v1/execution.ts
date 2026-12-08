@@ -1,8 +1,16 @@
 import { z } from "zod";
 import { idOf } from "./id.ts";
 import type { RecordDefinition } from "./record.ts";
+import { SectionText } from "./section.ts";
 
-const Epoch = z.int().min(0);
+const lastMoment = 8640000000000000;
+
+const Epoch = z.int().min(0).max(lastMoment);
+
+const isInOrder = (idList: string[]): boolean =>
+	idList.every(
+		(id, position) => position === 0 || (idList[position - 1] ?? "") <= id,
+	);
 
 export const Execution = z
 	.strictObject({
@@ -14,14 +22,19 @@ export const Execution = z
 			.array(idOf("evidence"))
 			.refine((idList) => new Set(idList).size === idList.length, {
 				message: "duplicated_id",
-			}),
-		error: z.string().nullable(),
+			})
+			.refine(isInOrder, { message: "out_of_order" }),
+		error: SectionText.nullable(),
 	})
 	.refine(
 		(execution) =>
 			execution.ended_at === undefined ||
 			execution.ended_at >= execution.started_at,
 		{ message: "before_started_at", path: ["ended_at"] },
+	)
+	.refine(
+		(execution) => execution.error === null || execution.ended_at !== undefined,
+		{ message: "without_ended_at", path: ["error"] },
 	);
 export type Execution = z.infer<typeof Execution>;
 

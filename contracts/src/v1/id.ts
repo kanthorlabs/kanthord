@@ -20,6 +20,7 @@ const isIdOf = (entity: string, text: string): boolean => {
 export const idOf = (entity: string) =>
 	z
 		.string()
+		.trim()
 		.refine((text) => isIdOf(entity, text), "malformed_pattern")
 		.meta({ entity });
 

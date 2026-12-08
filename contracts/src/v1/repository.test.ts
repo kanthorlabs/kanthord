@@ -7,6 +7,7 @@ test("happy case: the short SSH form is read as an SSH address", () => {
 		protocol: "ssh",
 		user: "git",
 		host: "github.com",
+		port: "",
 		path: "/user/repo.git",
 		position: "main",
 	});
@@ -19,6 +20,7 @@ test("edge case: each other accepted form is read into its parts", () => {
 			protocol: "ssh",
 			user: "git",
 			host: "github.com",
+			port: "",
 			path: "/user/repo.git",
 			position: "v1.0.0",
 		},
@@ -27,13 +29,19 @@ test("edge case: each other accepted form is read into its parts", () => {
 		protocol: "https",
 		user: "",
 		host: "github.com",
+		port: "",
 		path: "/user/repo.git",
 		position: "abc123",
 	});
+	assert.equal(
+		parseRepository("https://github.com:8443/user/repo.git#main").port,
+		"8443",
+	);
 	assert.deepEqual(parseRepository("file:///srv/git/repo.git#feature/x"), {
 		protocol: "file",
 		user: "",
 		host: "",
+		port: "",
 		path: "/srv/git/repo.git",
 		position: "feature/x",
 	});

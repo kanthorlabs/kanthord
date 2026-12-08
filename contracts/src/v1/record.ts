@@ -4,7 +4,9 @@ import { frontmatter } from "micromark-extension-frontmatter";
 import { parse, stringify } from "yaml";
 import type { z } from "zod";
 import { type KanthordError, throwAny } from "../error.ts";
+import { toLineFeed } from "../text.ts";
 import { RecordFormatError, RecordValueError } from "./error.ts";
+import { trimSection } from "./section.ts";
 
 export const contractVersion = 1;
 
@@ -38,6 +40,12 @@ interface Section {
 	column: string | undefined;
 	content: string | null;
 	isRepeated: boolean;
+	isPlain: boolean;
+}
+
+interface FormatParams {
+	columnByName: Record<string, unknown>;
+	sectionByColumn: Record<string, string>;
 }
 
 interface RowParams {
@@ -55,6 +63,12 @@ const reasonByIssueCode: Record<string, string> = {
 	invalid_value: "unknown_value",
 	invalid_key: "malformed_key",
 };
+
+const forbiddenKey = "__proto__";
+const byteOrderMark = "\uFEFF";
+const nullCharacter = "\u0000";
+const headingMark = "## ";
+const draftText = "-";
 
 const headingOf = (column: string): string =>
 	`${column.charAt(0).toUpperCase()}${column.slice(1).replaceAll("_", " ")}`;
@@ -99,17 +113,25 @@ const sectionListOf = <Row>(
 		columnByHeading.get(titleOf(heading)),
 	);
 	return headingList.map((heading, position) => {
-		const content = document.text
-			.slice(
+		const title = titleOf(heading);
+		const source = document.text.slice(
+			heading.position?.start.offset,
+			heading.position?.end.offset,
+		);
+		const content = trimSection(
+			document.text.slice(
 				heading.position?.end.offset,
 				headingList[position + 1]?.position?.start.offset,
-			)
-			.trim();
+			),
+		);
 		return {
-			title: titleOf(heading),
+			title,
 			column: columnList[position],
 			content: content === "" ? null : content,
 			isRepeated: columnList.indexOf(columnList[position]) < position,
+			isPlain:
+				source.trimStart().startsWith(headingMark.trim()) &&
+				heading.children.every((child) => child.type === "text"),
 		};
 	});
 };
@@ -118,6 +140,13 @@ const errorListOfSection = (
 	scope: string,
 	section: Section,
 ): KanthordError[] => {
+	if (!section.isPlain) {
+		return [
+			new RecordFormatError(`${scope}.section.malformed_heading`, {
+				detail: { heading: section.title },
+			}),
+		];
+	}
 	if (section.column === undefined) {
 		return [
 			new RecordFormatError(`${scope}.section.unknown`, {
@@ -258,13 +287,56 @@ const errorListOfRow = <Row>(
 			);
 };
 
+const forbiddenPathListOf = (value: unknown, path: string[]): string[][] => {
+	if (Array.isArray(value)) {
+		return value.flatMap((item, position) =>
+			forbiddenPathListOf(item, [...path, String(position)]),
+		);
+	}
+	if (!isMap(value)) {
+		return [];
+	}
+	return Object.keys(value).flatMap((key) =>
+		key === forbiddenKey
+			? [[...path, key]]
+			: forbiddenPathListOf(value[key], [...path, key]),
+	);
+};
+
+const errorListOfKey = (
+	entity: string,
+	columnByName: Record<string, unknown>,
+): KanthordError[] =>
+	forbiddenPathListOf(columnByName, [])
+		.filter((path) => path.length > 1)
+		.map(
+			(path) =>
+				new RecordValueError(`error.${entity}.${path[0]}.malformed_key`, {
+					detail: { path: path.join(".") },
+				}),
+		);
+
+const sanitizeFile = (text: string): string =>
+	toLineFeed(
+		text.startsWith(byteOrderMark) ? text.slice(byteOrderMark.length) : text,
+	);
+
+const fileReasonOf = (text: string): string | undefined => {
+	if (text.includes("\r")) {
+		return "carriage_return";
+	}
+	return text.includes(nullCharacter) ? "null_character" : undefined;
+};
+
 export const readRecord = <Row>(
 	definition: RecordDefinition<Row>,
-	text: string,
+	file: string,
 ): Row => {
 	const scope = `error.${definition.entity}`;
-	if (text.includes("\r")) {
-		throw new RecordFormatError(`${scope}.file.carriage_return`);
+	const text = sanitizeFile(file);
+	const fileReason = fileReasonOf(text);
+	if (fileReason !== undefined) {
+		throw new RecordFormatError(`${scope}.file.${fileReason}`);
 	}
 	const document = parseDocument(text);
 	const { version, ...columnByName } = readFrontmatter(
@@ -288,10 +360,33 @@ export const readRecord = <Row>(
 	}
 	const candidate = { ...columnByName, ...body.sectionByColumn };
 	errorList.push(
+		...errorListOfKey(definition.entity, columnByName),
 		...errorListOfRow(definition, { candidate, missingList: body.missingList }),
 	);
 	throwAny(errorList, `${scope}.record.invalid`);
 	return definition.schema.parse(candidate);
+};
+
+const formatRecord = <Row>(
+	definition: RecordDefinition<Row>,
+	params: FormatParams,
+): string => {
+	const frontmatter = {
+		version: contractVersion,
+		...Object.fromEntries(
+			Object.entries(params.columnByName).filter(
+				([column, value]) =>
+					!definition.sectionList.includes(column) && value !== undefined,
+			),
+		),
+	};
+	const sectionList = definition.sectionList.map((column) => {
+		const content = params.sectionByColumn[column] ?? "";
+		return content === ""
+			? `${headingMark}${headingOf(column)}\n`
+			: `${headingMark}${headingOf(column)}\n\n${content}\n`;
+	});
+	return `---\n${stringify(frontmatter)}---\n\n${sectionList.join("\n")}`;
 };
 
 export const writeRecord = <Row extends Record<string, unknown>>(
@@ -300,33 +395,50 @@ export const writeRecord = <Row extends Record<string, unknown>>(
 ): string => {
 	const scope = `error.${definition.entity}`;
 	throwAny(
-		errorListOfRow(definition, { candidate: row, missingList: [] }),
+		[
+			...errorListOfKey(definition.entity, row),
+			...errorListOfRow(definition, { candidate: row, missingList: [] }),
+		],
 		`${scope}.record.invalid`,
 	);
-	const frontmatter = {
-		version: contractVersion,
-		...Object.fromEntries(
-			Object.entries(row).filter(
-				([column, value]) =>
-					!definition.sectionList.includes(column) && value !== undefined,
-			),
-		),
+	const columnByName: Record<string, unknown> = {
+		...definition.schema.parse(row),
 	};
-	const sectionList = definition.sectionList.map((column) => {
-		const content = String(row[column] ?? "").trim();
-		return content === ""
-			? `## ${headingOf(column)}\n`
-			: `## ${headingOf(column)}\n\n${content}\n`;
-	});
-	const text = `---\n${stringify(frontmatter)}---\n\n${sectionList.join("\n")}`;
+	const sectionByColumn = Object.fromEntries(
+		definition.sectionList.map((column) => [
+			column,
+			String(columnByName[column] ?? ""),
+		]),
+	);
+	const text = formatRecord(definition, { columnByName, sectionByColumn });
 	const body = readBody(definition, parseDocument(text));
 	const brokenColumn = definition.sectionList.find(
 		(column) =>
 			body.errorList.length > 0 ||
-			(body.sectionByColumn[column] ?? "") !== String(row[column] ?? "").trim(),
+			(body.sectionByColumn[column] ?? "") !== sectionByColumn[column],
 	);
 	if (brokenColumn !== undefined) {
 		throw new RecordFormatError(`${scope}.${brokenColumn}.heading_in_text`);
 	}
 	return text;
+};
+
+export const writeDraft = <Row extends Record<string, unknown>>(
+	definition: RecordDefinition<Row>,
+	columnByName: Record<string, unknown>,
+): string => {
+	const candidate = {
+		...columnByName,
+		...Object.fromEntries(
+			definition.sectionList.map((column) => [column, draftText]),
+		),
+	};
+	throwAny(
+		errorListOfRow(definition, { candidate, missingList: [] }),
+		`error.${definition.entity}.record.invalid`,
+	);
+	return formatRecord(definition, {
+		columnByName: { ...definition.schema.parse(candidate) },
+		sectionByColumn: {},
+	});
 };

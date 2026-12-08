@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { errorListOf } from "../error.ts";
 import { RecordFormatError, RecordValueError } from "./error.ts";
-import { readRecord, writeRecord } from "./record.ts";
-import { TaskStatus, taskDefinition } from "./task.ts";
+import { Evidence, evidenceDefinition } from "./evidence.ts";
+import { Execution } from "./execution.ts";
+import { readRecord, writeDraft, writeRecord } from "./record.ts";
+import { Task, TaskStatus, taskDefinition } from "./task.ts";
 
 const task = {
 	id: "task_01M981GB8RE1MZAT152CFPM7ZZ",
@@ -28,7 +30,7 @@ test("happy case: the reader returns the row that the writer wrote", () => {
 	assert.deepEqual(readRecord(taskDefinition, text), task);
 });
 
-test("edge case: the writer refuses a row that breaks the schema or holds a level 2 heading in a section", () => {
+test("edge case: the writer refuses a row that breaks the schema, holds the key __proto__ in a map, or holds a level 2 heading in a section", () => {
 	assert.deepEqual(
 		codeListOf(() => writeRecord(taskDefinition, { ...task, name: "a\nb" })),
 		["error.task.name.not_single_line"],
@@ -42,6 +44,159 @@ test("edge case: the writer refuses a row that breaks the schema or holds a leve
 			writeRecord(taskDefinition, { ...task, requirement: "## Heading" }),
 		),
 		["error.task.requirement.heading_in_text"],
+	);
+	assert.deepEqual(
+		codeListOf(() =>
+			writeRecord(taskDefinition, {
+				...task,
+				label: JSON.parse('{"__proto__":"x"}'),
+			}),
+		),
+		["error.task.label.malformed_key"],
+	);
+});
+
+test("edge case: the reader and the writer remove what carries no meaning before they check a value", () => {
+	const padded = {
+		...task,
+		id: ` ${task.id} `,
+		name: `  ${task.name}\n`,
+		label: { worker: " coder " },
+		bindings: { repository: " git@github.com:user/repo.git#main " },
+		externals: { jira: " https://jira.example.com/browse/K-1 " },
+		verification: [" make ", "make test\n"],
+		requirement: "\n\n    code\n\ntext\n\n",
+		criterion: `${task.criterion}  \n`,
+	};
+	const clean = {
+		...task,
+		label: { worker: "coder" },
+		bindings: { repository: "git@github.com:user/repo.git#main" },
+		externals: { jira: "https://jira.example.com/browse/K-1" },
+		verification: ["make", "make test"],
+		requirement: "    code\n\ntext",
+	};
+	assert.deepEqual(Task.parse(padded), clean);
+	const text = writeRecord(taskDefinition, padded);
+	assert.equal(text, writeRecord(taskDefinition, clean));
+	assert.deepEqual(readRecord(taskDefinition, text), clean);
+	assert.deepEqual(readRecord(taskDefinition, `\uFEFF${text}`), clean);
+	assert.deepEqual(
+		readRecord(taskDefinition, text.replaceAll("\n", "\r\n")),
+		clean,
+	);
+	assert.equal(
+		Task.parse({ ...task, requirement: "line 1\r\nline 2\r\n" }).requirement,
+		"line 1\nline 2",
+	);
+	assert.deepEqual(
+		readRecord(
+			taskDefinition,
+			text
+				.replace("## Requirement", "  ## Requirement  ")
+				.replace("## Criterion", "##  Criterion ##"),
+		),
+		clean,
+	);
+	assert.deepEqual(
+		codeListOf(() =>
+			writeRecord(taskDefinition, {
+				...task,
+				verification: ["make", " make "],
+			}),
+		),
+		["error.task.verification.duplicated_command"],
+	);
+	assert.deepEqual(
+		codeListOf(() => writeRecord(taskDefinition, { ...task, name: "   " })),
+		["error.task.name.too_small"],
+	);
+});
+
+test("edge case: a section column refuses an empty text, a carriage return and a NUL character, in memory as in a file", () => {
+	const reasonByText = {
+		"": "empty",
+		"   ": "empty",
+		"\n\n": "empty",
+		"a\rb": "carriage_return",
+		"a\u0000b": "null_character",
+	};
+	for (const [requirement, reason] of Object.entries(reasonByText)) {
+		assert.deepEqual(
+			codeListOf(() => writeRecord(taskDefinition, { ...task, requirement })),
+			[`error.task.requirement.${reason}`],
+			JSON.stringify(requirement),
+		);
+		assert.equal(Task.safeParse({ ...task, requirement }).success, false);
+	}
+	const execution = {
+		id: "execution_01M981GB8V1CQZ5GG4FAQQJ6X4",
+		task_id: task.id,
+		started_at: 1,
+		ended_at: 2,
+		evidence: [],
+	};
+	const evidence = {
+		id: "evidence_01M981GB8V1CQZ5GG4FAQQJ6X5",
+		execution_id: execution.id,
+		name: "Note",
+	};
+	assert.equal(
+		Execution.safeParse({ ...execution, error: null }).success,
+		true,
+	);
+	assert.equal(Execution.safeParse({ ...execution, error: "" }).success, false);
+	assert.equal(Evidence.safeParse({ ...evidence, content: "" }).success, false);
+	assert.equal(
+		Evidence.safeParse({ ...evidence, content: null }).success,
+		false,
+	);
+	assert.equal(
+		Evidence.safeParse({
+			...evidence,
+			content: null,
+			verification: { command: "make", exit_code: 0, duration_ms: 1 },
+		}).success,
+		true,
+	);
+	assert.equal(
+		Evidence.safeParse({ ...evidence, content: null, link: "/etc/passwd" })
+			.success,
+		false,
+	);
+});
+
+test("edge case: the reader returns the text of a section as the writer got it, with the indentation of its first line", () => {
+	const requirement = "    code\n\ntext";
+	const text = writeRecord(taskDefinition, { ...task, requirement });
+	assert.equal(readRecord(taskDefinition, text).requirement, requirement);
+	const content = "line 1\n\n  line 2";
+	const evidence = {
+		id: "evidence_01M981GB8V1CQZ5GG4FAQQJ6X5",
+		execution_id: "execution_01M981GB8V1CQZ5GG4FAQQJ6X4",
+		name: "Note",
+		content,
+	};
+	assert.deepEqual(
+		readRecord(evidenceDefinition, writeRecord(evidenceDefinition, evidence)),
+		evidence,
+	);
+});
+
+test("edge case: a draft holds valid columns and empty sections, and the reader refuses it until the sections are filled", () => {
+	const draft = writeDraft(taskDefinition, {
+		id: task.id,
+		name: task.name,
+		status: TaskStatus.pending,
+		verification: [],
+	});
+	assert.deepEqual(
+		codeListOf(() => readRecord(taskDefinition, draft)),
+		["error.task.requirement.empty", "error.task.criterion.empty"],
+	);
+	assert.deepEqual(
+		codeListOf(() => writeDraft(taskDefinition, { ...task, id: "bad" })),
+		["error.task.id.malformed_pattern"],
 	);
 });
 
@@ -71,4 +226,6 @@ test("edge case: an error is an Error of its kind, its message is its code, and 
 	}
 	assert.throws(() => new RecordFormatError("Something went wrong"));
 	assert.throws(() => new RecordFormatError("error.task"));
+	assert.throws(() => new RecordFormatError("error.task.bad"));
+	assert.throws(() => new RecordFormatError("error.task.id.bad.more"));
 });
