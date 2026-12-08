@@ -3,7 +3,7 @@ import { digit, isEvery, lowerLetter } from "../text.ts";
 import { idOf } from "./id.ts";
 import { Label } from "./label.ts";
 import { asLine, trimmed } from "./reason.ts";
-import type { RecordDefinition } from "./record.ts";
+import type { ColumnFileDefinition, RecordDefinition } from "./record.ts";
 import { RepositoryBinding } from "./repository.ts";
 import { SectionText } from "./section.ts";
 import { WebUrl } from "./url.ts";
@@ -41,7 +41,6 @@ const Name = asLine(trimmed().min(1).max(200));
 export const Task = z.strictObject({
 	id: idOf("task"),
 	name: Name,
-	status: z.literal(Object.values(TaskStatus)),
 	label: Label.optional(),
 	bindings: z
 		.strictObject({ repository: RepositoryBinding.optional() })
@@ -52,13 +51,28 @@ export const Task = z.strictObject({
 		.refine((commandList) => new Set(commandList).size === commandList.length, {
 			message: "duplicated_command",
 		}),
-	requirement: SectionText,
-	criterion: SectionText,
+	requirement: SectionText.nullable(),
+	criterion: SectionText.nullable(),
 });
 export type Task = z.infer<typeof Task>;
+
+const readyColumnList = ["requirement", "criterion"] as const;
+
+export const emptyColumnListOf = (task: Task): string[] =>
+	readyColumnList.filter((column) => task[column] === null);
+
+export const TaskRuntime = z.strictObject({
+	status: z.literal(Object.values(TaskStatus)),
+});
+export type TaskRuntime = z.infer<typeof TaskRuntime>;
 
 export const taskDefinition: RecordDefinition<Task> = {
 	entity: "task",
 	schema: Task,
 	sectionList: ["requirement", "criterion"],
+};
+
+export const taskRuntimeDefinition: ColumnFileDefinition<TaskRuntime> = {
+	entity: "task",
+	schema: TaskRuntime,
 };

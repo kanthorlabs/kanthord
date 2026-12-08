@@ -9,3 +9,5 @@ export class RecordLinkError extends KanthordError {}
 export class DirectoryLayoutError extends KanthordError {}
 
 export class ConventionError extends KanthordError {}
+
+export class StatusMoveError extends KanthordError {}

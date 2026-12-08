@@ -5,17 +5,20 @@ import { test } from "node:test";
 import { z } from "zod";
 import { errorListOf } from "../error.ts";
 import { checkConvention } from "./convention.ts";
-import type { RecordDefinition } from "./record.ts";
+import type { ColumnFileDefinition } from "./record.ts";
 
-const isRecordDefinition = (
+const isColumnFileDefinition = (
 	value: unknown,
-): value is RecordDefinition<unknown> =>
+): value is ColumnFileDefinition<unknown> =>
 	typeof value === "object" &&
 	value !== null &&
 	"entity" in value &&
+	typeof value.entity === "string" &&
 	"schema" in value &&
-	value.schema instanceof z.ZodType &&
-	"sectionList" in value;
+	value.schema instanceof z.ZodType;
+
+const columnListOf = (definition: ColumnFileDefinition<unknown>): string[] =>
+	Object.keys(z.toJSONSchema(definition.schema).properties ?? {});
 
 const codeListOf = (schema: z.ZodType): string[] => {
 	try {
@@ -35,18 +38,31 @@ const moduleList = await Promise.all(
 );
 const definitionList = moduleList
 	.flatMap((module) => Object.values(module))
-	.filter(isRecordDefinition);
+	.filter(isColumnFileDefinition);
+const recordDefinitionList = definitionList.filter(
+	(definition) => "sectionList" in definition,
+);
+const runtimeDefinitionList = definitionList.filter(
+	(definition) => !("sectionList" in definition),
+);
 
-test("happy case: every record definition follows the naming and type rulings", () => {
+test("happy case: every record definition and every runtime definition follows the naming and type rulings", () => {
 	assert.deepEqual(
-		definitionList.map((definition) => definition.entity).sort(),
+		recordDefinitionList.map((definition) => definition.entity).sort(),
 		["evidence", "execution", "task"],
 	);
-	for (const definition of definitionList) {
-		assert.ok(
-			"id" in (z.toJSONSchema(definition.schema).properties ?? {}),
+	assert.deepEqual(
+		runtimeDefinitionList.map((definition) => [
 			definition.entity,
-		);
+			columnListOf(definition),
+		]),
+		[["task", ["status"]]],
+	);
+	for (const definition of recordDefinitionList) {
+		assert.ok(columnListOf(definition).includes("id"), definition.entity);
+		assert.ok(!columnListOf(definition).includes("status"), definition.entity);
+	}
+	for (const definition of definitionList) {
 		assert.deepEqual(codeListOf(definition.schema), [], definition.entity);
 	}
 });

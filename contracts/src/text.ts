@@ -32,6 +32,20 @@ export const isSingleLine = (text: string): boolean =>
 export const hasControlCharacter = (text: string): boolean =>
 	[...text].some(isControl);
 
+const escapeLength = 4;
+
+const escapeOf = (character: string): string =>
+	`\\u${character.charCodeAt(0).toString(16).padStart(escapeLength, "0")}`;
+
+export const toLine = (text: string): string =>
+	[...text]
+		.map((character) =>
+			isLineTerminator(character) || isControl(character)
+				? escapeOf(character)
+				: character,
+		)
+		.join("");
+
 export const hasText = (text: string): boolean => text.trim() !== "";
 
 export const toLineFeed = (text: string): string =>

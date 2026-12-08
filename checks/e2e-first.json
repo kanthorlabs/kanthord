@@ -23,5 +23,10 @@
 		"path": "contracts/src/v1/repository.test.ts",
 		"kind": "unit",
 		"reason": "No program shows the parts of a repository address or the class of its error."
+	},
+	{
+		"path": "contracts/src/v1/status.test.ts",
+		"kind": "unit",
+		"reason": "No program makes a move of a status before the worker of slice 3. The walk calls the move function, and an E2E test imports nothing from outside `e2e/`."
 	}
 ]
