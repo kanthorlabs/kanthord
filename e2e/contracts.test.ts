@@ -1272,6 +1272,18 @@ describe("validate an execution", { concurrency: true }, () => {
 	});
 });
 
+const afterCompletedReason =
+	/output\/execution_01M981GB8WVZ5VE0P64ZNP9VR4\.md: error\.directory\.execution\.after_completed/;
+
+const completeFirstExecution = (directory: string): void => {
+	edit({
+		directory,
+		path: evidencePathOf(directory, 1),
+		from: "exit_code: 1",
+		to: "exit_code: 0",
+	});
+};
+
 describe("validate several executions", { concurrency: true }, () => {
 	test("happy case: accepts two executions and takes the outcome of the last one", async () => {
 		const result = await validateAfter("retried", keep);
@@ -1372,6 +1384,42 @@ describe("validate several executions", { concurrency: true }, () => {
 				},
 				reason:
 					/output\/execution_.*: error\.execution\.evidence\.belongs_to_other/,
+			},
+		]);
+	});
+
+	test("edge case: refuses an execution after a completed one", async () => {
+		await refuseEach("retried", [
+			{
+				name: "a blocked execution after a completed one",
+				change: (directory) => {
+					completeFirstExecution(directory);
+					edit({
+						directory,
+						path: evidencePathOf(directory, 4),
+						from: "exit_code: 0",
+						to: "exit_code: 1",
+					});
+				},
+				reason: afterCompletedReason,
+			},
+			{
+				name: "a running execution after a completed one",
+				change: (directory) => {
+					completeFirstExecution(directory);
+					edit({
+						directory,
+						path: pathListOf(directory, "output/execution_")[1] ?? "",
+						from: "ended_at: 1765098600000\n",
+						to: "",
+					});
+				},
+				reason: afterCompletedReason,
+			},
+			{
+				name: "a completed execution after a completed one",
+				change: completeFirstExecution,
+				reason: afterCompletedReason,
 			},
 		]);
 	});
