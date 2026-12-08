@@ -15,7 +15,7 @@ import { errorListOf, KanthordError } from "../../contracts/src/error.ts";
 
 class WeeklyError extends KanthordError {}
 
-type Status = "open" | "fixed";
+type Status = "open" | "fixed" | "accepted";
 
 interface Finding {
 	title: string;
@@ -91,6 +91,7 @@ const Summary = z.strictObject({
 	changedList: z.array(z.string()),
 	openList: z.array(z.string()),
 	removedList: z.array(z.string()),
+	acceptedList: z.array(z.string()),
 });
 type Summary = z.infer<typeof Summary>;
 
@@ -98,7 +99,7 @@ const Before = z.record(
 	z.string(),
 	z.strictObject({
 		title: z.string(),
-		status: z.enum(["open", "fixed"]),
+		status: z.enum(["open", "fixed", "accepted"]),
 		digest: z.string(),
 	}),
 );
@@ -152,12 +153,13 @@ const textOf = (name: string): string =>
 
 const lineListOf = (name: string): string[] => textOf(name).split("\n");
 
+const settledStatusList: Status[] = ["fixed", "accepted"];
+
 const statusOf = (name: string): Status => {
 	const line =
 		lineListOf(name).find((item) => item.startsWith(statusPrefix)) ?? "";
-	return line.slice(statusPrefix.length).trim().startsWith("fixed")
-		? "fixed"
-		: "open";
+	const text = line.slice(statusPrefix.length).trim();
+	return settledStatusList.find((status) => text.startsWith(status)) ?? "open";
 };
 
 const titleOf = (name: string): string => {
@@ -308,20 +310,32 @@ const summary = (): void => {
 	const before = Before.parse(JSON.parse(readFileSync(beforeFile, "utf8")));
 	const after = findingByFileOf();
 	const nameList = Object.keys(after);
-	const fixedNameList = nameList.filter(
+	const acceptedNameList = nameList.filter(
 		(name) =>
-			after[name]?.status === "fixed" && before[name]?.status === "open",
+			after[name]?.status === "accepted" && before[name]?.status !== "accepted",
 	);
 	const value: Summary = {
 		previousCount: Object.keys(before).length,
-		newList: nameList.filter((name) => before[name] === undefined).map(titleOf),
-		fixedList: fixedNameList.map(titleOf),
+		newList: nameList
+			.filter(
+				(name) =>
+					before[name] === undefined && !acceptedNameList.includes(name),
+			)
+			.map(titleOf),
+		fixedList: nameList
+			.filter(
+				(name) =>
+					after[name]?.status === "fixed" &&
+					before[name] !== undefined &&
+					before[name].status !== "fixed",
+			)
+			.map(titleOf),
 		changedList: nameList
 			.filter(
 				(name) =>
+					after[name]?.status === "open" &&
 					before[name] !== undefined &&
-					!fixedNameList.includes(name) &&
-					before[name].digest !== after[name]?.digest,
+					before[name].digest !== after[name].digest,
 			)
 			.map(titleOf),
 		openList: nameList
@@ -330,10 +344,11 @@ const summary = (): void => {
 		removedList: Object.entries(before)
 			.filter(([name]) => after[name] === undefined)
 			.map(([, finding]) => finding.title),
+		acceptedList: acceptedNameList.map(titleOf),
 	};
 	writeFileSync(summaryFile, JSON.stringify(value));
 	console.log(
-		`New: ${value.newList.length}. Fixed: ${value.fixedList.length}. Changed: ${value.changedList.length}. Open: ${value.openList.length}. Removed: ${value.removedList.length}.`,
+		`New: ${value.newList.length}. Fixed: ${value.fixedList.length}. Changed: ${value.changedList.length}. Open: ${value.openList.length}. Removed: ${value.removedList.length}. Accepted: ${value.acceptedList.length}.`,
 	);
 };
 
@@ -362,6 +377,9 @@ const sectionOf = (title: string, itemList: string[]): string[] =>
 
 const removedPartOf = (count: number): string =>
 	count === 0 ? "" : `, ${count} removed`;
+
+const acceptedPartOf = (count: number): string =>
+	count === 0 ? "" : `, ${count} accepted`;
 
 const closedOf = (text: string): string => {
 	const fenceCount = text
@@ -403,17 +421,21 @@ const passedIssueOf = (
 				]
 			: [];
 	return {
-		title: `DbC report ${dateOf()}: ${value.newList.length} new, ${value.fixedList.length} fixed, ${value.changedList.length} changed, ${value.openList.length} open${removedPartOf(value.removedList.length)}`,
+		title: `DbC report ${dateOf()}: ${value.newList.length} new, ${value.fixedList.length} fixed, ${value.changedList.length} changed, ${value.openList.length} open${acceptedPartOf(value.acceptedList.length)}${removedPartOf(value.removedList.length)}`,
 		body: [
 			`@${environment.READER}: read this report, then close this issue. An open report issue means that the report is not read yet.`,
 			"",
 			`- Run: ${runUrlOf(environment)}`,
-			`- New: ${value.newList.length}. Fixed: ${value.fixedList.length}. Changed: ${value.changedList.length}. Open: ${value.openList.length}.`,
+			`- New: ${value.newList.length}. Fixed: ${value.fixedList.length}. Changed: ${value.changedList.length}. Open: ${value.openList.length}. Accepted: ${value.acceptedList.length}.`,
 			...unreadLineOf(numberList),
 			...baseLineList,
 			...sectionOf("New this week", value.newList),
 			...sectionOf("Fixed since the last report", value.fixedList),
 			...sectionOf("Open, with new rows this week", value.changedList),
+			...sectionOf(
+				"Accepted as it is: a ruling settles the finding with no fix",
+				value.acceptedList,
+			),
 			...sectionOf(
 				"Removed without a fix: the skill keeps a finding file until it is fixed, so check the run",
 				value.removedList,

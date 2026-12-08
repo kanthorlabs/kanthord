@@ -14,5 +14,7 @@ Your last message is the report. The human reads it on a phone on Saturday morni
 - Use the shape of `AGENTS.md` rule 8.
 - The first sentence of the conclusion says what changed since the last report. When nothing is new and nothing is fixed, it says exactly that.
 - The conclusion then names the one finding that the human must rule or fix first, and why.
-- "Details" has three parts, in this order: "New this week" with what the probe observed and the recommendation for each finding, "Fixed since the last report", and "Still open" with one line for each finding.
+- "Details" has four parts, in this order: "New this week" with what the probe observed and the recommendation for each finding, "Fixed since the last report", "Accepted by a ruling", and "Still open" with one line for each finding. Leave a part out when it is empty.
 - Do not repeat the detail of a finding that an earlier report already gave.
+- Copy each count of probes and of clauses from the first lines of the probe report. Never count lines yourself.
+- When a ruling changed a rule since the last run, say which probes you brought up to date, in one line. A probe that is out of date is not a finding.

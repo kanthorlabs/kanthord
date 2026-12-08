@@ -263,6 +263,18 @@ const unquotedListOf = (clauseList: Clause[]): Sentence[] => {
 		.filter((sentence) => !isQuoted(sentence, quoteList));
 };
 
+const probeCountOf = (reportList: ClauseReport[], verdict: Verdict): number =>
+	reportList
+		.flatMap((report) => report.probeReportList)
+		.filter((item) => item.verdict === verdict).length;
+
+const probeLineOf = (reportList: ClauseReport[]): string => {
+	const held = probeCountOf(reportList, "held");
+	const broken = probeCountOf(reportList, "broken");
+	const invalid = probeCountOf(reportList, "invalid");
+	return `Probes: ${held + broken + invalid}. Held: ${held}. Broken: ${broken}. Invalid: ${invalid}.`;
+};
+
 const summaryOf = (
 	reportList: ClauseReport[],
 	unquotedList: Sentence[],
@@ -270,6 +282,7 @@ const summaryOf = (
 	[
 		"# DbC probe report",
 		"",
+		probeLineOf(reportList),
 		`Clauses: ${reportList.length}.`,
 		...groupList.map((group) => `- ${group}: ${countOf(reportList, group)}`),
 		`- sentences of the sources that no clause quotes: ${unquotedList.length}`,

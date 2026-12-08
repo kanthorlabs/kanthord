@@ -165,6 +165,14 @@ test("happy case: restores the last findings, counts what the run changed and op
 			join(state, "findings", "F04-crash.md"),
 			findingOf("F04: The commands crash", "open"),
 		);
+		writeFileSync(
+			join(state, "findings", "F05-integer.md"),
+			findingOf("F05: An integer column accepts 1.0", "open"),
+		);
+		writeFileSync(
+			join(state, "findings", "F06-token.md"),
+			findingOf("F06: A token in a query passes", "accepted, 2026-12-05, R39"),
+		);
 		writeFileSync(join(state, "findings", "README.md"), "# Findings\n");
 		writeFileSync(
 			join(state, "weekly", "answer.md"),
@@ -201,11 +209,21 @@ test("happy case: restores the last findings, counts what the run changed and op
 			name: "F04-crash.md",
 			text: `${findingOf("F04: The commands crash", "open")}| A new row |\n`,
 		});
+		writeFinding(place, {
+			name: "F05-integer.md",
+			text: findingOf(
+				"F05: An integer column accepts 1.0",
+				"accepted, 2026-12-12, R51",
+			),
+		});
 		writeAnswer(place, answer);
 
 		await pass(place, "guard", { ANTHROPIC_API_KEY: key });
 		const counted = await pass(place, "summary");
-		assert.match(counted.output, /New: 1\. Fixed: 1\. Changed: 1\. Open: 3\./);
+		assert.match(
+			counted.output,
+			/New: 1\. Fixed: 1\. Changed: 1\. Open: 3\. Removed: 0\. Accepted: 1\./,
+		);
 		const reported = await pass(place, "report", {
 			...reportEnvironment,
 			FAKE_GH_OPEN: '[{"number":4},{"number":5}]',
@@ -215,7 +233,7 @@ test("happy case: restores the last findings, counts what the run changed and op
 		const call = createCallOf(place);
 		assert.match(
 			titleOf(place),
-			/^DbC report \d{4}-\d{2}-\d{2}: 1 new, 1 fixed, 1 changed, 3 open$/,
+			/^DbC report \d{4}-\d{2}-\d{2}: 1 new, 1 fixed, 1 changed, 3 open, 1 accepted$/,
 		);
 		assert.equal(call[call.indexOf("--assignee") + 1], "kanthorlabs");
 		assert.equal(call[call.indexOf("--label") + 1], "dbc-report");
@@ -225,6 +243,10 @@ test("happy case: restores the last findings, counts what the run changed and op
 		assert.match(
 			body,
 			/- Run: https:\/\/github\.com\/kanthorlabs\/kanthord\/actions\/runs\/42\n/,
+		);
+		assert.match(
+			body,
+			/- New: 1\. Fixed: 1\. Changed: 1\. Open: 3\. Accepted: 1\.\n/,
 		);
 		assert.match(body, /- Report issues that are still open: #4, #5\.\n/);
 		assert.match(
@@ -239,6 +261,11 @@ test("happy case: restores the last findings, counts what the run changed and op
 			body,
 			/\*\*Open, with new rows this week\*\*\n\n- F04: The commands crash\n/,
 		);
+		assert.match(
+			body,
+			/\*\*Accepted as it is: a ruling settles the finding with no fix\*\*\n\n- F05: An integer column accepts 1\.0\n/,
+		);
+		assert.doesNotMatch(body, /F06: A token in a query passes/);
 		assert.match(body, /One finding is new and one is fixed\./);
 		assert.ok(body.includes("Ask @\u200boctocat."), "the answer pings nobody");
 		assert.doesNotMatch(body, /removed/i);
@@ -306,6 +333,61 @@ test("edge case: reports a first run with no earlier findings, a reader that can
 			readFileSync(place.body, "utf8"),
 			/\*\*Removed without a fix: [^*]+\*\*\n\n- F01: A\n/,
 		);
+	});
+});
+
+test("edge case: counts a fix of an accepted finding, a finding found and accepted in one run, and keeps a settled finding with new rows out of the open ones", async () => {
+	await withPlace(async (place) => {
+		writeFinding(place, {
+			name: "F01-a.md",
+			text: findingOf("F01: A", "accepted, 2026-12-05, R39"),
+		});
+		writeFinding(place, {
+			name: "F02-b.md",
+			text: findingOf("F02: B", "fixed, 2026-12-05"),
+		});
+		writeFinding(place, {
+			name: "F03-c.md",
+			text: findingOf("F03: C", "accepted, 2026-12-05, R40"),
+		});
+		writeFinding(place, {
+			name: "F04-d.md",
+			text: findingOf("F04: D", "open"),
+		});
+		await pass(place, "snapshot", { ANTHROPIC_API_KEY: key });
+
+		writeFinding(place, {
+			name: "F01-a.md",
+			text: findingOf("F01: A", "fixed, 2026-12-12"),
+		});
+		writeFinding(place, {
+			name: "F02-b.md",
+			text: `${findingOf("F02: B", "fixed, 2026-12-05")}| A new row |\n`,
+		});
+		writeFinding(place, {
+			name: "F03-c.md",
+			text: `${findingOf("F03: C", "accepted, 2026-12-05, R40")}| A new row |\n`,
+		});
+		writeFinding(place, {
+			name: "F05-e.md",
+			text: findingOf("F05: E", "accepted, 2026-12-12, R51"),
+		});
+		writeAnswer(place, answer);
+
+		const counted = await pass(place, "summary");
+		assert.match(
+			counted.output,
+			/New: 0\. Fixed: 1\. Changed: 0\. Open: 1\. Removed: 0\. Accepted: 1\./,
+		);
+		await pass(place, "report", reportEnvironment);
+		assert.match(
+			titleOf(place),
+			/: 0 new, 1 fixed, 0 changed, 1 open, 1 accepted$/,
+		);
+		const body = readFileSync(place.body, "utf8");
+		assert.match(body, /\*\*Fixed since the last report\*\*\n\n- F01: A\n/);
+		assert.match(body, /\*\*Accepted as it is: [^*]+\*\*\n\n- F05: E\n/);
+		assert.doesNotMatch(body, /New this week|Open, with new rows/);
 	});
 });
 
