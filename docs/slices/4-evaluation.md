@@ -96,6 +96,7 @@ Ruled by the human on 2026-12-08. A ruling of this slice is recorded here, so th
 | R2 | The worker pushes the branch and makes the pull request, on the repository that the task binds (plan ruling 57). It was E2. |
 | R3 | An execution has a limit of time and a limit of cost. At a limit the worker stops its agent, the execution ends with an error, and the task becomes `blocked` (plan ruling 58). It was E3. The numbers are still to set. |
 | R4 | A limit of cost needs a price. The worker refuses to start an execution with a limit of cost when the models file gives its model no price, with an error code. Such a model reports a cost of 0, so the limit would never stop it (T11). It was a part of E9. |
+| R5 | The authentication file holds a subscription login or an API key. It depends on the model provider that the human uses. The first one is the subscription of Anthropic, which is a login that pi renews. It was a part of E7. |
 
 ## Trial T9: the authentication file of pi on a mount
 
@@ -116,13 +117,24 @@ What T9 showed, with what the code of pi 1.8.0 says:
 - **The agent can read the file.** Trial T5 of slice 2 still holds: what the agent process can use, the `bash` tool can read. With a read-write mount it can change the file too.
 - **A key that is a command does not resolve in the container.** pi accepts `!<command>` as a key, for example a call to the macOS Keychain. The container has no such program. Read from `docs/providers.md` of pi, and not tried.
 
+## The subscription of Anthropic
+
+Ruled as R5. Read from pi 1.8.0 on 2026-12-08. Nothing below was run with a real login.
+
+- **pi has this login.** Its name in pi is "Anthropic (Claude Pro/Max)", by `/login anthropic` (`pi-ai/dist/auth/oauth/anthropic.js`). The list of supported subscriptions in `docs/subscriptions.md` of pi does not name it.
+- **pi says that it is billed for each token.** The interactive mode of pi warns: "Anthropic subscription auth is active. Third-party harness usage draws from extra usage and is billed per token, not your Claude plan limits." (`dist/modes/interactive/interactive-mode.js`). So an execution spends money and not the limit of the plan, and the limit of cost of R3 counts money. Whether the prices that pi knows for a model are the prices of that bill is not verified. What an agent run gets when the extra usage is off, or at its own limit, is not known.
+- **A renewal replaces the refresh token.** The code keeps the new one from each answer. The changelog of pi 1.5.1 names the failure: a login failed with `invalid_grant` when pi stopped before it saved the new token, because "the token endpoint had already replaced the refresh token". On a read-only mount pi can never save it. So the smallest mount of T9 is not for this login.
+- **The mount is read-write, so the agent can read the login and change the file** (T5 of slice 2, T9). An API key can be given to one use and taken back alone. Which rights this login carries is not known.
+- **Two executions at the same time share one file.** Only a read-write mount of the directory shares the lock of pi (T9). Whether the lock holds between two containers through a mount was not tried.
+- **Not known:** whether a second login of the same account ends the first one.
+
 ## Needs from earlier slices
 
 | Slice | Need | State |
 | ----- | ---- | ----- |
 | 2 | The option `--credential` of `agent prompt` (R1). | Layer 4a adds it, with an E2E test in the form of T9: the fake receives the key of the mounted file. |
 | 2 | The agent reports the usage of each turn while it runs. Without it the worker cannot stop an execution at its limit of cost (R3). | Layer 2e of slice 2 builds it, as the event part of the output of an agent (plan ruling 59, and R16 of slice 2). Its plan asks whether the usage holds a cost: see T11. |
-| 2b | The mount rule accepts the authentication file of pi as a file. The plan of 2b asks whether `~/.pi` is refused as a directory. | The plan of 2b lists it under what is ruled when it starts. |
+| 2b | The mount rule accepts the authentication file of pi as a file, and for a login the directory that holds it (R5, E7). The plan of 2b asks whether `~/.pi` is refused as a directory. | The plan of 2b lists it under what is ruled when it starts. |
 | 3 | An execution names its variant: the model, the image of the agent and the kind of the worker. | Slice 3 has no plan yet. |
 | 3 | An execution has a limit of time, and the worker stops its agent at the limit, by the stop of plan ruling 52. The error of the execution names the limit, for example `error.execution.limit.time`. | Slice 3 has no plan yet. |
 | 3 | The session file of an execution is kept with its evidence. | Slice 3 has no plan yet. |
@@ -134,9 +146,9 @@ Each one carries a recommendation. The human rules.
 
 | # | Decision | Recommendation | Door |
 | - | -------- | -------------- | ---- |
-| E7 | Which credential the authentication file holds, and how it is mounted (R1, T9). | A key of the kind `api_key`, in a file of its own that is mounted read-only. A login that pi renews needs a read-write mount of a directory that holds this file and nothing else, with a login of its own, so that no renewal touches the login of the human. The directory `~/.pi/agent` is never mounted: it holds the sessions and the settings of the human. | One-way: a security boundary. Level 1: a credential. |
+| E7 | How the login of R5 is mounted (T9). | A directory of its own that holds `auth.json` and nothing else, mounted read-write, with a login of its own: `pi --agent-dir <directory>`, and then `/login anthropic`. The option `--credential` names the file in it. So no renewal touches the login of the human on the host, and two executions share the lock of pi. The directory `~/.pi/agent` is never mounted: it holds the sessions and the settings of the human. An API key of another provider stays a file of its own on a read-only mount. This changes one sentence of plan ruling 56, where the run command mounts the file: for a login it mounts the directory of the file. The command of the login is read from `docs/cli.md` and `docs/providers.md` of pi, and not run. | One-way: a security boundary. Level 1: a credential. |
 | E8 | Which repository a scenario binds, and the credential of the client for it (R2). | A repository of its own under `kanthorlabs`, and a credential that can write to that repository only. A scenario never binds `kanthorlabs/kanthord`, or each evaluation opens pull requests in the public repository. | One-way: a credential. Level 1. |
-| E9 | The numbers of R3: the limit of time and of cost for one execution, and the limit of cost for one evaluation. | The human sets them. The runner stops at the limit of the evaluation. The name of the error code of R4 is ruled with them. | One-way: a recurring cost. |
+| E9 | The numbers of R3: the limit of time and of cost for one execution, and the limit of cost for one evaluation. | The human sets them. The runner stops at the limit of the evaluation. The name of the error code of R4 is ruled with them. With the subscription of Anthropic, pi says that each token is billed (R5), so the limit of cost is a limit of money. | One-way: a recurring cost. |
 | E4 | How many times a scenario runs for one variant. | Three times to begin with. The first baseline shows whether three is enough. | Two-way |
 | E5 | Where an evaluation runs. | By a command on the machine of a contributor first. A schedule in GitHub Actions comes later, as its own decision. | Two-way now. A schedule is one-way: a recurring cost. |
 | E6 | What is published (plan ruling 47). `.dev/` is ignored by git, so a result is on one machine only. | The summary of an evaluation that justifies a change of the agent or of the worker goes into the pull request of that change. The raw result stays in `.dev/evals/<run>/`. A session file is published only after the scanner of slice 2c passed it. | Two-way |
