@@ -244,6 +244,10 @@ test("happy case: restores the last findings, counts what the run changed and op
 			body,
 			/- Run: https:\/\/github\.com\/kanthorlabs\/kanthord\/actions\/runs\/42\n/,
 		);
+		assert.match(
+			body,
+			/- New: 1\. Fixed: 1\. Changed: 1\. Open: 3\. Accepted: 1\.\n/,
+		);
 		assert.match(body, /- Report issues that are still open: #4, #5\.\n/);
 		assert.match(
 			body,
@@ -329,6 +333,61 @@ test("edge case: reports a first run with no earlier findings, a reader that can
 			readFileSync(place.body, "utf8"),
 			/\*\*Removed without a fix: [^*]+\*\*\n\n- F01: A\n/,
 		);
+	});
+});
+
+test("edge case: counts a fix of an accepted finding, a finding found and accepted in one run, and keeps a settled finding with new rows out of the open ones", async () => {
+	await withPlace(async (place) => {
+		writeFinding(place, {
+			name: "F01-a.md",
+			text: findingOf("F01: A", "accepted, 2026-12-05, R39"),
+		});
+		writeFinding(place, {
+			name: "F02-b.md",
+			text: findingOf("F02: B", "fixed, 2026-12-05"),
+		});
+		writeFinding(place, {
+			name: "F03-c.md",
+			text: findingOf("F03: C", "accepted, 2026-12-05, R40"),
+		});
+		writeFinding(place, {
+			name: "F04-d.md",
+			text: findingOf("F04: D", "open"),
+		});
+		await pass(place, "snapshot", { ANTHROPIC_API_KEY: key });
+
+		writeFinding(place, {
+			name: "F01-a.md",
+			text: findingOf("F01: A", "fixed, 2026-12-12"),
+		});
+		writeFinding(place, {
+			name: "F02-b.md",
+			text: `${findingOf("F02: B", "fixed, 2026-12-05")}| A new row |\n`,
+		});
+		writeFinding(place, {
+			name: "F03-c.md",
+			text: `${findingOf("F03: C", "accepted, 2026-12-05, R40")}| A new row |\n`,
+		});
+		writeFinding(place, {
+			name: "F05-e.md",
+			text: findingOf("F05: E", "accepted, 2026-12-12, R51"),
+		});
+		writeAnswer(place, answer);
+
+		const counted = await pass(place, "summary");
+		assert.match(
+			counted.output,
+			/New: 0\. Fixed: 1\. Changed: 0\. Open: 1\. Removed: 0\. Accepted: 1\./,
+		);
+		await pass(place, "report", reportEnvironment);
+		assert.match(
+			titleOf(place),
+			/: 0 new, 1 fixed, 0 changed, 1 open, 1 accepted$/,
+		);
+		const body = readFileSync(place.body, "utf8");
+		assert.match(body, /\*\*Fixed since the last report\*\*\n\n- F01: A\n/);
+		assert.match(body, /\*\*Accepted as it is: [^*]+\*\*\n\n- F05: E\n/);
+		assert.doesNotMatch(body, /New this week|Open, with new rows/);
 	});
 });
 

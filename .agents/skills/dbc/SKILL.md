@@ -41,12 +41,12 @@ Follow the steps in order.
 An earlier run may have left its result under `.dev/`. Do not start again from nothing, and do not stop at what is there.
 
 - **`.dev/dbc/<name>/probe.ts` is there:** keep it. Run it before anything else, and never copy the example over it. Add your new clauses to it.
-- **`.dev/findings/` holds findings:** read every file. A finding is fixed when every probe of its clauses shows `held` now, with no change to the probes. Change its line to `- Status: fixed, <date>`, here and in `README.md`, and keep the file. Do not write a finding a second time: step 9 says how to add to one.
+- **`.dev/findings/` holds findings:** read every file. An open finding is fixed when every probe of its clauses shows `held` now, with no change to the probes. Change its line to `- Status: fixed, <date>`, here and in `README.md`, and keep the file. Do not write a finding a second time: step 9 says how to add to one.
 - **An old probe is `broken` or `invalid` now:** read the rulings of the slice document first. Three cases look the same in the report and are not the same.
   - A ruling changed the rule since the probe was written. The probe is out of date: change its `expected`, its input or its quote to the rule of today. This is no finding and no regression.
   - A file that the probe changes moved, or its text changed. Change the probe.
   - The probe is broken against the rules of today. Only this one is a finding.
-- **A ruling settles a finding with no fix:** the ruling says that the behaviour is wanted, or that the limit is accepted. Change the line of the finding to `- Status: accepted, <date>, <the ruling>`, here and in `README.md`, and keep the file. Turn its probes round, so that they expect what the ruling says. Never remove a finding file: the weekly report takes a removed file for a mistake.
+- **A ruling settles a finding with no fix:** the ruling says that the behaviour is wanted, or that the limit is accepted. Change the line of the finding to `- Status: accepted, <date>, <the ruling>`, here and in `README.md`, and keep the file. Turn its probes round, so that they expect what the ruling says. An accepted finding stays accepted: its probes hold because they were turned round, not because of a fix. Never remove a finding file: the weekly report takes a removed file for a mistake.
 - **Then do steps 2 to 7 in full, as if no probe file was there.** A run that only runs the old probes again is not done. An earlier run never found everything: the last section of this file gives the numbers. Read the contract again, write the list of operations again, and write clauses that the probe file does not have yet. The end of the report says where the old probes did not look.
 - **Nothing is there:** go on with step 2.
 
@@ -177,7 +177,7 @@ node .agents/skills/dbc/script/run.ts .dev/dbc/<name>/probe.ts > .dev/dbc/<name>
 
 - Run early and often. Write the clauses of two or three operations, run, read, and go on.
 - The first lines of the report give the count of the probes and of the clauses. Use these numbers wherever you name a count.
-- Exit code 1 means that a probe is `invalid`. Fix the probe and run again, until the report holds no `invalid`.
+- Exit code 1 means that a probe or a clause is `invalid`. A quote that the source does not hold makes its clause `invalid` and leaves its probes out of `Invalid:` in the first line. Fix the probe or the quote and run again, until the report holds no `invalid`.
 - Read every `broken` line. For each one, open the code and find the line that causes it. When the cause is in the probe, fix the probe. Compare with the control: the two inputs differ in one thing only.
 - A clause that names the rule of another system holds what that system does: Git, Kubernetes, CommonMark, YAML. Ask the system when it is on the machine. When it is not, read its rule again before you call the clause broken, and say in the finding that no run asked the system. For example, Kubernetes limits the whole prefix of a label key to 253 characters and does not limit one part of it.
 - Check each `broken` clause against the rulings and the scope of the slice. When a ruling says that the behaviour is wanted, the clause is wrong: remove it. When the scope leaves the matter to a later slice, keep the clause and call the finding a known gap.

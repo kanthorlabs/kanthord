@@ -310,25 +310,32 @@ const summary = (): void => {
 	const before = Before.parse(JSON.parse(readFileSync(beforeFile, "utf8")));
 	const after = findingByFileOf();
 	const nameList = Object.keys(after);
-	const fixedNameList = nameList.filter(
-		(name) =>
-			after[name]?.status === "fixed" && before[name]?.status === "open",
-	);
 	const acceptedNameList = nameList.filter(
 		(name) =>
 			after[name]?.status === "accepted" && before[name]?.status !== "accepted",
 	);
 	const value: Summary = {
 		previousCount: Object.keys(before).length,
-		newList: nameList.filter((name) => before[name] === undefined).map(titleOf),
-		fixedList: fixedNameList.map(titleOf),
+		newList: nameList
+			.filter(
+				(name) =>
+					before[name] === undefined && !acceptedNameList.includes(name),
+			)
+			.map(titleOf),
+		fixedList: nameList
+			.filter(
+				(name) =>
+					after[name]?.status === "fixed" &&
+					before[name] !== undefined &&
+					before[name].status !== "fixed",
+			)
+			.map(titleOf),
 		changedList: nameList
 			.filter(
 				(name) =>
+					after[name]?.status === "open" &&
 					before[name] !== undefined &&
-					!fixedNameList.includes(name) &&
-					!acceptedNameList.includes(name) &&
-					before[name].digest !== after[name]?.digest,
+					before[name].digest !== after[name].digest,
 			)
 			.map(titleOf),
 		openList: nameList
@@ -419,7 +426,7 @@ const passedIssueOf = (
 			`@${environment.READER}: read this report, then close this issue. An open report issue means that the report is not read yet.`,
 			"",
 			`- Run: ${runUrlOf(environment)}`,
-			`- New: ${value.newList.length}. Fixed: ${value.fixedList.length}. Changed: ${value.changedList.length}. Open: ${value.openList.length}.`,
+			`- New: ${value.newList.length}. Fixed: ${value.fixedList.length}. Changed: ${value.changedList.length}. Open: ${value.openList.length}. Accepted: ${value.acceptedList.length}.`,
 			...unreadLineOf(numberList),
 			...baseLineList,
 			...sectionOf("New this week", value.newList),
