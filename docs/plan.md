@@ -61,7 +61,7 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 | 45 | Regular expression | A lint refuses a regular expression outside test files. The exception is the marker comment `// allow-regex: <reason>` on its statement. A validation parses its text and checks the parts. |
 | 46 | Markdown parser | A record file is read by a standard Markdown parser, by the rules of CommonMark. |
 | 47 | Public by default | KanthorD is open source, so every agent and every program assumes that it works in a public place. A report, a finding, a log and an artifact are published, so that every contributor sees the progress. Nothing that is published holds sensitive information: a credential, a key or a token. Code checks it before the publication, and the publication is refused when the check fails. |
-| 48 | Sanitize first | A reader and a writer first remove what carries no meaning, and then refuse what is still invalid. They do not refuse a value for something that they can remove. What carries no meaning is whitespace at both ends of a value, a blank line around a text and a byte order mark at the start of a file. What is removed never reaches a check or a store: the value that is checked is the value that is used. |
+| 48 | Sanitize first | A reader and a writer first remove what carries no meaning, and then refuse what is still invalid. They do not refuse a value for something that they can remove. What carries no meaning is whitespace at both ends of a value, a blank line around a text, a byte order mark at the start of a file and a carriage return before a line feed. What is removed never reaches a check or a store: the value that is checked is the value that is used. |
 
 ## Constraints that follow from the rulings
 

@@ -66,6 +66,10 @@ Out of scope:
 | R48 | Ruled by the human on 2026-12-08, in the review of pull request #20. A repository host is refused when the URL parser would rewrite it: an upper case letter, a default port and an empty port. `git@GitHub.com:...` is refused. An upper case letter in a host is refused in every form, also in the SSH forms, where the URL parser keeps it. |
 | R49 | Ruled by the human on 2026-12-08, in the review of pull request #20. A directory of the layout that cannot be read is the error `error.directory.<input\|output\|file>.unreadable`, with the system code as its reason. |
 | R50 | Ruled by the human on 2026-12-08, after the first weekly DbC report (issue #23). Sanitize first, then refuse what is still invalid (plan ruling 48). The reader and the writer remove whitespace at both ends of every text value, a blank line around the text of a section, whitespace around a section heading and a byte order mark at the start of a file. They refuse only what is still invalid after that. |
+| R51 | Ruled by the human on 2026-12-08. A CRLF line ending is read as LF, in a file and in the text of a section, by R50. This changes the part of R26 that refused it. A carriage return with no line feed after it is still refused. The writer writes LF. |
+| R52 | Ruled by the human on 2026-12-08. A token in the query of a URL is accepted as it is. No check can tell it from another value of a query, and a refusal of every query would break an ordinary link. The giver keeps a credential out of a URL. |
+| R53 | Ruled by the human on 2026-12-08. An integer column takes every form that YAML reads as that integer, for example `1.0` and `0x1` for 1. The value in memory and in the database is the same integer. |
+| R54 | Ruled by the human on 2026-12-08. The `## Error` section of an execution follows the rule of every section: no line that Markdown reads as a level 2 heading. The client replaces such a line before it writes the record, and keeps the text as it was in a file that an evidence links. An execution gets no link of its own. |
 
 ## Proposed by the DbC check
 
@@ -73,7 +77,7 @@ The DbC check of issue #19 found clauses of this document that the code did not 
 
 | # | Proposal |
 | - | -------- |
-| R35 | A section column holds a text or no value. The blank lines before the text and the whitespace after it are removed (R50). What is left has a character that is not whitespace, no carriage return and no NUL character. `""` is not a value in memory, as an empty section is not a text in a file. |
+| R35 | A section column holds a text or no value. The blank lines before the text and the whitespace after it are removed (R50). What is left has a character that is not whitespace, no carriage return on its own (R51) and no NUL character. `""` is not a value in memory, as an empty section is not a text in a file. |
 | R36 | The client writes an evidence record first, and then replaces the execution record that lists it. While an execution has no `ended_at`, an evidence of that execution that it does not list yet is accepted. A name in `output/` that starts with a dot is ignored, so that the client can replace a record by a rename. |
 | R37 | Only the last execution can be without `ended_at`. An execution does not start before the execution before it ended. |
 | R38 | A check reads the text that is stored and used, and not a form that a parser rewrote. This holds for a repository address, for a URL and for a link. Whitespace at both ends is removed first, and the stored text has none (R50). A change of a letter or of a path is not sanitizing: R48 refuses it. |
@@ -90,7 +94,6 @@ The DbC check of issue #19 found clauses of this document that the code did not 
 Open after the check, with no proposal yet:
 
 - Whether a file under `output/file/` that no evidence links is refused.
-- Whether an integer column refuses `1.0` and `0x1`, which YAML reads as 1.
 - Whether a level 1 heading inside a section is refused.
 - How the status of a task relates to its executions. The server slice that decides the moves between statuses rules it.
 
@@ -118,8 +121,8 @@ Open after the check, with no proposal yet:
 One Markdown file is one row of a table (plan ruling 29).
 
 - The file name is `<id>.md`.
-- The file uses LF line endings. A CRLF line ending is refused. A byte order mark at the start of the file is removed before the file is read. A NUL character is refused.
-- The frontmatter is YAML. Each key is a column, except `version`. A key that appears twice is refused.
+- The file uses LF line endings. A CRLF line ending is read as LF, and a byte order mark at the start of the file is removed, before the file is checked. A carriage return with no line feed after it and a NUL character are refused.
+- The frontmatter is YAML. An integer column takes every form that YAML reads as that integer, for example `1.0` and `0x1` for 1. Each key is a column, except `version`. A key that appears twice is refused.
 - Each long text column is a level 2 section of the body. The heading is the column name with a capital first letter: `## Requirement` is the column `requirement`. Whitespace around the heading carries no meaning. A level 2 heading in the underline form, and one whose text holds other markup such as inline code, are refused.
 - The body holds every section of the record, in a fixed order, and nothing else. An empty section means no value. The text of a section starts at its first line that is not blank, with the indentation of that line, and ends at its last character that is not whitespace. In memory a text is brought to the same form, and `""` is not a text. The file is read by the rules of CommonMark, with a standard Markdown parser. A section is a level 2 heading at the top level of the body. A level 2 heading inside a fenced code block, a block quote or a list is text. Any other level 2 heading inside the text of a section is refused; the text uses level 3 and deeper.
 - An unknown key and an unknown section are refused. The key `__proto__` is refused in every map.
@@ -160,7 +163,7 @@ The endpoint needs no token. The existing endpoints keep their behaviour.
 | `status` | frontmatter | integer | `INTEGER` | Enum, see below |
 | `label` | frontmatter | map of string to string | `TEXT` with JSON | Optional |
 | `bindings` | frontmatter | map of binding kind to binding | `TEXT` with JSON | Optional. The only kind is `repository`. Its value is a repository address, then `#`, then a branch, a tag or a commit. See below |
-| `externals` | frontmatter | map of string to URL | `TEXT` with JSON | Optional. A key names an outside object, for example `jira`, `github.issue`, `github.pr`. A value is an `http` or `https` URL with no user name and no password. Whitespace at both ends is removed, and the rest is checked as it is written |
+| `externals` | frontmatter | map of string to URL | `TEXT` with JSON | Optional. A key names an outside object, for example `jira`, `github.issue`, `github.pr`. A value is an `http` or `https` URL with no user name and no password. Whitespace at both ends is removed, and the rest is checked as it is written. A token in a query is not detected, so the giver keeps it out |
 | `verification` | frontmatter | array of string | `TEXT` with JSON | Each item is one command: one line with no control character. Whitespace at both ends is removed. The array can be empty |
 | `requirement` | section | text | `TEXT` | Not empty |
 | `criterion` | section | text | `TEXT` | Not empty |
@@ -215,7 +218,7 @@ evidence:
 | `started_at` | frontmatter | integer | `INTEGER` | Epoch milliseconds, at most 8640000000000000. Not before `ended_at` of the execution before this one |
 | `ended_at` | frontmatter | integer | `INTEGER` | Optional. Epoch milliseconds, not before `started_at`. Absent while the attempt runs |
 | `evidence` | frontmatter | array of string | `TEXT` with JSON | The id of each evidence of this execution, in the order of their creation, which is the order of the ids. An id appears once. It can be empty |
-| `error` | section | text | `TEXT`, can be `NULL` | Why the attempt broke. It can hold a stack trace. Empty when the attempt did not break. An execution with an error has an `ended_at` |
+| `error` | section | text | `TEXT`, can be `NULL` | Why the attempt broke. It can hold a stack trace. Empty when the attempt did not break. An execution with an error has an `ended_at`. The client replaces a line that Markdown reads as a level 2 heading, and keeps the text as it was in a file that an evidence links |
 
 The only section is `## Error`. It always appears, and it is empty when the attempt did not break.
 
