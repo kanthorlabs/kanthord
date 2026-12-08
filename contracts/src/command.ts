@@ -15,7 +15,7 @@ import { DirectoryLayoutError } from "./v1/error.ts";
 import { newId } from "./v1/id.ts";
 import { recordFile, runtimeFile } from "./v1/layout.ts";
 import type { Outcome } from "./v1/outcome.ts";
-import { writeDraft } from "./v1/record.ts";
+import { writeRecord } from "./v1/record.ts";
 import { writeRuntime } from "./v1/runtime.ts";
 import { TaskStatus, taskDefinition } from "./v1/task.ts";
 
@@ -148,10 +148,12 @@ const newTask = (root: string): number => {
 	const id = newId("task");
 	const draft = {
 		id,
-		record: writeDraft(taskDefinition, {
+		record: writeRecord(taskDefinition, {
 			id,
 			name: "New task",
 			verification: [],
+			requirement: null,
+			criterion: null,
 		}),
 		runtime: writeRuntime({ status: TaskStatus.pending }),
 	};

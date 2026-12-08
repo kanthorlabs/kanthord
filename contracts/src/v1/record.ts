@@ -71,7 +71,6 @@ const forbiddenKey = "__proto__";
 const byteOrderMark = "\uFEFF";
 const nullCharacter = "\u0000";
 const headingMark = "## ";
-const draftText = "-";
 
 const headingOf = (column: string): string =>
 	`${column.charAt(0).toUpperCase()}${column.slice(1).replaceAll("_", " ")}`;
@@ -427,24 +426,4 @@ export const writeRecord = <Row extends Record<string, unknown>>(
 		throw new RecordFormatError(`${scope}.${brokenColumn}.heading_in_text`);
 	}
 	return text;
-};
-
-export const writeDraft = <Row extends Record<string, unknown>>(
-	definition: RecordDefinition<Row>,
-	columnByName: Record<string, unknown>,
-): string => {
-	const candidate = {
-		...columnByName,
-		...Object.fromEntries(
-			definition.sectionList.map((column) => [column, draftText]),
-		),
-	};
-	throwAny(
-		errorListOfRow(definition, { candidate, missingList: [] }),
-		`error.${definition.entity}.record.invalid`,
-	);
-	return formatRecord(definition, {
-		columnByName: { ...definition.schema.parse(candidate) },
-		sectionByColumn: {},
-	});
 };

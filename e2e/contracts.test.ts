@@ -1083,18 +1083,17 @@ const fillSection = (directory: string, path: string): void => {
 };
 
 describe("new task", { concurrency: true }, () => {
-	test("happy case: writes a pending task that follows the contract after its sections are filled", async () => {
+	test("happy case: writes a pending task with empty sections, which follows the contract as a draft", async () => {
 		await withDirectory(async (directory) => {
 			const created = await contract(["new", "task", directory]);
 			assert.equal(created.status, 0, created.output);
-			fillSection(directory, pathOf(directory, "task"));
 			const validated = await contract(["validate", directory]);
 			accept(validated);
 			assert.match(validated.output, /\ntask_\w+: pending\n$/);
 		});
 	});
 
-	test("edge case: writes the runtime file and leaves no other name, and the task is refused until its sections are filled", async () => {
+	test("edge case: writes the runtime file and leaves no other name, and the draft is refused when it is not pending until both sections are filled", async () => {
 		await withDirectory(async (directory) => {
 			const created = await contract(["new", "task", directory]);
 			assert.equal(created.status, 0, created.output);
@@ -1112,10 +1111,33 @@ describe("new task", { concurrency: true }, () => {
 				readFileSync(join(directory, pathOf(directory, "task")), "utf8"),
 				/status/,
 			);
+			applyChange(directory, setStatus("available"));
 			refuse(
 				await contract(["validate", directory]),
-				/task\/task_\w+\/record\.md: error\.task\.requirement\.empty/,
+				/^task\/task_\w+\/record\.md: error\.task\.requirement\.empty \{"path":"requirement"\}\ntask\/task_\w+\/record\.md: error\.task\.criterion\.empty \{"path":"criterion"\}\n$/,
 			);
+			edit({
+				directory,
+				path: pathOf(directory, "task"),
+				from: "## Requirement\n",
+				to: "## Requirement\n\nDo it.\n",
+			});
+			refuse(
+				await contract(["validate", directory]),
+				/^task\/task_\w+\/record\.md: error\.task\.criterion\.empty \{"path":"criterion"\}\n$/,
+			);
+			applyChange(directory, setStatus("pending"));
+			accept(await contract(["validate", directory]));
+			edit({
+				directory,
+				path: pathOf(directory, "task"),
+				from: "## Criterion\n",
+				to: "## Criterion\n\nKeep it small.\n",
+			});
+			applyChange(directory, setStatus("available"));
+			const validated = await contract(["validate", directory]);
+			accept(validated);
+			assert.match(validated.output, /\ntask_\w+: available\n$/);
 		});
 	});
 
@@ -1131,7 +1153,6 @@ describe("new task", { concurrency: true }, () => {
 				(path) => path !== existing,
 			);
 			assert.equal(added.length, 1);
-			fillSection(directory, added[0] ?? "");
 			const validated = await contract(["validate", directory]);
 			accept(validated);
 			assert.match(
@@ -2235,6 +2256,48 @@ describe("status of a task", { concurrency: true }, () => {
 			),
 		);
 		assert.equal(pairList.flatMap(refusedListOf).length, 13);
+	});
+
+	test("edge case: accepts an empty section only while the status is pending", async () => {
+		const emptyRequirement = editTask(
+			'The server answers `GET /health` with status 200 and the body `{"status":"ok"}`.\n',
+			"",
+		);
+		const emptyCriterion = editTask(
+			"The endpoint needs no token. The existing endpoints keep their behaviour.\n",
+			"  \n",
+		);
+		await acceptEach("available", [
+			{
+				name: "a pending task with an empty requirement",
+				change: [emptyRequirement, setStatus("pending")],
+				shown: /task_\w+: pending\n$/,
+			},
+			{
+				name: "a pending task with a criterion of two spaces, and an empty requirement",
+				change: [emptyRequirement, emptyCriterion, setStatus("pending")],
+				shown: /task_\w+: pending\n$/,
+			},
+		]);
+		await refuseEach(
+			"available",
+			statusNameList
+				.filter((name) => name !== "pending")
+				.flatMap((name) => [
+					{
+						name: `the status ${name} with an empty requirement`,
+						change: [emptyRequirement, setStatus(name)],
+						reason:
+							/^task\/task_\w+\/record\.md: error\.task\.requirement\.empty \{"path":"requirement"\}\n$/,
+					},
+					{
+						name: `the status ${name} with a criterion of two spaces`,
+						change: [emptyCriterion, setStatus(name)],
+						reason:
+							/^task\/task_\w+\/record\.md: error\.task\.criterion\.empty \{"path":"criterion"\}\n$/,
+					},
+				]),
+		);
 	});
 });
 

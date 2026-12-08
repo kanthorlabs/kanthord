@@ -4,9 +4,9 @@ import { errorListOf } from "../error.ts";
 import { RecordFormatError, RecordValueError } from "./error.ts";
 import { Evidence, evidenceDefinition } from "./evidence.ts";
 import { Execution } from "./execution.ts";
-import { readRecord, writeDraft, writeRecord } from "./record.ts";
+import { readRecord, writeRecord } from "./record.ts";
 import { readRuntime } from "./runtime.ts";
-import { Task, taskDefinition } from "./task.ts";
+import { isDraft, Task, taskDefinition } from "./task.ts";
 
 const task = {
 	id: "task_01M981GB8RE1MZAT152CFPM7ZZ",
@@ -183,19 +183,32 @@ test("edge case: the reader returns the text of a section as the writer got it, 
 	);
 });
 
-test("edge case: a draft holds valid columns and empty sections, and the reader refuses it until the sections are filled", () => {
-	const draft = writeDraft(taskDefinition, {
-		id: task.id,
-		name: task.name,
-		verification: [],
-	});
+test("edge case: a task with an empty section is a draft, in memory and in a file", () => {
+	const draft = { ...task, requirement: null, criterion: null };
+	const text = writeRecord(taskDefinition, draft);
+	assert.ok(text.endsWith("---\n\n## Requirement\n\n## Criterion\n"));
+	assert.deepEqual(readRecord(taskDefinition, text), draft);
 	assert.deepEqual(
-		codeListOf(() => readRecord(taskDefinition, draft)),
-		["error.task.requirement.empty", "error.task.criterion.empty"],
+		[
+			isDraft(draft),
+			isDraft({ ...task, criterion: null }),
+			isDraft({ ...task, requirement: null }),
+			isDraft(task),
+		],
+		[true, true, true, false],
 	);
 	assert.deepEqual(
-		codeListOf(() => writeDraft(taskDefinition, { ...task, id: "bad" })),
+		codeListOf(() => writeRecord(taskDefinition, { ...draft, id: "bad" })),
 		["error.task.id.malformed_pattern"],
+	);
+	assert.deepEqual(
+		codeListOf(() =>
+			writeRecord(taskDefinition, {
+				...task,
+				requirement: undefined as unknown as null,
+			}),
+		),
+		["error.task.requirement.missing"],
 	);
 });
 

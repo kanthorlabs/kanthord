@@ -51,10 +51,13 @@ export const Task = z.strictObject({
 		.refine((commandList) => new Set(commandList).size === commandList.length, {
 			message: "duplicated_command",
 		}),
-	requirement: SectionText,
-	criterion: SectionText,
+	requirement: SectionText.nullable(),
+	criterion: SectionText.nullable(),
 });
 export type Task = z.infer<typeof Task>;
+
+export const isDraft = (task: Task): boolean =>
+	task.requirement === null || task.criterion === null;
 
 export const TaskRuntime = z.strictObject({
 	status: z.literal(Object.values(TaskStatus)),

@@ -13,9 +13,13 @@ import {
 } from "./status.ts";
 import { TaskStatus } from "./task.ts";
 
-interface State {
+interface Origin {
 	status: TaskStatus;
 	lastExecution: LastExecution;
+	isDraft: boolean;
+}
+
+interface State extends Origin {
 	isAfterCompleted: boolean;
 }
 
@@ -51,17 +55,22 @@ const codeOf = (params: MoveParams): string => {
 	}
 };
 
-const moveListFrom = (
-	from: TaskStatus,
-	lastExecution: LastExecution,
-): MoveParams[] =>
+const moveListFrom = (origin: Origin): MoveParams[] =>
 	statusList.flatMap((to) =>
-		moverList.map((mover) => ({ from, to, lastExecution, mover })),
+		moverList.map((mover) => ({
+			from: origin.status,
+			to,
+			lastExecution: origin.lastExecution,
+			mover,
+			isDraft: origin.isDraft,
+		})),
 	);
 
 const acceptedListOf = (lastExecution: LastExecution): string[] =>
 	statusList
-		.flatMap((from) => moveListFrom(from, lastExecution))
+		.flatMap((status) =>
+			moveListFrom({ status, lastExecution, isDraft: false }),
+		)
 		.filter((params) => codeOf(params) === acceptedCode)
 		.map(
 			(params) =>
@@ -73,7 +82,7 @@ const pairOf = (state: State): string =>
 	`${state.lastExecution}/${nameOf(state.status)}`;
 
 const keyOf = (state: State): string =>
-	`${pairOf(state)}/${state.isAfterCompleted}`;
+	`${pairOf(state)}/${state.isAfterCompleted}/${state.isDraft}`;
 
 const hasNoRunning = (state: State): boolean =>
 	state.status === TaskStatus.executing &&
@@ -83,9 +92,10 @@ const hasNoRunningAndNoCompleted: CanStart = (state) =>
 	hasNoRunning(state) && state.lastExecution !== LastExecution.completed;
 
 const nextListOf = (state: State, canStart: CanStart): State[] => {
-	const movedList = moveListFrom(state.status, state.lastExecution)
+	const movedList = moveListFrom(state)
 		.filter((params) => codeOf(params) === acceptedCode)
 		.map((params) => ({ ...state, status: params.to }));
+	const filledList = state.isDraft ? [{ ...state, isDraft: false }] : [];
 	const startedList = canStart(state)
 		? [
 				{
@@ -104,7 +114,7 @@ const nextListOf = (state: State, canStart: CanStart): State[] => {
 					{ ...state, lastExecution: LastExecution.blocked },
 				]
 			: [];
-	return [...movedList, ...startedList, ...endedList];
+	return [...movedList, ...filledList, ...startedList, ...endedList];
 };
 
 const walk = (stateList: State[], canStart: CanStart): State[] => {
@@ -123,6 +133,7 @@ const start: State = {
 	status: TaskStatus.pending,
 	lastExecution: LastExecution.none,
 	isAfterCompleted: false,
+	isDraft: true,
 };
 
 test("happy case: a move of the table by its mover, to a pair that can be reached, returns the status after", () => {
@@ -132,6 +143,7 @@ test("happy case: a move of the table by its mover, to a pair that can be reache
 			to: TaskStatus.executing,
 			lastExecution: LastExecution.none,
 			mover: Mover.worker,
+			isDraft: false,
 		}),
 		TaskStatus.executing,
 	);
@@ -161,12 +173,19 @@ test("happy case: a move of the table by its mover, to a pair that can be reache
 	]);
 });
 
-test("edge case: refuses a move outside the table, a move of the other mover, a move from or to a pair that cannot be reached, and a value outside the types", () => {
+test("edge case: refuses a move outside the table, a move of the other mover, a move of a draft, a move from or to a pair that cannot be reached, and a value outside the types", () => {
 	const base = {
 		from: TaskStatus.executing,
 		to: TaskStatus.completed,
 		lastExecution: LastExecution.completed,
 		mover: Mover.worker,
+		isDraft: false,
+	};
+	const pendingBase = {
+		from: TaskStatus.pending,
+		lastExecution: LastExecution.none,
+		mover: Mover.giver,
+		isDraft: true,
 	};
 	assert.equal(codeOf(base), acceptedCode);
 	const codeByMove = {
@@ -204,18 +223,39 @@ test("edge case: refuses a move outside the table, a move of the other mover, a 
 			to: TaskStatus.available,
 			lastExecution: LastExecution.running,
 			mover: Mover.giver,
+			isDraft: false,
 		}),
 		"a discard while the execution runs": codeOf({
 			from: TaskStatus.paused,
 			to: TaskStatus.discarded,
 			lastExecution: LastExecution.running,
 			mover: Mover.giver,
+			isDraft: false,
 		}),
 		"a move from a pair that cannot be reached": codeOf({
 			from: TaskStatus.blocked,
 			to: TaskStatus.available,
 			lastExecution: LastExecution.none,
 			mover: Mover.giver,
+			isDraft: false,
+		}),
+		"a draft that becomes available": codeOf({
+			...pendingBase,
+			to: TaskStatus.available,
+		}),
+		"a draft that is discarded": codeOf({
+			...pendingBase,
+			to: TaskStatus.discarded,
+		}),
+		"a draft with a status that a draft cannot have": codeOf({
+			...pendingBase,
+			from: TaskStatus.available,
+			to: TaskStatus.paused,
+		}),
+		"a draft that is not said to be one or not": codeOf({
+			...pendingBase,
+			to: TaskStatus.available,
+			isDraft: undefined as unknown as boolean,
 		}),
 		"a status outside the enum": codeOf({ ...base, from: 4 as TaskStatus }),
 		"a mover outside the enum": codeOf({ ...base, mover: "agent" as Mover }),
@@ -235,6 +275,10 @@ test("edge case: refuses a move outside the table, a move of the other mover, a 
 		"a discard while the execution runs": "error.task.move.unreachable",
 		"a move from a pair that cannot be reached":
 			"error.task.move.unreachable_start",
+		"a draft that becomes available": "error.task.move.draft",
+		"a draft that is discarded": "error.task.move.draft",
+		"a draft with a status that a draft cannot have": "error.task.move.draft",
+		"a draft that is not said to be one or not": "error.task.move.invalid",
 		"a status outside the enum": "error.task.move.invalid",
 		"a mover outside the enum": "error.task.move.invalid",
 	});
@@ -244,7 +288,7 @@ test("edge case: refuses every move out of a terminal status, and after a comple
 	const terminalList = [TaskStatus.completed, TaskStatus.discarded];
 	const codeList = terminalList.flatMap((from) =>
 		lastExecutionList.flatMap((lastExecution) =>
-			moveListFrom(from, lastExecution).map(codeOf),
+			moveListFrom({ status: from, lastExecution, isDraft: false }).map(codeOf),
 		),
 	);
 	assert.equal(
@@ -288,9 +332,14 @@ test("edge case: the module exports no list that a caller can change, and its tw
 	);
 });
 
-test("edge case: a walk from pending reaches each pair that validate accepts and no other, and starts no execution after a completed one", () => {
+test("edge case: a walk from a pending draft reaches each pair that validate accepts and no other, keeps a draft pending, and starts no execution after a completed one", () => {
 	const stateList = walk([start], hasNoRunningAndNoCompleted);
-	const reachedList = [...new Set(stateList.map(pairOf))].sort();
+	const reachedList = [
+		...new Set(stateList.filter((state) => !state.isDraft).map(pairOf)),
+	].sort();
+	assert.deepEqual(stateList.filter((state) => state.isDraft).map(pairOf), [
+		"none/pending",
+	]);
 	const reachableList = lastExecutionList
 		.flatMap((lastExecution) =>
 			statusList

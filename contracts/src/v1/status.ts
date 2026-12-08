@@ -28,6 +28,7 @@ export interface MoveParams {
 	to: TaskStatus;
 	lastExecution: LastExecution;
 	mover: Mover;
+	isDraft: boolean;
 }
 
 const discardedFromList: TaskStatus[] = [
@@ -86,6 +87,7 @@ const Params = z.strictObject({
 	to: Status,
 	lastExecution: Row,
 	mover: z.literal(Object.values(Mover)),
+	isDraft: z.boolean(),
 });
 
 export const lastExecutionOf = (
@@ -132,6 +134,7 @@ export const moveStatus = (input: MoveParams): TaskStatus => {
 		to: params.to,
 		last_execution: params.lastExecution,
 		mover: params.mover,
+		is_draft: params.isDraft,
 	};
 	const move = moveList.find(
 		(candidate) => candidate.from === params.from && candidate.to === params.to,
@@ -141,6 +144,9 @@ export const moveStatus = (input: MoveParams): TaskStatus => {
 	}
 	if (move.mover !== params.mover) {
 		throw new StatusMoveError("error.task.move.other_mover", { detail });
+	}
+	if (params.isDraft) {
+		throw new StatusMoveError("error.task.move.draft", { detail });
 	}
 	if (!isReachable(params.from, params.lastExecution)) {
 		throw new StatusMoveError("error.task.move.unreachable_start", { detail });

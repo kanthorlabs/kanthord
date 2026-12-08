@@ -7,7 +7,11 @@ import {
 } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { errorListOf, type KanthordError, throwAny } from "../error.ts";
-import { DirectoryLayoutError, RecordLinkError } from "./error.ts";
+import {
+	DirectoryLayoutError,
+	RecordLinkError,
+	RecordValueError,
+} from "./error.ts";
 import { type Evidence, evidenceDefinition } from "./evidence.ts";
 import { type Execution, executionDefinition } from "./execution.ts";
 import {
@@ -111,6 +115,7 @@ interface SystemError {
 type Kind = "missing" | "directory" | "symbolic_link" | "other";
 
 const invalidCode = "error.directory.record.invalid";
+const draftColumnList = ["requirement", "criterion"] as const;
 
 const statOf = (path: string): Stats | undefined => {
 	try {
@@ -336,6 +341,25 @@ const readTaskEntry = (id: string, params: LayoutParams): TaskEntry => {
 			params,
 		),
 	};
+};
+
+const draftErrorListOf = (taskEntry: TaskEntry): KanthordError[] => {
+	const { task, runtime } = taskEntry;
+	if (
+		task === undefined ||
+		runtime === undefined ||
+		runtime.status === TaskStatus.pending
+	) {
+		return [];
+	}
+	return draftColumnList
+		.filter((column) => task[column] === null)
+		.map(
+			(column) =>
+				new RecordValueError(`error.task.${column}.empty`, {
+					detail: { file: recordFileOf("task", task.id), path: column },
+				}),
+		);
 };
 
 const readExecution = (
@@ -704,7 +728,11 @@ const readTaskEntryList = (params: LayoutParams): TaskEntry[] => {
 			}),
 		);
 	}
-	return (nameList ?? []).map((name) => readTaskEntry(name, params));
+	const taskEntryList = (nameList ?? []).map((name) =>
+		readTaskEntry(name, params),
+	);
+	params.errorList.push(...taskEntryList.flatMap(draftErrorListOf));
+	return taskEntryList;
 };
 
 export const readDirectory = (root: string): DirectoryResult => {
