@@ -72,3 +72,9 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | external platform | A system that we do not control, for example an LLM provider or GitHub. | third party |
 | quiz | The questions that an agent asks the human about a merged pull request. | review |
 | ruling | A decision of the human, recorded in `docs/plan.md` or in a slice plan. | |
+| clause | One sentence about an operation of a contract that a run can decide: a precondition, a postcondition or an invariant. | assertion, rule |
+| precondition | What must be true before an operation runs. The operation refuses the rest. | |
+| postcondition | What must be true after an operation ran. | |
+| invariant | What must stay true at every moment: across records, across operations and across time. | |
+| probe | One input that tries to break a clause, with the result that the clause expects. It runs the real code. | attack, test case |
+| finding | One cause that breaks one or more clauses. One file under `.dev/findings/` holds it until it is fixed. | bug, issue |
