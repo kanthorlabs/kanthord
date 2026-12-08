@@ -1,6 +1,6 @@
 # Slice 4: evaluation
 
-Status: proposed, as an outline. Not ruled. Not started. It starts after slice 3 is done. Its session details this plan, and the human rules it, before the build.
+Status: planned, as an outline. Ruled in part by the human on 2026-12-08: see "Ruled so far". Not started. It starts after slice 3 is done. Its session details this plan, and the human rules what is still open, before the build.
 
 `5-dogfooding.md` holds the loop that this slice is one half of: run, measure, improve.
 
@@ -12,6 +12,7 @@ One command runs a set of scenarios with the worker of slice 3, a real model pro
 
 - **It has a fixed input.** A scenario is a task and a repository at a position. The same scenario gives the same input each time.
 - **It has no orchestrator.** Nobody watches an execution, and nobody sends a message. An evaluation that someone steered cannot be compared with another one. The worker refuses a message during an evaluation.
+- **Each execution starts fresh.** An evaluation never resumes the work of an earlier execution (plan ruling 58).
 - **It asserts on results,** not on model wording: the status of the task, the outcome, the evidence and the state of the repository. The plan already says so.
 - **It covers the client only** (plan ruling 8), and it is not an E2E test and not a part of the gate. Its own code has E2E tests with the fake model provider.
 
@@ -21,8 +22,8 @@ Each layer is one verifiable result on top of the layer before it (`AGENTS.md` r
 
 | # | Layer | What proves it |
 | - | ----- | -------------- |
-| 4a | Real resources | The scenario of slice 3 runs once with a real model provider and a real hosted Git remote. `.dev/evals/<run>/` holds the task root and the session file, and the verification of the task decides. This is the slice 4 of the plan before this change. |
-| 4b | Measurement | E2E with the fake model provider: a script with a known usage and a known number of tool calls gives a measurement with exactly these numbers. |
+| 4a | Real resources | The scenario of slice 3 runs once with a real model provider and a real hosted Git remote. The agent takes its credential from the authentication file of pi (R1), and the worker makes the pull request (R2). `.dev/evals/<run>/` holds the task root and the session file, and the verification of the task decides. An execution that reaches its limit of time ends as `blocked` (R3). This is the slice 4 of the plan before this change. |
+| 4b | Measurement | E2E with the fake model provider: a script with a known usage and a known number of tool calls gives a measurement with exactly these numbers. An execution that reaches its limit of cost ends as `blocked` (R3). |
 | 4c | Scenario set and comparison | E2E with the fake model provider: two evaluations with two scripts, and the report names the scenario that got worse. Then the first baseline with a real model provider. |
 
 ## Scenario
@@ -70,13 +71,46 @@ Read on 2026-12-08 from a session file that pi 1.8.0 wrote in trial T8 (`5-dogfo
 - For two evaluations: each scenario as better, the same or worse.
 - A good agent and a good worker are defined by these numbers: the task passes its verification, at its first execution, inside its limit, at a lower cost.
 
-## Needs from slice 3
+## Ruled so far
 
-Slice 3 has no plan yet. Its plan takes these needs, or says why not.
+Ruled by the human on 2026-12-08. A ruling of this slice is recorded here, so that a ruling number is unique in slice 4.
 
-- An execution names its variant: the model, the image of the agent and the kind of the worker.
-- An execution has a limit of time. The worker stops its agent at the limit, by the stop of plan ruling 52.
-- The session file of an execution is kept with its evidence.
+| # | Ruling |
+| - | ------ |
+| R1 | The agent uses the authentication file of pi as the credential of the model provider (plan ruling 56). The run command mounts the file, and `agent prompt` takes its path by an option. The human proposed `--credentials-path` and left the name open. It is `--credential <file>`: a name is singular (plan ruling 32), and `--models <file>` of slice 2a has the same form. It was E1. |
+| R2 | The worker pushes the branch and makes the pull request, on the repository that the task binds (plan ruling 57). It was E2. |
+| R3 | An execution has a limit of time and a limit of cost. At a limit the worker stops its agent, the execution ends with an error, and the task becomes `blocked` (plan ruling 58). It was E3. The numbers are still to set. |
+
+## Trial T9: the authentication file of pi on a mount
+
+On 2026-12-08, on macOS with Podman 5.5.1, pi 1.8.0 and the image `node:24-bookworm-slim`. The scripts are in `.dev/trial-slice-4/`. The file was an `auth.json` with a made-up key of the kind `api_key` for the fake model provider. No real credential was read or used. The models file held no key, so the key could come from the mounted file only.
+
+| Mount | A prompt | A write of the credential by pi |
+| ----- | -------- | ------------------------------- |
+| The file, read-only | It completed. The fake received the key. | Refused with `EROFS`. The file did not change. |
+| The file, read-write | It completed. The fake received the key. | Written. The file of the host changed. |
+| The directory, read-only | It failed before any request. This is trial T4 of slice 2. | Refused with `EROFS`. |
+| The directory, read-write | It completed. The fake received the key. | Written. |
+
+What T9 showed, with what the code of pi 1.8.0 says:
+
+- **A key that does not change works on a read-only mount of the file.** This is the smallest mount, and R1 holds with it as it is.
+- **A login that pi renews does not.** pi renews an OAuth credential inside its write call, under a lock, and its code says that the old token is spent by then: "An OAuth refresh may already have spent the single-use refresh token" (`dist/core/runtime-credentials.js`). On a read-only mount the renewal happens and its result cannot be saved. The file of the host then holds a spent token, and the login of the human on the host is broken. Not verified by a run: the trial used no real login.
+- **The lock is a directory next to the file.** With a mount of the file alone, the lock is inside the container, so pi on the host and pi in a second container do not see it. Only a read-write mount of the directory shares the lock.
+- **The agent can read the file.** Trial T5 of slice 2 still holds: what the agent process can use, the `bash` tool can read. With a read-write mount it can change the file too.
+- **A key that is a command does not resolve in the container.** pi accepts `!<command>` as a key, for example a call to the macOS Keychain. The container has no such program. Read from `docs/providers.md` of pi, and not tried.
+
+## Needs from earlier slices
+
+| Slice | Need | State |
+| ----- | ---- | ----- |
+| 2 | The option `--credential` of `agent prompt` (R1). | Layer 4a adds it, with an E2E test in the form of T9: the fake receives the key of the mounted file. |
+| 2 | The agent reports the usage of each turn while it runs. Without it the worker cannot stop an execution at its limit of cost (R3). | It is the event part of the output of an agent (plan ruling 59). See "Output of an agent" in `5-dogfooding.md`. |
+| 2b | The mount rule accepts the authentication file of pi as a file. The plan of 2b asks whether `~/.pi` is refused as a directory. | To rule in 2b. |
+| 3 | An execution names its variant: the model, the image of the agent and the kind of the worker. | Slice 3 has no plan yet. |
+| 3 | An execution has a limit of time, and the worker stops its agent at the limit, by the stop of plan ruling 52. The error of the execution names the limit, for example `error.execution.limit.time`. | Slice 3 has no plan yet. |
+| 3 | The session file of an execution is kept with its evidence. | Slice 3 has no plan yet. |
+| 3 | The client holds the credential that pushes and that makes the pull request (R2). | Slice 3 has no plan yet. |
 
 ## To rule when this slice starts
 
@@ -84,9 +118,9 @@ Each one carries a recommendation. The human rules.
 
 | # | Decision | Recommendation | Door |
 | - | -------- | -------------- | ---- |
-| E1 | The credential of the model provider. The plan of slice 2 (pull request #22, "Open for slice 4") found that pi cannot use `auth.json` on a read-only mount, and that a key inside the container can be read by the model. | A key in an environment variable for layer 4a, as the weekly DbC check does today (`.github/workflows/dbc.yml`). The proxy on the host comes when an agent works on a repository that we do not trust. | One-way: a security boundary. Level 1: a credential. |
-| E2 | The hosted Git remote of an evaluation, and its credential. | A repository of its own under `kanthorlabs`, and a credential that can write to that repository only. An evaluation never pushes to `kanthorlabs/kanthord`. | One-way: a credential. Level 1. |
-| E3 | The limit of cost and of time: for one execution, and for one evaluation. | The human sets both numbers. The worker stops an execution at its limit, and the runner stops at the limit of the evaluation. | One-way: a recurring cost. |
+| E7 | Which credential the authentication file holds, and how it is mounted (R1, T9). | A key of the kind `api_key`, in a file of its own that is mounted read-only. A login that pi renews needs a read-write mount of a directory that holds this file and nothing else, with a login of its own, so that no renewal touches the login of the human. The directory `~/.pi/agent` is never mounted: it holds the sessions and the settings of the human. | One-way: a security boundary. Level 1: a credential. |
+| E8 | Which repository a scenario binds, and the credential of the client for it (R2). | A repository of its own under `kanthorlabs`, and a credential that can write to that repository only. A scenario never binds `kanthorlabs/kanthord`, or each evaluation opens pull requests in the public repository. | One-way: a credential. Level 1. |
+| E9 | The numbers of R3: the limit of time and of cost for one execution, and the limit of cost for one evaluation. | The human sets them. The runner stops at the limit of the evaluation. | One-way: a recurring cost. |
 | E4 | How many times a scenario runs for one variant. | Three times to begin with. The first baseline shows whether three is enough. | Two-way |
 | E5 | Where an evaluation runs. | By a command on the machine of a contributor first. A schedule in GitHub Actions comes later, as its own decision. | Two-way now. A schedule is one-way: a recurring cost. |
 | E6 | What is published (plan ruling 47). `.dev/` is ignored by git, so a result is on one machine only. | The summary of an evaluation that justifies a change of the agent or of the worker goes into the pull request of that change. The raw result stays in `.dev/evals/<run>/`. A session file is published only after the scanner of slice 2c passed it. | Two-way |
