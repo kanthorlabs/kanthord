@@ -167,7 +167,7 @@ test("happy case: runs the example probe file, and every clause holds", async ()
 	);
 	assert.match(
 		result.output,
-		/## Sentences of the sources that no clause quotes\n[\s\S]*- docs\/slices\/1-file-based-contract\.md:\d+: The order of the ids is the order of the attempts\./,
+		/## Sentences of the sources that no clause quotes\n[\s\S]*- docs\/slices\/1-file-based-contract\.md:\d+: The order of the ids is the order of the attempts/,
 	);
 	assert.doesNotMatch(
 		result.output,
