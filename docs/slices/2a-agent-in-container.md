@@ -1,0 +1,159 @@
+# Slice 2a: agent in a container
+
+Status: ruled, except D10. Not built.
+
+`2-agent.md` holds the trials (T1 to T6), the rulings (R1 to R12) and the open decision D10 that this plan names.
+
+## Result
+
+The run command starts a container. Inside it the agent completes a prompt that calls a tool, against a fake model provider, and a session file comes out. The container sees only what the run command mounts.
+
+## Scope
+
+In scope:
+
+- `agent/`, the second workspace package: the agent command, the run command, the container build file.
+- `contracts/src/v1/agent.ts`: the zod schemas of the command input, the mount and the error codes.
+- `e2e/fake/model-provider.ts`: the fake of the model provider (R10).
+- `e2e/agent.test.ts`.
+- New terms in `docs/vocabulary.md`: container, image, mount, model provider, fake, prompt, session file, and extension with `hook` and `plugin` as the words not to say (R5).
+
+Out of scope:
+
+- The refusals of plan ruling 22. Layer 2b adds them. In 2a the run command already mounts nothing by default and mounts read-only unless the mount says `rw`.
+- The secret guard. Layers 2c and 2d.
+- A real credential. The fake needs none. See "Open for slice 4" in `2-agent.md`.
+- An event stream of a run, and a machine-readable output form. Slice 3 adds them when the worker needs them.
+- Docker (R9), and the native form with a sandbox.
+- The `bootstrap` step (R8).
+- A system prompt of our own, and client tools. The agent uses the default prompt and the four default tools of pi: `read`, `bash`, `edit`, `write`.
+
+## Commands
+
+Ruled as R2. `agent` stands for `pnpm run agent`, which runs `node agent/src/command.ts`.
+
+```
+agent image
+agent run [--mount <source>:<target>[:rw]]... [--network <name>] -- <agent command>
+agent prompt --model <provider>/<model> --models <file> --directory <directory> --session <directory> <prompt>
+```
+
+| Command | Where it runs | What it does |
+| ------- | ------------- | ------------ |
+| `image` | host | Builds the image `kanthord-agent` from `agent/Containerfile`. |
+| `run` | host | Starts one container of the image, runs the agent command after `--` inside it, and removes the container when the command ends. |
+| `prompt` | container | Starts one pi session, sends the prompt, waits until the agent settles, and prints the last text of the agent. |
+
+Rules of `run`:
+
+- It mounts nothing by default. `--mount` can repeat.
+- `<source>` is a file or a directory of the host that exists. `<target>` is an absolute path in the container. A mount is read-only unless it ends with `:rw`.
+- `--network` joins a Podman network that exists. Without it the container uses the default network of Podman.
+- It passes no environment variable of the host into the container.
+
+Rules of `prompt`:
+
+- It refuses to start outside a container, so that code enforces plan ruling 16. The image sets the variable that it checks.
+- `--models` is a file in the `models.json` format of pi. It defines the providers, the models and how the key of a provider resolves. The file can be on a read-only mount.
+- `--directory` is the working directory of the agent. `--session` is the directory where pi writes the session file, one file for each run. The format of that file belongs to pi.
+- The state of pi (`auth.json` and its lock) stays in a directory of the container and goes away with it (T4).
+- The agent loads what R3 allows and nothing else. It makes no start-up call to `pi.dev`.
+
+Output and exit codes, the same as `contract`:
+
+| Exit code | Meaning | Output |
+| --------- | ------- | ------ |
+| 0 | The agent settled, and its last message ended normally | stdout: the last text of the agent |
+| 1 | An error | stderr: one line with the error code and its detail |
+| 2 | A usage error | stderr: the usage text |
+
+`run` exits with the exit code of the command inside the container, or with 1 and a `container` error code when the container did not start.
+
+| Error code | When |
+| ---------- | ---- |
+| `error.container.engine.unavailable` | Podman is not installed or does not answer |
+| `error.container.image.missing` | The image is not built |
+| `error.container.mount.malformed` | A mount has no target, a target that is not absolute, or an unknown mode |
+| `error.container.mount.source_missing` | The source of a mount does not exist |
+| `error.agent.container.required` | `prompt` runs outside a container |
+| `error.agent.model.unknown` | The models file does not define the model |
+| `error.agent.prompt.failed` | The last message of the agent ended with an error, was cut at the token limit or was aborted |
+
+## The image
+
+Ruled as R4.
+
+- The base is `node:24-bookworm-slim`, pinned by digest, plus `git`, `ripgrep` and `ca-certificates`.
+- The build installs the dependencies of the package `agent` from the lock file, without install scripts, and then copies the sources. A change of a source file therefore does not install again.
+- Node runs the TypeScript files directly, as everywhere in the repository.
+- The agent runs as root inside the container, under rootless Podman.
+
+## The fake model provider
+
+Ruled as R10.
+
+- One file in `e2e/fake/`, with built-in modules only. It is an HTTP server for `POST /v1/messages` that streams events as the Anthropic Messages API does.
+- It follows a script: a JSON file with one step for each request. A step is a text, a tool call with its input, or an HTTP error.
+- It writes every request that it receives to a log file. A test asserts on that log: the prompt, the system prompt, each tool result.
+- The test starts it in its own container, from the same base image, on a private network that the test creates and removes. The models file of the test points the provider at the name of that container.
+
+## The gate
+
+Ruled as R7 and R8.
+
+- `tsconfig.json` gains `skipLibCheck: true`.
+- `pnpm run check` runs `e2e/agent.test.ts` with the other tests, so the gate needs a running Podman, also in the pre-commit hook.
+- With no Podman the tests fail, and the message names Podman as the missing part. No test is skipped.
+
+## Tests, written first
+
+`e2e/agent.test.ts` runs the real commands. Every test uses its own network, containers and temporary directories, so the tests can run side by side.
+
+| # | Case | Expected |
+| - | ---- | -------- |
+| 1 | Happy case: the fake scripts a `write` of `hello.txt` and a final text | Exit 0. stdout holds the text. `hello.txt` is in the mounted working directory. One session file is in the session directory. The fake received the prompt and the result of the tool. |
+| 2 | Edge case, the container sees only its mounts: a scripted `read` of a host path that is not mounted, and a scripted `write` to a read-only mount | Both tool calls fail. The host file is unchanged. |
+| 3 | Edge case, the working directory is not trusted: it holds `.pi/extensions/` with an extension that writes a marker file, and an `AGENTS.md` | No marker file. The system prompt that the fake received holds the text of `AGENTS.md`. |
+| 4 | Edge case, a failed run: the fake answers with an HTTP error, the model is unknown, the models file is missing | Exit 1 with the error code of each. |
+| 5 | Edge case, a usage error: an unknown subcommand, no prompt, no model | Exit 2 with the usage text. |
+| 6 | Edge case, a refused mount: no target, a target that is not absolute, an unknown mode, a source that does not exist | Exit 1 with the error code of each. No container starts. |
+| 7 | Edge case, a missing part: the image is not built, Podman is not on the path, `prompt` runs outside a container | Exit 1 with the error code of each. |
+
+No unit test and no integration test is planned, so `checks/e2e-first.json` gains no entry.
+
+## Dependencies
+
+Ruled as R1.
+
+| Package | Version | Built-in considered | Gap | Cost |
+| ------- | ------- | ------------------- | --- | ---- |
+| `@earendil-works/pi-coding-agent` | 1.8.0 | None exists | The agent itself: the model loop, the four tools, the session file and the extension interface. The plan defines the agent as built on it. | MIT. In the tree that the installer of pi builds: 122 packages, 162 MB, every licence permissive. One package of the tree, `protobufjs`, has an install script. pnpm does not run it, and pi installs without scripts too. The package is released often, so the exact version is raised on purpose. Lock-in: the session file format and the extension interface of pi. |
+
+`zod` 4.6.7 and `@kanthord/contracts` are already in the repository.
+
+## Changes to level 1 and level 2 files
+
+| File | Change |
+| ---- | ------ |
+| `AGENTS.md` | The delegation row of `agent/`, as the human rules D10. |
+| `contracts/src/v1/agent.ts` | New: the contract of R2. Its own commit. |
+| `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` | The script `agent`, the package `agent`, the dependency of R1. |
+| `tsconfig.json` | R7. |
+| `.github/workflows/check.yml` | Only when step 2 shows that the runner needs a set-up step for Podman. |
+| `docs/vocabulary.md` | The new terms. |
+| `docs/plan.md` | The slice table shows 2a to 2d. The rulings of `2-agent.md` that hold beyond slice 2 join the plan: R5, R8 and R9. |
+
+## Steps
+
+1. The human rules D10. The quiz of pull request #8 passes.
+2. Open the issue and the branch. Prove T3 on GitHub Actions with the fake alone: two containers, one private network. Measure what the gate costs in time, cold and warm. If the runner cannot do it, stop and raise it (rule 2).
+3. Write `e2e/fake/model-provider.ts` and `e2e/agent.test.ts`. The tests fail.
+4. Commit the contract in `contracts/src/v1/agent.ts` on its own.
+5. Add the package, the container build file and the commands until all cases pass.
+6. Report in the shape of rule 8 and open the pull request.
+
+## Done when
+
+- `pnpm run check` passes locally and in GitHub Actions, with the container tests inside it.
+- The human approved the contract.
+- The pull request is merged and its quiz is passed.
