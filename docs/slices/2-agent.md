@@ -1,6 +1,6 @@
 # Slice 2: agent
 
-Status: planned. Ruled, except D10. No layer has started. Read against `main` at `748ce77` on 2026-12-08.
+Status: planned. Ruled by the human. No layer has started. Read against `main` at `748ce77` on 2026-12-08.
 
 ## Result
 
@@ -52,7 +52,6 @@ This plan was written against `main` at `521d4b8`. Six pull requests merged afte
 ## Before the build of 2a starts
 
 - **Rule 6 blocks the start.** A stream does not start a slice until the last one is done, and done includes the quiz. Read on 2026-12-08: only pull request #2 holds the comment `Quiz: passed`. Pull request #8 (slice 1) has none. Neither have #4, #7, #10, #12, #14, #16, #18, #20, #25, #27, #30 and #32. The human takes the quiz of #8 at least, in another session.
-- **The human rules D10.**
 - **The waiting period of pnpm ends on 2026-12-10 at 12:41 UTC.** Before that moment, step 5 of 2a cannot install pi.
 
 ## Trials
@@ -97,6 +96,7 @@ Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Po
 | R12 | 2d | Layer 2d is built (T5). It was D12. |
 | R13 | 2a | Ruled by the human on 2026-12-08 as plan ruling 52. A run of an agent stops in two ways, with the same result: a `SIGTERM` or a `SIGINT` to `agent run`, and the command `agent stop <name>` for a run that `agent run --name <name>` started. Both stop the container with a limit of 10 seconds, kill it after that, and remove it. `agent prompt` aborts the session and exits with an error code. The files that the agent wrote stay on the mounts. This changes R2. R14 rules what the ruling leaves open. |
 | R14 | 2a | Ruled by the human on 2026-12-08. It was D13, what plan ruling 52 leaves open in the commands. The four points are below the table. |
+| R15 | 2a | Ruled by the human on 2026-12-08. The path table of `AGENTS.md` rule 5 gains the row `agent/` at level 3: an agent decides a change of its internals and lists the decision in its report. The contract of the agent is in `contracts/src/v1/agent.ts`, so it stays at level 2 by its path. A one-way decision in `agent/` stays at level 2 too, for example a change of a security boundary. The pull request of 2a adds the row, because it creates the directory. It was D10. |
 
 What R14 rules:
 
@@ -113,9 +113,7 @@ What follows from the form of a name, read from Podman 5.5.1 on 2026-12-08:
 
 ## Decisions to rule
 
-| # | Decision | Recommendation | Door | Blocks |
-| - | -------- | -------------- | ---- | ------ |
-| D10 | The delegation row of `agent/` in `AGENTS.md` | `agent/` at level 3. The contract of the agent is in `contracts/src/v1/agent.ts`, so it stays at level 2 by its path. The alternative is `agent/` at level 2: the human approves every change in it. | level 1 | 2a |
+None is open. A layer that finds a new decision adds it here.
 
 ## Open for the pull request of 2a
 

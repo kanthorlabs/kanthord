@@ -1,8 +1,8 @@
 # Slice 2a: agent in a container
 
-Status: planned. Ruled, except D10. Not started.
+Status: planned. Ruled by the human. Not started.
 
-`2-agent.md` holds the trials (T1 to T7), the rulings (R1 to R14) and the open decision D10 that this plan names.
+`2-agent.md` holds the trials (T1 to T7), the rulings (R1 to R15) that this plan names.
 
 ## Result
 
@@ -181,7 +181,7 @@ Ruled as R1.
 
 | File | Change |
 | ---- | ------ |
-| `AGENTS.md` | The delegation row of `agent/`, as the human rules D10. |
+| `AGENTS.md` | The row `agent/` at level 3 in the path table of rule 5 (R15). |
 | `contracts/src/v1/agent.ts` | New: the contract of R2 and R13, with R14. Its own commit. |
 | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` | The script `agent`, the package `agent`, the dependency of R1. |
 | `tsconfig.json` | R7. |
@@ -192,7 +192,7 @@ Ruled as R1.
 
 ## Steps
 
-1. The human rules D10. The quiz of pull request #8 passes.
+1. The quiz of pull request #8 passes.
 2. Open the issue and the branch. Prove T3 and T7 on GitHub Actions with the fake alone: two containers, one private network, one stop. Measure what the gate costs in time, cold and warm. If the runner cannot do it, stop and raise it (rule 2).
 3. Write `e2e/fake/model-provider.ts` and `e2e/agent.test.ts`. The tests fail.
 4. Commit the contract in `contracts/src/v1/agent.ts` on its own.
