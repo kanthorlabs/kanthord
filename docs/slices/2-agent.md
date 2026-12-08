@@ -1,10 +1,10 @@
 # Slice 2: agent
 
-Status: ruled, except D10. Nothing is built.
+Status: planned. Ruled, except D10 and D13. No layer has started. Read against `main` at `748ce77` on 2026-12-08.
 
 ## Result
 
-Our agent runs from one command inside a container. It completes a prompt against a model provider, sees only what is mounted on purpose, and refuses to read a file that holds a secret. Slice 3 (worker and client) starts this agent for a task.
+Our agent runs from one command inside a container. It completes a prompt against a model provider, sees only what is mounted on purpose, and refuses to read a file that holds a secret. A run of the agent stops on demand. The agent receives an input and produces an output, and it writes no record (plan ruling 49). Slice 3 (worker and client) starts this agent for a task.
 
 ## Layers
 
@@ -12,7 +12,7 @@ The plan says that this slice is cut when it starts. Each layer is one verifiabl
 
 | # | Layer | Plan file | What proves it |
 | - | ----- | --------- | -------------- |
-| 2a | Agent in a container | `2a-agent-in-container.md` | E2E with a fake model provider: the run command starts a container, the agent completes a prompt that calls a tool, and a session file comes out. |
+| 2a | Agent in a container | `2a-agent-in-container.md` | E2E with a fake model provider: the run command starts a container, the agent completes a prompt that calls a tool, a session file comes out, and a stop ends the run. |
 | 2b | Mount rules | `2b-mount-rule.md` | E2E: the run command refuses the home directory, the root directory and any directory that contains them (plan ruling 22). |
 | 2c | Secret guard on `read` | `2c-secret-guard-on-read.md` | E2E: the agent refuses to read a file that holds a secret, and reads a clean file. |
 | 2d | Secret guard on command output | `2d-secret-guard-on-command-output.md` | E2E: the output of a `bash` call that holds a secret reaches neither the model nor the session file. |
@@ -22,17 +22,38 @@ The plan says that this slice is cut when it starts. Each layer is one verifiabl
 The human ruled one plan file, one session and one pull request for each layer (R6), so that each layer gets a careful review.
 
 1. A session opens the plan file of its layer and details it: the table of cases, the changed files, the steps. The plan of 2a is detailed. The plans of 2b, 2c and 2d are outlines.
-2. The human rules the open decisions of that plan file.
-3. The session builds the layer behind one issue, one branch and one pull request.
-4. After the merge, another session runs the quiz of that pull request (rule 7).
-5. The next layer starts only then (rule 6).
+2. Before a layer changes the contract of the layer before it, its session runs the `dbc` skill on that contract. The skill asks for it. Layer 2b is the first one: it adds error codes to the contract of 2a.
+3. The human rules the open decisions of that plan file.
+4. The session builds the layer behind one issue, one branch and one pull request.
+5. After the merge, another session runs the quiz of that pull request (rule 7).
+6. The next layer starts only then (rule 6).
 
 This file holds what the layers share: the trials, the rulings and the open decisions. A ruling of any layer is recorded in the table below, so that a ruling number is unique in slice 2.
 
+## What changed on `main`
+
+This plan was written against `main` at `521d4b8`. Six pull requests merged after that. The table says what each change does to slice 2.
+
+| Change on `main` | Source | What it does to slice 2 |
+| ---------------- | ------ | ----------------------- |
+| Plan ruling 52: a run of an agent stops by a signal to `agent run`, or by `agent stop <name>` | #32, and the comment of 2026-12-08 on issue #21 | It changes the commands that R2 approved. See R13, D13 and trial T7. Layer 2a gains an option, a command, five error codes, a signal handler and four tests. |
+| Plan ruling 51: the heartbeat of a worker | #32 | Nothing in slice 2. It is the reason for ruling 52: the worker of slice 3 stops its agent when the task is paused. |
+| Plan ruling 49: an agent receives an input and produces an output, and a worker writes every record | #30 | No layer writes a record, so no layer changes. `agent run` mounts what its caller names. Which mounts a worker gives is for slice 3. |
+| Plan ruling 50: an agent gets no server tool for now | #30 | The agent of 2a has the four default tools of pi and no other. The scope of 2a says so. |
+| Plan ruling 48: sanitize first, then refuse | #20 | A command of the agent removes whitespace at both ends of an option value before it checks the value. |
+| Plan ruling 47: public by default, and code checks what is published | #18 | The session file of a run is published as an evidence in slice 3. This is a second reason for 2d. The check before a publication is for slice 3, and the scanner of 2c can serve it. |
+| pnpm refuses a release that is younger than seven days (`minimumReleaseAge: 10080`) | #25 | The eight `@earendil-works` packages of pi 1.8.0 were published on 2026-12-03 between 12:34 and 12:41 UTC. pnpm refuses them until 2026-12-10 12:41 UTC. Layer 2a installs after that moment and adds no exception. |
+| Every action is pinned to a full commit, and only an action that GitHub owns is allowed | #25 | If the runner needs a set-up step for Podman, it is a `run` step and not an action of another owner. |
+| pi 1.8.0 is installed by `npm ci` for the weekly DbC run, from `.github/dbc/pi/` | #18 | The dependency of R1 is in the repository already, as a harness. After 2a, two files hold the version of pi: `.github/dbc/pi/package.json` and `agent/package.json`. |
+| The `dbc` skill, and the weekly DbC check of the newest built slice | #18, #27 | Step 2 of "How a layer is worked". See also "Open for the pull request of 2a". |
+| The contract of slice 1 changed, and issue #28 will replace its layout | #20, issue #28 | Nothing in slice 2: no layer reads a record or a task directory. |
+| The vocabulary says `execution`, and `run` is a word not to say for it | `docs/vocabulary.md` | Plan ruling 52 names a second thing "a run of an agent". Layer 2a adds the term `agent run` to the vocabulary, so that the two are not mixed. |
+
 ## Before the build of 2a starts
 
-- **Rule 6 blocks the start.** A stream does not start a slice until the last one is done, and done includes the quiz. Only pull request #2 holds the comment `Quiz: passed`. Pull request #8 (slice 1) has none. Neither have #4, #7, #10, #12, #14 and #16. The human takes the quiz of #8 at least, in another session.
-- The human rules D10.
+- **Rule 6 blocks the start.** A stream does not start a slice until the last one is done, and done includes the quiz. Read on 2026-12-08: only pull request #2 holds the comment `Quiz: passed`. Pull request #8 (slice 1) has none. Neither have #4, #7, #10, #12, #14, #16, #18, #20, #25, #27, #30 and #32. The human takes the quiz of #8 at least, in another session.
+- **The human rules D10 and D13.**
+- **The waiting period of pnpm ends on 2026-12-10 at 12:41 UTC.** Before that moment, step 5 of 2a cannot install pi.
 
 ## Trials
 
@@ -46,6 +67,15 @@ All trials ran on macOS with Podman 5.5.1, pi 1.8.0 and the image `node:24-bookw
 | T4 | The configuration directory mounted read-only | **It failed.** Pi creates `auth.json` and a lock directory next to it. With the state of pi in a directory of the container and only `models.json` mounted read-only, the run passed. |
 | T5 | In the run of T3, a scripted `bash` call printed the file that `read` had refused, printed the mounted `models.json` and listed the state directory of pi | **The secret reached the model.** A guard on `read` alone does not hold. This is why 2d exists. |
 | T6 | `tsc` with our `tsconfig.json` on a file that imports the pi SDK | **43 errors, all TS1543, all inside the declaration files of `@earendil-works/pi-ai`.** None in our file. With `skipLibCheck` the check passes. |
+| T7 | A stop of a run (plan ruling 52). The fake scripts a `bash` call that sleeps for 60 seconds. Then `podman stop` with a limit of 10 seconds sends `SIGTERM` to the container. Run on 2026-12-08. | See the list below. |
+
+What T7 showed:
+
+- **With no signal handler in the agent process, the stop took 10 seconds.** The process ignored `SIGTERM`, and Podman killed the container. The exit code was 137.
+- **With a handler that calls `abort()` of the pi session, the stop took under 1 second.** The abort took 4 ms. The process exited with 1. The session file held the tool call and the aborted message.
+- **A command that ignores `SIGTERM` stopped in the same way.** The abort took 5 ms.
+- **A frozen container was killed after 10 seconds, with exit code 137.** The trial froze it with `podman kill --signal STOP`. This is how a test reaches the kill.
+- **A `SIGTERM` to the `podman run` process on the host reached the container too.** Podman sets no limit on that path, so a container that does not answer would stay. `agent run` therefore stops its container itself.
 
 Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Podman, and I did not verify its version or its container name lookup. Step 2 of 2a proves it before anything else is built.
 
@@ -54,7 +84,7 @@ Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Po
 | # | Layer | Ruling |
 | - | ----- | ------ |
 | R1 | 2a | The dependency `@earendil-works/pi-coding-agent` 1.8.0 is approved, at the exact version. It was D2. |
-| R2 | 2a | The commands of the agent are approved as the plan of 2a defines them: three subcommands, the mount syntax, the exit codes and the error codes. It was D7. |
+| R2 | 2a | The commands of the agent are approved as the plan of 2a defined them: three subcommands, the mount syntax, the exit codes and the error codes. It was D7. R13 changes it. |
 | R3 | 2a | The agent loads context files only from the working directory (`AGENTS.md`, `CLAUDE.md`). No `.pi/` resource of the working directory loads: no extension, skill, prompt template, setting or MCP server. An extension is code, and a task repository is not trusted. It was D8. |
 | R4 | 2a | The image has the base `node:24-bookworm-slim`, pinned by digest, plus `git`, `ripgrep` and `ca-certificates`. The agent runs as root inside the container, under rootless Podman, so a file that it writes to a mount belongs to the host user. The container and the mount list are the boundary, not the user. It was D9. |
 | R5 | all | The term is `extension`, the official name in pi. The secret guard is an extension of the agent. `hook` is the convention of the dotagents repository and is not a term of KanthorD. It names only the path `dotagents/hooks/secret-guard` and a Git hook. |
@@ -65,16 +95,37 @@ Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Po
 | R10 | 2a | The fake model provider speaks the Anthropic Messages API and runs in its own container on a private network (T1, T3). It was D6. |
 | R11 | 2c | The scanner of `dotagents/hooks/secret-guard` (commit `8f4da4e`) is ported to TypeScript, with the same behaviour. The human grants the use of regular expressions for this port, because it is the easiest way to get it done. They sit under the marker comment of plan ruling 45. It was D11. |
 | R12 | 2d | Layer 2d is built (T5). It was D12. |
+| R13 | 2a | Ruled by the human on 2026-12-08 as plan ruling 52. A run of an agent stops in two ways, with the same result: a `SIGTERM` or a `SIGINT` to `agent run`, and the command `agent stop <name>` for a run that `agent run --name <name>` started. Both stop the container with a limit of 10 seconds, kill it after that, and remove it. `agent prompt` aborts the session and exits with an error code. The files that the agent wrote stay on the mounts. This changes R2. D13 holds what the ruling leaves open. |
 
 ## Decisions to rule
 
 | # | Decision | Recommendation | Door | Blocks |
 | - | -------- | -------------- | ---- | ------ |
 | D10 | The delegation row of `agent/` in `AGENTS.md` | `agent/` at level 3. The contract of the agent is in `contracts/src/v1/agent.ts`, so it stays at level 2 by its path. The alternative is `agent/` at level 2: the human approves every change in it. | level 1 | 2a |
+| D13 | What plan ruling 52 leaves open in the commands | Approve the four points below. The plan of 2a holds them in "Commands". | one-way, a contract | 2a |
+
+The four points of D13:
+
+1. **The form of a name.** 1 to 63 characters: a letter, a digit, `_`, `.` or `-`, and the first one is a letter or a digit. The characters are the rule of Podman for the name of a container, so an execution id is a name as it is. Podman sets no length. The limit of 63 is ours: it is the longest name that a network can look up.
+2. **Five error codes.** `error.agent.prompt.stopped`, `error.container.command.killed`, `error.container.name.malformed`, `error.container.name.taken` and `error.container.name.unknown`. Pull request #32 proposed the first two and asked for the last one.
+3. **`agent stop` stops only a run of `agent run`.** Another container of the host with that name is an unknown name. Without this rule, `agent stop` with the name of a database container of the developer would stop that database.
+4. **`agent stop` exits with 0 when the container is gone,** whether it stopped in the limit or was killed. The `agent run` process reports which one happened. A stop of a run that already ended is `error.container.name.unknown`, so the worker of slice 3 must expect that code.
+
+## Open for the pull request of 2a
+
+- **The weekly DbC check and the image.** The weekly check probes the newest slice whose status says that it is built. After 2a merges, that is 2a, and its probes run the commands of the agent. The `dbc` workflow then needs Podman and the image. The pull request of 2a says how, or raises it.
+
+## Open for slice 3
+
+These do not block slice 2.
+
+- **Where a worker runs.** Plan ruling 16 puts a worker in a container, and `agent run` starts a container from the host. Pull request #30 leaves it to slice 3.
+- **The mounts that a worker gives.** Issue #28 says that the container of an agent gets its input read-only and one writable place for its output, and no directory of a table. `agent run` accepts any list of mounts.
+- **The check before a publication** (plan ruling 47), for the session file and for every file that becomes an evidence.
 
 ## Open for slice 4
 
 These do not block slice 2. They need a ruling before the evaluation uses a real provider.
 
-- **The credential of the provider.** Plan ruling 16 names the pi `auth.json` as a mount. T4 shows that pi cannot use it on a read-only mount, because pi creates a lock directory next to the file. The choices are a key in an environment variable, or a read-write mount of a directory that holds `auth.json`.
+- **The credential of the provider.** Plan ruling 16 names the pi `auth.json` as a mount. T4 shows that pi cannot use it on a read-only mount, because pi creates a lock directory next to the file. The choices are a key in an environment variable, or a read-write mount of a directory that holds `auth.json`. The weekly DbC run already gives pi its key in the environment variable `ANTHROPIC_API_KEY` (`.github/workflows/dbc.yml`).
 - **The credential is inside the container with the model.** In T5 the `bash` tool read the mounted models file and listed the state directory of pi, as root. A key that the agent process can use, the model can read. A proxy on the host that adds the key is the only form that keeps it out.

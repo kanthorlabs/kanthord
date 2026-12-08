@@ -1,6 +1,6 @@
 # Slice 2c: secret guard on `read`
 
-Status: outline. Its session details this plan, and the human rules it, before the build. It starts after 2b is done.
+Status: planned, as an outline. Not started. Its session details this plan, and the human rules it, before the build. It starts after 2b is done.
 
 `2-agent.md` holds the trials and the rulings of slice 2. R5 and R11 rule this layer.
 
@@ -28,8 +28,12 @@ The secret guard is an extension of the agent (R5), in `agent/src/extension/secr
 ## Proof
 
 - The case list of `dotagents/hooks/secret-guard/test.sh`, about 110 cases, ported to `e2e/`.
-- The fake scripts one `read` for each file, so one container run covers one group of cases.
+- The fake scripts one `read` for each file, so one agent run covers one group of cases.
 
 ## Known cost
 
 The two copies of the scanner can drift apart after the port.
+
+## A second use, not in this layer
+
+Plan ruling 47 says that code checks a file before it is published. In slice 3 a worker publishes the session file and other files as evidence. The scanner of this layer can serve that check, so it is written as a function that takes a text and needs no agent. Slice 3 decides whether it uses it.

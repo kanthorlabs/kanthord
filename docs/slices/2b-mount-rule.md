@@ -1,6 +1,6 @@
 # Slice 2b: mount rules
 
-Status: outline. Its session details this plan, and the human rules it, before the build. It starts after 2a is done.
+Status: planned, as an outline. Not started. Its session details this plan, and the human rules it, before the build. It starts after 2a is done.
 
 `2-agent.md` holds the trials and the rulings of slice 2.
 
@@ -10,6 +10,7 @@ The run command refuses a mount that would show the container the home directory
 
 ## Outline
 
+- Before the build, the session runs the `dbc` skill on the contract of 2a, because this layer changes it.
 - `run` resolves the source of every mount to its real path first, so a symbolic link cannot hide a refused directory.
 - It refuses the home directory, the root directory and any directory that contains the home directory. A directory inside the home directory is accepted.
 - It refuses a target that is `/`, and two mounts with the same target.

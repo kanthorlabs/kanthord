@@ -1,6 +1,6 @@
 # Slice 2d: secret guard on command output
 
-Status: outline. Its session details this plan, and the human rules it, before the build. It starts after 2c is done.
+Status: planned, as an outline. Not started. Its session details this plan, and the human rules it, before the build. It starts after 2c is done.
 
 `2-agent.md` holds the trials and the rulings of slice 2. R12 rules that this layer is built.
 
@@ -10,7 +10,7 @@ The output of a `bash` call that holds a secret reaches neither the model nor th
 
 ## Why
 
-In trial T5 a scripted `bash` call printed the file that `read` had refused. A guard on `read` alone does not hold. The session file of a run becomes an evidence in slice 3, so a secret in it would travel to the server.
+In trial T5 a scripted `bash` call printed the file that `read` had refused. A guard on `read` alone does not hold. The session file of an agent run becomes an evidence in slice 3, and an evidence is published (plan ruling 47). A secret in the session file would be published with it.
 
 ## Outline
 
