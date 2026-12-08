@@ -73,7 +73,7 @@ Out of scope:
 | R55 | Ruled by the human on 2026-12-08. A file under `output/file/` that no evidence links is refused, because everything in `output/` is published (plan ruling 47) and a file that no record names is a file that nobody reviewed. A file under `file/<execution id>/` is accepted while that execution has no `ended_at`: the client writes the file first, then the evidence record that links it. |
 | R56 | Ruled by the human on 2026-12-08. A level 1 heading inside the text of a section is accepted. A line that starts with `# ` is common in a real text, for example a comment of a shell script. Only a level 2 heading is refused there. |
 | R57 | Ruled by the human on 2026-12-08. The file-based contract will be organized by table, then record, then column file: `<table>/<id>/record.md`, and `runtime.json` for the runtime columns of a task. `status` moves to `runtime.json`. Issue #28 does it, in its own pull request. Until it merges, the layout of this document stands. |
-| R58 | Ruled by the human on 2026-12-08, after the batch quiz (issue #37). `completed` and `discarded` are the terminal statuses: no move leaves them. A completed execution is the last execution of its task: `validate` refuses each execution that follows one, with `error.directory.execution.after_completed` on the later execution. A completed task is never reopened: a correction is a new task. A task directory cannot show an execution after a discard, because the status in `input/` does not change. Issue #28 rules that part, with the status in `runtime.json`. |
+| R58 | Ruled by the human on 2026-12-08, after the batch quiz (issue #37). `completed` and `discarded` are the terminal statuses: no move leaves them. A completed execution is the last execution of its task: `validate` refuses each execution that follows one, with `error.directory.execution.after_completed` on the later execution. A completed task is never reopened: a correction is a new task. `validate` cannot refuse an execution after a discard yet, because the status in `input/` does not change and so does not show when the discard happened. Issue #28 rules that part, with the status in `runtime.json`. |
 
 ## Ruled after the DbC check
 
@@ -282,7 +282,7 @@ The package exports one function that computes the outcome, so that the client, 
 - The outcome is `blocked` in every other case with `ended_at` set.
 - An execution without `ended_at` has no outcome yet.
 - The outcome of the task is the outcome of its last execution.
-- Only the last execution can have the outcome `completed`. An execution that follows a completed one is refused.
+- Only the last execution of a task can have the outcome `completed`. `validate` refuses each execution that follows a completed one. The function computes the outcome of one execution and does not check this.
 - With an empty verification list, the outcome is `completed` when `ended_at` is set and the `## Error` section is empty.
 - The function reads only the evidence of the execution. It refuses an execution of another task. It checks its three inputs with their schemas, and refuses a row that a schema refuses.
 
