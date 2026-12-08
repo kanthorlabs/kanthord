@@ -1,8 +1,8 @@
 # Slice 2a: agent in a container
 
-Status: planned. Ruled by the human, except D14. Not started.
+Status: planned. Ruled by the human. Not started.
 
-`2-agent.md` holds the trials (T1 to T7), the rulings (R1 to R16) and the open decision D14 that this plan names.
+`2-agent.md` holds the trials (T1 to T7), the rulings (R1 to R17) that this plan names.
 
 ## Result
 
@@ -77,7 +77,7 @@ Rules of `stop`:
 Rules of `prompt`:
 
 - It refuses to start outside a container, so that code enforces plan ruling 16. The image sets the variable that it checks.
-- `--models` is a file in the `models.json` format of pi. D14 asks for its name, which is plural. It defines the providers, the models and how the key of a provider resolves. The file can be on a read-only mount.
+- `--models` is a file in the `models.json` format of pi. The name is plural, as an exception that the human named (R17). It defines the providers, the models and how the key of a provider resolves. The file can be on a read-only mount.
 - `--directory` is the working directory of the agent. `--session` is the directory where pi writes the session file, one file for each agent run. The format of that file belongs to pi.
 - The state of pi (`auth.json` and its lock) stays in a directory of the container and goes away with it (T4).
 - The agent loads what R3 allows and nothing else. It makes no start-up call to `pi.dev`.
@@ -143,7 +143,7 @@ Ruled as R7 and R8.
 - `tsconfig.json` gains `skipLibCheck: true`.
 - `node --run check` runs `e2e/agent.test.ts` with the other tests, so the gate needs a running Podman, also in the pre-commit hook.
 - With no Podman the tests fail, and the message names Podman as the missing part. No test is skipped.
-- Case 10 waits for the limit of 10 seconds. The tests run side by side, so the gate grows by about that time. Step 2 measures it.
+- Case 10 waits for the limit of 10 seconds. The tests run side by side, so the gate grows by about that time. Step 1 measures it.
 - If the runner of GitHub Actions needs a set-up step for Podman, it is a `run` step. The repository allows only an action that GitHub owns, pinned to a full commit.
 
 ## Tests, written first
@@ -177,7 +177,7 @@ Ruled as R1.
 | `@earendil-works/pi-coding-agent` | 1.8.0 | None exists | The agent itself: the model loop, the four tools, the session file and the extension interface. The plan defines the agent as built on it. | MIT. In the tree that the installer of pi builds: 122 packages, 162 MB, every licence permissive. One package of the tree, `protobufjs`, has an install script. pnpm does not run it, and pi installs without scripts too. The package is released often, so the exact version is raised on purpose. Lock-in: the session file format and the extension interface of pi. |
 
 - `zod` 4.6.7 and `@kanthord/contracts` are already in the repository.
-- **The waiting period.** `pnpm-workspace.yaml` refuses a release that is younger than seven days. pi 1.8.0 and its seven `@earendil-works` packages are free on 2026-12-10 at 12:41 UTC. Step 5 installs after that and adds no line to `minimumReleaseAgeExclude`. Another package of the tree can be younger than seven days on the day of the install. pnpm then names it, and the session raises it (rule 2).
+- **The waiting period.** `pnpm-workspace.yaml` refuses a release that is younger than seven days. pi 1.8.0 and its seven `@earendil-works` packages are free on 2026-12-10 at 12:41 UTC. Step 4 installs after that and adds no line to `minimumReleaseAgeExclude`. Another package of the tree can be younger than seven days on the day of the install. pnpm then names it, and the session raises it (rule 2).
 - **Two places for one version.** The weekly DbC run installs pi 1.8.0 from `.github/dbc/pi/package.json`, by npm, as a harness. `agent/package.json` holds the version of our agent. The two can differ. A pull request that raises one says why it leaves the other.
 
 ## Changes to level 1 and level 2 files
@@ -185,22 +185,21 @@ Ruled as R1.
 | File | Change |
 | ---- | ------ |
 | `AGENTS.md` | The row `agent/` at level 3 in the path table of rule 5 (R15). |
-| `contracts/src/v1/agent.ts` | New: the contract of R2 and R13, with R14 and D14 as ruled. Its own commit. It exports no value that holds both an `entity` and a `schema`, so `convention.test.ts` does not take it for a record. |
+| `contracts/src/v1/agent.ts` | New: the contract of R2 and R13, with R14 and R17. Its own commit. It exports no value that holds both an `entity` and a `schema`, so `convention.test.ts` does not take it for a record. |
 | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` | The script `agent`, the package `agent`, the dependency of R1. |
 | `tsconfig.json` | R7. |
-| `.github/workflows/check.yml` | Only when step 2 shows that the runner needs a set-up step for Podman. |
+| `.github/workflows/check.yml` | Only when step 1 shows that the runner needs a set-up step for Podman. |
 | `.github/workflows/dbc.yml` | Only when the weekly DbC check must probe the commands of the agent. See "Open for the pull request of 2a" in `2-agent.md`. |
 | `docs/vocabulary.md` | The new terms. |
-| `docs/plan.md` | The slice table shows 2a to 2e. The rulings of `2-agent.md` that hold beyond slice 2 join the plan: R5, R8 and R9. |
+| `docs/plan.md` | The slice table shows 2a to 2e. The rulings of `2-agent.md` that hold beyond slice 2 join the plan: R5, R8 and R9. Plan ruling 32 names `--models` as an exception (R17). |
 
 ## Steps
 
-1. The human rules D14.
-2. Open the issue and the branch. Prove T3 and T7 on GitHub Actions with the fake alone: two containers, one private network, one stop. Measure what the gate costs in time, cold and warm. If the runner cannot do it, stop and raise it (rule 2).
-3. Write `e2e/fake/model-provider.ts` and `e2e/agent.test.ts`. The tests fail.
-4. Commit the contract in `contracts/src/v1/agent.ts` on its own.
-5. Add the package, the container build file and the commands until all cases pass. The install of pi waits for 2026-12-10 at 12:41 UTC.
-6. Report in the shape of rule 8 and open the pull request.
+1. Open the issue and the branch. Prove T3 and T7 on GitHub Actions with the fake alone: two containers, one private network, one stop. Measure what the gate costs in time, cold and warm. If the runner cannot do it, stop and raise it (rule 2).
+2. Write `e2e/fake/model-provider.ts` and `e2e/agent.test.ts`. The tests fail.
+3. Commit the contract in `contracts/src/v1/agent.ts` on its own.
+4. Add the package, the container build file and the commands until all cases pass. The install of pi waits for 2026-12-10 at 12:41 UTC.
+5. Report in the shape of rule 8 and open the pull request.
 
 ## Done when
 

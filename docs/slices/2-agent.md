@@ -1,6 +1,6 @@
 # Slice 2: agent
 
-Status: planned. Ruled by the human, except D14. No layer has started. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08.
+Status: planned. Ruled by the human. No layer has started. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08.
 
 ## Result
 
@@ -69,8 +69,7 @@ Pull request #34 holds the plan of slice 4 (evaluation) and slice 5 (dogfooding)
 
 ## Before the build of 2a starts
 
-- **The human rules D14.**
-- **The waiting period of pnpm ends on 2026-12-10 at 12:41 UTC.** Before that moment, step 5 of 2a cannot install pi.
+- **The waiting period of pnpm ends on 2026-12-10 at 12:41 UTC.** Before that moment, step 4 of 2a cannot install pi.
 
 ## Trials
 
@@ -94,7 +93,7 @@ What T7 showed:
 - **A frozen container was killed after 10 seconds, with exit code 137.** The trial froze it with `podman kill --signal STOP`. This is how a test reaches the kill.
 - **A `SIGTERM` to the `podman run` process on the host reached the container too.** Podman sets no limit on that path, so a container that does not answer would stay. `agent run` therefore stops its container itself.
 
-Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Podman, and I did not verify its version or its container name lookup. Step 2 of 2a proves it before anything else is built.
+Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Podman, and I did not verify its version or its container name lookup. Step 1 of 2a proves it before anything else is built.
 
 ## Ruled so far
 
@@ -116,6 +115,7 @@ Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Po
 | R14 | 2a | Ruled by the human on 2026-12-08. It was D13, what plan ruling 52 leaves open in the commands. The four points are below the table. |
 | R15 | 2a | Ruled by the human on 2026-12-08. The path table of `AGENTS.md` rule 5 gains the row `agent/` at level 3: an agent decides a change of its internals and lists the decision in its report. The contract of the agent is in `contracts/src/v1/agent.ts`, so it stays at level 2 by its path. A one-way decision in `agent/` stays at level 2 too, for example a change of a security boundary. The pull request of 2a adds the row, because it creates the directory. It was D10. |
 | R16 | 2e | Ruled by the human on 2026-12-08, as plan ruling 59 and as R8 of slice 5, both in pull request #34. A contract defines what an agent produces for its worker, and a new layer 2e builds it, after 2d and before slice 3. Layer 2a stays as it is planned. The form of the output is ruled when 2e starts. |
+| R17 | 2a | Ruled by the human on 2026-12-08. The option of `agent prompt` for the models file stays `--models`, as R2 approved it. It is a plural name that the human names as an exception of plan ruling 32, with `bindings` and `externals`. It is the name of the file `models.json` of pi. The lint of singular names reads a name in the code and not the text of an option, so the check does not change: the code names the value in the singular. It was D14. |
 
 What R14 rules:
 
@@ -132,9 +132,7 @@ What follows from the form of a name, read from Podman 5.5.1 on 2026-12-08:
 
 ## Decisions to rule
 
-| # | Decision | Recommendation | Door | Blocks |
-| - | -------- | -------------- | ---- | ------ |
-| D14 | The name of the option `--models` of `agent prompt`. The name is plural. Plan ruling 32 allows a plural name only as an exception that the human names. The plan of slice 4 in #34 reads that ruling for an option too: it took `--credential` and not `--credentials-path`. R2 approved `--models`, and it names no exception. | Rename it to `--provider <file>`: the file defines the model providers, and `--model <provider>/<model>` picks one model of them. The other choice: the human names `--models` as an exception, because it is the name of the file `models.json` of pi. | one-way, a contract | 2a |
+None is open. A layer that finds a new decision adds it here.
 
 ## Open for the pull request of 2a
 
