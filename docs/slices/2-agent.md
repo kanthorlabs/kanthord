@@ -46,7 +46,7 @@ This plan was written against `main` at `521d4b8`. Six pull requests merged afte
 | Every action is pinned to a full commit, and only an action that GitHub owns is allowed | #25 | If the runner needs a set-up step for Podman, it is a `run` step and not an action of another owner. |
 | pi 1.8.0 is installed by `npm ci` for the weekly DbC run, from `.github/dbc/pi/` | #18 | The dependency of R1 is in the repository already, as a harness. After 2a, two files hold the version of pi: `.github/dbc/pi/package.json` and `agent/package.json`. |
 | The `dbc` skill, and the weekly DbC check of the newest built slice | #18, #27 | Step 2 of "How a layer is worked". See also "Open for the pull request of 2a". |
-| The contract of slice 1 changed, and issue #28 will replace its layout | #20, issue #28 | Nothing in slice 2: no layer reads a record or a task directory. |
+| The contract of slice 1 changed, and issue #28 will replace its layout | #20, issue #28 | Nothing in slice 2: no layer reads a record. |
 | The vocabulary says `execution`, and `run` is a word not to say for it | `docs/vocabulary.md` | Plan ruling 52 names a second thing "a run of an agent". Layer 2a adds the term `agent run` to the vocabulary, so that the two are not mixed. |
 
 ## Before the build of 2a starts
