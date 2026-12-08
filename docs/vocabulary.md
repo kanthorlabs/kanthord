@@ -36,6 +36,7 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | handoff | What a worker passes on when it cannot or need not finish alone: a blocker to fix, or a suggestion for a follow-up task. | escalation |
 | position | The branch, the tag or the commit after `#` in a repository binding. | ref, revision |
 | lease | The lock that gives a task to one worker at a time. | claim, reservation |
+| heartbeat | The call that a worker repeats for its running execution. Its answer carries the status of the task. Its time is kept in memory only. | ping, keepalive |
 
 ## Data
 
