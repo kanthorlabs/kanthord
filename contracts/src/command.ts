@@ -61,7 +61,9 @@ const report = (error: unknown): number => {
 		const { file, ...detail } = item.detail;
 		const place = file === undefined ? "" : `${toLine(String(file))}: `;
 		const note =
-			Object.keys(detail).length === 0 ? "" : ` ${JSON.stringify(detail)}`;
+			Object.keys(detail).length === 0
+				? ""
+				: ` ${toLine(JSON.stringify(detail))}`;
 		console.error(`${place}${item.code}${note}`);
 	}
 	return 1;

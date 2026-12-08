@@ -15,13 +15,16 @@ import {
 import { type Evidence, evidenceDefinition } from "./evidence.ts";
 import { type Execution, executionDefinition } from "./execution.ts";
 import {
+	fileDirectory,
 	fileDirectoryOf,
 	fileLinkOf,
 	isFileLink,
 	nameListByTable,
 	placeOf as placeOfLink,
 	recordDirectoryOf,
+	recordFile,
 	recordFileOf,
+	runtimeFile,
 	runtimeFileOf,
 	type Table,
 } from "./layout.ts";
@@ -74,12 +77,14 @@ interface Place {
 }
 
 interface FileRead<Value> extends Place {
+	isListed: boolean;
 	parse: (text: string) => Value;
 }
 
 interface RecordDirectory {
 	table: Table;
 	name: string;
+	nameList: string[];
 }
 
 interface TaskEntry {
@@ -256,7 +261,7 @@ const recordDirectoryListOf = (
 			nameList.filter((item) => !nameListByTable[table].includes(item)),
 		),
 	);
-	return [{ table, name }];
+	return [{ table, name, nameList }];
 };
 
 const errorListOfRead = (error: unknown, scope: string): KanthordError[] =>
@@ -273,7 +278,7 @@ const readFileOf = <Value>(
 	params: LayoutParams,
 ): Value | undefined => {
 	const path = join(params.root, fileRead.file);
-	const stat = statOf(path);
+	const stat = fileRead.isListed ? statOf(path) : undefined;
 	if (stat === undefined) {
 		params.errorList.push(
 			new DirectoryLayoutError(`error.directory.${fileRead.scope}.missing`, {
@@ -314,6 +319,7 @@ const readRecordFile = <Row extends Identified>(
 		{
 			file,
 			scope: "record",
+			isListed: directory.nameList.includes(recordFile),
 			parse: (text) => readRecord(definition, text),
 		},
 		params,
@@ -339,7 +345,12 @@ const readTaskEntry = (id: string, params: LayoutParams): TaskEntry => {
 		id,
 		task: readRecordFile(taskDefinition, directory, params),
 		runtime: readFileOf(
-			{ file: runtimeFileOf(id), scope: "runtime", parse: readRuntime },
+			{
+				file: runtimeFileOf(id),
+				scope: "runtime",
+				isListed: directory.nameList.includes(runtimeFile),
+				parse: readRuntime,
+			},
 			params,
 		),
 	};
@@ -620,9 +631,11 @@ const fileEntryListOf = (
 	params: LayoutParams,
 ): FileEntry[] => {
 	const place = { file: fileDirectoryOf(directory.name), scope: "file" };
-	const entryList = isDirectory(place, params)
-		? (readEntryList(place, readFileEntryList, params) ?? [])
-		: [];
+	const isListed = directory.nameList.includes(fileDirectory);
+	const entryList =
+		isListed && isDirectory(place, params)
+			? (readEntryList(place, readFileEntryList, params) ?? [])
+			: [];
 	return entryList.map((entry) => ({
 		executionId: directory.name,
 		place: placeOf(entry, params.root),

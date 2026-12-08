@@ -606,6 +606,21 @@ describe("validate a task", { concurrency: true }, () => {
 				reason: /^task: error\.directory\.task\.missing\n$/,
 			},
 			{
+				name: "a record file and a runtime file whose names are in another case",
+				change: (directory) => {
+					const recordDirectory = taskDirectoryOf(directory);
+					for (const [from, to] of [
+						[recordFile, "RECORD.md"],
+						[runtimeFile, "RUNTIME.json"],
+					]) {
+						renameSync(join(recordDirectory, from), join(recordDirectory, "x"));
+						renameSync(join(recordDirectory, "x"), join(recordDirectory, to));
+					}
+				},
+				reason:
+					/^task\/task_\w+\/RECORD\.md: error\.directory\.record\.unknown_name\ntask\/task_\w+\/RUNTIME\.json: error\.directory\.record\.unknown_name\ntask\/task_\w+\/record\.md: error\.directory\.record\.missing\ntask\/task_\w+\/runtime\.json: error\.directory\.runtime\.missing\n$/,
+			},
+			{
 				name: "a name in the task table that holds a line feed",
 				change: (directory) => {
 					writeFileSync(
@@ -730,6 +745,10 @@ describe("validate a task", { concurrency: true }, () => {
 				'error\\.task\\.column\\.unknown \\{"column":"id"\\}',
 			'{"version": 1, "status": 1, "__proto__": 1}':
 				'error\\.task\\.column\\.unknown \\{"column":"__proto__"\\}',
+			'{"version": 1, "status": 1, "a\u0085b": 1}':
+				'error\\.task\\.column\\.unknown \\{"column":"a\\\\u0085b"\\}\n$',
+			'{"a\u2028b": x}':
+				"error\\.task\\.runtime\\.malformed [^\\u2028]*\\\\u2028b",
 		};
 		await refuseEach(
 			"available",
@@ -1459,6 +1478,16 @@ describe("validate an execution", { concurrency: true }, () => {
 				},
 				reason:
 					/evidence\/evidence_\w+\/record\.md: error\.evidence\.execution_id\.unknown/,
+			},
+			{
+				name: "a file directory whose name is in another case",
+				change: (directory) => {
+					const path = fileDirectoryOf(directory);
+					renameSync(path, `${path}.tmp`);
+					renameSync(`${path}.tmp`, join(dirname(path), "FILE"));
+				},
+				reason:
+					/^execution\/execution_\w+\/FILE: error\.directory\.record\.unknown_name\nevidence\/evidence_\w+\/record\.md: error\.evidence\.link\.missing_file/,
 			},
 			{
 				name: "a named pipe under the file directory",
