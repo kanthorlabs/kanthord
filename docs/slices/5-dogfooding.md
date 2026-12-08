@@ -153,7 +153,7 @@ What the worker does with each part of the output file:
 - **No output file is a valid output.** An agent that was stopped wrote none. The worker reads it as `blocked` with empty sections.
 - **The session file is not part of this contract.** Its format belongs to pi. It stays an evidence, and only the code of the measurement reads it.
 - **The file of the events is published.** The worker writes it under `file/` of its execution, and an evidence links it, as for the session file. Everything under `file/` is published (plan ruling 47, and R55 of slice 1). So it passes the scanner before it leaves the machine, and an event must never hold what the secret guard of 2d took out. Whether pi gives the output of a tool call to an event before or after the guard changed it is a trial of 2e. This answers the question of the plan of 2e.
-- **The cost of a turn comes from the prices of the models file.** A model with no price reports a cost of 0, so a limit of cost never stops it (trial T11 in `4-evaluation.md`).
+- **The cost of a turn comes from the prices of the models file.** A model with no price reports a cost of 0, so a limit of cost never stops it (trial T11 in `4-evaluation.md`). The worker refuses to start such an execution (R12).
 
 ## Limit and handoff
 
@@ -302,10 +302,12 @@ Ruled by the human on 2026-12-08. A ruling of this slice is recorded here, so th
 | R8 | The output of an agent is built in a new layer 2e of slice 2, after 2d and before slice 3. Layer 2a stays as it is planned. And the status at a limit stays `blocked`: the human asked for a better one, and approved the proposal to keep it. It was D4. |
 | R9 | A resume needs a design of how the work of an execution that stopped is kept and given back to the next agent. For now, only the same worker on the same machine resumes: workers on several machines register to KanthorD, and what one of them keeps does not travel to another (plan ruling 60). |
 | R10 | The design under "Checkpoint and resume" is approved. The worker keeps the mounted directories as they are and copies nothing. The handoff names the worker, the commit and the session file. The next agent run gets the same working directory, the same session continued, and a resume prompt that the worker writes by a program. Only the worker of the checkpoint resumes, and it checks its id and its checkpoint first. The other choice was a resume with a new session that receives the handoff as a text. H1 to H7 are the parts of the design, and each one is ruled with its numbers and its names when layer 5b starts. It was D5. |
+| R11 | A handoff has its own table under the root, `handoff/` (R59 of slice 1), and the worker writes its record. The giver writes its answer, resume or fresh, as a runtime column of the task in `runtime.json`, in the same write as its move to `available`. With two files, a worker could take the task between the move and the answer. It changes the contract: `runtime.json` refuses an unknown key today (R60 of slice 1). It was a part of H2. |
+| R12 | A limit of cost needs a price: the worker refuses to start an execution with a limit of cost for a model with no price (R4 of slice 4). |
 
 ## Decisions to rule now
 
-None is open. D1 to D5 are ruled: see R1, R2, R3, R8 and R10.
+None is open. D1 to D5 are ruled: see R1, R2, R3, R8 and R10. R11 and R12 rule two recommendations ahead of their layers.
 
 ## To rule when this slice starts
 
@@ -317,7 +319,7 @@ Each one carries a recommendation. The human rules.
 | O2 | How the agent comes to write the output file. | The worker says it in the prompt first. A client tool that takes the parts and writes the file comes when the numbers show that the agent forgets the file or breaks its form. | Two-way: an internal of the agent. |
 | O3 | The hold time and the claim (R4). | With the claim `completed`, the worker runs the verification at once and does not wait. The hold time is for the claim `blocked` and for no output file. This narrows R4. | One-way: a contract. |
 | H1 | What a resume does when the session file cannot be opened. R10 rules that a resume continues the session of pi. | When the session file cannot be opened, the worker starts a new session in the same working directory, with the handoff as its input, and the execution record says so. | One-way: a contract. |
-| H2 | The record of a handoff, and where the giver writes its answer. | Its own table under the root, `handoff/` (R59 of slice 1). The worker writes the record. The giver writes its answer as a runtime column of the task in `runtime.json`, in the same write as its move to `available`: R60 of slice 1 says that the giver writes that file for its moves, and that a later runtime column enters it. With two files, a worker could take the task between the move and the answer. This changes the first proposal, which was a file of the giver in the handoff record. | One-way: a contract. |
+| H2 | The columns of a handoff record, and the name and the values of the runtime column that holds the answer of the giver. R11 rules where each one lives. | The columns that "Limit and handoff" lists for a handoff. The runtime column is an integer enum (plan ruling 28), and its name is singular (plan ruling 32). | One-way: a contract. |
 | H3 | Whether the worker pushes the work of an execution that stopped. | No. Nothing is pushed before the task passes its verification. The change is an evidence, as a patch. This changes the first proposal, which pushed the work so that another worker could take it. | Two-way |
 | H5 | The id of a worker, and the column of the execution that names it (R9). | `worker_<ulid>`, kept in the directory of the client. The execution record gains `worker_id`. | One-way: a contract. |
 | H6 | When a checkpoint is removed. | When the task is `completed` or `discarded`, or when an execution of the task started fresh, and only after its evidence is written. | One-way: a deletion of data. |
