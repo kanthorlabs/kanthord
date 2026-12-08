@@ -77,11 +77,13 @@ The goal of these rules: the human spends attention only on what cannot be undon
 - At most two agent streams run at the same time.
 - Work is cut into slices. A slice is one pull request that delivers one verifiable result.
 - A stream does not start a new slice until its current slice is done.
-- A slice is done when its checks pass, it is merged, and the human passes its quiz (rule 7).
+- A slice is done when its checks pass and it is merged.
 
 ## 7. Quizzes and spot checks
 
-- **Slice quiz.** After a slice merges, an agent that did not write it asks the human three to five questions about its `one-way` decisions and its contract changes. The human passes when every answer passes.
+- Quizzes help the human recall knowledge. They are optional and never gate a slice, a merge or a new slice.
+
+- **Slice quiz.** When the human asks, after a slice merges, an agent that did not write it asks the human three to five questions about its `one-way` decisions and its contract changes. The human passes when every answer passes.
 - **Grading.** Every question has one main point worth 40 points and one to three support points that share the other 60. An answer passes with 60 points or more. After each answer, the agent gives the score and explains each missed point, and offers no retake.
 - **Retake at the end.** After the last question, for each failed answer, the human either retakes it with a new question or orders a change.
 - **Weekly spot check.** Once a week, an agent picks one merged pull request at random and quizzes the human in depth on it, internals included.

@@ -1,6 +1,6 @@
 ---
 name: quiz
-description: Quiz the human on one merged pull request, as AGENTS.md rule 7 requires. Use it after a slice merges, for the weekly spot check of a random merged pull request, or when the human asks for a quiz. Run it only in a session that did not write the pull request.
+description: Quiz the human on one merged pull request to help recall, as AGENTS.md rule 7 describes. Use it after a slice merges, for the weekly spot check of a random merged pull request, or when the human asks for a quiz. Run it only in a session that did not write the pull request.
 ---
 
 # /quiz
@@ -11,7 +11,7 @@ Usage: `/skill:quiz [<pull request number> | spot]`
 - **With `spot`:** run the weekly spot check of one random merged pull request.
 - **With no argument:** run the slice quiz of the oldest merged pull request that has no passed quiz.
 
-`AGENTS.md` rule 7 defines both kinds. Rule 6 says that a slice is done only when the human passes its quiz.
+`AGENTS.md` rule 7 defines both kinds. A quiz is optional and helps the human recall. It never gates a slice.
 
 Follow the steps in order.
 
@@ -104,7 +104,7 @@ A question passes when its answer or its last retake passes. The human passes wh
 Only now, for each failed answer, the human chooses one of two paths:
 
 - **Retake.** Ask a new question about the same main point from another angle. It follows every rule of step 4, so it does not state the main point or a support point of the first key. Never repeat the first question. Write its key as in step 5, with the main point of the first key, word for word. Add it to the key file before you ask it. Ask and grade it as in steps 6 and 7.
-- **Order a change.** Write the change as one line that the human can hand to a working session. The quiz stays failed until that change merges and a new quiz passes.
+- **Order a change.** Write the change as one line that the human can hand to a working session.
 
 A retake that fails gets the same two paths again. An answer for which the human takes neither path stays failed, and so does the quiz.
 
