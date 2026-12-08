@@ -63,6 +63,8 @@ Out of scope:
 | R32 | A validation parses its text and checks the parts. A regular expression is used only when no other way exists, under the marker comment of the regular expression lint. |
 | R33 | A record file is read by a standard Markdown parser: `mdast-util-from-markdown` 2.1.0, `micromark-extension-frontmatter` 2.0.0 and `mdast-util-frontmatter` 2.0.1. They add 47 packages to the lock file in total. |
 | R34 | The human approved the security rules of the repository address: no user name in an `https://` address, no query, no address and no position that starts with `-`, and a position that follows the rules of a Git reference name. |
+| R48 | Ruled by the human on 2026-12-08, in the review of pull request #20. A repository host is refused when the URL parser would rewrite it: an upper case letter, a default port and an empty port. `git@GitHub.com:...` is refused. |
+| R49 | Ruled by the human on 2026-12-08, in the review of pull request #20. A directory of the layout that cannot be read is the error `error.directory.<input\|output\|file>.unreadable`, with the system code as its reason. |
 
 ## Proposed by the DbC check
 
@@ -167,7 +169,7 @@ A task carries no credential. A binding names a resource, and the client uses it
 A repository binding is parsed, and each part is validated:
 
 - The accepted forms are the short SSH form `git@github.com:user/repo.git`, `ssh://`, `https://` and `file://`. `http://` and every other protocol are refused. An address of a Git transport helper, `<name>::<text>`, is refused.
-- The check reads the address as it is written. An address that the URL parser would rewrite is refused, and so is an address with `\`. A host does not start with `-`.
+- The check reads the address as it is written. An address that the URL parser would rewrite is refused, and so is an address with `\`. A host does not start with `-`. A host is written as the URL parser writes it: in lower case, with no default port and no empty port.
 - The parser returns the protocol, the user, the host, the port, the path and the position.
 - An address with a password is refused, also when the password is empty. An `https://` address with a user name is refused, because a token can hide there.
 - An address with a query is refused. Every segment of the path is present, and none is `.` or `..`.
@@ -292,7 +294,7 @@ The package exports one function that computes the outcome, so that the client, 
 
 ## Commands
 
-- `validate <directory>` reads a task directory. It checks `input/` always and `output/` when an execution exists. It prints one line for each error, with the file and the error code, and exits with 1 when it finds an error. It also prints one line for each execution with its outcome, and the outcome of the task. A path that is not what the layout expects is an error with a code, and never a stack trace.
+- `validate <directory>` reads a task directory. It checks `input/` always and `output/` when an execution exists. It prints one line for each error, with the file and the error code, and exits with 1 when it finds an error. It also prints one line for each execution with its outcome, and the outcome of the task. A path that is not what the layout expects is an error with a code, and never a stack trace. A directory that cannot be read is `error.directory.<input|output|file>.unreadable`.
 - `new task <directory>` creates `input/` and writes `input/task_<ulid>.md` with a new id, the status `pending` and empty sections, so that a human or an agent does not write a ULID by hand. It refuses a directory that already holds `input/`, so two commands at the same time write one task.
 - A command line that a command does not know gets the usage text and the exit code 2.
 
