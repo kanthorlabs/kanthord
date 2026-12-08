@@ -265,14 +265,18 @@ const withRepository = <Result>(
 	use: (commit: Commit) => Promise<Result>,
 ): Promise<Result> =>
 	withProject({ ".gitignore": "node_modules\n" }, async (directory) => {
-		await git(directory, ["init", "--quiet"]);
-		await git(directory, ["config", "user.name", "gate"]);
-		await git(directory, ["config", "user.email", "gate@kanthord.test"]);
-		await run({
-			directory,
-			command: "node",
-			argumentList: ["--run", "prepare"],
-		});
+		accept(await git(directory, ["init", "--quiet"]));
+		accept(await git(directory, ["config", "user.name", "gate"]));
+		accept(
+			await git(directory, ["config", "user.email", "gate@kanthord.test"]),
+		);
+		accept(
+			await run({
+				directory,
+				command: "node",
+				argumentList: ["--run", "prepare"],
+			}),
+		);
 		return use(async (attempt) => {
 			writeFileByPath(directory, attempt.fileByPath);
 			const head = `refs/heads/${attempt.branch}`;
