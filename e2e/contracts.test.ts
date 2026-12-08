@@ -2258,7 +2258,7 @@ describe("status of a task", { concurrency: true }, () => {
 		assert.equal(pairList.flatMap(refusedListOf).length, 13);
 	});
 
-	test("edge case: accepts an empty section only while the status is pending", async () => {
+	test("edge case: accepts an empty section only while the status is pending or discarded", async () => {
 		const emptyRequirement = editTask(
 			'The server answers `GET /health` with status 200 and the body `{"status":"ok"}`.\n',
 			"",
@@ -2278,11 +2278,21 @@ describe("status of a task", { concurrency: true }, () => {
 				change: [emptyRequirement, emptyCriterion, setStatus("pending")],
 				shown: /task_\w+: pending\n$/,
 			},
+			{
+				name: "a discarded task with an empty requirement",
+				change: [emptyRequirement, setStatus("discarded")],
+				shown: /task_\w+: discarded\n$/,
+			},
+			{
+				name: "a discarded task with a criterion of two spaces, and an empty requirement",
+				change: [emptyRequirement, emptyCriterion, setStatus("discarded")],
+				shown: /task_\w+: discarded\n$/,
+			},
 		]);
 		await refuseEach(
 			"available",
 			statusNameList
-				.filter((name) => name !== "pending")
+				.filter((name) => name !== "pending" && name !== "discarded")
 				.flatMap((name) => [
 					{
 						name: `the status ${name} with an empty requirement`,

@@ -198,6 +198,10 @@ test("edge case: refuses a move outside the table, a move of the other mover, a 
 		task: emptyTask,
 	};
 	assert.equal(codeOf(base), acceptedCode);
+	assert.equal(
+		codeOf({ ...pendingBase, to: TaskStatus.discarded }),
+		acceptedCode,
+	);
 	const codeByMove = {
 		"a move that the table does not hold": codeOf({
 			...base,
@@ -258,8 +262,9 @@ test("edge case: refuses a move outside the table, a move of the other mover, a 
 			to: TaskStatus.available,
 			task: { ...task, criterion: null },
 		}),
-		"a pending task with two empty sections that is discarded": codeOf({
+		"an available task with two empty sections that is discarded": codeOf({
 			...pendingBase,
+			from: TaskStatus.available,
 			to: TaskStatus.discarded,
 		}),
 		"an available task with two empty sections that is paused": codeOf({
@@ -299,7 +304,7 @@ test("edge case: refuses a move outside the table, a move of the other mover, a 
 			"error.task.move.not_ready",
 		"a pending task with an empty criterion that becomes available":
 			"error.task.move.not_ready",
-		"a pending task with two empty sections that is discarded":
+		"an available task with two empty sections that is discarded":
 			"error.task.move.not_ready",
 		"an available task with two empty sections that is paused":
 			"error.task.move.not_ready",
@@ -358,14 +363,17 @@ test("edge case: the module exports no list that a caller can change, and its tw
 	);
 });
 
-test("edge case: a walk from a pending task with empty sections reaches each pair that validate accepts and no other, keeps that task pending until its sections are filled, and starts no execution after a completed one", () => {
+test("edge case: a walk from a pending task with empty sections reaches each pair that validate accepts and no other, lets that task only be discarded until its sections are filled, and starts no execution after a completed one", () => {
 	const stateList = walk([start], hasNoRunningAndNoCompleted);
 	const reachedList = [
 		...new Set(stateList.filter((state) => !isEmpty(state.task)).map(pairOf)),
 	].sort();
 	assert.deepEqual(
-		stateList.filter((state) => isEmpty(state.task)).map(pairOf),
-		["none/pending"],
+		stateList
+			.filter((state) => isEmpty(state.task))
+			.map(pairOf)
+			.sort(),
+		["none/discarded", "none/pending"],
 	);
 	const reachableList = lastExecutionList
 		.flatMap((lastExecution) =>

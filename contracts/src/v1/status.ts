@@ -120,13 +120,19 @@ export const isReachable = (
 	Row.safeParse(lastExecution).success &&
 	statusListByLastExecution[lastExecution].includes(status);
 
+const emptyStatusList: TaskStatus[] = [
+	TaskStatus.pending,
+	TaskStatus.discarded,
+];
+
 export const isReady = (status: TaskStatus, task: Task): boolean =>
-	status === TaskStatus.pending || emptyColumnListOf(task).length === 0;
+	emptyStatusList.includes(status) || emptyColumnListOf(task).length === 0;
 
 const conditionList: Condition[] = [
 	{
 		reason: "not_ready",
-		isKept: (move) => isReady(move.to, move.task),
+		isKept: (move) =>
+			isReady(move.from, move.task) && isReady(move.to, move.task),
 	},
 	{
 		reason: "unreachable_start",
