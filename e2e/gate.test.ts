@@ -190,11 +190,14 @@ const proxyHandler = [
 	"\t},",
 ];
 
-const environment = Object.fromEntries(
-	Object.entries(process.env).filter(
-		([key]) => key !== "NODE_TEST_CONTEXT" && !key.startsWith("GIT_"),
+const environment = {
+	...Object.fromEntries(
+		Object.entries(process.env).filter(
+			([key]) => key !== "NODE_TEST_CONTEXT" && !key.startsWith("GIT_"),
+		),
 	),
-);
+	pnpm_config_verify_deps_before_run: "false",
+};
 
 const run = (params: RunParams): Promise<Run> =>
 	new Promise((settle) => {
