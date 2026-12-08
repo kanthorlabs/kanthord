@@ -32,6 +32,7 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | status | The state of a task: `pending`, `available`, `executing`, `blocked`, `paused`, `completed`, `discarded`. | state |
 | terminal status | A status that no move leaves: `completed` and `discarded`. | final status, end state |
 | move | One change of the status of a task, from one status to another. The table of moves says which ones exist and who makes each one. | transition |
+| draft | A task with an empty requirement or an empty criterion. Its only status is `pending`. `new task` writes one. | stub, template |
 | giver | Whoever gives a task to the system and decides on it: a human, or a program that acts for one. The giver writes the task and makes the moves that a worker does not make. | owner, author |
 | execution | One attempt of one worker at one task. A task can have several. | run, attempt, job |
 | evidence | One piece of proof that an execution produces: a link, a large text, or both. A verification evidence also holds the result of one command. | artifact, log |
