@@ -103,13 +103,13 @@ Closed after the check:
 
 ## Ruled with issue #28
 
-The human ruled R59 to R65 on 2026-12-08, in issue #28. R66 to R75 are proposed with the pull request of issue #28. R72 to R75 come from the DbC check of that pull request. The human ruled R76 and R78 on 2026-12-08, after that check, and R77 is proposed with them. They are level 2 and two-way, and the human rules them with the approval of that pull request.
+The human ruled R59 to R65 on 2026-12-08, in issue #28, and R76, R78 and R79 on the same day, after the DbC check of the pull request of that issue. The other rows are proposed with that pull request, and each one says so: R66 to R71, R72 to R75 from the DbC check, R77 and R80. They are level 2, and the human rules them with the approval of that pull request.
 
 | # | Ruling |
 | - | ------ |
 | R59 | A directory under the root is one table. A record directory is one row, and its name is the primary key. A file in a record directory holds a group of columns. A root for one run holds one task, and a full export of the database holds many: one layout serves both. Markdown is used where a column holds a long text, and JSON where a program writes plain values. This changes plan ruling 29 from one Markdown file to one directory for one row of a table. |
 | R60 | The content of `runtime.json` is `{"version": 1, "status": 0}`. `status` is the integer of R30. `version` is the version of the contract. The file holds no `id`: the record directory names the task. An unknown key is refused. Every task has one, and a task without it is refused. It has two writers: the worker writes it for its moves, and the giver for its own. An execution has no `runtime.json`, and no file holds the time of a heartbeat (plan ruling 51). |
-| R61 | A link of an evidence to a file is a path from the root: `execution/<execution id>/file/<path>`, with the execution of the evidence. The value alone finds the file after an export, with no second column. The rules of R26, R40 and R41 stay. |
+| R61 | A link of an evidence to a file is a path from the root: `execution/<execution id>/file/<path>`, with the execution of the evidence. The value alone finds the file after an export, with no second column. The rules of R26, R40 and R41 stay. Changed by R79: the link is a `file://` URL, and its path is still the path from the root. |
 | R62 | The status follows a state machine. One table of moves is the rule for a write and the rule for `validate`. A file shows a state and not a move, so `validate` checks that the pair of the status and the executions of the task can be reached by the moves. |
 | R63 | A write of a status calls one move function, and the server calls the same function. The function refuses a move that is not in the table of moves, and a move whose result is a pair that `validate` refuses. So a human cannot resume or discard a paused task while its execution runs, and not after it ended as `completed`. `validate` does not accept `available` with a running execution, because a second worker could then take the task, against plan ruling 18. |
 | R64 | A worker that finds `paused` stops its agent, ends its execution and makes no move. When a pause arrives after the execution ended as `completed`, the finished execution wins: the worker moves `paused` to `completed`. An execution starts only when the status is `executing`, no execution runs, and the last execution did not end as `completed`. |
@@ -127,6 +127,8 @@ The human ruled R59 to R65 on 2026-12-08, in issue #28. R66 to R75 are proposed 
 | R76 | Ruled by the human on 2026-12-08, after the DbC check of pull request #41 (finding F27). The reader accepts an empty `## Requirement` and an empty `## Criterion` while the status of the task is `pending`, and refuses them for every other status with `error.task.<column>.empty`. `new task` writes a pending task with two empty sections, so a root that follows the contract still follows it after the command. The move to `available` is the moment that needs the text. This changes R35 for these two columns, and the sentence of R46 on the sections. |
 | R77 | Proposed. A move has conditions on the task, and the move function checks each one. So it also takes the task record. The first condition: a task with an empty requirement or an empty criterion makes one move only, from `pending` to `discarded` (R78). Every other move of such a task is `error.task.move.not_ready`. This is the precondition that keeps the invariant of R76 and R78. No flag names a task with empty sections: the status and the record say it. A later condition of a move is one more row in the list of conditions, with no new parameter. |
 | R78 | Ruled by the human on 2026-12-08. A pending task with an empty section can be discarded: `discarded` means that the giver no longer needs the task, and the giver can always take that action. So the reader accepts an empty `## Requirement` and an empty `## Criterion` also while the status is `discarded`. This changes R76, which refused them for every status other than `pending`. |
+| R79 | Ruled by the human on 2026-12-08. The link of an evidence is a standard URL: `file://` for a local file, `https://` for a web link, and `s3://` or `r2://` for an object in a store that is compatible with S3. This changes R61, where a link to a file was a bare path. |
+| R80 | Proposed. The forms of R79. A link to a local file is `file:///execution/<execution id>/file/<path>`: it has no host, and its path starts at the root and not at the root of the machine, so the value still finds the file after an export and holds no path of a host. Each part of the path is percent-encoded as `encodeURIComponent` writes it, and every other form of the same name is refused, so one file has one link. The package exports the function that writes the link of a file. An `s3://` and an `r2://` link names a bucket and a key and holds no credential, and `validate` does not ask the store for the object. `http://` stays accepted for a web link, as in R26. A link with no scheme and a link of another scheme are refused. |
 
 Closed after the DbC check of pull request #41:
 
@@ -162,7 +164,7 @@ Closed after the DbC check of pull request #41:
 - A root holds every execution of each task. The rules of the executions hold for each task, and not for the root. At most one execution of a task runs at a time. The order of the ids is the order of the attempts. Only the last execution of a task can run, and an execution does not start before the execution before it ended. No execution follows one that ended as `completed`. The `task_id` of an execution is a task of the root.
 - A worker puts the files of an attempt under `file/` of the record directory of its execution, so that two attempts never write the same file. An evidence links only a file of its own execution.
 - Under `file/` only a regular file and a directory are accepted. A named pipe, for example, is refused.
-- Each file under `file/` is linked by an evidence. A link names its file as the directory lists it, in the same case and in the same Unicode form. The worker writes the file first, then the evidence record that links it, so a file with no evidence yet is accepted while its execution runs.
+- Each file under `file/` is linked by an evidence. A link to a file is `file:///execution/<execution id>/file/<path>`, with each part of the path percent-encoded. Once decoded, a link names its file as the directory lists it, in the same case and in the same Unicode form. The worker writes the file first, then the evidence record that links it, so a file with no evidence yet is accepted while its execution runs.
 
 ## The record file
 
@@ -367,7 +369,7 @@ version: 1
 id: evidence_01KBTWGF5N1D7S3K9M2X8C4VBA
 execution_id: execution_01KBTWF0D9S6E3P1R8T4G5QWNB
 name: Agent session
-link: execution/execution_01KBTWF0D9S6E3P1R8T4G5QWNB/file/session.jsonl
+link: file:///execution/execution_01KBTWF0D9S6E3P1R8T4G5QWNB/file/session.jsonl
 ---
 
 ## Content
@@ -378,7 +380,7 @@ link: execution/execution_01KBTWF0D9S6E3P1R8T4G5QWNB/file/session.jsonl
 | `id` | frontmatter | string | `TEXT` primary key | `evidence_<ulid>`, equal to the name of its record directory |
 | `execution_id` | frontmatter | string | `TEXT` | The id of an execution of the root |
 | `name` | frontmatter | string | `TEXT` | 1 to 200 characters, one line, with no control character. Whitespace at both ends is removed |
-| `link` | frontmatter | string | `TEXT` | Optional. An `http` or `https` URL with no user name and no password, or a path from the root of a regular file that exists. The path starts with `execution/<execution id>/file/` of the execution of the evidence. No part of the path is a symbolic link, `.` or `..` |
+| `link` | frontmatter | string | `TEXT` | Optional. A URL of one of three kinds (R79). A web link: an `http` or `https` URL with no user name and no password. An object in a store: an `s3://` or `r2://` URL with a bucket and a key, and no credential. A local file: a `file://` URL with no host, of a regular file that exists. The path starts with `/execution/<execution id>/file/` of the execution of the evidence, from the root. Each part of the path is percent-encoded as `encodeURIComponent` writes it. No part of the path is a symbolic link, `.` or `..` |
 | `verification` | frontmatter | map | `TEXT` with JSON | Optional. `command`, `exit_code` and `duration_ms` of one command of the task. `exit_code` is from 0 to 255, and a command that a signal killed is recorded as 128 plus the number of the signal. An execution holds at most one verification evidence for each command |
 | `content` | section | text | `TEXT`, can be `NULL` | The text of the evidence. It can be empty. The output of a command goes to a file that the evidence links, because a line that Markdown reads as a level 2 heading cannot be in a section |
 
@@ -468,6 +470,8 @@ The package exports one function that computes the outcome, so that the client, 
 | 30 | An error on a file whose name holds a line feed | one line, with `\u000a` in the name |
 | 31 | An empty requirement or an empty criterion in a pending task, and in a discarded task | accepted |
 | 32 | An empty requirement or an empty criterion in a task of each other status | refused |
+| 33 | A link with `file://` to a file whose name needs an encoding, a link with `http://`, `s3://` or `r2://` | accepted |
+| 34 | A link with no scheme, with another scheme, with a host after `file://`, in another encoding of the same name, or with `s3://` and no key | refused |
 
 A unit test covers the match of a selector against a label: every pair present, one pair absent, one value different, an empty selector.
 
