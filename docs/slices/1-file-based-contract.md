@@ -103,7 +103,7 @@ Closed after the check:
 
 ## Ruled with issue #28
 
-The human ruled R59 to R65 on 2026-12-08, in issue #28. R66 to R75 are proposed with the pull request of issue #28. R72 to R75 come from the DbC check of that pull request. The human ruled R76 on 2026-12-08, after that check, and R77 is proposed with it. They are level 2 and two-way, and the human rules them with the approval of that pull request.
+The human ruled R59 to R65 on 2026-12-08, in issue #28. R66 to R75 are proposed with the pull request of issue #28. R72 to R75 come from the DbC check of that pull request. The human ruled R76 and R78 on 2026-12-08, after that check, and R77 is proposed with them. They are level 2 and two-way, and the human rules them with the approval of that pull request.
 
 | # | Ruling |
 | - | ------ |
@@ -125,7 +125,8 @@ The human ruled R59 to R65 on 2026-12-08, in issue #28. R66 to R75 are proposed 
 | R74 | Proposed. `validate` prints the file of an error on one line: a line break and a control character in a name are printed as `\uXXXX`. |
 | R75 | Proposed. The table of moves is not exported, so no caller changes it. The check of the pair answers no for a row that does not exist. The function that names the row refuses a value that is no outcome with `error.task.outcome.invalid`. A reader refuses a file that is no text with `error.<entity>.file.invalid_type`, and with `error.task.runtime.malformed` for the runtime file. |
 | R76 | Ruled by the human on 2026-12-08, after the DbC check of pull request #41 (finding F27). The reader accepts an empty `## Requirement` and an empty `## Criterion` while the status of the task is `pending`, and refuses them for every other status with `error.task.<column>.empty`. `new task` writes a pending task with two empty sections, so a root that follows the contract still follows it after the command. The move to `available` is the moment that needs the text. This changes R35 for these two columns, and the sentence of R46 on the sections. |
-| R77 | Proposed. A move has conditions on the task, and the move function checks each one. So it also takes the task record. The first condition: a task that leaves `pending` holds its requirement and its criterion, or the move is `error.task.move.not_ready`. This is the precondition that keeps the invariant of R76: a task that is not `pending` holds both texts. No flag names a task with empty sections: the status `pending` and the record say it. A later condition of a move is one more row in the list of conditions, with no new parameter. |
+| R77 | Proposed. A move has conditions on the task, and the move function checks each one. So it also takes the task record. The first condition: a task with an empty requirement or an empty criterion makes one move only, from `pending` to `discarded` (R78). Every other move of such a task is `error.task.move.not_ready`. This is the precondition that keeps the invariant of R76 and R78. No flag names a task with empty sections: the status and the record say it. A later condition of a move is one more row in the list of conditions, with no new parameter. |
+| R78 | Ruled by the human on 2026-12-08. A pending task with an empty section can be discarded: `discarded` means that the giver no longer needs the task, and the giver can always take that action. So the reader accepts an empty `## Requirement` and an empty `## Criterion` also while the status is `discarded`. This changes R76, which refused them for every status other than `pending`. |
 
 Closed after the DbC check of pull request #41:
 
@@ -210,8 +211,8 @@ The endpoint needs no token. The existing endpoints keep their behaviour.
 | `bindings` | frontmatter | map of binding kind to binding | `TEXT` with JSON | Optional. The only kind is `repository`. Its value is a repository address, then `#`, then a branch, a tag or a commit. See below |
 | `externals` | frontmatter | map of string to URL | `TEXT` with JSON | Optional. A key names an outside object, for example `jira`, `github.issue`, `github.pr`. A value is an `http` or `https` URL with no user name and no password. Whitespace at both ends is removed, and the rest is checked as it is written. A token in a query is not detected, so the giver keeps it out |
 | `verification` | frontmatter | array of string | `TEXT` with JSON | Each item is one command: one line with no control character. Whitespace at both ends is removed. The array can be empty |
-| `requirement` | section | text | `TEXT`, can be `NULL` | Empty only while the status of the task is `pending` (R76) |
-| `criterion` | section | text | `TEXT`, can be `NULL` | Empty only while the status of the task is `pending` (R76) |
+| `requirement` | section | text | `TEXT`, can be `NULL` | Empty only while the status of the task is `pending` or `discarded` (R76, R78) |
+| `criterion` | section | text | `TEXT`, can be `NULL` | Empty only while the status of the task is `pending` or `discarded` (R76, R78) |
 
 A task carries no credential. A binding names a resource, and the client uses its own credential for it (plan ruling 6).
 
@@ -270,7 +271,7 @@ The status follows a state machine. One table of moves is the rule for a write a
 | `blocked` | `available` | giver | The blocker is resolved. |
 | `available` | `paused` | giver | A human stops the task for now. |
 | `paused` | `available` | giver | The human resumes it. Not while its execution runs, and not after it ended as `completed`. |
-| `pending`, `available`, `paused`, `blocked` | `discarded` | giver | The task will not be done. From `paused`: not while its execution runs, and not after it ended as `completed`. |
+| `pending`, `available`, `paused`, `blocked` | `discarded` | giver | The task will not be done. From `pending`: also with an empty requirement or an empty criterion. From `paused`: not while its execution runs, and not after it ended as `completed`. |
 
 - `completed` and `discarded` are the terminal statuses: no move leaves them. A completed task is never reopened. A correction is a new task.
 - A worker that finds `paused` stops its agent, ends its execution and makes no move.
@@ -295,7 +296,7 @@ The package exports one move function, so that every writer of a status and the 
 
 - It takes the status before, the status after, what the executions of the task say (one row of the table above), who makes the move, and the task record.
 - A move has conditions, and the function checks each one in a list. A condition is the precondition of the move that keeps an invariant of the state after it. A later condition is one more row of the list.
-- It refuses a move of a task that is not ready, with `error.task.move.not_ready`: a task that leaves `pending` holds its requirement and its criterion. So an empty task becomes neither `available` nor `discarded`: the giver fills it, or removes its record directory.
+- It refuses a move of a task that is not ready, with `error.task.move.not_ready`: a task that becomes `available` holds its requirement and its criterion. A task with an empty section makes one move only, from `pending` to `discarded`, because the giver can always say that a task is no longer needed (R78).
 - It refuses a move that is not in the table of moves. So it refuses every move out of `completed` and out of `discarded`.
 - It refuses a move of the other mover.
 - It refuses a move that starts from a pair that `validate` refuses.
@@ -419,7 +420,7 @@ The package exports one function that computes the outcome, so that the client, 
 ## Commands
 
 - `validate <root>` reads a root with one task or more. It checks every table directory that exists. It prints one line for each error, with the file and the error code, and exits with 1 when it finds an error. A line break and a control character in the name of a file are printed as `\uXXXX`, so that an error stays on one line. For a root with no error it prints one line for each task, `task_<ulid>: <status>`, and after it one line for each execution of that task, with its outcome or `running`. A path that is not what the layout expects is an error with a code, and never a stack trace. A directory or a file that cannot be read is `error.directory.<task|execution|evidence|record|runtime|file>.unreadable`.
-- `new task <root>` adds one task to the root. It creates `task/` when the root has none, and writes `task/task_<ulid>/record.md` with a new id and empty sections, and `runtime.json` with the status `pending`, so that a human or an agent does not write a ULID by hand. The root still follows the contract, because a pending task can have empty sections (R76). The giver fills the two sections before the task becomes `available`. It prints the path of the new `record.md`. It accepts a root that already holds a task. It refuses a root that holds `task/` under another form of the name, for example `TASK/`. It writes the record directory under a name that starts with a dot and renames it, so a reader never sees a task without its runtime file.
+- `new task <root>` adds one task to the root. It creates `task/` when the root has none, and writes `task/task_<ulid>/record.md` with a new id and empty sections, and `runtime.json` with the status `pending`, so that a human or an agent does not write a ULID by hand. The root still follows the contract, because a pending task can have empty sections (R76). The giver fills the two sections before the task becomes `available`, or discards the task (R78). It prints the path of the new `record.md`. It accepts a root that already holds a task. It refuses a root that holds `task/` under another form of the name, for example `TASK/`. It writes the record directory under a name that starts with a dot and renames it, so a reader never sees a task without its runtime file.
 - A command line that a command does not know gets the usage text and the exit code 2.
 
 ## Tests, written first
@@ -465,7 +466,7 @@ The package exports one function that computes the outcome, so that the client, 
 | 28 | A table directory under another case of its name; a link that differs from the name of its file in the case or in the Unicode form of a letter | refused |
 | 29 | A named pipe under `file/` | refused |
 | 30 | An error on a file whose name holds a line feed | one line, with `\u000a` in the name |
-| 31 | An empty requirement or an empty criterion in a pending task | accepted |
+| 31 | An empty requirement or an empty criterion in a pending task, and in a discarded task | accepted |
 | 32 | An empty requirement or an empty criterion in a task of each other status | refused |
 
 A unit test covers the match of a selector against a label: every pair present, one pair absent, one value different, an empty selector.
@@ -474,7 +475,7 @@ A unit test covers the move function, because no program makes a move before the
 
 - Each refusal: a move outside the table, a move of the other mover, a move of a task with an empty section, a move from or to a pair that cannot be reached.
 - Every move out of `completed` and out of `discarded` is refused, for each row of what the executions say.
-- The walk. It starts at a pending task with two empty sections and no execution. A step is a move that the function accepts, the giver who fills the two sections, or one of three steps of an execution: the worker starts one when the status is `executing`, none runs and the last one did not end as `completed`; a running one ends as `completed`; a running one ends as `blocked`. The walk reaches the 15 pairs that `validate` accepts and no other, the task stays `pending` until its sections are filled, and it starts no execution after a completed one. The case 25 and the case 26 check the same 15 pairs with the real command.
+- The walk. It starts at a pending task with two empty sections and no execution. A step is a move that the function accepts, the giver who fills the two sections, or one of three steps of an execution: the worker starts one when the status is `executing`, none runs and the last one did not end as `completed`; a running one ends as `completed`; a running one ends as `blocked`. The walk reaches the 15 pairs that `validate` accepts and no other, the task with empty sections is only discarded until its sections are filled, and it starts no execution after a completed one. The case 25 and the case 26 check the same 15 pairs with the real command.
 
 A second test enforces the plan rulings on every record schema of the package, and on the schema of the runtime columns:
 
