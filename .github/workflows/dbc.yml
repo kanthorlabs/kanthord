@@ -1,0 +1,88 @@
+name: dbc
+
+on:
+  schedule:
+    - cron: "0 0 * * 6"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: dbc
+
+jobs:
+  check:
+    if: github.repository == 'kanthorlabs/kanthord'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: npm install --global --ignore-scripts @earendil-works/pi-coding-agent@1.8.0
+      - name: Get the findings of the last run
+        run: node .github/dbc/weekly.ts restore
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Note the findings before the skill runs
+        run: node .github/dbc/weekly.ts snapshot
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - name: Run the skill
+        timeout-minutes: 45
+        run: pi --print --approve --no-session --model anthropic/claude-sonnet-5-5 --thinking medium "$(cat .github/dbc/prompt.md)" > .dev/weekly/answer.md
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PI_OFFLINE: "1"
+      - name: Refuse a result that holds the key
+        if: always()
+        run: node .github/dbc/weekly.ts guard
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - name: Count what is new, fixed and open
+        run: node .github/dbc/weekly.ts summary
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dbc-state
+          path: .dev
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 90
+
+  report:
+    if: always() && github.repository == 'kanthorlabs/kanthord'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - if: needs.check.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: dbc-state
+          path: .dev
+      - name: Open the report issue
+        run: node .github/dbc/weekly.ts report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          READER: ${{ vars.DBC_READER || github.repository_owner }}
+          RESULT: ${{ needs.check.result }}
