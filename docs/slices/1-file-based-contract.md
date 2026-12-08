@@ -1,6 +1,6 @@
 # Slice 1: file-based contract
 
-Status: ruled by the human. Built, in pull request #8. Changed after the DbC check of issue #19: see "Ruled after the DbC check".
+Status: ruled by the human. Built, in pull request #8. Changed after the DbC check of issue #19: see "Ruled after the DbC check". Changed after the batch quiz of 2026-12-08 (issue #37): see R58.
 
 ## Result
 
@@ -73,6 +73,7 @@ Out of scope:
 | R55 | Ruled by the human on 2026-12-08. A file under `output/file/` that no evidence links is refused, because everything in `output/` is published (plan ruling 47) and a file that no record names is a file that nobody reviewed. A file under `file/<execution id>/` is accepted while that execution has no `ended_at`: the client writes the file first, then the evidence record that links it. |
 | R56 | Ruled by the human on 2026-12-08. A level 1 heading inside the text of a section is accepted. A line that starts with `# ` is common in a real text, for example a comment of a shell script. Only a level 2 heading is refused there. |
 | R57 | Ruled by the human on 2026-12-08. The file-based contract will be organized by table, then record, then column file: `<table>/<id>/record.md`, and `runtime.json` for the runtime columns of a task. `status` moves to `runtime.json`. Issue #28 does it, in its own pull request. Until it merges, the layout of this document stands. |
+| R58 | Ruled by the human on 2026-12-08, after the batch quiz (issue #37). `completed` and `discarded` are the terminal statuses: no move leaves them. A completed execution is the last execution of its task: `validate` refuses each execution that follows one, with `error.directory.execution.after_completed` on the later execution. A completed task is never reopened: a correction is a new task. A task directory cannot show an execution after a discard, because the status in `input/` does not change. Issue #28 rules that part, with the status in `runtime.json`. |
 
 ## Ruled after the DbC check
 
@@ -113,7 +114,7 @@ Open after the check:
 - The giver writes `input/` before the client starts. The client never writes there. The container mounts it read-only (plan ruling 22).
 - The client writes `output/`. For each attempt it writes one execution record when the work starts and replaces it when the work ends. An attempt is over when `ended_at` is set.
 - The client writes an evidence record first, and then replaces the execution record that lists it. A reader accepts an evidence that a running execution does not list yet. The client replaces a record by a rename. A name in `output/` that starts with a dot is ignored, so the temporary file has a place.
-- A task directory holds every execution of its task. At most one execution runs at a time. The order of the ids is the order of the attempts. Only the last execution can run, and an execution does not start before the execution before it ended.
+- A task directory holds every execution of its task. At most one execution runs at a time. The order of the ids is the order of the attempts. Only the last execution can run, and an execution does not start before the execution before it ended. No execution follows one that ended as `completed`.
 - A worker puts the files of an attempt under `file/<execution id>/`, so that two attempts never write the same file. An evidence links only a file of its own execution.
 - `input/` and `output/` are directories and not symbolic links. No symbolic link sits under `output/file/`.
 - Each file under `output/file/` is linked by an evidence. The client writes the file first, then the evidence record that links it, so a file under `file/<execution id>/` with no evidence yet is accepted while that execution runs.
@@ -190,6 +191,8 @@ A repository binding is parsed, and each part is validated:
 | -1 | `blocked` | error | A blocker stops the task until someone resolves it. |
 | -2 | `paused` | error | A human stopped the task for now. |
 | -3 | `discarded` | error | The task will not be done. |
+
+`completed` and `discarded` are the terminal statuses: no move leaves them. A completed task is never reopened. A correction is a new task.
 
 The status in `input/` is the status at the moment the giver wrote the task. The client cannot write `input/`, so an outcome does not change the file. Issue #28 moves the status to a file that can change (R57), and relates it to the executions.
 
@@ -279,6 +282,7 @@ The package exports one function that computes the outcome, so that the client, 
 - The outcome is `blocked` in every other case with `ended_at` set.
 - An execution without `ended_at` has no outcome yet.
 - The outcome of the task is the outcome of its last execution.
+- Only the last execution can have the outcome `completed`. An execution that follows a completed one is refused.
 - With an empty verification list, the outcome is `completed` when `ended_at` is set and the `## Error` section is empty.
 - The function reads only the evidence of the execution. It refuses an execution of another task. It checks its three inputs with their schemas, and refuses a row that a schema refuses.
 
@@ -327,6 +331,7 @@ The package exports one function that computes the outcome, so that the client, 
 | 13a | Two executions without `ended_at` | refused |
 | 13b | An evidence that two executions list | refused |
 | 13c | Two ended executions, the first `blocked` and the last `completed` | accepted, outcome `completed` |
+| 13d | An execution after one that ended as `completed`: the later one `blocked`, running or `completed` | refused |
 | 14 | A verification evidence whose command is not a command of the task | refused |
 | 15 | An evidence with no link and an empty content | refused |
 | 16 | An evidence link to a file that does not exist, or to a path outside `output/file/` | refused |
