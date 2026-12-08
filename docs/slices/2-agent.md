@@ -42,7 +42,7 @@ This plan was written against `main` at `521d4b8`. The table says what each late
 | Plan ruling 50: an agent gets no server tool for now | #30 | The agent of 2a has the four default tools of pi and no other. The scope of 2a says so. |
 | Plan ruling 48: sanitize first, then refuse | #20 | A command of the agent removes whitespace at both ends of an option value before it checks the value. |
 | Plan ruling 47: public by default, and code checks what is published | #18 | The session file of a run is published as an evidence in slice 3. This is a second reason for 2d. The check before a publication is for slice 3, and the scanner of 2c can serve it. |
-| pnpm refuses a release that is younger than seven days (`minimumReleaseAge: 10080`) | #25 | The eight `@earendil-works` packages of pi 1.8.0 were published on 2026-12-03 between 12:34 and 12:41 UTC. pnpm refuses them until 2026-12-10 12:41 UTC. Layer 2a installs after that moment and adds no exception. |
+| pnpm refuses a release that is younger than seven days (`minimumReleaseAge: 10080`) | #25 | The eight `@earendil-works` packages of pi 1.8.0 were published on 2026-12-03 between 12:34 and 12:41 UTC. pnpm refuses them until 2026-12-10 12:41 UTC. The human ruled that 2a does not wait: see R18. |
 | Every action is pinned to a full commit, and only an action that GitHub owns is allowed | #25 | If the runner needs a set-up step for Podman, it is a `run` step and not an action of another owner. |
 | pi 1.8.0 is installed by `npm ci` for the weekly DbC run, from `.github/dbc/pi/` | #18 | The dependency of R1 is in the repository already, as a harness. After 2a, two files hold the version of pi: `.github/dbc/pi/package.json` and `agent/package.json`. |
 | The `dbc` skill, and the weekly DbC check of the newest built slice | #18, #27 | Step 2 of "How a layer is worked". See also "Open for the pull request of 2a". |
@@ -69,7 +69,7 @@ Pull request #34 holds the plan of slice 4 (evaluation) and slice 5 (dogfooding)
 
 ## Before the build of 2a starts
 
-- **The waiting period of pnpm ends on 2026-12-10 at 12:41 UTC.** Before that moment, step 4 of 2a cannot install pi.
+Nothing blocks it. Every decision is ruled, no quiz gates the start (rule 7), and the install of pi does not wait (R18).
 
 ## Trials
 
@@ -116,6 +116,7 @@ Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Po
 | R15 | 2a | Ruled by the human on 2026-12-08. The path table of `AGENTS.md` rule 5 gains the row `agent/` at level 3: an agent decides a change of its internals and lists the decision in its report. The contract of the agent is in `contracts/src/v1/agent.ts`, so it stays at level 2 by its path. A one-way decision in `agent/` stays at level 2 too, for example a change of a security boundary. The pull request of 2a adds the row, because it creates the directory. It was D10. |
 | R16 | 2e | Ruled by the human on 2026-12-08, as plan ruling 59 and as R8 of slice 5, both in pull request #34. A contract defines what an agent produces for its worker, and a new layer 2e builds it, after 2d and before slice 3. Layer 2a stays as it is planned. The form of the output is ruled when 2e starts. |
 | R17 | 2a | Ruled by the human on 2026-12-08. The option of `agent prompt` for the models file stays `--models`, as R2 approved it. It is a plural name that the human names as an exception of plan ruling 32, with `bindings` and `externals`. It is the name of the file `models.json` of pi. The lint of singular names reads a name in the code and not the text of an option, so the check does not change: the code names the value in the singular. It was D14. |
+| R18 | 2a | Ruled by the human on 2026-12-08. pi 1.8.0 is installed at its exact version, and the install does not wait for the seven days of `minimumReleaseAge`. The pull request of 2a adds the eight `@earendil-works` packages at `1.8.0` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, as #25 did for Biome 2.6.10. The ruling covers these eight exact versions and no other package. An install after 2026-12-10 12:41 UTC needs no line. |
 
 What R14 rules:
 

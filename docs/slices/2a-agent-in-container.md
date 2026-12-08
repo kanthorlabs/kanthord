@@ -177,7 +177,8 @@ Ruled as R1.
 | `@earendil-works/pi-coding-agent` | 1.8.0 | None exists | The agent itself: the model loop, the four tools, the session file and the extension interface. The plan defines the agent as built on it. | MIT. In the tree that the installer of pi builds: 122 packages, 162 MB, every licence permissive. One package of the tree, `protobufjs`, has an install script. pnpm does not run it, and pi installs without scripts too. The package is released often, so the exact version is raised on purpose. Lock-in: the session file format and the extension interface of pi. |
 
 - `zod` 4.6.7 and `@kanthord/contracts` are already in the repository.
-- **The waiting period.** `pnpm-workspace.yaml` refuses a release that is younger than seven days. pi 1.8.0 and its seven `@earendil-works` packages are free on 2026-12-10 at 12:41 UTC. Step 4 installs after that and adds no line to `minimumReleaseAgeExclude`. Another package of the tree can be younger than seven days on the day of the install. pnpm then names it, and the session raises it (rule 2).
+- **The waiting period.** `pnpm-workspace.yaml` refuses a release that is younger than seven days, and pi 1.8.0 is younger until 2026-12-10 at 12:41 UTC. The human ruled that the install does not wait (R18). Step 4 adds eight lines to `minimumReleaseAgeExclude`, each at the exact version `1.8.0`: `pi-coding-agent`, `pi-agent-core`, `pi-ai`, `pi-codemode`, `pi-mcp`, `pi-schema`, `pi-telemetry` and `pi-tui` of `@earendil-works`. An install after that moment adds none.
+- **The other packages of the tree.** R18 covers pi only. Read on 2026-12-08 from the tree that npm built for the weekly DbC run: 22 more packages are younger than seven days, 16 of `@aws-sdk`, 4 of `@smithy`, `standardwebhooks` and `@babel/runtime`. The newest is from 2026-12-04 at 19:48 UTC. In that tree, no package that is old enough asks for one of them at an exact version, so pnpm can take an older release of each. Not verified: no pnpm install ran. If pnpm refuses one, the session raises it (rule 2) and adds no line for it.
 - **Two places for one version.** The weekly DbC run installs pi 1.8.0 from `.github/dbc/pi/package.json`, by npm, as a harness. `agent/package.json` holds the version of our agent. The two can differ. A pull request that raises one says why it leaves the other.
 
 ## Changes to level 1 and level 2 files
@@ -186,7 +187,7 @@ Ruled as R1.
 | ---- | ------ |
 | `AGENTS.md` | The row `agent/` at level 3 in the path table of rule 5 (R15). |
 | `contracts/src/v1/agent.ts` | New: the contract of R2 and R13, with R14 and R17. Its own commit. It exports no value that holds both an `entity` and a `schema`, so `convention.test.ts` does not take it for a record. |
-| `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` | The script `agent`, the package `agent`, the dependency of R1. |
+| `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` | The script `agent`, the package `agent`, the dependency of R1. Eight lines in `minimumReleaseAgeExclude` when the install runs before 2026-12-10 at 12:41 UTC (R18). |
 | `tsconfig.json` | R7. |
 | `.github/workflows/check.yml` | Only when step 1 shows that the runner needs a set-up step for Podman. |
 | `.github/workflows/dbc.yml` | Only when the weekly DbC check must probe the commands of the agent. See "Open for the pull request of 2a" in `2-agent.md`. |
@@ -198,7 +199,7 @@ Ruled as R1.
 1. Open the issue and the branch. Prove T3 and T7 on GitHub Actions with the fake alone: two containers, one private network, one stop. Measure what the gate costs in time, cold and warm. If the runner cannot do it, stop and raise it (rule 2).
 2. Write `e2e/fake/model-provider.ts` and `e2e/agent.test.ts`. The tests fail.
 3. Commit the contract in `contracts/src/v1/agent.ts` on its own.
-4. Add the package, the container build file and the commands until all cases pass. The install of pi waits for 2026-12-10 at 12:41 UTC.
+4. Add the package, the container build file and the commands until all cases pass.
 5. Report in the shape of rule 8 and open the pull request.
 
 ## Done when
