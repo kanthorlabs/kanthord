@@ -4,13 +4,13 @@ import { errorListOf } from "../error.ts";
 import { RecordFormatError, RecordValueError } from "./error.ts";
 import { Evidence, evidenceDefinition } from "./evidence.ts";
 import { Execution } from "./execution.ts";
-import { readRecord, writeDraft, writeRecord } from "./record.ts";
-import { Task, TaskStatus, taskDefinition } from "./task.ts";
+import { readRecord, writeRecord } from "./record.ts";
+import { readRuntime } from "./runtime.ts";
+import { Task, taskDefinition } from "./task.ts";
 
 const task = {
 	id: "task_01M981GB8RE1MZAT152CFPM7ZZ",
 	name: "Add a health endpoint",
-	status: TaskStatus.available,
 	verification: [],
 	requirement: "Do it.",
 	criterion: "Keep it small.",
@@ -183,20 +183,23 @@ test("edge case: the reader returns the text of a section as the writer got it, 
 	);
 });
 
-test("edge case: a draft holds valid columns and empty sections, and the reader refuses it until the sections are filled", () => {
-	const draft = writeDraft(taskDefinition, {
-		id: task.id,
-		name: task.name,
-		status: TaskStatus.pending,
-		verification: [],
-	});
+test("edge case: a task with empty sections is written and read with no value in them", () => {
+	const empty = { ...task, requirement: null, criterion: null };
+	const text = writeRecord(taskDefinition, empty);
+	assert.ok(text.endsWith("---\n\n## Requirement\n\n## Criterion\n"));
+	assert.deepEqual(readRecord(taskDefinition, text), empty);
 	assert.deepEqual(
-		codeListOf(() => readRecord(taskDefinition, draft)),
-		["error.task.requirement.empty", "error.task.criterion.empty"],
+		codeListOf(() => writeRecord(taskDefinition, { ...empty, id: "bad" })),
+		["error.task.id.malformed_pattern"],
 	);
 	assert.deepEqual(
-		codeListOf(() => writeDraft(taskDefinition, { ...task, id: "bad" })),
-		["error.task.id.malformed_pattern"],
+		codeListOf(() =>
+			writeRecord(taskDefinition, {
+				...task,
+				requirement: undefined as unknown as null,
+			}),
+		),
+		["error.task.requirement.missing"],
 	);
 });
 
@@ -204,6 +207,19 @@ test("edge case: the writer and the reader keep a heading inside a mixed fence",
 	const requirement = "~~~\n```\n## Not a section\n~~~";
 	const text = writeRecord(taskDefinition, { ...task, requirement });
 	assert.equal(readRecord(taskDefinition, text).requirement, requirement);
+});
+
+test("edge case: the reader of a record file and the reader of a runtime file refuse a file that is no text", () => {
+	for (const file of [undefined, null, 1, ["x"]]) {
+		assert.deepEqual(
+			codeListOf(() => readRecord(taskDefinition, file as unknown as string)),
+			["error.task.file.invalid_type"],
+		);
+		assert.deepEqual(
+			codeListOf(() => readRuntime(file as unknown as string)),
+			["error.task.runtime.malformed"],
+		);
+	}
 });
 
 test("edge case: an error is an Error of its kind, its message is its code, and its code has the scoped form", () => {

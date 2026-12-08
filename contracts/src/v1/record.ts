@@ -10,9 +10,12 @@ import { trimSection } from "./section.ts";
 
 export const contractVersion = 1;
 
-export interface RecordDefinition<Row> {
+export interface ColumnFileDefinition<Row> {
 	entity: string;
 	schema: z.ZodType<Row>;
+}
+
+export interface RecordDefinition<Row> extends ColumnFileDefinition<Row> {
 	sectionList: string[];
 }
 
@@ -68,7 +71,6 @@ const forbiddenKey = "__proto__";
 const byteOrderMark = "\uFEFF";
 const nullCharacter = "\u0000";
 const headingMark = "## ";
-const draftText = "-";
 
 const headingOf = (column: string): string =>
 	`${column.charAt(0).toUpperCase()}${column.slice(1).replaceAll("_", " ")}`;
@@ -238,7 +240,7 @@ const reasonOf = (issue: Issue, value: unknown): string => {
 	if (issue.code === "custom") {
 		return issue.message;
 	}
-	if (issue.code === "invalid_type") {
+	if (issue.code === "invalid_type" || value === undefined) {
 		return typeReasonOf(value);
 	}
 	return reasonByIssueCode[issue.code] ?? "invalid_value";
@@ -275,8 +277,8 @@ const errorListOfIssue = (
 	];
 };
 
-const errorListOfRow = <Row>(
-	definition: RecordDefinition<Row>,
+export const errorListOfRow = <Row>(
+	definition: ColumnFileDefinition<Row>,
 	params: RowParams,
 ): KanthordError[] => {
 	const parsed = definition.schema.safeParse(params.candidate);
@@ -333,6 +335,9 @@ export const readRecord = <Row>(
 	file: string,
 ): Row => {
 	const scope = `error.${definition.entity}`;
+	if (typeof file !== "string") {
+		throw new RecordFormatError(`${scope}.file.invalid_type`);
+	}
 	const text = sanitizeFile(file);
 	const fileReason = fileReasonOf(text);
 	if (fileReason !== undefined) {
@@ -421,24 +426,4 @@ export const writeRecord = <Row extends Record<string, unknown>>(
 		throw new RecordFormatError(`${scope}.${brokenColumn}.heading_in_text`);
 	}
 	return text;
-};
-
-export const writeDraft = <Row extends Record<string, unknown>>(
-	definition: RecordDefinition<Row>,
-	columnByName: Record<string, unknown>,
-): string => {
-	const candidate = {
-		...columnByName,
-		...Object.fromEntries(
-			definition.sectionList.map((column) => [column, draftText]),
-		),
-	};
-	throwAny(
-		errorListOfRow(definition, { candidate, missingList: [] }),
-		`error.${definition.entity}.record.invalid`,
-	);
-	return formatRecord(definition, {
-		columnByName: { ...definition.schema.parse(candidate) },
-		sectionByColumn: {},
-	});
 };

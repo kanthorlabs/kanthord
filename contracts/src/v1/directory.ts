@@ -1,6 +1,5 @@
 import {
 	type Dirent,
-	existsSync,
 	lstatSync,
 	readdirSync,
 	readFileSync,
@@ -8,59 +7,111 @@ import {
 } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { errorListOf, type KanthordError, throwAny } from "../error.ts";
-import { DirectoryLayoutError, RecordLinkError } from "./error.ts";
+import {
+	DirectoryLayoutError,
+	RecordLinkError,
+	RecordValueError,
+} from "./error.ts";
 import { type Evidence, evidenceDefinition } from "./evidence.ts";
 import { type Execution, executionDefinition } from "./execution.ts";
+import {
+	fileDirectory,
+	fileDirectoryOf,
+	fileLinkOf,
+	isFileLink,
+	nameListByTable,
+	placeOf as placeOfLink,
+	recordDirectoryOf,
+	recordFile,
+	recordFileOf,
+	runtimeFile,
+	runtimeFileOf,
+	type Table,
+} from "./layout.ts";
 import { type Outcome, outcomeOf } from "./outcome.ts";
 import { type RecordDefinition, readRecord } from "./record.ts";
-import { type Task, TaskStatus, taskDefinition } from "./task.ts";
-import { isWebUrl } from "./url.ts";
+import { readRuntime } from "./runtime.ts";
+import { isReachable, isReady, lastExecutionOf } from "./status.ts";
+import {
+	emptyColumnListOf,
+	type Task,
+	type TaskRuntime,
+	TaskStatus,
+	taskDefinition,
+} from "./task.ts";
 
 export interface ExecutionOutcome {
 	executionId: string;
 	outcome: Outcome | undefined;
 }
 
-export interface DirectoryResult {
+export interface TaskResult {
+	taskId: string;
+	status: TaskStatus;
 	executionOutcomeList: ExecutionOutcome[];
-	outcome: Outcome | undefined;
+}
+
+export interface DirectoryResult {
+	taskResultList: TaskResult[];
 }
 
 interface Identified {
 	id: string;
 }
 
-interface RecordFileParams<Row> {
-	definition: RecordDefinition<Row>;
-	directory: string;
-	file: string;
-	errorList: KanthordError[];
-}
-
 interface LayoutParams {
-	directory: string;
+	root: string;
+	rootNameList: string[];
 	errorList: KanthordError[];
 }
 
-interface OutputParams {
-	directory: string;
-	task: Task | undefined;
-	nameList: string[];
-	errorList: KanthordError[];
+interface FileEntry {
+	executionId: string;
+	place: string;
+	entry: Dirent;
 }
 
-interface EvidenceParams {
-	directory: string;
-	task: Task | undefined;
+interface Place {
+	file: string;
+	scope: string;
+}
+
+interface FileRead<Value> extends Place {
+	isListed: boolean;
+	parse: (text: string) => Value;
+}
+
+interface RecordDirectory {
+	table: Table;
+	name: string;
 	nameList: string[];
+}
+
+interface TaskEntry {
+	id: string;
+	task: Task | undefined;
+	runtime: TaskRuntime | undefined;
+}
+
+interface ExecutionParams extends LayoutParams {
+	taskIdList: string[];
+}
+
+interface EvidenceParams extends LayoutParams {
+	taskList: Task[];
 	executionList: Execution[];
 	evidenceList: Evidence[];
-	errorList: KanthordError[];
+	fileEntryList: FileEntry[];
 }
 
 interface FileParams {
-	directory: string;
-	entryList: Dirent[];
+	fileEntryList: FileEntry[];
+	executionList: Execution[];
+	evidenceList: Evidence[];
+}
+
+interface OutcomeParams {
+	taskEntryList: TaskEntry[];
 	executionList: Execution[];
 	evidenceList: Evidence[];
 }
@@ -70,6 +121,8 @@ interface SystemError {
 }
 
 type Kind = "missing" | "directory" | "symbolic_link" | "other";
+
+const invalidCode = "error.directory.record.invalid";
 
 const statOf = (path: string): Stats | undefined => {
 	try {
@@ -97,78 +150,159 @@ const reasonByKind: Record<Kind, string | undefined> = {
 	other: "not_a_directory",
 };
 
-const isDirectory = (name: string, params: LayoutParams): boolean => {
-	const kind = kindOf(join(params.directory, name));
-	const reason = reasonByKind[kind];
-	if (reason !== undefined) {
-		params.errorList.push(
-			new DirectoryLayoutError(
-				`error.directory.${name.slice(name.lastIndexOf("/") + 1)}.${reason}`,
-				{ detail: { file: name } },
-			),
-		);
-	}
-	return kind === "directory";
-};
-
 const isSystemError = (error: unknown): error is SystemError =>
 	error instanceof Error &&
 	"syscall" in error &&
 	"code" in error &&
 	typeof error.code === "string";
 
-const entryListOf = <Entry>(
-	name: string,
+const isDirectory = (place: Place, params: LayoutParams): boolean => {
+	const kind = kindOf(join(params.root, place.file));
+	const reason = reasonByKind[kind];
+	if (reason !== undefined) {
+		params.errorList.push(
+			new DirectoryLayoutError(`error.directory.${place.scope}.${reason}`, {
+				detail: { file: place.file },
+			}),
+		);
+	}
+	return kind === "directory";
+};
+
+const readEntryList = <Entry>(
+	place: Place,
 	read: (path: string) => Entry[],
 	params: LayoutParams,
-): Entry[] => {
-	if (!isDirectory(name, params)) {
-		return [];
-	}
+): Entry[] | undefined => {
 	try {
-		return read(join(params.directory, name));
+		return read(join(params.root, place.file));
 	} catch (cause) {
 		params.errorList.push(
-			new DirectoryLayoutError(
-				`error.directory.${name.slice(name.lastIndexOf("/") + 1)}.unreadable`,
-				{
-					cause,
-					detail: {
-						file: name,
-						reason: isSystemError(cause) ? cause.code : "",
-					},
+			new DirectoryLayoutError(`error.directory.${place.scope}.unreadable`, {
+				cause,
+				detail: {
+					file: place.file,
+					reason: isSystemError(cause) ? cause.code : "",
 				},
-			),
+			}),
 		);
+		return undefined;
+	}
+};
+
+const readRootNameList = (root: string): string[] => {
+	try {
+		return readdirSync(root);
+	} catch {
 		return [];
 	}
 };
 
-const nameListOf = (name: string, params: LayoutParams): string[] =>
-	entryListOf(name, (path) => readdirSync(path).sort(), params);
+const readNameList = (path: string): string[] =>
+	readdirSync(path)
+		.filter((name) => !name.startsWith("."))
+		.sort();
 
-const isRecordOf = (entity: string, name: string): boolean =>
-	name.startsWith(`${entity}_`) && name.endsWith(".md");
+const nameListOf = (
+	place: Place,
+	params: LayoutParams,
+): string[] | undefined =>
+	isDirectory(place, params)
+		? readEntryList(place, readNameList, params)
+		: undefined;
 
-const errorListOfRead = (error: unknown): KanthordError[] =>
+const unknownNameErrorListOf = (
+	place: Place,
+	nameList: string[],
+): KanthordError[] =>
+	nameList.map(
+		(name) =>
+			new DirectoryLayoutError(`error.directory.${place.scope}.unknown_name`, {
+				detail: { file: `${place.file}/${name}` },
+			}),
+	);
+
+const recordNameListOf = (
+	table: Table,
+	params: LayoutParams,
+): string[] | undefined => {
+	const place = { file: table, scope: table };
+	const nameList = params.rootNameList.includes(table)
+		? nameListOf(place, params)
+		: undefined;
+	if (nameList === undefined) {
+		return undefined;
+	}
+	const recordNameList = nameList.filter((name) =>
+		name.startsWith(`${table}_`),
+	);
+	params.errorList.push(
+		...unknownNameErrorListOf(
+			place,
+			nameList.filter((name) => !recordNameList.includes(name)),
+		),
+	);
+	return recordNameList;
+};
+
+const recordDirectoryListOf = (
+	table: Table,
+	name: string,
+	params: LayoutParams,
+): RecordDirectory[] => {
+	const place = { file: recordDirectoryOf(table, name), scope: "record" };
+	const nameList = nameListOf(place, params);
+	if (nameList === undefined) {
+		return [];
+	}
+	params.errorList.push(
+		...unknownNameErrorListOf(
+			place,
+			nameList.filter((item) => !nameListByTable[table].includes(item)),
+		),
+	);
+	return [{ table, name, nameList }];
+};
+
+const errorListOfRead = (error: unknown, scope: string): KanthordError[] =>
 	isSystemError(error)
 		? [
-				new DirectoryLayoutError("error.directory.record.unreadable", {
+				new DirectoryLayoutError(`error.directory.${scope}.unreadable`, {
 					detail: { reason: error.code },
 				}),
 			]
 		: errorListOf(error);
 
-const readRow = <Row extends Identified>(
-	params: RecordFileParams<Row>,
-): Row | undefined => {
-	const path = join(params.directory, params.file);
+const readFileOf = <Value>(
+	fileRead: FileRead<Value>,
+	params: LayoutParams,
+): Value | undefined => {
+	const path = join(params.root, fileRead.file);
+	const stat = fileRead.isListed ? statOf(path) : undefined;
+	if (stat === undefined) {
+		params.errorList.push(
+			new DirectoryLayoutError(`error.directory.${fileRead.scope}.missing`, {
+				detail: { file: fileRead.file },
+			}),
+		);
+		return undefined;
+	}
+	if (!stat.isFile()) {
+		params.errorList.push(
+			new DirectoryLayoutError(`error.directory.${fileRead.scope}.not_a_file`, {
+				detail: { file: fileRead.file },
+			}),
+		);
+		return undefined;
+	}
 	try {
-		return readRecord(params.definition, readFileSync(path, "utf8"));
+		return fileRead.parse(readFileSync(path, "utf8"));
 	} catch (error) {
 		params.errorList.push(
-			...errorListOfRead(error).map((item) =>
-				Object.assign(item, { detail: { file: params.file, ...item.detail } }),
+			...errorListOfRead(error, fileRead.scope).map((item) =>
+				Object.assign(item, {
+					detail: { file: fileRead.file, ...item.detail },
+				}),
 			),
 		);
 		return undefined;
@@ -176,61 +310,144 @@ const readRow = <Row extends Identified>(
 };
 
 const readRecordFile = <Row extends Identified>(
-	params: RecordFileParams<Row>,
+	definition: RecordDefinition<Row>,
+	directory: RecordDirectory,
+	params: LayoutParams,
 ): Row | undefined => {
-	const scope = `error.${params.definition.entity}`;
-	const path = join(params.directory, params.file);
-	const name = params.file.slice(params.file.lastIndexOf("/") + 1, -3);
-	if (!lstatSync(path).isFile()) {
+	const file = recordFileOf(directory.table, directory.name);
+	const row = readFileOf(
+		{
+			file,
+			scope: "record",
+			isListed: directory.nameList.includes(recordFile),
+			parse: (text) => readRecord(definition, text),
+		},
+		params,
+	);
+	if (row !== undefined && row.id !== directory.name) {
 		params.errorList.push(
-			new DirectoryLayoutError("error.directory.record.not_a_file", {
-				detail: { file: params.file },
-			}),
-		);
-		return undefined;
-	}
-	const row = readRow(params);
-	if (row !== undefined && row.id !== name) {
-		params.errorList.push(
-			new RecordLinkError(`${scope}.id.file_name_mismatch`, {
-				detail: { file: params.file },
-			}),
+			new RecordLinkError(
+				`error.${definition.entity}.id.directory_name_mismatch`,
+				{ detail: { file } },
+			),
 		);
 		return undefined;
 	}
 	return row;
 };
 
-const readTask = (
-	directory: string,
-	errorList: KanthordError[],
-): Task | undefined => {
-	const nameList = nameListOf("input", { directory, errorList });
-	const taskNameList = nameList.filter((name) => isRecordOf("task", name));
-	const unknownNameList = nameList.filter(
-		(name) => !taskNameList.includes(name),
+const readTaskEntry = (id: string, params: LayoutParams): TaskEntry => {
+	const directory = recordDirectoryListOf("task", id, params)[0];
+	if (directory === undefined) {
+		return { id, task: undefined, runtime: undefined };
+	}
+	return {
+		id,
+		task: readRecordFile(taskDefinition, directory, params),
+		runtime: readFileOf(
+			{
+				file: runtimeFileOf(id),
+				scope: "runtime",
+				isListed: directory.nameList.includes(runtimeFile),
+				parse: readRuntime,
+			},
+			params,
+		),
+	};
+};
+
+const emptySectionErrorListOf = (taskEntry: TaskEntry): KanthordError[] => {
+	const { task, runtime } = taskEntry;
+	if (
+		task === undefined ||
+		runtime === undefined ||
+		isReady(runtime.status, task)
+	) {
+		return [];
+	}
+	return emptyColumnListOf(task).map(
+		(column) =>
+			new RecordValueError(`error.task.${column}.empty`, {
+				detail: { file: recordFileOf("task", task.id), path: column },
+			}),
 	);
-	for (const name of unknownNameList) {
-		errorList.push(
-			new DirectoryLayoutError("error.directory.input.unknown_file", {
-				detail: { file: `input/${name}` },
+};
+
+const readExecution = (
+	directory: RecordDirectory,
+	params: ExecutionParams,
+): Execution[] => {
+	const execution = readRecordFile(executionDefinition, directory, params);
+	if (execution === undefined) {
+		return [];
+	}
+	if (!params.taskIdList.includes(execution.task_id)) {
+		params.errorList.push(
+			new RecordLinkError("error.execution.task_id.unknown", {
+				detail: { file: recordFileOf("execution", execution.id) },
 			}),
 		);
 	}
-	if (taskNameList.length !== 1) {
-		errorList.push(
-			new DirectoryLayoutError("error.directory.task.not_single", {
-				detail: { file: "input", count: taskNameList.length },
-			}),
-		);
-		return undefined;
+	return [execution];
+};
+
+const orderErrorListOf = (
+	execution: Execution,
+	previous: Execution | undefined,
+): KanthordError[] => {
+	if (previous === undefined) {
+		return [];
 	}
-	return readRecordFile({
-		definition: taskDefinition,
-		directory,
-		file: `input/${taskNameList[0]}`,
-		errorList,
-	});
+	if (previous.ended_at === undefined) {
+		return [
+			new DirectoryLayoutError("error.directory.execution.running_not_last", {
+				detail: { file: recordFileOf("execution", previous.id) },
+			}),
+		];
+	}
+	return execution.started_at < previous.ended_at
+		? [
+				new RecordLinkError("error.execution.started_at.before_previous_end", {
+					detail: { file: recordFileOf("execution", execution.id) },
+				}),
+			]
+		: [];
+};
+
+const executionListOf = (
+	taskId: string,
+	executionList: Execution[],
+): Execution[] =>
+	executionList.filter((execution) => execution.task_id === taskId);
+
+const taskOrderErrorListOf = (
+	taskId: string,
+	executionList: Execution[],
+): KanthordError[] => {
+	const ownList = executionListOf(taskId, executionList);
+	const runningList = ownList.filter(
+		(execution) => execution.ended_at === undefined,
+	);
+	const countErrorList =
+		runningList.length > 1
+			? [
+					new DirectoryLayoutError(
+						"error.directory.execution.multiple_running",
+						{
+							detail: {
+								file: recordDirectoryOf("task", taskId),
+								count: runningList.length,
+							},
+						},
+					),
+				]
+			: [];
+	return [
+		...countErrorList,
+		...ownList.flatMap((execution, position) =>
+			orderErrorListOf(execution, ownList[position - 1]),
+		),
+	];
 };
 
 const isInside = (parent: string, child: string): boolean => {
@@ -241,39 +458,48 @@ const isInside = (parent: string, child: string): boolean => {
 const isSymbolicLink = (path: string): boolean =>
 	kindOf(path) === "symbolic_link";
 
-const hasSymbolicLink = (base: string, target: string): boolean => {
-	const partList = ["file", ...relative(join(base, "file"), target).split(sep)];
+const hasSymbolicLink = (root: string, target: string): boolean => {
+	const partList = relative(root, target).split(sep);
 	const pathList = partList.map((_part, position) =>
-		join(base, ...partList.slice(0, position + 1)),
+		join(root, ...partList.slice(0, position + 1)),
 	);
 	return pathList.some(isSymbolicLink);
 };
 
 const linkErrorCodeOf = (
-	outputDirectory: string,
-	target: string,
+	evidence: Evidence,
+	link: string,
+	params: EvidenceParams,
 ): string | undefined => {
-	if (!isInside(join(outputDirectory, "file"), target)) {
+	const base = resolve(params.root);
+	const place = placeOfLink(link);
+	const target = resolve(base, place);
+	if (!isInside(join(base, fileDirectoryOf(evidence.execution_id)), target)) {
 		return "error.evidence.link.outside_file_directory";
 	}
-	if (hasSymbolicLink(outputDirectory, target)) {
+	if (hasSymbolicLink(base, target)) {
 		return "error.evidence.link.symbolic_link";
 	}
-	return existsSync(target) && lstatSync(target).isFile()
-		? undefined
-		: "error.evidence.link.missing_file";
+	const isFile = params.fileEntryList.some(
+		(fileEntry) => fileEntry.place === place && fileEntry.entry.isFile(),
+	);
+	return isFile ? undefined : "error.evidence.link.missing_file";
 };
 
 const checkLink = (evidence: Evidence, params: EvidenceParams): void => {
-	if (evidence.link === undefined || isWebUrl(evidence.link)) {
+	if (evidence.link === undefined || !isFileLink(evidence.link)) {
 		return;
 	}
-	const detail = { file: `output/${evidence.id}.md`, link: evidence.link };
-	const outputDirectory = resolve(params.directory, "output");
-	const target = resolve(outputDirectory, evidence.link);
-	const code = linkErrorCodeOf(outputDirectory, target);
+	const code = linkErrorCodeOf(evidence, evidence.link, params);
 	if (code !== undefined) {
-		params.errorList.push(new RecordLinkError(code, { detail }));
+		params.errorList.push(
+			new RecordLinkError(code, {
+				detail: {
+					file: recordFileOf("evidence", evidence.id),
+					link: evidence.link,
+				},
+			}),
+		);
 	}
 };
 
@@ -284,7 +510,7 @@ const ownerErrorListOf = (
 	if (execution === undefined) {
 		return [
 			new RecordLinkError("error.evidence.execution_id.unknown", {
-				detail: { file: `output/${evidence.id}.md` },
+				detail: { file: recordFileOf("evidence", evidence.id) },
 			}),
 		];
 	}
@@ -296,37 +522,46 @@ const ownerErrorListOf = (
 	}
 	return [
 		new RecordLinkError("error.execution.evidence.unlisted", {
-			detail: { file: `output/${execution.id}.md`, evidence: evidence.id },
+			detail: {
+				file: recordFileOf("execution", execution.id),
+				evidence: evidence.id,
+			},
 		}),
 	];
 };
 
-const checkExecutionOf = (evidence: Evidence, params: EvidenceParams): void => {
-	const execution = params.executionList.find(
-		(candidate) => candidate.id === evidence.execution_id,
-	);
+const checkExecutionOf = (
+	evidence: Evidence,
+	execution: Execution | undefined,
+	params: EvidenceParams,
+): void => {
 	const otherList = params.executionList.filter(
 		(other) => other !== execution && other.evidence.includes(evidence.id),
 	);
-	params.errorList.push(...ownerErrorListOf(evidence, execution));
-	for (const other of otherList) {
-		params.errorList.push(
-			new RecordLinkError("error.execution.evidence.belongs_to_other", {
-				detail: { file: `output/${other.id}.md`, evidence: evidence.id },
-			}),
-		);
-	}
+	params.errorList.push(
+		...ownerErrorListOf(evidence, execution),
+		...otherList.map(
+			(other) =>
+				new RecordLinkError("error.execution.evidence.belongs_to_other", {
+					detail: {
+						file: recordFileOf("execution", other.id),
+						evidence: evidence.id,
+					},
+				}),
+		),
+	);
 };
 
 const checkVerification = (
 	evidence: Evidence,
+	task: Task | undefined,
 	params: EvidenceParams,
 ): void => {
 	const command = evidence.verification?.command;
 	if (command === undefined) {
 		return;
 	}
-	const detail = { file: `output/${evidence.id}.md`, command };
+	const detail = { file: recordFileOf("evidence", evidence.id), command };
 	const isRepeated = params.evidenceList.some(
 		(other) =>
 			other !== evidence &&
@@ -340,16 +575,33 @@ const checkVerification = (
 			}),
 		);
 	}
-	if (
-		params.task !== undefined &&
-		!params.task.verification.includes(command)
-	) {
+	if (task !== undefined && !task.verification.includes(command)) {
 		params.errorList.push(
 			new RecordLinkError("error.evidence.verification.unknown_command", {
 				detail,
 			}),
 		);
 	}
+};
+
+const readEvidence = (
+	directory: RecordDirectory,
+	params: EvidenceParams,
+): void => {
+	const evidence = readRecordFile(evidenceDefinition, directory, params);
+	if (evidence === undefined) {
+		return;
+	}
+	const execution = params.executionList.find(
+		(candidate) => candidate.id === evidence.execution_id,
+	);
+	const task = params.taskList.find(
+		(candidate) => candidate.id === execution?.task_id,
+	);
+	params.evidenceList.push(evidence);
+	checkExecutionOf(evidence, execution, params);
+	checkVerification(evidence, task, params);
+	checkLink(evidence, params);
 };
 
 const missingRecordErrorListOf = (
@@ -361,149 +613,64 @@ const missingRecordErrorListOf = (
 		.map(
 			(id) =>
 				new RecordLinkError("error.execution.evidence.missing_record", {
-					detail: { file: `output/${execution.id}.md`, evidence: id },
+					detail: {
+						file: recordFileOf("execution", execution.id),
+						evidence: id,
+					},
 				}),
 		);
 
-const readEvidence = (name: string, params: EvidenceParams): void => {
-	const evidence = readRecordFile({
-		definition: evidenceDefinition,
-		directory: params.directory,
-		file: `output/${name}`,
-		errorList: params.errorList,
+const readFileEntryList = (path: string): Dirent[] =>
+	readdirSync(path, { recursive: true, withFileTypes: true });
+
+const placeOf = (entry: Dirent, root: string): string =>
+	relative(root, join(entry.parentPath, entry.name)).split(sep).join("/");
+
+const fileEntryListOf = (
+	directory: RecordDirectory,
+	params: LayoutParams,
+): FileEntry[] => {
+	const place = { file: fileDirectoryOf(directory.name), scope: "file" };
+	const isListed = directory.nameList.includes(fileDirectory);
+	const entryList =
+		isListed && isDirectory(place, params)
+			? (readEntryList(place, readFileEntryList, params) ?? [])
+			: [];
+	return entryList.map((entry) => ({
+		executionId: directory.name,
+		place: placeOf(entry, params.root),
+		entry,
+	}));
+};
+
+const isOtherKind = (entry: Dirent): boolean =>
+	!(entry.isFile() || entry.isDirectory() || entry.isSymbolicLink());
+
+const fileErrorOf = (reason: string, fileEntry: FileEntry): KanthordError =>
+	new DirectoryLayoutError(`error.directory.file.${reason}`, {
+		detail: { file: fileEntry.place },
 	});
-	if (evidence === undefined) {
-		return;
-	}
-	params.evidenceList.push(evidence);
-	checkExecutionOf(evidence, params);
-	checkVerification(evidence, params);
-	checkLink(evidence, params);
-};
 
-const readEvidenceList = (params: EvidenceParams): Evidence[] => {
-	const nameList = params.nameList.filter((name) =>
-		isRecordOf("evidence", name),
-	);
-	const idList = nameList.map((name) => name.slice(0, -3));
-	params.errorList.push(
-		...params.executionList.flatMap((execution) =>
-			missingRecordErrorListOf(execution, idList),
-		),
-	);
-	for (const name of nameList) {
-		readEvidence(name, params);
-	}
-	return params.evidenceList;
-};
-
-const readExecution = (name: string, params: OutputParams): Execution[] => {
-	const file = `output/${name}`;
-	const execution = readRecordFile({
-		definition: executionDefinition,
-		directory: params.directory,
-		file,
-		errorList: params.errorList,
-	});
-	if (execution === undefined) {
-		return [];
-	}
-	if (params.task !== undefined && execution.task_id !== params.task.id) {
-		params.errorList.push(
-			new RecordLinkError("error.execution.task_id.mismatch", {
-				detail: { file },
-			}),
-		);
-	}
-	return [execution];
-};
-
-const orderErrorListOf = (
-	execution: Execution,
-	previous: Execution | undefined,
-): KanthordError[] => {
-	const file = `output/${execution.id}.md`;
-	if (previous === undefined) {
-		return [];
-	}
-	if (previous.ended_at === undefined) {
-		return [
-			new DirectoryLayoutError("error.directory.execution.running_not_last", {
-				detail: { file: `output/${previous.id}.md` },
-			}),
-		];
-	}
-	return execution.started_at < previous.ended_at
-		? [
-				new RecordLinkError("error.execution.started_at.before_previous_end", {
-					detail: { file },
-				}),
-			]
-		: [];
-};
-
-const readExecutionList = (params: OutputParams): Execution[] => {
-	const executionList = params.nameList
-		.filter((name) => isRecordOf("execution", name))
-		.flatMap((name) => readExecution(name, params));
-	const runningList = executionList.filter(
-		(execution) => execution.ended_at === undefined,
-	);
-	if (runningList.length > 1) {
-		params.errorList.push(
-			new DirectoryLayoutError("error.directory.execution.multiple_running", {
-				detail: { file: "output", count: runningList.length },
-			}),
-		);
-	}
-	params.errorList.push(
-		...executionList.flatMap((execution, position) =>
-			orderErrorListOf(execution, executionList[position - 1]),
-		),
-	);
-	return executionList;
-};
-
-const fileEntryListOf = (params: LayoutParams): Dirent[] =>
-	entryListOf(
-		"output/file",
-		(path) => readdirSync(path, { recursive: true, withFileTypes: true }),
-		params,
-	);
-
-const placeOf = (entry: Dirent, directory: string): string =>
-	relative(directory, join(entry.parentPath, entry.name)).split(sep).join("/");
-
-const symbolicLinkErrorListOf = (params: FileParams): KanthordError[] =>
-	params.entryList
-		.filter((entry) => entry.isSymbolicLink())
-		.map(
-			(entry) =>
-				new DirectoryLayoutError("error.directory.file.symbolic_link", {
-					detail: { file: placeOf(entry, params.directory) },
-				}),
-		);
-
-const unlinkedErrorListOf = (params: FileParams): KanthordError[] => {
-	const outputDirectory = join(params.directory, "output");
-	const linkList = params.evidenceList.map((evidence) => evidence.link);
+const fileErrorListOf = (params: FileParams): KanthordError[] => {
 	const runningList = params.executionList
 		.filter((execution) => execution.ended_at === undefined)
 		.map((execution) => execution.id);
-	return params.entryList
-		.filter((entry) => entry.isFile())
-		.map((entry) => placeOf(entry, outputDirectory))
-		.filter(
-			(link) =>
-				!linkList.includes(link) &&
-				!runningList.includes(link.split("/")[1] ?? ""),
-		)
-		.map(
-			(link) =>
-				new DirectoryLayoutError("error.directory.file.unlinked", {
-					detail: { file: `output/${link}` },
-				}),
-		);
+	const linkList = params.evidenceList.map((evidence) => evidence.link);
+	const unlinkedList = params.fileEntryList.filter(
+		(fileEntry) =>
+			fileEntry.entry.isFile() &&
+			!runningList.includes(fileEntry.executionId) &&
+			!linkList.includes(fileLinkOf(fileEntry.place)),
+	);
+	return [
+		...params.fileEntryList
+			.filter((fileEntry) => fileEntry.entry.isSymbolicLink())
+			.map((fileEntry) => fileErrorOf("symbolic_link", fileEntry)),
+		...params.fileEntryList
+			.filter((fileEntry) => isOtherKind(fileEntry.entry))
+			.map((fileEntry) => fileErrorOf("not_a_file", fileEntry)),
+		...unlinkedList.map((fileEntry) => fileErrorOf("unlinked", fileEntry)),
+	];
 };
 
 const afterCompletedErrorListOf = (
@@ -518,82 +685,121 @@ const afterCompletedErrorListOf = (
 	return executionOutcomeList.slice(completedPosition + 1).map(
 		(item) =>
 			new DirectoryLayoutError("error.directory.execution.after_completed", {
-				detail: { file: `output/${item.executionId}.md` },
+				detail: { file: recordFileOf("execution", item.executionId) },
 			}),
 	);
 };
 
-const isKnownOutput = (name: string): boolean =>
-	name === "file" ||
-	isRecordOf("execution", name) ||
-	isRecordOf("evidence", name);
+const statusErrorListOf = (taskResult: TaskResult): KanthordError[] => {
+	const lastExecution = lastExecutionOf(
+		taskResult.executionOutcomeList.map((item) => item.outcome),
+	);
+	return isReachable(taskResult.status, lastExecution)
+		? []
+		: [
+				new RecordLinkError("error.task.status.unreachable", {
+					detail: {
+						file: runtimeFileOf(taskResult.taskId),
+						status: taskResult.status,
+						last_execution: lastExecution,
+					},
+				}),
+			];
+};
 
-const readOutput = (params: OutputParams): DirectoryResult => {
-	const unknownNameList = params.nameList.filter(
-		(name) => !isKnownOutput(name),
-	);
-	for (const name of unknownNameList) {
-		params.errorList.push(
-			new DirectoryLayoutError("error.directory.output.unknown_file", {
-				detail: { file: `output/${name}` },
-			}),
-		);
+const taskResultListOf = (
+	taskEntry: TaskEntry,
+	params: OutcomeParams,
+): TaskResult[] => {
+	const { task, runtime } = taskEntry;
+	if (task === undefined || runtime === undefined) {
+		return [];
 	}
-	const entryList = fileEntryListOf(params);
-	const executionList = readExecutionList(params);
-	const evidenceList = readEvidenceList({
-		directory: params.directory,
-		task: params.task,
-		nameList: params.nameList,
-		executionList,
-		evidenceList: [],
-		errorList: params.errorList,
-	});
-	const fileParams = {
-		directory: params.directory,
-		entryList,
-		executionList,
-		evidenceList,
-	};
-	params.errorList.push(
-		...symbolicLinkErrorListOf(fileParams),
-		...unlinkedErrorListOf(fileParams),
-	);
-	throwAny(params.errorList, "error.directory.record.invalid");
-	const task = params.task;
-	if (task === undefined) {
-		return { executionOutcomeList: [], outcome: undefined };
-	}
-	const executionOutcomeList = executionList.map((execution) => ({
+	const executionOutcomeList = executionListOf(
+		task.id,
+		params.executionList,
+	).map((execution) => ({
 		executionId: execution.id,
 		outcome: outcomeOf({
 			task,
 			execution,
-			evidenceList: evidenceList.filter(
+			evidenceList: params.evidenceList.filter(
 				(evidence) => evidence.execution_id === execution.id,
 			),
 		}),
 	}));
-	throwAny(
-		afterCompletedErrorListOf(executionOutcomeList),
-		"error.directory.record.invalid",
-	);
-	return {
-		executionOutcomeList,
-		outcome: executionOutcomeList.at(-1)?.outcome,
-	};
+	return [{ taskId: task.id, status: runtime.status, executionOutcomeList }];
 };
 
-export const readDirectory = (directory: string): DirectoryResult => {
-	if (!existsSync(join(directory, "input"))) {
-		throw new DirectoryLayoutError("error.directory.input.missing", {
-			detail: { file: "input" },
-		});
+const readTaskEntryList = (params: LayoutParams): TaskEntry[] => {
+	const nameList = recordNameListOf("task", params);
+	const isMissing =
+		nameList?.length === 0 || !params.rootNameList.includes("task");
+	if (isMissing) {
+		params.errorList.push(
+			new DirectoryLayoutError("error.directory.task.missing", {
+				detail: { file: "task" },
+			}),
+		);
 	}
-	const errorList: KanthordError[] = [];
-	const task = readTask(directory, errorList);
-	const nameList = nameListOf("output", { directory, errorList }).filter(
-		(name) => !name.startsWith("."),
+	const taskEntryList = (nameList ?? []).map((name) =>
+		readTaskEntry(name, params),
 	);
-	return readOutput({ directory, task, nameList, errorList });
+	params.errorList.push(...taskEntryList.flatMap(emptySectionErrorListOf));
+	return taskEntryList;
+};
+
+export const readDirectory = (root: string): DirectoryResult => {
+	const errorList: KanthordError[] = [];
+	const params = { root, rootNameList: readRootNameList(root), errorList };
+	const taskEntryList = readTaskEntryList(params);
+	const taskIdList = taskEntryList.map((taskEntry) => taskEntry.id);
+	const executionDirectoryList = (
+		recordNameListOf("execution", params) ?? []
+	).flatMap((name) => recordDirectoryListOf("execution", name, params));
+	const executionList = executionDirectoryList.flatMap((directory) =>
+		readExecution(directory, { ...params, taskIdList }),
+	);
+	const fileEntryList = executionDirectoryList.flatMap((directory) =>
+		fileEntryListOf(directory, params),
+	);
+	const evidenceIdList = recordNameListOf("evidence", params) ?? [];
+	const evidenceList: Evidence[] = [];
+	const evidenceParams = {
+		...params,
+		taskList: taskEntryList.flatMap((taskEntry) => taskEntry.task ?? []),
+		executionList,
+		evidenceList,
+		fileEntryList,
+	};
+	errorList.push(
+		...taskIdList.flatMap((taskId) =>
+			taskOrderErrorListOf(taskId, executionList),
+		),
+		...executionList.flatMap((execution) =>
+			missingRecordErrorListOf(execution, evidenceIdList),
+		),
+	);
+	const evidenceDirectoryList = evidenceIdList.flatMap((name) =>
+		recordDirectoryListOf("evidence", name, params),
+	);
+	for (const directory of evidenceDirectoryList) {
+		readEvidence(directory, evidenceParams);
+	}
+	const outcomeParams = { taskEntryList, executionList, evidenceList };
+	errorList.push(
+		...fileErrorListOf({ fileEntryList, executionList, evidenceList }),
+	);
+	throwAny(errorList, invalidCode);
+	const taskResultList = taskEntryList.flatMap((taskEntry) =>
+		taskResultListOf(taskEntry, outcomeParams),
+	);
+	throwAny(
+		taskResultList.flatMap((taskResult) => [
+			...afterCompletedErrorListOf(taskResult.executionOutcomeList),
+			...statusErrorListOf(taskResult),
+		]),
+		invalidCode,
+	);
+	return { taskResultList };
 };

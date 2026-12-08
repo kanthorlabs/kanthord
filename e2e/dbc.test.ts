@@ -164,7 +164,7 @@ test("happy case: runs the example probe file, and every clause holds", async ()
 	assert.match(result.output, /- broken stated: 0\n- broken implied: 0\n/);
 	assert.match(
 		result.output,
-		/## 1\. held, stated invariant of readDirectory\n\nClause: At most one execution runs at a time\./,
+		/## 1\. held, stated invariant of readDirectory\n\nClause: At most one execution of a task runs at a time\./,
 	);
 	assert.match(
 		result.output,
@@ -184,7 +184,7 @@ test("happy case: runs the example probe file, and every clause holds", async ()
 	);
 	assert.doesNotMatch(
 		result.output,
-		/- docs\/slices\/1-file-based-contract\.md:\d+: At most one execution runs at a time/,
+		/- docs\/slices\/1-file-based-contract\.md:\d+: At most one execution of a task runs at a time/,
 	);
 });
 
@@ -199,7 +199,7 @@ test("edge case: reports a clause that an accepted input, a refused input, a cra
 	assert.match(result.output, /- held stated: 2\n- held implied: 1\n/);
 	assert.match(
 		result.output,
-		/- docs\/slices\/1-file-based-contract\.md:\d+: At most one execution runs at a time/,
+		/- docs\/slices\/1-file-based-contract\.md:\d+: At most one execution of a task runs at a time/,
 	);
 	assert.match(
 		result.output,

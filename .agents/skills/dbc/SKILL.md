@@ -21,7 +21,7 @@ The skill changes no tracked file. Everything that it writes is under `.dev/`:
 
 ## Terms
 
-- **Operation.** Anything that a caller runs or a schema accepts: an exported function, a schema, a command. A step that two parties take together is an operation too, for example "the client writes `output/` while a reader reads it".
+- **Operation.** Anything that a caller runs or a schema accepts: an exported function, a schema, a command. A step that two parties take together is an operation too, for example "the worker writes a record directory while a reader reads the root".
 - **Clause.** One sentence about an operation that a run can decide. Its kind is one of three:
   - **Precondition:** what must be true before the operation runs. The operation refuses the rest.
   - **Postcondition:** what must be true after the operation ran.
@@ -67,7 +67,7 @@ Write the list first. A list for slice 1 has about twelve operations. Take all f
 - Every exported function.
 - Every schema.
 - Every command.
-- Every step that two parties take on the same files, or that needs two writes. For example: "the client adds an evidence to an execution that runs, while a reader reads the directory". A contract between two programs always has at least one.
+- Every step that two parties take on the same files, or that needs two writes. For example: "the worker adds an evidence to an execution that runs, while a reader reads the root". A contract between two programs always has at least one.
 
 Use one name for one operation in every clause. The report groups by that name.
 
@@ -116,7 +116,7 @@ A clause has at least two probes:
 | `order` | Count and order | For "at most one", "last" and "in the order": two of them, the special one not at the end, two that overlap in time, the list in reverse. |
 | `moment` | The moment in between | For a change of two files: the state after the first write, in each order. The temporary file of an atomic replace. |
 | `example` | Document against example against code | Each sentence about the layout, against each example directory as it is. |
-| `machine` | The machine | Go down every level of the layout: the task directory, `input`, `output`, `output/file`, a record file, a linked file. At each level: a file where a directory is expected, and a symbolic link in its place. An unknown option. A command in a directory that already holds other files. |
+| `machine` | The machine | Go down every level of the layout: the root, a table directory, a record directory, a record file, the runtime file, `file/` of an execution, a linked file. At each level: a file where a directory is expected, and a symbolic link in its place. An unknown option. A command in a directory that already holds other files. |
 | `limit` | Limits | For each number column: zero, a negative number, the maximum plus one, a huge number. For each text column: a text that the real world gives and the format cannot hold, for example the output of a command with a line that Markdown reads as a heading, and the output of a command that prints nothing. A value that the schema cannot hold, for example the exit code of a process that a signal killed. |
 | `key` | Hostile keys | `__proto__`, `constructor`, in each map that a file fills. Look at the result: is the key refused, or is it gone without an error? |
 | `unlisted` | What nothing lists | A file, a symbolic link or a record that sits in a directory and that no record names. |
@@ -160,9 +160,9 @@ The helpers of `script/probe.ts`:
 
 | Helper | What it does |
 | ------ | ------------ |
-| `copyOf(directory)` | Copies a directory, for example an example task directory, to a temporary place and returns the path. The copy goes away when the script ends. |
+| `copyOf(directory)` | Copies a directory, for example an example root, to a temporary place and returns the path. The copy goes away when the script ends. |
 | `emptyDirectory()` | Returns a new temporary directory. |
-| `fileListOf(directory, prefix)` | The files of a directory whose name starts with the prefix, in order. |
+| `fileListOf(directory, prefix)` | The files and the directories of a directory whose name starts with the prefix, in order. For example the record directories of a table directory. |
 | `fileOf(directory, prefix)` | The first of them. |
 | `replaceIn(file, { from, to })` | Replaces a text in a file. The probe is `invalid` when the file does not hold the text. |
 | `runCommand(file, argumentList)` | Runs `node <file>` with the arguments, as a user does. |

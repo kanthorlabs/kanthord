@@ -1,104 +1,173 @@
-import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import {
+	lstatSync,
+	mkdirSync,
+	readdirSync,
+	renameSync,
+	type Stats,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { errorListOf } from "./error.ts";
+import { toLine } from "./text.ts";
 import { readDirectory } from "./v1/directory.ts";
 import { DirectoryLayoutError } from "./v1/error.ts";
 import { newId } from "./v1/id.ts";
-import { writeDraft } from "./v1/record.ts";
+import { recordFile, runtimeFile } from "./v1/layout.ts";
+import type { Outcome } from "./v1/outcome.ts";
+import { writeRecord } from "./v1/record.ts";
+import { writeRuntime } from "./v1/runtime.ts";
 import { TaskStatus, taskDefinition } from "./v1/task.ts";
 
-const Directory = z
+const Root = z
 	.string()
 	.min(1)
 	.refine((text) => !text.startsWith("-"));
 
 const Argument = z.union([
-	z.tuple([z.literal("validate"), Directory]),
-	z.tuple([z.literal("new"), z.literal("task"), Directory]),
+	z.tuple([z.literal("validate"), Root]),
+	z.tuple([z.literal("new"), z.literal("task"), Root]),
 ]);
 
 type Argument = z.infer<typeof Argument>;
 
+interface SystemError {
+	code: string;
+}
+
+interface Draft {
+	id: string;
+	record: string;
+	runtime: string;
+}
+
+const taskTable = "task";
+const existingNameReason = "EEXIST";
+
 const usage = [
 	"Usage:",
-	"  validate <directory>   Check a task directory against the contract.",
-	"  new task <directory>   Write a new task record into <directory>/input.",
+	"  validate <root>   Check a root against the contract.",
+	"  new task <root>   Add a new task to <root>/task.",
 ].join("\n");
 
 const nameOfStatus = (status: TaskStatus): string =>
 	Object.entries(TaskStatus).find(([, value]) => value === status)?.[0] ?? "";
 
+const nameOfOutcome = (outcome: Outcome | undefined): string =>
+	outcome === undefined ? "running" : nameOfStatus(outcome);
+
 const report = (error: unknown): number => {
 	for (const item of errorListOf(error)) {
 		const { file, ...detail } = item.detail;
-		const place = file === undefined ? "" : `${file}: `;
+		const place = file === undefined ? "" : `${toLine(String(file))}: `;
 		const note =
-			Object.keys(detail).length === 0 ? "" : ` ${JSON.stringify(detail)}`;
+			Object.keys(detail).length === 0
+				? ""
+				: ` ${toLine(JSON.stringify(detail))}`;
 		console.error(`${place}${item.code}${note}`);
 	}
 	return 1;
 };
 
-const validate = (directory: string): number => {
-	const result = readDirectory(directory);
-	console.log("The task directory follows the contract.");
-	for (const execution of result.executionOutcomeList) {
-		console.log(
-			`${execution.executionId}: ${execution.outcome === undefined ? "running" : nameOfStatus(execution.outcome)}`,
-		);
-	}
-	if (result.outcome !== undefined) {
-		console.log(`Outcome: ${nameOfStatus(result.outcome)}`);
-	}
+const validate = (root: string): number => {
+	const result = readDirectory(root);
+	const lineList = result.taskResultList.flatMap((taskResult) => [
+		`${taskResult.taskId}: ${nameOfStatus(taskResult.status)}`,
+		...taskResult.executionOutcomeList.map(
+			(execution) =>
+				`${execution.executionId}: ${nameOfOutcome(execution.outcome)}`,
+		),
+	]);
+	console.log(["The root follows the contract.", ...lineList].join("\n"));
 	return 0;
 };
 
-const isDirectory = (path: string): boolean => {
+const isSystemError = (error: unknown): error is SystemError =>
+	error instanceof Error && "code" in error && typeof error.code === "string";
+
+const reasonOf = (error: unknown): string =>
+	isSystemError(error) ? error.code : "";
+
+const statOf = (path: string): Stats | undefined => {
 	try {
-		return statSync(path).isDirectory();
+		return lstatSync(path, { throwIfNoEntry: false });
 	} catch {
-		return false;
+		return undefined;
 	}
 };
 
-const refusalCodeOf = (inputDirectory: string): string => {
-	if (!isDirectory(inputDirectory)) {
-		return "error.directory.input.not_a_directory";
+const refusalCodeOf = (stat: Stats | undefined): string | undefined => {
+	if (stat === undefined) {
+		return "error.directory.task.not_created";
 	}
-	return readdirSync(inputDirectory).some((name) => name.startsWith("task_"))
-		? "error.directory.task.already_exists"
-		: "error.directory.input.already_exists";
+	if (stat.isSymbolicLink()) {
+		return "error.directory.task.symbolic_link";
+	}
+	return stat.isDirectory()
+		? undefined
+		: "error.directory.task.not_a_directory";
 };
 
-const createInput = (directory: string): string => {
-	const inputDirectory = join(directory, "input");
+const makeTable = (tableDirectory: string): unknown => {
 	try {
-		mkdirSync(directory, { recursive: true });
-		mkdirSync(inputDirectory);
-		return inputDirectory;
+		mkdirSync(tableDirectory, { recursive: true });
+		return undefined;
 	} catch (cause) {
-		throw new DirectoryLayoutError(refusalCodeOf(inputDirectory), {
+		return cause;
+	}
+};
+
+const createTable = (root: string): string => {
+	const tableDirectory = join(root, taskTable);
+	const cause = makeTable(tableDirectory);
+	const code = refusalCodeOf(statOf(tableDirectory));
+	if (code !== undefined) {
+		throw new DirectoryLayoutError(code, {
 			cause,
-			detail: { file: "input" },
+			detail: { file: taskTable, reason: reasonOf(cause) },
 		});
 	}
+	if (!readdirSync(root).includes(taskTable)) {
+		throw new DirectoryLayoutError("error.directory.task.not_created", {
+			detail: { file: taskTable, reason: existingNameReason },
+		});
+	}
+	return tableDirectory;
 };
 
-const newTask = (directory: string): number => {
-	const inputDirectory = createInput(directory);
+const writeTask = (tableDirectory: string, draft: Draft): string => {
+	const draftDirectory = join(tableDirectory, `.${draft.id}`);
+	const recordDirectory = join(tableDirectory, draft.id);
+	mkdirSync(draftDirectory);
+	writeFileSync(join(draftDirectory, recordFile), draft.record);
+	writeFileSync(join(draftDirectory, runtimeFile), draft.runtime);
+	renameSync(draftDirectory, recordDirectory);
+	return join(recordDirectory, recordFile);
+};
+
+const newTask = (root: string): number => {
+	const tableDirectory = createTable(root);
 	const id = newId("task");
-	writeFileSync(
-		join(inputDirectory, `${id}.md`),
-		writeDraft(taskDefinition, {
+	const draft = {
+		id,
+		record: writeRecord(taskDefinition, {
 			id,
 			name: "New task",
-			status: TaskStatus.pending,
 			verification: [],
+			requirement: null,
+			criterion: null,
 		}),
-	);
-	console.log(join(inputDirectory, `${id}.md`));
-	return 0;
+		runtime: writeRuntime({ status: TaskStatus.pending }),
+	};
+	try {
+		console.log(writeTask(tableDirectory, draft));
+		return 0;
+	} catch (cause) {
+		throw new DirectoryLayoutError("error.directory.record.not_created", {
+			cause,
+			detail: { file: `${taskTable}/${id}`, reason: reasonOf(cause) },
+		});
+	}
 };
 
 const run = (argument: Argument): number => {

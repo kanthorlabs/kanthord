@@ -31,6 +31,8 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | externals | The outside objects of a task that are optional or used at run time, for example a Jira link. | links |
 | status | The state of a task: `pending`, `available`, `executing`, `blocked`, `paused`, `completed`, `discarded`. | state |
 | terminal status | A status that no move leaves: `completed` and `discarded`. | final status, end state |
+| move | One change of the status of a task, from one status to another. The table of moves says which ones exist and who makes each one. | transition |
+| giver | Whoever gives a task to the system and decides on it: a human, or a program that acts for one. The giver writes the task and makes the moves that a worker does not make. | owner, author |
 | execution | One attempt of one worker at one task. A task can have several. | run, attempt, job |
 | evidence | One piece of proof that an execution produces: a link, a large text, or both. A verification evidence also holds the result of one command. | artifact, log |
 | outcome | What an ended execution means for its task: `completed` when it has no error and every command passed, `blocked` otherwise. | result |
@@ -44,8 +46,10 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | Term | Meaning | Do not say |
 | ---- | ------- | ---------- |
 | record | One row of a table. | row, entry, document |
-| record file | One Markdown file that holds one record: the frontmatter holds the columns, and a section holds a long text column. | |
-| task directory | The directory that holds the record files of one task: `input/` from the giver, `output/` from the client. | workspace |
+| root | The directory that holds a file-based copy of the tables: one directory for each table. A root for one run holds one task, and a full export holds many. | workspace |
+| record directory | The directory of one record, under the directory of its table. Its name is the id of the record. | |
+| record file | `record.md` in a record directory. One Markdown file that holds the columns of one record: the frontmatter holds the columns, and a section holds a long text column. | |
+| runtime file | `runtime.json` in the record directory of a task. It holds the runtime columns of the task, the status first. | state file |
 | error | An instance of the `Error` class, or of a class that extends it. | fault, failure |
 | error code | The message of an error, in the scoped form `error.<scope>.<name>.<reason>`. A client uses it as the key of its translation. | error message |
 | id | The identity of a record, in the form `<entity>_<ulid>`. | key, uuid |
