@@ -103,16 +103,41 @@ const isDirectory = (name: string, params: LayoutParams): boolean => {
 	return kind === "directory";
 };
 
-const nameListOf = (name: string, params: LayoutParams): string[] =>
-	isDirectory(name, params)
-		? readdirSync(join(params.directory, name)).sort()
-		: [];
-
 const isSystemError = (error: unknown): error is SystemError =>
 	error instanceof Error &&
 	"syscall" in error &&
 	"code" in error &&
 	typeof error.code === "string";
+
+const entryListOf = <Entry>(
+	name: string,
+	read: (path: string) => Entry[],
+	params: LayoutParams,
+): Entry[] => {
+	if (!isDirectory(name, params)) {
+		return [];
+	}
+	try {
+		return read(join(params.directory, name));
+	} catch (cause) {
+		params.errorList.push(
+			new DirectoryLayoutError(
+				`error.directory.${name.slice(name.lastIndexOf("/") + 1)}.unreadable`,
+				{
+					cause,
+					detail: {
+						file: name,
+						reason: isSystemError(cause) ? cause.code : "",
+					},
+				},
+			),
+		);
+		return [];
+	}
+};
+
+const nameListOf = (name: string, params: LayoutParams): string[] =>
+	entryListOf(name, (path) => readdirSync(path).sort(), params);
 
 const isRecordOf = (entity: string, name: string): boolean =>
 	name.startsWith(`${entity}_`) && name.endsWith(".md");
@@ -432,24 +457,23 @@ const readExecutionList = (params: OutputParams): Execution[] => {
 };
 
 const fileErrorListOf = (params: LayoutParams): KanthordError[] =>
-	isDirectory("output/file", params)
-		? readdirSync(join(params.directory, "output", "file"), {
-				recursive: true,
-				withFileTypes: true,
-			})
-				.filter((entry) => entry.isSymbolicLink())
-				.map(
-					(entry) =>
-						new DirectoryLayoutError("error.directory.file.symbolic_link", {
-							detail: {
-								file: relative(
-									params.directory,
-									join(entry.parentPath, entry.name),
-								),
-							},
-						}),
-				)
-		: [];
+	entryListOf(
+		"output/file",
+		(path) => readdirSync(path, { recursive: true, withFileTypes: true }),
+		params,
+	)
+		.filter((entry) => entry.isSymbolicLink())
+		.map(
+			(entry) =>
+				new DirectoryLayoutError("error.directory.file.symbolic_link", {
+					detail: {
+						file: relative(
+							params.directory,
+							join(entry.parentPath, entry.name),
+						),
+					},
+				}),
+		);
 
 const isKnownOutput = (name: string): boolean =>
 	name === "file" ||

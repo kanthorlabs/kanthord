@@ -465,6 +465,11 @@ describe("validate a task", { concurrency: true }, () => {
 				reason: /input\/task_.*: error\.task\.name\.control_character/,
 			},
 			{
+				name: "a name with a C1 control character",
+				change: editTask("name: Add a health endpoint", 'name: "a\\x9bb"'),
+				reason: /input\/task_.*: error\.task\.name\.control_character/,
+			},
+			{
 				name: "a command with a space at the end",
 				change: editTask("  - pnpm run check", "  - 'pnpm run check '"),
 				reason:
@@ -478,6 +483,14 @@ describe("validate a task", { concurrency: true }, () => {
 				),
 				reason:
 					/input\/task_.*: error\.task\.externals\.credential_in_url \{"path":"externals.github.issue"\}/,
+			},
+			{
+				name: "an external with a password after an empty host",
+				change: editTask(
+					"https://github.com/kanthorlabs/example/issues/12",
+					"https:///user:secret@jira.example.com/browse/K-1",
+				),
+				reason: /input\/task_.*: error\.task\.externals\.not_web_url/,
 			},
 			{
 				name: "an external with a space before it",
@@ -567,6 +580,9 @@ describe("validate a task", { concurrency: true }, () => {
 				"ssh://-oProxyCommand=id/example.git#main",
 				"git@-oProxyCommand=id:example.git#main",
 				"https://-oproxy.example/kanthorlabs/example.git#main",
+				"https://GitHub.com/kanthorlabs/example.git#main",
+				"https://github.com:443/kanthorlabs/example.git#main",
+				"ssh://git@github.com:/kanthorlabs/example.git#main",
 			],
 			malformed_path: [
 				"https://github.com/#main",
@@ -1094,6 +1110,14 @@ describe("validate an execution", { concurrency: true }, () => {
 					to: "https://user:secret@example.com/session.jsonl",
 				}),
 				reason: /output\/evidence_.*: error\.evidence\.link\.credential_in_url/,
+			},
+			{
+				name: "a link with a password after an empty host",
+				change: editEvidence(2, {
+					from: sessionLink,
+					to: "https:///user:secret@example.com/session.jsonl",
+				}),
+				reason: linkReason,
 			},
 			{
 				name: "a link with a slash at the end",

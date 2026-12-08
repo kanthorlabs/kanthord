@@ -122,6 +122,7 @@ const checkUrl = (url: URL, address: string): void => {
 		fail("query_in_address");
 	}
 	const isHostRefused =
+		authority.slice(authority.lastIndexOf("@") + 1) !== url.host ||
 		url.hostname.startsWith("-") ||
 		(isFile ? url.hostname !== "" : url.hostname === "");
 	if (isHostRefused) {

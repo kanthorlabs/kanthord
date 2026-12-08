@@ -30,7 +30,7 @@ test("happy case: the reader returns the row that the writer wrote", () => {
 	assert.deepEqual(readRecord(taskDefinition, text), task);
 });
 
-test("edge case: the writer refuses a row that breaks the schema or holds a level 2 heading in a section", () => {
+test("edge case: the writer refuses a row that breaks the schema, holds the key __proto__ in a map, or holds a level 2 heading in a section", () => {
 	assert.deepEqual(
 		codeListOf(() => writeRecord(taskDefinition, { ...task, name: "a\nb" })),
 		["error.task.name.not_single_line"],
@@ -44,6 +44,15 @@ test("edge case: the writer refuses a row that breaks the schema or holds a leve
 			writeRecord(taskDefinition, { ...task, requirement: "## Heading" }),
 		),
 		["error.task.requirement.heading_in_text"],
+	);
+	assert.deepEqual(
+		codeListOf(() =>
+			writeRecord(taskDefinition, {
+				...task,
+				label: JSON.parse('{"__proto__":"x"}'),
+			}),
+		),
+		["error.task.label.malformed_key"],
 	);
 });
 

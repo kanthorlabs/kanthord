@@ -391,7 +391,10 @@ export const writeRecord = <Row extends Record<string, unknown>>(
 ): string => {
 	const scope = `error.${definition.entity}`;
 	throwAny(
-		errorListOfRow(definition, { candidate: row, missingList: [] }),
+		[
+			...errorListOfKey(definition.entity, row),
+			...errorListOfRow(definition, { candidate: row, missingList: [] }),
+		],
 		`${scope}.record.invalid`,
 	);
 	const sectionByColumn = Object.fromEntries(

@@ -36,10 +36,16 @@ export const isWebUrl = (text: string): boolean =>
 	!hasWhitespace(text) &&
 	!hasControlCharacter(text) &&
 	!text.includes("\\") &&
+	authorityOf(text) !== "" &&
 	URL.canParse(text);
 
+const hasParsedCredential = (text: string): boolean => {
+	const url = URL.parse(text);
+	return url !== null && (url.username !== "" || url.password !== "");
+};
+
 export const hasCredential = (text: string): boolean =>
-	authorityOf(text).includes("@");
+	authorityOf(text).includes("@") || hasParsedCredential(text);
 
 const webUrlReasonOf: ReasonOf = (text) => {
 	if (!isWebUrl(text)) {
