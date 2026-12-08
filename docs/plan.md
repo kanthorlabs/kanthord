@@ -85,6 +85,10 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 - **P5. Paths.** `/api/v<n>/…` for the control plane and `/mcp/v<n>` for MCP.
 - **P6. Tooling defaults.** TypeScript run by Node directly, `node:test`.
 - **P7. Command line details.** Each slice adds the commands for the API it adds. The evaluation steps run the same commands. Every command has a machine-readable output form and stable exit codes, because harnesses consume it. The token issue command stays with the server, because it needs the signing secret.
+- **P8. Evaluation and dogfooding.** Both run the same worker, and both write the same measurement. An evaluation runs a fixed set of scenarios with no orchestrator, so that two evaluations can be compared. Dogfooding is the use of KanthorD to build KanthorD: an orchestrator gives the work of a later slice to workers as tasks. An execution of dogfooding that goes wrong becomes a scenario of the evaluation.
+- **P9. Orchestrator.** A harness session that plans work with the human, gives it to workers as tasks, watches each execution and collects each outcome. It works through a skill, and the skill runs commands only: the commands of the file-based client first, the command line of `apps/cli/` later.
+- **P10. Message.** An orchestrator sends a message to an execution that runs, to change its direction. The worker passes it to its agent, and the agent takes it after its current tool call. An evaluation takes no message, because an evaluation that someone steered cannot be compared.
+- **P11. Measurement.** Code computes one measurement for each execution, from the records and the session file: the result, the cost, the effort and the messages that it needed. No agent writes a number.
 
 ## Repository layout
 
@@ -97,8 +101,9 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 | `apps/cli/` | Command line. |
 | `apps/web/` | Webapp. |
 | `e2e/` | E2E tests and the fakes of external platforms. |
-| `evals/` | Evaluation step files and runner. |
-| `.dev/` | Local work, ignored by git. Evaluation results go to `.dev/evals/<run>/`. |
+| `evals/` | The scenarios of the evaluation and its runner. |
+| `.agents/skills/` | The skills of a harness. The skill `orchestrate` is the one of dogfooding. |
+| `.dev/` | Local work, ignored by git. Evaluation results go to `.dev/evals/<run>/`. The records of dogfooding go to `.dev/dogfood/`. |
 
 ## Slices
 
@@ -110,13 +115,16 @@ Each slice is one layer on top of a verified base (`AGENTS.md` rule 10) and one 
 | 1 | File-based contract | zod schemas and a directory layout for what the server gives a client (task, resources) and what the client returns (outcome, evidence, handoff). The human approves them. A test validates sample directories against the schemas. |
 | 2 | Agent | E2E in a container with a fake model provider: the agent runs from its command and completes a prompt, and the secret guard refuses to read a file that holds a secret. This slice is cut into several layers when it starts. |
 | 3 | Worker and client, file-based | E2E in a container with a fake model provider and real Git: a task directory goes in, a coder worker completes it, and outcome and evidence files come out. |
-| 4 | Evaluation | Not an E2E test. The same scenario runs with a real model provider and a real hosted Git remote. Results are in `.dev/evals/<run>/`. |
-| 5 | Server: task round trip | E2E: with a person's token from the token issue command, the command line creates a task and shows it. The server runs in a Podman container. |
-| 6 | Server: lease | E2E: with a client token, the command line registers a worker, takes the next task, renews the lease and submits an outcome. A second client is refused on the same task. |
-| 7 | Server tools | E2E: with a client token, calls to the MCP endpoint read the held task, add evidence and submit the outcome. |
-| 8 | Client, API-based | E2E: the command line creates a task, a worker in the client container takes it from the server and completes it, and the command line shows the outcome and evidence. |
-| 9 | Webapp viewer | A human reads tasks, outcomes and evidence in the browser. |
+| 4 | Evaluation | Not an E2E test. A set of scenarios runs with a real model provider and a real hosted Git remote, with no orchestrator. Code writes a measurement for each execution, and a report compares two evaluations. Results are in `.dev/evals/<run>/`. Plan: `docs/slices/4-evaluation.md`. |
+| 5 | Dogfooding | E2E with a fake model provider: the scripts of the skill `orchestrate` give a task to a file-based worker, send a message to its execution, and collect its outcome and its measurement. Then, not an E2E test: a worker makes the change of one pull request of this repository. Plan: `docs/slices/5-dogfooding.md`. |
+| 6 | Server: task round trip | E2E: with a person's token from the token issue command, the command line creates a task and shows it. The server runs in a Podman container. |
+| 7 | Server: lease | E2E: with a client token, the command line registers a worker, takes the next task, renews the lease and submits an outcome. A second client is refused on the same task. |
+| 8 | Server tools | E2E: with a client token, calls to the MCP endpoint read the held task, add evidence and submit the outcome. |
+| 9 | Client, API-based | E2E: the command line creates a task, a worker in the client container takes it from the server and completes it, and the command line shows the outcome and evidence. |
+| 10 | Webapp viewer | A human reads tasks, outcomes and evidence in the browser. |
 
 Milestone 1 is slice 4, the first passing evaluation.
+
+Milestone 2 is slice 5, the first pull request of this repository whose change a worker made. From slice 6 on, each slice is built through the skill of slice 5, and its pull request reports the measurements of its executions. A slice never waits for a worker: the orchestrator takes back a task that a worker does not complete.
 
 Later, in an order to be ruled: examine worker and handoff design, the classes of server tools that ruling 50 asks for, native client with sandbox, Cloudflare deployment.
