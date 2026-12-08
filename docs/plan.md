@@ -79,7 +79,7 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 
 ## Proposed, not yet ruled
 
-- **P2. Lease expiry.** A lease that expires returns the task to the queue. Ruling 51 rules the heartbeat that renews it.
+- **P2. Lease expiry.** The heartbeat of ruling 51 renews the lease. A lease that expires returns the task to the queue.
 - **P4. Roles.** `admin`, `member` (a human) and `client` (a client or another harness).
 - **P5. Paths.** `/api/v<n>/…` for the control plane and `/mcp/v<n>` for MCP.
 - **P6. Tooling defaults.** TypeScript run by Node directly, `node:test`.
