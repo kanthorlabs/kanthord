@@ -336,6 +336,9 @@ export const readRecord = <Row>(
 	file: string,
 ): Row => {
 	const scope = `error.${definition.entity}`;
+	if (typeof file !== "string") {
+		throw new RecordFormatError(`${scope}.file.invalid_type`);
+	}
 	const text = sanitizeFile(file);
 	const fileReason = fileReasonOf(text);
 	if (fileReason !== undefined) {

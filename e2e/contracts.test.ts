@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import {
 	cpSync,
 	mkdirSync,
@@ -596,6 +596,25 @@ describe("validate a task", { concurrency: true }, () => {
 				reason: /^task: error\.directory\.task\.symbolic_link\n$/,
 			},
 			{
+				name: "a task table whose name is in another case",
+				change: (directory) => {
+					renameSync(join(directory, "task"), join(directory, "task.tmp"));
+					renameSync(join(directory, "task.tmp"), join(directory, "TASK"));
+				},
+				reason: /^task: error\.directory\.task\.missing\n$/,
+			},
+			{
+				name: "a name in the task table that holds a line feed",
+				change: (directory) => {
+					writeFileSync(
+						join(directory, "task", "note\ntask_x: available"),
+						"text",
+					);
+				},
+				reason:
+					/^task\/note\\u000atask_x: available: error\.directory\.task\.unknown_name\n$/,
+			},
+			{
 				name: "a file in the task table",
 				change: (directory) => {
 					writeFileSync(join(directory, "task", "note.txt"), "text");
@@ -1159,6 +1178,23 @@ describe("new task", { concurrency: true }, () => {
 			);
 		});
 	});
+
+	test("edge case: refuses a root that holds the task table under another case, or writes a task that validate finds", async () => {
+		await withDirectory(async (directory) => {
+			mkdirSync(join(directory, "TASK"));
+			const created = await contract(["new", "task", directory]);
+			if (created.status !== 0) {
+				refuse(
+					created,
+					/^task: error\.directory\.task\.not_created \{"reason":"EEXIST"\}\n$/,
+				);
+				assert.deepEqual(readdirSync(join(directory, "TASK")), []);
+				return;
+			}
+			fillSection(directory, pathOf(directory, "task"));
+			accept(await contract(["validate", directory]));
+		});
+	});
 });
 
 const running: Change = listOf(
@@ -1355,6 +1391,37 @@ describe("validate an execution", { concurrency: true }, () => {
 					),
 				},
 			]),
+			{
+				name: "an execution table whose name is in another case",
+				change: (directory) => {
+					renameSync(
+						join(directory, "execution"),
+						join(directory, "execution.tmp"),
+					);
+					renameSync(
+						join(directory, "execution.tmp"),
+						join(directory, "Execution"),
+					);
+				},
+				reason:
+					/evidence\/evidence_\w+\/record\.md: error\.evidence\.execution_id\.unknown/,
+			},
+			{
+				name: "a named pipe under the file directory",
+				change: (directory) => {
+					execFileSync("mkfifo", [join(fileDirectoryOf(directory), "pipe")]);
+				},
+				reason:
+					/^execution\/execution_\w+\/file\/pipe: error\.directory\.file\.not_a_file\n$/,
+			},
+			{
+				name: "a file of an ended execution whose name holds a line feed and that no evidence links",
+				change: (directory) => {
+					writeFileSync(join(fileDirectoryOf(directory), "a\nb.log"), "text");
+				},
+				reason:
+					/^execution\/execution_\w+\/file\/a\\u000ab\.log: error\.directory\.file\.unlinked\n$/,
+			},
 			{
 				name: "a file directory that is a file",
 				change: (directory) => {
@@ -1602,6 +1669,36 @@ describe("validate an execution", { concurrency: true }, () => {
 					from: sessionLink,
 					to: `execution/${completedExecutionId}/file/missing.jsonl`,
 				}),
+				reason:
+					/evidence\/evidence_\w+\/record\.md: error\.evidence\.link\.missing_file/,
+			},
+			{
+				name: "a link of a running execution that differs from the name of its file in the case of a letter",
+				change: [
+					running,
+					editEvidence(2, {
+						from: sessionLink,
+						to: `execution/${completedExecutionId}/file/SESSION.jsonl`,
+					}),
+				],
+				reason:
+					/evidence\/evidence_\w+\/record\.md: error\.evidence\.link\.missing_file/,
+			},
+			{
+				name: "a link of a running execution that differs from the name of its file in the Unicode form of a letter",
+				change: [
+					running,
+					(directory) => {
+						renameSync(
+							sessionFileOf(directory),
+							join(fileDirectoryOf(directory), "caf\u00e9.jsonl"),
+						);
+					},
+					editEvidence(2, {
+						from: sessionLink,
+						to: `execution/${completedExecutionId}/file/cafe\u0301.jsonl`,
+					}),
+				],
 				reason:
 					/evidence\/evidence_\w+\/record\.md: error\.evidence\.link\.missing_file/,
 			},

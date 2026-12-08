@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { errorListOf } from "../error.ts";
 import { StatusMoveError } from "./error.ts";
+import * as statusModule from "./status.ts";
 import {
 	isReachable,
 	LastExecution,
+	lastExecutionOf,
 	type MoveParams,
 	Mover,
 	moveStatus,
@@ -257,6 +260,32 @@ test("edge case: refuses every move out of a terminal status, and after a comple
 		"executing to paused by giver",
 		"paused to completed by worker",
 	]);
+});
+
+test("edge case: the module exports no list that a caller can change, and its two helpers check what a caller gives them", () => {
+	assert.deepEqual(Object.values(statusModule).filter(Array.isArray), []);
+	assert.deepEqual(
+		[
+			isReachable(TaskStatus.available, LastExecution.none),
+			isReachable(9 as TaskStatus, LastExecution.none),
+			isReachable(TaskStatus.available, "ended" as LastExecution),
+			isReachable(TaskStatus.available, "constructor" as LastExecution),
+		],
+		[true, false, false, false],
+	);
+	assert.deepEqual(
+		[
+			lastExecutionOf([]),
+			lastExecutionOf([TaskStatus.blocked, undefined]),
+			lastExecutionOf([TaskStatus.blocked, TaskStatus.completed]),
+			lastExecutionOf([TaskStatus.blocked, TaskStatus.blocked]),
+		],
+		["none", "running", "completed", "blocked"],
+	);
+	assert.throws(
+		() => lastExecutionOf([TaskStatus.available as typeof TaskStatus.blocked]),
+		(error) => errorListOf(error)[0]?.code === "error.task.outcome.invalid",
+	);
 });
 
 test("edge case: a walk from pending reaches each pair that validate accepts and no other, and starts no execution after a completed one", () => {

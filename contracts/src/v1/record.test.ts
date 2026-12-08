@@ -5,6 +5,7 @@ import { RecordFormatError, RecordValueError } from "./error.ts";
 import { Evidence, evidenceDefinition } from "./evidence.ts";
 import { Execution } from "./execution.ts";
 import { readRecord, writeDraft, writeRecord } from "./record.ts";
+import { readRuntime } from "./runtime.ts";
 import { Task, taskDefinition } from "./task.ts";
 
 const task = {
@@ -202,6 +203,19 @@ test("edge case: the writer and the reader keep a heading inside a mixed fence",
 	const requirement = "~~~\n```\n## Not a section\n~~~";
 	const text = writeRecord(taskDefinition, { ...task, requirement });
 	assert.equal(readRecord(taskDefinition, text).requirement, requirement);
+});
+
+test("edge case: the reader of a record file and the reader of a runtime file refuse a file that is no text", () => {
+	for (const file of [undefined, null, 1, ["x"]]) {
+		assert.deepEqual(
+			codeListOf(() => readRecord(taskDefinition, file as unknown as string)),
+			["error.task.file.invalid_type"],
+		);
+		assert.deepEqual(
+			codeListOf(() => readRuntime(file as unknown as string)),
+			["error.task.runtime.malformed"],
+		);
+	}
 });
 
 test("edge case: an error is an Error of its kind, its message is its code, and its code has the scoped form", () => {

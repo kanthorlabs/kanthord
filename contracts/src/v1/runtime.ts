@@ -27,6 +27,11 @@ const hasDuplicatedKey = (text: string): boolean =>
 	parseDocument(text).errors.some((error) => error.code === duplicatedKeyCode);
 
 export const readRuntime = (file: string): TaskRuntime => {
+	if (typeof file !== "string") {
+		throw new RecordFormatError(`${scope}.runtime.malformed`, {
+			detail: { reason: "The runtime file is not a text" },
+		});
+	}
 	const text = file.startsWith(byteOrderMark)
 		? file.slice(byteOrderMark.length)
 		: file;

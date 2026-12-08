@@ -1,6 +1,7 @@
 import {
 	lstatSync,
 	mkdirSync,
+	readdirSync,
 	renameSync,
 	type Stats,
 	writeFileSync,
@@ -8,6 +9,7 @@ import {
 import { join } from "node:path";
 import { z } from "zod";
 import { errorListOf } from "./error.ts";
+import { toLine } from "./text.ts";
 import { readDirectory } from "./v1/directory.ts";
 import { DirectoryLayoutError } from "./v1/error.ts";
 import { newId } from "./v1/id.ts";
@@ -40,6 +42,7 @@ interface Draft {
 }
 
 const taskTable = "task";
+const existingNameReason = "EEXIST";
 
 const usage = [
 	"Usage:",
@@ -56,7 +59,7 @@ const nameOfOutcome = (outcome: Outcome | undefined): string =>
 const report = (error: unknown): number => {
 	for (const item of errorListOf(error)) {
 		const { file, ...detail } = item.detail;
-		const place = file === undefined ? "" : `${file}: `;
+		const place = file === undefined ? "" : `${toLine(String(file))}: `;
 		const note =
 			Object.keys(detail).length === 0 ? "" : ` ${JSON.stringify(detail)}`;
 		console.error(`${place}${item.code}${note}`);
@@ -120,6 +123,11 @@ const createTable = (root: string): string => {
 		throw new DirectoryLayoutError(code, {
 			cause,
 			detail: { file: taskTable, reason: reasonOf(cause) },
+		});
+	}
+	if (!readdirSync(root).includes(taskTable)) {
+		throw new DirectoryLayoutError("error.directory.task.not_created", {
+			detail: { file: taskTable, reason: existingNameReason },
 		});
 	}
 	return tableDirectory;

@@ -51,7 +51,14 @@ interface Identified {
 
 interface LayoutParams {
 	root: string;
+	rootNameList: string[];
 	errorList: KanthordError[];
+}
+
+interface FileEntry {
+	executionId: string;
+	place: string;
+	entry: Dirent;
 }
 
 interface Place {
@@ -82,9 +89,11 @@ interface EvidenceParams extends LayoutParams {
 	taskList: Task[];
 	executionList: Execution[];
 	evidenceList: Evidence[];
+	fileEntryList: FileEntry[];
 }
 
-interface FileParams extends LayoutParams {
+interface FileParams {
+	fileEntryList: FileEntry[];
 	executionList: Execution[];
 	evidenceList: Evidence[];
 }
@@ -169,6 +178,14 @@ const readEntryList = <Entry>(
 	}
 };
 
+const readRootNameList = (root: string): string[] => {
+	try {
+		return readdirSync(root);
+	} catch {
+		return [];
+	}
+};
+
 const readNameList = (path: string): string[] =>
 	readdirSync(path)
 		.filter((name) => !name.startsWith("."))
@@ -198,7 +215,9 @@ const recordNameListOf = (
 	params: LayoutParams,
 ): string[] | undefined => {
 	const place = { file: table, scope: table };
-	const nameList = nameListOf(place, params);
+	const nameList = params.rootNameList.includes(table)
+		? nameListOf(place, params)
+		: undefined;
 	if (nameList === undefined) {
 		return undefined;
 	}
@@ -415,7 +434,7 @@ const hasSymbolicLink = (root: string, target: string): boolean => {
 const linkErrorCodeOf = (
 	evidence: Evidence,
 	link: string,
-	params: LayoutParams,
+	params: EvidenceParams,
 ): string | undefined => {
 	const base = resolve(params.root);
 	const target = resolve(base, link);
@@ -425,9 +444,10 @@ const linkErrorCodeOf = (
 	if (hasSymbolicLink(base, target)) {
 		return "error.evidence.link.symbolic_link";
 	}
-	return statOf(target)?.isFile()
-		? undefined
-		: "error.evidence.link.missing_file";
+	const isFile = params.fileEntryList.some(
+		(fileEntry) => fileEntry.place === link && fileEntry.entry.isFile(),
+	);
+	return isFile ? undefined : "error.evidence.link.missing_file";
 };
 
 const checkLink = (evidence: Evidence, params: EvidenceParams): void => {
@@ -570,38 +590,48 @@ const readFileEntryList = (path: string): Dirent[] =>
 const placeOf = (entry: Dirent, root: string): string =>
 	relative(root, join(entry.parentPath, entry.name)).split(sep).join("/");
 
-const fileErrorListOf = (
+const fileEntryListOf = (
 	directory: RecordDirectory,
-	params: FileParams,
-): KanthordError[] => {
+	params: LayoutParams,
+): FileEntry[] => {
 	const place = { file: fileDirectoryOf(directory.name), scope: "file" };
 	const entryList = isDirectory(place, params)
 		? (readEntryList(place, readFileEntryList, params) ?? [])
 		: [];
-	const isRunning = params.executionList.some(
-		(execution) =>
-			execution.id === directory.name && execution.ended_at === undefined,
-	);
+	return entryList.map((entry) => ({
+		executionId: directory.name,
+		place: placeOf(entry, params.root),
+		entry,
+	}));
+};
+
+const isOtherKind = (entry: Dirent): boolean =>
+	!(entry.isFile() || entry.isDirectory() || entry.isSymbolicLink());
+
+const fileErrorOf = (reason: string, fileEntry: FileEntry): KanthordError =>
+	new DirectoryLayoutError(`error.directory.file.${reason}`, {
+		detail: { file: fileEntry.place },
+	});
+
+const fileErrorListOf = (params: FileParams): KanthordError[] => {
+	const runningList = params.executionList
+		.filter((execution) => execution.ended_at === undefined)
+		.map((execution) => execution.id);
 	const linkList = params.evidenceList.map((evidence) => evidence.link);
-	const unlinkedList = entryList
-		.filter((entry) => entry.isFile())
-		.map((entry) => placeOf(entry, params.root))
-		.filter((link) => !isRunning && !linkList.includes(link));
+	const unlinkedList = params.fileEntryList.filter(
+		(fileEntry) =>
+			fileEntry.entry.isFile() &&
+			!runningList.includes(fileEntry.executionId) &&
+			!linkList.includes(fileEntry.place),
+	);
 	return [
-		...entryList
-			.filter((entry) => entry.isSymbolicLink())
-			.map(
-				(entry) =>
-					new DirectoryLayoutError("error.directory.file.symbolic_link", {
-						detail: { file: placeOf(entry, params.root) },
-					}),
-			),
-		...unlinkedList.map(
-			(file) =>
-				new DirectoryLayoutError("error.directory.file.unlinked", {
-					detail: { file },
-				}),
-		),
+		...params.fileEntryList
+			.filter((fileEntry) => fileEntry.entry.isSymbolicLink())
+			.map((fileEntry) => fileErrorOf("symbolic_link", fileEntry)),
+		...params.fileEntryList
+			.filter((fileEntry) => isOtherKind(fileEntry.entry))
+			.map((fileEntry) => fileErrorOf("not_a_file", fileEntry)),
+		...unlinkedList.map((fileEntry) => fileErrorOf("unlinked", fileEntry)),
 	];
 };
 
@@ -666,7 +696,7 @@ const taskResultListOf = (
 const readTaskEntryList = (params: LayoutParams): TaskEntry[] => {
 	const nameList = recordNameListOf("task", params);
 	const isMissing =
-		nameList?.length === 0 || kindOf(join(params.root, "task")) === "missing";
+		nameList?.length === 0 || !params.rootNameList.includes("task");
 	if (isMissing) {
 		params.errorList.push(
 			new DirectoryLayoutError("error.directory.task.missing", {
@@ -679,7 +709,7 @@ const readTaskEntryList = (params: LayoutParams): TaskEntry[] => {
 
 export const readDirectory = (root: string): DirectoryResult => {
 	const errorList: KanthordError[] = [];
-	const params = { root, errorList };
+	const params = { root, rootNameList: readRootNameList(root), errorList };
 	const taskEntryList = readTaskEntryList(params);
 	const taskIdList = taskEntryList.map((taskEntry) => taskEntry.id);
 	const executionDirectoryList = (
@@ -688,6 +718,9 @@ export const readDirectory = (root: string): DirectoryResult => {
 	const executionList = executionDirectoryList.flatMap((directory) =>
 		readExecution(directory, { ...params, taskIdList }),
 	);
+	const fileEntryList = executionDirectoryList.flatMap((directory) =>
+		fileEntryListOf(directory, params),
+	);
 	const evidenceIdList = recordNameListOf("evidence", params) ?? [];
 	const evidenceList: Evidence[] = [];
 	const evidenceParams = {
@@ -695,6 +728,7 @@ export const readDirectory = (root: string): DirectoryResult => {
 		taskList: taskEntryList.flatMap((taskEntry) => taskEntry.task ?? []),
 		executionList,
 		evidenceList,
+		fileEntryList,
 	};
 	errorList.push(
 		...taskIdList.flatMap((taskId) =>
@@ -712,9 +746,7 @@ export const readDirectory = (root: string): DirectoryResult => {
 	}
 	const outcomeParams = { taskEntryList, executionList, evidenceList };
 	errorList.push(
-		...executionDirectoryList.flatMap((directory) =>
-			fileErrorListOf(directory, { ...params, ...outcomeParams }),
-		),
+		...fileErrorListOf({ fileEntryList, executionList, evidenceList }),
 	);
 	throwAny(errorList, invalidCode);
 	const taskResultList = taskEntryList.flatMap((taskEntry) =>

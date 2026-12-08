@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { StatusMoveError } from "./error.ts";
+import { RecordValueError, StatusMoveError } from "./error.ts";
 import type { Outcome } from "./outcome.ts";
 import { TaskStatus } from "./task.ts";
 
@@ -17,7 +17,7 @@ export const Mover = {
 } as const;
 export type Mover = (typeof Mover)[keyof typeof Mover];
 
-export interface Move {
+interface Move {
 	from: TaskStatus;
 	to: TaskStatus;
 	mover: Mover;
@@ -37,7 +37,7 @@ const discardedFromList: TaskStatus[] = [
 	TaskStatus.blocked,
 ];
 
-export const moveList: Move[] = [
+const moveList: Move[] = [
 	{ from: TaskStatus.pending, to: TaskStatus.available, mover: Mover.giver },
 	{ from: TaskStatus.available, to: TaskStatus.executing, mover: Mover.worker },
 	{ from: TaskStatus.executing, to: TaskStatus.completed, mover: Mover.worker },
@@ -75,16 +75,25 @@ const statusListByLastExecution: Record<LastExecution, TaskStatus[]> = {
 
 const Status = z.literal(Object.values(TaskStatus));
 
+const Row = z.literal(Object.values(LastExecution));
+
+const OutcomeList = z.array(
+	z.literal([TaskStatus.completed, TaskStatus.blocked]).optional(),
+);
+
 const Params = z.strictObject({
 	from: Status,
 	to: Status,
-	lastExecution: z.literal(Object.values(LastExecution)),
+	lastExecution: Row,
 	mover: z.literal(Object.values(Mover)),
 });
 
 export const lastExecutionOf = (
 	outcomeList: (Outcome | undefined)[],
 ): LastExecution => {
+	if (!OutcomeList.safeParse(outcomeList).success) {
+		throw new RecordValueError("error.task.outcome.invalid");
+	}
 	if (outcomeList.length === 0) {
 		return LastExecution.none;
 	}
@@ -100,7 +109,9 @@ export const lastExecutionOf = (
 export const isReachable = (
 	status: TaskStatus,
 	lastExecution: LastExecution,
-): boolean => statusListByLastExecution[lastExecution].includes(status);
+): boolean =>
+	Row.safeParse(lastExecution).success &&
+	statusListByLastExecution[lastExecution].includes(status);
 
 const checked = (params: MoveParams): MoveParams => {
 	const parsed = Params.safeParse(params);
