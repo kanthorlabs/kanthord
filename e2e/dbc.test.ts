@@ -156,6 +156,10 @@ const dbcWith = async (source: string): Promise<Run> => {
 test("happy case: runs the example probe file, and every clause holds", async () => {
 	const result = await dbc([example]);
 	assert.equal(result.status, 0, result.output);
+	assert.match(
+		result.output,
+		/^# DbC probe report\n\nProbes: 8\. Held: 8\. Broken: 0\. Invalid: 0\.\nClauses: 4\.\n/,
+	);
 	assert.match(result.output, /- held stated: 3\n- held implied: 1\n/);
 	assert.match(result.output, /- broken stated: 0\n- broken implied: 0\n/);
 	assert.match(
@@ -187,6 +191,10 @@ test("happy case: runs the example probe file, and every clause holds", async ()
 test("edge case: reports a clause that an accepted input, a refused input, a crash or a judge breaks, and a sentence that only a short quote covers", async () => {
 	const result = await dbcWith(mixedSource);
 	assert.equal(result.status, 0, result.output);
+	assert.match(
+		result.output,
+		/\nProbes: \d+\. Held: \d+\. Broken: 4\. Invalid: 0\.\n/,
+	);
 	assert.match(result.output, /- broken implied: 4\n/);
 	assert.match(result.output, /- held stated: 2\n- held implied: 1\n/);
 	assert.match(
@@ -227,6 +235,10 @@ test("edge case: reports a clause that an accepted input, a refused input, a cra
 test("edge case: exits with 1 for a probe that fails itself, a quote that the source does not hold and a malformed clause, and with 2 for a usage error", async () => {
 	const invalid = await dbcWith(invalidSource);
 	assert.equal(invalid.status, 1, invalid.output);
+	assert.match(
+		invalid.output,
+		/\nProbes: \d+\. Held: \d+\. Broken: 0\. Invalid: 2\.\n/,
+	);
 	assert.match(invalid.output, /- invalid stated: 1\n- invalid implied: 1\n/);
 	assert.match(
 		invalid.output,

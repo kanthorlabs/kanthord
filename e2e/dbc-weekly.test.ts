@@ -165,6 +165,14 @@ test("happy case: restores the last findings, counts what the run changed and op
 			join(state, "findings", "F04-crash.md"),
 			findingOf("F04: The commands crash", "open"),
 		);
+		writeFileSync(
+			join(state, "findings", "F05-integer.md"),
+			findingOf("F05: An integer column accepts 1.0", "open"),
+		);
+		writeFileSync(
+			join(state, "findings", "F06-token.md"),
+			findingOf("F06: A token in a query passes", "accepted, 2026-12-05, R39"),
+		);
 		writeFileSync(join(state, "findings", "README.md"), "# Findings\n");
 		writeFileSync(
 			join(state, "weekly", "answer.md"),
@@ -201,11 +209,21 @@ test("happy case: restores the last findings, counts what the run changed and op
 			name: "F04-crash.md",
 			text: `${findingOf("F04: The commands crash", "open")}| A new row |\n`,
 		});
+		writeFinding(place, {
+			name: "F05-integer.md",
+			text: findingOf(
+				"F05: An integer column accepts 1.0",
+				"accepted, 2026-12-12, R51",
+			),
+		});
 		writeAnswer(place, answer);
 
 		await pass(place, "guard", { ANTHROPIC_API_KEY: key });
 		const counted = await pass(place, "summary");
-		assert.match(counted.output, /New: 1\. Fixed: 1\. Changed: 1\. Open: 3\./);
+		assert.match(
+			counted.output,
+			/New: 1\. Fixed: 1\. Changed: 1\. Open: 3\. Removed: 0\. Accepted: 1\./,
+		);
 		const reported = await pass(place, "report", {
 			...reportEnvironment,
 			FAKE_GH_OPEN: '[{"number":4},{"number":5}]',
@@ -215,7 +233,7 @@ test("happy case: restores the last findings, counts what the run changed and op
 		const call = createCallOf(place);
 		assert.match(
 			titleOf(place),
-			/^DbC report \d{4}-\d{2}-\d{2}: 1 new, 1 fixed, 1 changed, 3 open$/,
+			/^DbC report \d{4}-\d{2}-\d{2}: 1 new, 1 fixed, 1 changed, 3 open, 1 accepted$/,
 		);
 		assert.equal(call[call.indexOf("--assignee") + 1], "kanthorlabs");
 		assert.equal(call[call.indexOf("--label") + 1], "dbc-report");
@@ -239,6 +257,11 @@ test("happy case: restores the last findings, counts what the run changed and op
 			body,
 			/\*\*Open, with new rows this week\*\*\n\n- F04: The commands crash\n/,
 		);
+		assert.match(
+			body,
+			/\*\*Accepted as it is: a ruling settles the finding with no fix\*\*\n\n- F05: An integer column accepts 1\.0\n/,
+		);
+		assert.doesNotMatch(body, /F06: A token in a query passes/);
 		assert.match(body, /One finding is new and one is fixed\./);
 		assert.ok(body.includes("Ask @\u200boctocat."), "the answer pings nobody");
 		assert.doesNotMatch(body, /removed/i);
