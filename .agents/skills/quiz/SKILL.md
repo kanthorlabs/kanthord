@@ -61,35 +61,55 @@ Every question follows these rules:
 - **No hint.** The question does not hold its answer. Do not offer choices.
 - **Stands alone.** The human can answer it without the answer to another question.
 
-## 5. Ask
+## 5. Write the key of each question
+
+Write the key of every question to a file under `.dev/quiz/` before you ask the first question. Keep it to yourself until the human answers. Grade from that file, never from memory.
+
+The key holds the points of a full answer, 100 in total:
+
+- **One main point, 40.** The decision or the behaviour that the question is about.
+- **One to three support points, 60 shared equally.** The reason, the condition, the consequence or the way out. One support point gets 60, two get 30 each, three get 20 each.
+
+Every point follows these rules:
+
+- **The question asks for it.** Each support point answers a part that the words of the question name, such as why, when or what then. When the question does not ask why, the reason is not a point. Drop a point that fails this, or add its part to the question.
+- **It is understanding.** A point is a decision, a behaviour or a reason, never a name, a number or a spelling.
+- **The source settles it.** Note its place next to it.
+
+## 6. Ask
 
 - Ask one question per message. Wait for the answer.
 - Give no hint and no feedback before the human answers.
-- Count "I do not know" as a wrong answer.
+- "I do not know" scores 0.
 
-## 6. Grade
+## 7. Grade
 
 Grade each answer right after the human gives it.
 
-- State the verdict first: `Correct` or `Wrong`.
-- Then quote the source that settles it, with its place.
-- An answer is correct when it states the same decision or behaviour as the source. Different wording is fine.
-- An answer that is partly right is wrong. Name the missing part.
+- A point is hit or missed, never half. It is hit when the answer states the same decision, behaviour or reason as the source. Different wording is fine.
+- The score is the sum of the points hit. An answer passes with 60 or more.
+- State the verdict first: `Passed, <score> of 100` or `Failed, <score> of 100`.
+- Then list each point of the key: hit or missed, and its value. For each missed point, quote the source that settles it, with its place. This tells the human what they missed.
+- Then ask the next question. Do not offer a retake here.
 
-**When the human is right and the source is wrong or unclear,** the question does not count against the human. Record it as a gap for step 8.
+**When the human is right and the source is wrong or unclear,** the point counts as hit. Record it as a gap for step 9.
 
-## 7. Decide the result
+## 8. Decide the result
 
-The human passes when every answer is correct.
+Grade the last answer as in step 7 first. Then show each question with its score and its verdict.
 
-For each wrong answer, the human chooses one of two paths:
+The human passes when every answer passes.
 
-- **Retake.** Ask a new question about the same decision from another angle. Never repeat the first question.
+Only now, for each failed answer, the human chooses one of two paths:
+
+- **Retake.** Ask a new question about the same main point from another angle, with its own key. It follows every rule of step 4, so it does not state the main point or a support point of the first key. Never repeat the first question. Ask and grade it as in steps 6 and 7.
 - **Order a change.** Write the change as one line that the human can hand to a working session. The quiz stays failed until that change merges and a new quiz passes.
 
-## 8. Record the result
+A retake that fails gets the same two paths again. An answer for which the human takes neither path stays failed, and so does the quiz.
 
-Write the record to a file under `.dev/`. Show it to the human. Post it only after the human confirms: `gh pr comment <number> --body-file <file>`.
+## 9. Record the result
+
+Write the record to a file under `.dev/`. Copy each score as you graded it in step 7. Show it to the human. Post it only after the human confirms: `gh pr comment <number> --body-file <file>`.
 
 The first line is exactly `Quiz: passed` or `Quiz: failed`. Other sessions search for that line.
 
@@ -98,12 +118,12 @@ Quiz: passed
 
 - Kind: slice
 - Date: 2026-12-07
-- Questions: 4, correct: 4
+- Questions: 4, passed: 4
 
-1. <question>: Correct
-2. <question>: Correct, on a retake
-3. <question>: Correct
-4. <question>: Correct
+1. <question>: 100, passed
+2. <question>: 40, failed. Retake, <question>: 70, passed
+3. <question>: 60, passed. Missed: <the missed point>
+4. <question>: 80, passed. Missed: <the missed point>
 
 Gaps:
 
