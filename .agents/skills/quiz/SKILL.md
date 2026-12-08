@@ -63,7 +63,7 @@ Every question follows these rules:
 
 ## 5. Write the key of each question
 
-Write the key of every question to a file under `.dev/quiz/` before you ask the first question. Keep it to yourself until the human answers. Grade from that file, never from memory.
+Write the key of every question to `.dev/quiz/pr-<number>-key.md` before you ask the first question. Start a new file, never reuse the key of an earlier quiz. Keep it to yourself until the human answers. Grade from that file, never from memory.
 
 The key holds the points of a full answer, 100 in total:
 
@@ -98,11 +98,11 @@ Grade each answer right after the human gives it.
 
 Grade the last answer as in step 7 first. Then show each question with its score and its verdict.
 
-The human passes when every answer passes.
+A question passes when its answer or its last retake passes. The human passes when every question passes.
 
 Only now, for each failed answer, the human chooses one of two paths:
 
-- **Retake.** Ask a new question about the same main point from another angle, with its own key. It follows every rule of step 4, so it does not state the main point or a support point of the first key. Never repeat the first question. Ask and grade it as in steps 6 and 7.
+- **Retake.** Ask a new question about the same main point from another angle. It follows every rule of step 4, so it does not state the main point or a support point of the first key. Never repeat the first question. Write its key as in step 5, and add it to the key file before you ask it. Ask and grade it as in steps 6 and 7.
 - **Order a change.** Write the change as one line that the human can hand to a working session. The quiz stays failed until that change merges and a new quiz passes.
 
 A retake that fails gets the same two paths again. An answer for which the human takes neither path stays failed, and so does the quiz.
