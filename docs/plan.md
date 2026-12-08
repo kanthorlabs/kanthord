@@ -62,6 +62,8 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 | 46 | Markdown parser | A record file is read by a standard Markdown parser, by the rules of CommonMark. |
 | 47 | Public by default | KanthorD is open source, so every agent and every program assumes that it works in a public place. A report, a finding, a log and an artifact are published, so that every contributor sees the progress. Nothing that is published holds sensitive information: a credential, a key or a token. Code checks it before the publication, and the publication is refused when the check fails. |
 | 48 | Sanitize first | A reader and a writer first remove what carries no meaning, and then refuse what is still invalid. They do not refuse a value for something that they can remove. What carries no meaning is whitespace at both ends of a value, a blank line around a text, a byte order mark at the start of a file and a carriage return before a line feed. What is removed never reaches a check or a store: the value that is checked is the value that is used. |
+| 49 | Agent and worker | An agent receives an input and produces an output. A worker talks to the world, KanthorD included. It prepares the input of an agent, for example the bindings of a task. It receives the output of the agent, and it decides what the system does with that output, for example what becomes an evidence. So a worker writes every record that the work on a task produces, the runtime columns of the task included, and an agent writes none. The giver still writes the task itself. |
+| 50 | Server tools of an agent | An agent needs server tools too, but for now an agent that a worker starts gets none. First the server tools are classified: which of them an agent can use, and which only a worker can use. Until that is ruled, the worker adds the evidence and submits the outcome (ruling 49). |
 
 ## Constraints that follow from the rulings
 
@@ -115,4 +117,4 @@ Each slice is one layer on top of a verified base (`AGENTS.md` rule 10) and one 
 
 Milestone 1 is slice 4, the first passing evaluation.
 
-Later, in an order to be ruled: examine worker and handoff design, native client with sandbox, Cloudflare deployment.
+Later, in an order to be ruled: examine worker and handoff design, the classes of server tools that ruling 50 asks for, native client with sandbox, Cloudflare deployment.
