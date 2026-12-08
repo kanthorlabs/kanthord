@@ -1,8 +1,8 @@
 # Slice 2a: agent in a container
 
-Status: planned. Ruled by the human. Not started.
+Status: planned. Ruled by the human, except D14. Not started.
 
-`2-agent.md` holds the trials (T1 to T7), the rulings (R1 to R15) that this plan names.
+`2-agent.md` holds the trials (T1 to T7), the rulings (R1 to R16) and the open decision D14 that this plan names.
 
 ## Result
 
@@ -30,7 +30,8 @@ Out of scope:
 - A record. The agent writes none (plan ruling 49). The worker of slice 3 writes them.
 - A server tool. An agent gets none for now (plan ruling 50).
 - The heartbeat of a worker (plan ruling 51). Slice 3 calls the stop of this layer when a heartbeat says that the task is paused.
-- An event stream of an agent run, and a machine-readable output form. Slice 3 adds them when the worker needs them.
+- An event stream of an agent run, and a machine-readable output form. Layer 2e adds them (R16), and it replaces the output of this layer.
+- Three options that pull request #34 plans for later layers: the credential of the model provider (layer 4a), a message to an agent run (layer 5a), and a session file to continue (layer 5b).
 - Docker (R9), and the native form with a sandbox.
 - The `bootstrap` step (R8).
 - A system prompt of our own, and client tools. The agent uses the default prompt and the four default tools of pi: `read`, `bash`, `edit`, `write`.
@@ -39,7 +40,7 @@ Out of scope:
 
 Ruled as R2, R13 and R14.
 
-`agent` stands for `pnpm run agent`, which runs `node agent/src/command.ts`.
+`agent` stands for `node --run agent`, which runs `node agent/src/command.ts`.
 
 ```
 agent image
@@ -76,7 +77,7 @@ Rules of `stop`:
 Rules of `prompt`:
 
 - It refuses to start outside a container, so that code enforces plan ruling 16. The image sets the variable that it checks.
-- `--models` is a file in the `models.json` format of pi. It defines the providers, the models and how the key of a provider resolves. The file can be on a read-only mount.
+- `--models` is a file in the `models.json` format of pi. D14 asks for its name, which is plural. It defines the providers, the models and how the key of a provider resolves. The file can be on a read-only mount.
 - `--directory` is the working directory of the agent. `--session` is the directory where pi writes the session file, one file for each agent run. The format of that file belongs to pi.
 - The state of pi (`auth.json` and its lock) stays in a directory of the container and goes away with it (T4).
 - The agent loads what R3 allows and nothing else. It makes no start-up call to `pi.dev`.
@@ -115,6 +116,8 @@ Output and exit codes, the same as `contract`:
 
 R2 listed "was aborted" under `error.agent.prompt.failed`. Only a signal aborts a prompt, so that case is now `error.agent.prompt.stopped`.
 
+Each code has three parts after `error`, as R45 of slice 1 asks. An error of the agent is an instance of the error class of `contracts/src/error.ts`, which refuses another form.
+
 ## The image
 
 Ruled as R4.
@@ -138,7 +141,7 @@ Ruled as R10.
 Ruled as R7 and R8.
 
 - `tsconfig.json` gains `skipLibCheck: true`.
-- `pnpm run check` runs `e2e/agent.test.ts` with the other tests, so the gate needs a running Podman, also in the pre-commit hook.
+- `node --run check` runs `e2e/agent.test.ts` with the other tests, so the gate needs a running Podman, also in the pre-commit hook.
 - With no Podman the tests fail, and the message names Podman as the missing part. No test is skipped.
 - Case 10 waits for the limit of 10 seconds. The tests run side by side, so the gate grows by about that time. Step 2 measures it.
 - If the runner of GitHub Actions needs a set-up step for Podman, it is a `run` step. The repository allows only an action that GitHub owns, pinned to a full commit.
@@ -182,17 +185,17 @@ Ruled as R1.
 | File | Change |
 | ---- | ------ |
 | `AGENTS.md` | The row `agent/` at level 3 in the path table of rule 5 (R15). |
-| `contracts/src/v1/agent.ts` | New: the contract of R2 and R13, with R14. Its own commit. |
+| `contracts/src/v1/agent.ts` | New: the contract of R2 and R13, with R14 and D14 as ruled. Its own commit. It exports no value that holds both an `entity` and a `schema`, so `convention.test.ts` does not take it for a record. |
 | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` | The script `agent`, the package `agent`, the dependency of R1. |
 | `tsconfig.json` | R7. |
 | `.github/workflows/check.yml` | Only when step 2 shows that the runner needs a set-up step for Podman. |
 | `.github/workflows/dbc.yml` | Only when the weekly DbC check must probe the commands of the agent. See "Open for the pull request of 2a" in `2-agent.md`. |
 | `docs/vocabulary.md` | The new terms. |
-| `docs/plan.md` | The slice table shows 2a to 2d. The rulings of `2-agent.md` that hold beyond slice 2 join the plan: R5, R8 and R9. |
+| `docs/plan.md` | The slice table shows 2a to 2e. The rulings of `2-agent.md` that hold beyond slice 2 join the plan: R5, R8 and R9. |
 
 ## Steps
 
-1. The quiz of pull request #8 passes.
+1. The human rules D14.
 2. Open the issue and the branch. Prove T3 and T7 on GitHub Actions with the fake alone: two containers, one private network, one stop. Measure what the gate costs in time, cold and warm. If the runner cannot do it, stop and raise it (rule 2).
 3. Write `e2e/fake/model-provider.ts` and `e2e/agent.test.ts`. The tests fail.
 4. Commit the contract in `contracts/src/v1/agent.ts` on its own.
@@ -201,6 +204,6 @@ Ruled as R1.
 
 ## Done when
 
-- `pnpm run check` passes locally and in GitHub Actions, with the container tests inside it.
+- `node --run check` passes locally and in GitHub Actions, with the container tests inside it.
 - The human approved the contract.
-- The pull request is merged and its quiz is passed.
+- The pull request is merged.

@@ -36,4 +36,4 @@ The two copies of the scanner can drift apart after the port.
 
 ## A second use, not in this layer
 
-Plan ruling 47 says that code checks a file before it is published. In slice 3 a worker publishes the session file and other files as evidence. The scanner of this layer can serve that check, so it is written as a function that takes a text and needs no agent. Slice 3 decides whether it uses it.
+Plan ruling 47 says that code checks a file before it is published. In slice 3 a worker publishes the session file and other files as evidence. The scanner of this layer can serve that check, so it is written as a function that takes a text and needs no agent. Slice 3 decides whether it uses it. The plan of slice 5, in pull request #34, names the same use: a session file and a record of dogfooding pass this scanner before they leave the machine.
