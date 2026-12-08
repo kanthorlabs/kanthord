@@ -5,12 +5,11 @@ import { RecordFormatError, RecordValueError } from "./error.ts";
 import { Evidence, evidenceDefinition } from "./evidence.ts";
 import { Execution } from "./execution.ts";
 import { readRecord, writeDraft, writeRecord } from "./record.ts";
-import { Task, TaskStatus, taskDefinition } from "./task.ts";
+import { Task, taskDefinition } from "./task.ts";
 
 const task = {
 	id: "task_01M981GB8RE1MZAT152CFPM7ZZ",
 	name: "Add a health endpoint",
-	status: TaskStatus.available,
 	verification: [],
 	requirement: "Do it.",
 	criterion: "Keep it small.",
@@ -187,7 +186,6 @@ test("edge case: a draft holds valid columns and empty sections, and the reader 
 	const draft = writeDraft(taskDefinition, {
 		id: task.id,
 		name: task.name,
-		status: TaskStatus.pending,
 		verification: [],
 	});
 	assert.deepEqual(

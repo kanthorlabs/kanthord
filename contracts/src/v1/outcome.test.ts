@@ -9,7 +9,6 @@ import { type Task, TaskStatus } from "./task.ts";
 const task: Task = {
 	id: "task_01M981GB8RE1MZAT152CFPM7ZZ",
 	name: "Add a health endpoint",
-	status: TaskStatus.available,
 	verification: ["make"],
 	requirement: "Do it.",
 	criterion: "Keep it small.",

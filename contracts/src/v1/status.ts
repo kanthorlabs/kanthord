@@ -1,0 +1,141 @@
+import { z } from "zod";
+import { StatusMoveError } from "./error.ts";
+import type { Outcome } from "./outcome.ts";
+import { TaskStatus } from "./task.ts";
+
+export const LastExecution = {
+	none: "none",
+	running: "running",
+	completed: "completed",
+	blocked: "blocked",
+} as const;
+export type LastExecution = (typeof LastExecution)[keyof typeof LastExecution];
+
+export const Mover = {
+	giver: "giver",
+	worker: "worker",
+} as const;
+export type Mover = (typeof Mover)[keyof typeof Mover];
+
+export interface Move {
+	from: TaskStatus;
+	to: TaskStatus;
+	mover: Mover;
+}
+
+export interface MoveParams {
+	from: TaskStatus;
+	to: TaskStatus;
+	lastExecution: LastExecution;
+	mover: Mover;
+}
+
+const discardedFromList: TaskStatus[] = [
+	TaskStatus.pending,
+	TaskStatus.available,
+	TaskStatus.paused,
+	TaskStatus.blocked,
+];
+
+export const moveList: Move[] = [
+	{ from: TaskStatus.pending, to: TaskStatus.available, mover: Mover.giver },
+	{ from: TaskStatus.available, to: TaskStatus.executing, mover: Mover.worker },
+	{ from: TaskStatus.executing, to: TaskStatus.completed, mover: Mover.worker },
+	{ from: TaskStatus.executing, to: TaskStatus.blocked, mover: Mover.worker },
+	{ from: TaskStatus.executing, to: TaskStatus.paused, mover: Mover.giver },
+	{ from: TaskStatus.paused, to: TaskStatus.completed, mover: Mover.worker },
+	{ from: TaskStatus.blocked, to: TaskStatus.available, mover: Mover.giver },
+	{ from: TaskStatus.available, to: TaskStatus.paused, mover: Mover.giver },
+	{ from: TaskStatus.paused, to: TaskStatus.available, mover: Mover.giver },
+	...discardedFromList.map((from) => ({
+		from,
+		to: TaskStatus.discarded,
+		mover: Mover.giver,
+	})),
+];
+
+const statusListByLastExecution: Record<LastExecution, TaskStatus[]> = {
+	none: [
+		TaskStatus.pending,
+		TaskStatus.available,
+		TaskStatus.paused,
+		TaskStatus.discarded,
+		TaskStatus.executing,
+	],
+	running: [TaskStatus.executing, TaskStatus.paused],
+	completed: [TaskStatus.executing, TaskStatus.completed, TaskStatus.paused],
+	blocked: [
+		TaskStatus.executing,
+		TaskStatus.blocked,
+		TaskStatus.available,
+		TaskStatus.paused,
+		TaskStatus.discarded,
+	],
+};
+
+const Status = z.literal(Object.values(TaskStatus));
+
+const Params = z.strictObject({
+	from: Status,
+	to: Status,
+	lastExecution: z.literal(Object.values(LastExecution)),
+	mover: z.literal(Object.values(Mover)),
+});
+
+export const lastExecutionOf = (
+	outcomeList: (Outcome | undefined)[],
+): LastExecution => {
+	if (outcomeList.length === 0) {
+		return LastExecution.none;
+	}
+	const outcome = outcomeList.at(-1);
+	if (outcome === undefined) {
+		return LastExecution.running;
+	}
+	return outcome === TaskStatus.completed
+		? LastExecution.completed
+		: LastExecution.blocked;
+};
+
+export const isReachable = (
+	status: TaskStatus,
+	lastExecution: LastExecution,
+): boolean => statusListByLastExecution[lastExecution].includes(status);
+
+const checked = (params: MoveParams): MoveParams => {
+	const parsed = Params.safeParse(params);
+	if (!parsed.success) {
+		throw new StatusMoveError("error.task.move.invalid", {
+			detail: {
+				path: parsed.error.issues.map((issue) => issue.path.join(".")),
+			},
+		});
+	}
+	return parsed.data;
+};
+
+export const moveStatus = (input: MoveParams): TaskStatus => {
+	const params = checked(input);
+	const detail = {
+		from: params.from,
+		to: params.to,
+		last_execution: params.lastExecution,
+		mover: params.mover,
+	};
+	const move = moveList.find(
+		(candidate) => candidate.from === params.from && candidate.to === params.to,
+	);
+	if (move === undefined) {
+		throw new StatusMoveError("error.task.move.unknown", { detail });
+	}
+	if (move.mover !== params.mover) {
+		throw new StatusMoveError("error.task.move.other_mover", { detail });
+	}
+	if (!isReachable(params.from, params.lastExecution)) {
+		throw new StatusMoveError("error.task.move.unreachable_start", { detail });
+	}
+	if (!isReachable(params.to, params.lastExecution)) {
+		throw new StatusMoveError("error.task.move.unreachable", { detail });
+	}
+	return params.to;
+};

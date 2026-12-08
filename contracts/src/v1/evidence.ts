@@ -1,12 +1,14 @@
 import { z } from "zod";
 import { hasControlCharacter, isSingleLine } from "../text.ts";
 import { idOf } from "./id.ts";
+import { fileDirectory, fileDirectoryOf } from "./layout.ts";
 import { asLine, type ReasonOf, trimmed, withReason } from "./reason.ts";
 import type { RecordDefinition } from "./record.ts";
 import { SectionText } from "./section.ts";
 import { hasCredential, hasScheme, isWebUrl } from "./url.ts";
 
-const fileDirectory = "file";
+const executionTable = "execution";
+const filePartCount = 4;
 const lastExitCode = 255;
 
 const webLinkReasonOf: ReasonOf = (text) => {
@@ -22,8 +24,9 @@ const fileLinkReasonOf: ReasonOf = (text) => {
 		return "malformed_pattern";
 	}
 	const isOutside =
-		partList[0] !== fileDirectory ||
-		partList.length === 1 ||
+		partList[0] !== executionTable ||
+		partList[2] !== fileDirectory ||
+		partList.length < filePartCount ||
 		partList.some((part) => part === "." || part === "..");
 	if (isOutside) {
 		return "outside_file_directory";
@@ -62,7 +65,7 @@ export const Evidence = z
 		(evidence) =>
 			evidence.link === undefined ||
 			hasScheme(evidence.link) ||
-			evidence.link.startsWith(`${fileDirectory}/${evidence.execution_id}/`),
+			evidence.link.startsWith(`${fileDirectoryOf(evidence.execution_id)}/`),
 		{ message: "outside_execution_directory", path: ["link"] },
 	);
 export type Evidence = z.infer<typeof Evidence>;

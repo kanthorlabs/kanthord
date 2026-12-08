@@ -10,9 +10,12 @@ import { trimSection } from "./section.ts";
 
 export const contractVersion = 1;
 
-export interface RecordDefinition<Row> {
+export interface ColumnFileDefinition<Row> {
 	entity: string;
 	schema: z.ZodType<Row>;
+}
+
+export interface RecordDefinition<Row> extends ColumnFileDefinition<Row> {
 	sectionList: string[];
 }
 
@@ -238,7 +241,7 @@ const reasonOf = (issue: Issue, value: unknown): string => {
 	if (issue.code === "custom") {
 		return issue.message;
 	}
-	if (issue.code === "invalid_type") {
+	if (issue.code === "invalid_type" || value === undefined) {
 		return typeReasonOf(value);
 	}
 	return reasonByIssueCode[issue.code] ?? "invalid_value";
@@ -275,8 +278,8 @@ const errorListOfIssue = (
 	];
 };
 
-const errorListOfRow = <Row>(
-	definition: RecordDefinition<Row>,
+export const errorListOfRow = <Row>(
+	definition: ColumnFileDefinition<Row>,
 	params: RowParams,
 ): KanthordError[] => {
 	const parsed = definition.schema.safeParse(params.candidate);
