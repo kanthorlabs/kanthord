@@ -72,7 +72,8 @@ The key holds the points of a full answer, 100 in total:
 
 Every point follows these rules:
 
-- **The question asks for it.** Each support point answers a part that the words of the question name, such as why, when or what then. When the question does not ask why, the reason is not a point. Drop a point that fails this, or add its part to the question.
+- **The question asks for it.** Each support point answers a part that the words of the question name, such as why, when or what then. When the question does not ask why, the reason is not a point. Drop a point that fails this, or add a question word for its part, such as why or when. Never add the point itself.
+- **The question does not state it.** No point appears in the words of the question, not as a condition, a premise or a choice. Read each question against its key, and rewrite a question that states a point.
 - **It is understanding.** A point is a decision, a behaviour or a reason, never a name, a number or a spelling.
 - **The source settles it.** Note its place next to it.
 
@@ -102,7 +103,7 @@ A question passes when its answer or its last retake passes. The human passes wh
 
 Only now, for each failed answer, the human chooses one of two paths:
 
-- **Retake.** Ask a new question about the same main point from another angle. It follows every rule of step 4, so it does not state the main point or a support point of the first key. Never repeat the first question. Write its key as in step 5, and add it to the key file before you ask it. Ask and grade it as in steps 6 and 7.
+- **Retake.** Ask a new question about the same main point from another angle. It follows every rule of step 4, so it does not state the main point or a support point of the first key. Never repeat the first question. Write its key as in step 5, with the main point of the first key, word for word. Add it to the key file before you ask it. Ask and grade it as in steps 6 and 7.
 - **Order a change.** Write the change as one line that the human can hand to a working session. The quiz stays failed until that change merges and a new quiz passes.
 
 A retake that fails gets the same two paths again. An answer for which the human takes neither path stays failed, and so does the quiz.
