@@ -1,6 +1,6 @@
 # Slice 1: file-based contract
 
-Status: ruled by the human. Built, in pull request #8. Changed after the DbC check of issue #19: see "Proposed by the DbC check".
+Status: ruled by the human. Built, in pull request #8. Changed after the DbC check of issue #19: see "Ruled after the DbC check".
 
 ## Result
 
@@ -74,12 +74,12 @@ Out of scope:
 | R56 | Ruled by the human on 2026-12-08. A level 1 heading inside the text of a section is accepted. A line that starts with `# ` is common in a real text, for example a comment of a shell script. Only a level 2 heading is refused there. |
 | R57 | Ruled by the human on 2026-12-08. The file-based contract will be organized by table, then record, then column file: `<table>/<id>/record.md`, and `runtime.json` for the runtime columns of a task. `status` moves to `runtime.json`. Issue #28 does it, in its own pull request. Until it merges, the layout of this document stands. |
 
-## Proposed by the DbC check
+## Ruled after the DbC check
 
-The DbC check of issue #19 found clauses of this document that the code did not keep, and places where the document did not decide. Each row is a proposal. The human rules it by the approval of the pull request of issue #19. Where two forms were possible, the row takes the stricter one, because a reader that refuses more can be relaxed later without a change to a file that exists. R50 comes first: a row refuses only what is still invalid after the value is sanitized.
+The DbC check of issue #19 found clauses of this document that the code did not keep, and places where the document did not decide. The human ruled each row, R35 to R47, on 2026-12-08, with the approval of pull request #20. Where two forms were possible, the row takes the stricter one, because a reader that refuses more can be relaxed later without a change to a file that exists. R50 comes first: a row refuses only what is still invalid after the value is sanitized.
 
-| # | Proposal |
-| - | -------- |
+| # | Ruling |
+| - | ------ |
 | R35 | A section column holds a text or no value. The blank lines before the text and the whitespace after it are removed (R50). What is left has a character that is not whitespace, no carriage return on its own (R51) and no NUL character. `""` is not a value in memory, as an empty section is not a text in a file. |
 | R36 | The client writes an evidence record first, and then replaces the execution record that lists it. While an execution has no `ended_at`, an evidence of that execution that it does not list yet is accepted. A name in `output/` that starts with a dot is ignored, so that the client can replace a record by a rename. |
 | R37 | Only the last execution can be without `ended_at`. An execution does not start before the execution before it ended. |
@@ -334,7 +334,7 @@ The package exports one function that computes the outcome, so that the client, 
 | 18 | An ended execution where each command has a verification evidence with exit code 0 | outcome `completed` |
 | 19 | An ended execution where one command exited with 1, or one command has no evidence, or the `## Error` section is not empty | outcome `blocked` |
 | 20 | An ended execution of a task with an empty verification list and an empty `## Error` section | outcome `completed` |
-| 21 | Each proposal R35 to R47 of the DbC check: one accepted or refused case for each sentence that the proposal adds | as the proposal says |
+| 21 | Each ruling R35 to R47 of the DbC check: one accepted or refused case for each sentence that the ruling adds | as the ruling says |
 
 A unit test covers the match of a selector against a label: every pair present, one pair absent, one value different, an empty selector.
 
