@@ -11,12 +11,12 @@ import {
 	Mover,
 	moveStatus,
 } from "./status.ts";
-import { TaskStatus } from "./task.ts";
+import { emptyColumnListOf, type Task, TaskStatus } from "./task.ts";
 
 interface Origin {
 	status: TaskStatus;
 	lastExecution: LastExecution;
-	isDraft: boolean;
+	task: Task;
 }
 
 interface State extends Origin {
@@ -24,6 +24,18 @@ interface State extends Origin {
 }
 
 type CanStart = (state: State) => boolean;
+
+const task: Task = {
+	id: "task_01M981GB8RE1MZAT152CFPM7ZZ",
+	name: "Add a health endpoint",
+	verification: [],
+	requirement: "Do it.",
+	criterion: "Keep it small.",
+};
+const emptyTask: Task = { ...task, requirement: null, criterion: null };
+
+const isEmpty = (candidate: Task): boolean =>
+	emptyColumnListOf(candidate).length > 0;
 
 const statusList = Object.values(TaskStatus);
 const lastExecutionList = Object.values(LastExecution);
@@ -62,15 +74,13 @@ const moveListFrom = (origin: Origin): MoveParams[] =>
 			to,
 			lastExecution: origin.lastExecution,
 			mover,
-			isDraft: origin.isDraft,
+			task: origin.task,
 		})),
 	);
 
 const acceptedListOf = (lastExecution: LastExecution): string[] =>
 	statusList
-		.flatMap((status) =>
-			moveListFrom({ status, lastExecution, isDraft: false }),
-		)
+		.flatMap((status) => moveListFrom({ status, lastExecution, task }))
 		.filter((params) => codeOf(params) === acceptedCode)
 		.map(
 			(params) =>
@@ -82,7 +92,7 @@ const pairOf = (state: State): string =>
 	`${state.lastExecution}/${nameOf(state.status)}`;
 
 const keyOf = (state: State): string =>
-	`${pairOf(state)}/${state.isAfterCompleted}/${state.isDraft}`;
+	`${pairOf(state)}/${state.isAfterCompleted}/${isEmpty(state.task)}`;
 
 const hasNoRunning = (state: State): boolean =>
 	state.status === TaskStatus.executing &&
@@ -95,7 +105,7 @@ const nextListOf = (state: State, canStart: CanStart): State[] => {
 	const movedList = moveListFrom(state)
 		.filter((params) => codeOf(params) === acceptedCode)
 		.map((params) => ({ ...state, status: params.to }));
-	const filledList = state.isDraft ? [{ ...state, isDraft: false }] : [];
+	const filledList = isEmpty(state.task) ? [{ ...state, task }] : [];
 	const startedList = canStart(state)
 		? [
 				{
@@ -133,7 +143,7 @@ const start: State = {
 	status: TaskStatus.pending,
 	lastExecution: LastExecution.none,
 	isAfterCompleted: false,
-	isDraft: true,
+	task: emptyTask,
 };
 
 test("happy case: a move of the table by its mover, to a pair that can be reached, returns the status after", () => {
@@ -143,7 +153,7 @@ test("happy case: a move of the table by its mover, to a pair that can be reache
 			to: TaskStatus.executing,
 			lastExecution: LastExecution.none,
 			mover: Mover.worker,
-			isDraft: false,
+			task,
 		}),
 		TaskStatus.executing,
 	);
@@ -173,19 +183,19 @@ test("happy case: a move of the table by its mover, to a pair that can be reache
 	]);
 });
 
-test("edge case: refuses a move outside the table, a move of the other mover, a move of a draft, a move from or to a pair that cannot be reached, and a value outside the types", () => {
+test("edge case: refuses a move outside the table, a move of the other mover, a move of a task that is not ready, a move from or to a pair that cannot be reached, and a value outside the types", () => {
 	const base = {
 		from: TaskStatus.executing,
 		to: TaskStatus.completed,
 		lastExecution: LastExecution.completed,
 		mover: Mover.worker,
-		isDraft: false,
+		task,
 	};
 	const pendingBase = {
 		from: TaskStatus.pending,
 		lastExecution: LastExecution.none,
 		mover: Mover.giver,
-		isDraft: true,
+		task: emptyTask,
 	};
 	assert.equal(codeOf(base), acceptedCode);
 	const codeByMove = {
@@ -223,39 +233,49 @@ test("edge case: refuses a move outside the table, a move of the other mover, a 
 			to: TaskStatus.available,
 			lastExecution: LastExecution.running,
 			mover: Mover.giver,
-			isDraft: false,
+			task,
 		}),
 		"a discard while the execution runs": codeOf({
 			from: TaskStatus.paused,
 			to: TaskStatus.discarded,
 			lastExecution: LastExecution.running,
 			mover: Mover.giver,
-			isDraft: false,
+			task,
 		}),
 		"a move from a pair that cannot be reached": codeOf({
 			from: TaskStatus.blocked,
 			to: TaskStatus.available,
 			lastExecution: LastExecution.none,
 			mover: Mover.giver,
-			isDraft: false,
+			task,
 		}),
-		"a draft that becomes available": codeOf({
+		"a pending task with two empty sections that becomes available": codeOf({
 			...pendingBase,
 			to: TaskStatus.available,
 		}),
-		"a draft that is discarded": codeOf({
+		"a pending task with an empty criterion that becomes available": codeOf({
+			...pendingBase,
+			to: TaskStatus.available,
+			task: { ...task, criterion: null },
+		}),
+		"a pending task with two empty sections that is discarded": codeOf({
 			...pendingBase,
 			to: TaskStatus.discarded,
 		}),
-		"a draft with a status that a draft cannot have": codeOf({
+		"an available task with two empty sections that is paused": codeOf({
 			...pendingBase,
 			from: TaskStatus.available,
 			to: TaskStatus.paused,
 		}),
-		"a draft that is not said to be one or not": codeOf({
+		"a move with no task": codeOf({
 			...pendingBase,
 			to: TaskStatus.available,
-			isDraft: undefined as unknown as boolean,
+			task: undefined as unknown as Task,
+		}),
+		"a move with a task that its schema refuses": codeOf({
+			...pendingBase,
+			to: TaskStatus.available,
+			task: { ...task, id: "bad" },
 		}),
 		"a status outside the enum": codeOf({ ...base, from: 4 as TaskStatus }),
 		"a mover outside the enum": codeOf({ ...base, mover: "agent" as Mover }),
@@ -275,10 +295,16 @@ test("edge case: refuses a move outside the table, a move of the other mover, a 
 		"a discard while the execution runs": "error.task.move.unreachable",
 		"a move from a pair that cannot be reached":
 			"error.task.move.unreachable_start",
-		"a draft that becomes available": "error.task.move.draft",
-		"a draft that is discarded": "error.task.move.draft",
-		"a draft with a status that a draft cannot have": "error.task.move.draft",
-		"a draft that is not said to be one or not": "error.task.move.invalid",
+		"a pending task with two empty sections that becomes available":
+			"error.task.move.not_ready",
+		"a pending task with an empty criterion that becomes available":
+			"error.task.move.not_ready",
+		"a pending task with two empty sections that is discarded":
+			"error.task.move.not_ready",
+		"an available task with two empty sections that is paused":
+			"error.task.move.not_ready",
+		"a move with no task": "error.task.move.invalid",
+		"a move with a task that its schema refuses": "error.task.move.invalid",
 		"a status outside the enum": "error.task.move.invalid",
 		"a mover outside the enum": "error.task.move.invalid",
 	});
@@ -288,7 +314,7 @@ test("edge case: refuses every move out of a terminal status, and after a comple
 	const terminalList = [TaskStatus.completed, TaskStatus.discarded];
 	const codeList = terminalList.flatMap((from) =>
 		lastExecutionList.flatMap((lastExecution) =>
-			moveListFrom({ status: from, lastExecution, isDraft: false }).map(codeOf),
+			moveListFrom({ status: from, lastExecution, task }).map(codeOf),
 		),
 	);
 	assert.equal(
@@ -332,14 +358,15 @@ test("edge case: the module exports no list that a caller can change, and its tw
 	);
 });
 
-test("edge case: a walk from a pending draft reaches each pair that validate accepts and no other, keeps a draft pending, and starts no execution after a completed one", () => {
+test("edge case: a walk from a pending task with empty sections reaches each pair that validate accepts and no other, keeps that task pending until its sections are filled, and starts no execution after a completed one", () => {
 	const stateList = walk([start], hasNoRunningAndNoCompleted);
 	const reachedList = [
-		...new Set(stateList.filter((state) => !state.isDraft).map(pairOf)),
+		...new Set(stateList.filter((state) => !isEmpty(state.task)).map(pairOf)),
 	].sort();
-	assert.deepEqual(stateList.filter((state) => state.isDraft).map(pairOf), [
-		"none/pending",
-	]);
+	assert.deepEqual(
+		stateList.filter((state) => isEmpty(state.task)).map(pairOf),
+		["none/pending"],
+	);
 	const reachableList = lastExecutionList
 		.flatMap((lastExecution) =>
 			statusList

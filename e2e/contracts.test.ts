@@ -1083,7 +1083,7 @@ const fillSection = (directory: string, path: string): void => {
 };
 
 describe("new task", { concurrency: true }, () => {
-	test("happy case: writes a pending task with empty sections, which follows the contract as a draft", async () => {
+	test("happy case: writes a pending task with empty sections, which follows the contract", async () => {
 		await withDirectory(async (directory) => {
 			const created = await contract(["new", "task", directory]);
 			assert.equal(created.status, 0, created.output);
@@ -1093,7 +1093,7 @@ describe("new task", { concurrency: true }, () => {
 		});
 	});
 
-	test("edge case: writes the runtime file and leaves no other name, and the draft is refused when it is not pending until both sections are filled", async () => {
+	test("edge case: writes the runtime file and leaves no other name, and the task is refused when it is not pending until both sections are filled", async () => {
 		await withDirectory(async (directory) => {
 			const created = await contract(["new", "task", directory]);
 			assert.equal(created.status, 0, created.output);

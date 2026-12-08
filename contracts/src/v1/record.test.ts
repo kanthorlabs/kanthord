@@ -6,7 +6,7 @@ import { Evidence, evidenceDefinition } from "./evidence.ts";
 import { Execution } from "./execution.ts";
 import { readRecord, writeRecord } from "./record.ts";
 import { readRuntime } from "./runtime.ts";
-import { isDraft, Task, taskDefinition } from "./task.ts";
+import { Task, taskDefinition } from "./task.ts";
 
 const task = {
 	id: "task_01M981GB8RE1MZAT152CFPM7ZZ",
@@ -183,22 +183,13 @@ test("edge case: the reader returns the text of a section as the writer got it, 
 	);
 });
 
-test("edge case: a task with an empty section is a draft, in memory and in a file", () => {
-	const draft = { ...task, requirement: null, criterion: null };
-	const text = writeRecord(taskDefinition, draft);
+test("edge case: a task with empty sections is written and read with no value in them", () => {
+	const empty = { ...task, requirement: null, criterion: null };
+	const text = writeRecord(taskDefinition, empty);
 	assert.ok(text.endsWith("---\n\n## Requirement\n\n## Criterion\n"));
-	assert.deepEqual(readRecord(taskDefinition, text), draft);
+	assert.deepEqual(readRecord(taskDefinition, text), empty);
 	assert.deepEqual(
-		[
-			isDraft(draft),
-			isDraft({ ...task, criterion: null }),
-			isDraft({ ...task, requirement: null }),
-			isDraft(task),
-		],
-		[true, true, true, false],
-	);
-	assert.deepEqual(
-		codeListOf(() => writeRecord(taskDefinition, { ...draft, id: "bad" })),
+		codeListOf(() => writeRecord(taskDefinition, { ...empty, id: "bad" })),
 		["error.task.id.malformed_pattern"],
 	);
 	assert.deepEqual(

@@ -25,8 +25,9 @@ import {
 import { type Outcome, outcomeOf } from "./outcome.ts";
 import { type RecordDefinition, readRecord } from "./record.ts";
 import { readRuntime } from "./runtime.ts";
-import { isReachable, lastExecutionOf } from "./status.ts";
+import { isReachable, isReady, lastExecutionOf } from "./status.ts";
 import {
+	emptyColumnListOf,
 	type Task,
 	type TaskRuntime,
 	TaskStatus,
@@ -115,7 +116,6 @@ interface SystemError {
 type Kind = "missing" | "directory" | "symbolic_link" | "other";
 
 const invalidCode = "error.directory.record.invalid";
-const draftColumnList = ["requirement", "criterion"] as const;
 
 const statOf = (path: string): Stats | undefined => {
 	try {
@@ -343,23 +343,21 @@ const readTaskEntry = (id: string, params: LayoutParams): TaskEntry => {
 	};
 };
 
-const draftErrorListOf = (taskEntry: TaskEntry): KanthordError[] => {
+const emptySectionErrorListOf = (taskEntry: TaskEntry): KanthordError[] => {
 	const { task, runtime } = taskEntry;
 	if (
 		task === undefined ||
 		runtime === undefined ||
-		runtime.status === TaskStatus.pending
+		isReady(runtime.status, task)
 	) {
 		return [];
 	}
-	return draftColumnList
-		.filter((column) => task[column] === null)
-		.map(
-			(column) =>
-				new RecordValueError(`error.task.${column}.empty`, {
-					detail: { file: recordFileOf("task", task.id), path: column },
-				}),
-		);
+	return emptyColumnListOf(task).map(
+		(column) =>
+			new RecordValueError(`error.task.${column}.empty`, {
+				detail: { file: recordFileOf("task", task.id), path: column },
+			}),
+	);
 };
 
 const readExecution = (
@@ -731,7 +729,7 @@ const readTaskEntryList = (params: LayoutParams): TaskEntry[] => {
 	const taskEntryList = (nameList ?? []).map((name) =>
 		readTaskEntry(name, params),
 	);
-	params.errorList.push(...taskEntryList.flatMap(draftErrorListOf));
+	params.errorList.push(...taskEntryList.flatMap(emptySectionErrorListOf));
 	return taskEntryList;
 };
 

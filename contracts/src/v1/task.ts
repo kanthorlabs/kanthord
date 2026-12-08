@@ -56,8 +56,10 @@ export const Task = z.strictObject({
 });
 export type Task = z.infer<typeof Task>;
 
-export const isDraft = (task: Task): boolean =>
-	task.requirement === null || task.criterion === null;
+const readyColumnList = ["requirement", "criterion"] as const;
+
+export const emptyColumnListOf = (task: Task): string[] =>
+	readyColumnList.filter((column) => task[column] === null);
 
 export const TaskRuntime = z.strictObject({
 	status: z.literal(Object.values(TaskStatus)),

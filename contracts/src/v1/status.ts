@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { RecordValueError, StatusMoveError } from "./error.ts";
 import type { Outcome } from "./outcome.ts";
-import { TaskStatus } from "./task.ts";
+import { emptyColumnListOf, Task, TaskStatus } from "./task.ts";
 
 export const LastExecution = {
 	none: "none",
@@ -28,7 +28,12 @@ export interface MoveParams {
 	to: TaskStatus;
 	lastExecution: LastExecution;
 	mover: Mover;
-	isDraft: boolean;
+	task: Task;
+}
+
+interface Condition {
+	reason: string;
+	isKept: (move: MoveParams) => boolean;
 }
 
 const discardedFromList: TaskStatus[] = [
@@ -87,7 +92,7 @@ const Params = z.strictObject({
 	to: Status,
 	lastExecution: Row,
 	mover: z.literal(Object.values(Mover)),
-	isDraft: z.boolean(),
+	task: Task,
 });
 
 export const lastExecutionOf = (
@@ -115,6 +120,24 @@ export const isReachable = (
 	Row.safeParse(lastExecution).success &&
 	statusListByLastExecution[lastExecution].includes(status);
 
+export const isReady = (status: TaskStatus, task: Task): boolean =>
+	status === TaskStatus.pending || emptyColumnListOf(task).length === 0;
+
+const conditionList: Condition[] = [
+	{
+		reason: "not_ready",
+		isKept: (move) => isReady(move.to, move.task),
+	},
+	{
+		reason: "unreachable_start",
+		isKept: (move) => isReachable(move.from, move.lastExecution),
+	},
+	{
+		reason: "unreachable",
+		isKept: (move) => isReachable(move.to, move.lastExecution),
+	},
+];
+
 const checked = (params: MoveParams): MoveParams => {
 	const parsed = Params.safeParse(params);
 	if (!parsed.success) {
@@ -134,7 +157,7 @@ export const moveStatus = (input: MoveParams): TaskStatus => {
 		to: params.to,
 		last_execution: params.lastExecution,
 		mover: params.mover,
-		is_draft: params.isDraft,
+		task: params.task.id,
 	};
 	const move = moveList.find(
 		(candidate) => candidate.from === params.from && candidate.to === params.to,
@@ -145,14 +168,9 @@ export const moveStatus = (input: MoveParams): TaskStatus => {
 	if (move.mover !== params.mover) {
 		throw new StatusMoveError("error.task.move.other_mover", { detail });
 	}
-	if (params.isDraft) {
-		throw new StatusMoveError("error.task.move.draft", { detail });
-	}
-	if (!isReachable(params.from, params.lastExecution)) {
-		throw new StatusMoveError("error.task.move.unreachable_start", { detail });
-	}
-	if (!isReachable(params.to, params.lastExecution)) {
-		throw new StatusMoveError("error.task.move.unreachable", { detail });
+	const broken = conditionList.find((condition) => !condition.isKept(params));
+	if (broken !== undefined) {
+		throw new StatusMoveError(`error.task.move.${broken.reason}`, { detail });
 	}
 	return params.to;
 };
