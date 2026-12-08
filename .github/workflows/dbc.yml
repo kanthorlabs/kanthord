@@ -27,7 +27,7 @@ jobs:
           node-version: 24
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      - run: npm install --global --ignore-scripts @earendil-works/pi-coding-agent@1.8.0
+      - run: npm ci --prefix .github/dbc/pi --ignore-scripts --no-audit --no-fund
       - name: Get the findings of the last run
         run: node .github/dbc/weekly.ts restore
         env:
@@ -38,7 +38,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       - name: Run the skill
         timeout-minutes: 45
-        run: pi --print --approve --no-session --model anthropic/claude-sonnet-5-5 --thinking medium "$(cat .github/dbc/prompt.md)" > .dev/weekly/answer.md
+        run: .github/dbc/pi/node_modules/.bin/pi --print --approve --no-session --model anthropic/claude-sonnet-5-5 --thinking medium "$(cat .github/dbc/prompt.md)" > .dev/weekly/answer.md
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           PI_OFFLINE: "1"
