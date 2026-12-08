@@ -72,6 +72,7 @@ Out of scope:
 | R54 | Ruled by the human on 2026-12-08. The `## Error` section of an execution follows the rule of every section: no line that Markdown reads as a level 2 heading. The client replaces such a line before it writes the record, and keeps the text as it was in a file that an evidence links. An execution gets no link of its own. |
 | R55 | Ruled by the human on 2026-12-08. A file under `output/file/` that no evidence links is refused, because everything in `output/` is published (plan ruling 47) and a file that no record names is a file that nobody reviewed. A file under `file/<execution id>/` is accepted while that execution has no `ended_at`: the client writes the file first, then the evidence record that links it. |
 | R56 | Ruled by the human on 2026-12-08. A level 1 heading inside the text of a section is accepted. A line that starts with `# ` is common in a real text, for example a comment of a shell script. Only a level 2 heading is refused there. |
+| R57 | Ruled by the human on 2026-12-08. The file-based contract will be organized by table, then record, then column file: `<table>/<id>/record.md`, and `runtime.json` for the runtime columns of a task. `status` moves to `runtime.json`. Issue #28 does it, in its own pull request. Until it merges, the layout of this document stands. |
 
 ## Proposed by the DbC check
 
@@ -93,9 +94,9 @@ The DbC check of issue #19 found clauses of this document that the code did not 
 | R46 | `new task` creates `input/` itself and refuses a directory that already holds `input/`. The new task has the status `pending`. |
 | R47 | `outcomeOf` reads only the evidence of its execution and refuses an execution of another task. `matchSelector` matches only a key that the label holds itself. `outcomeOf` checks its three inputs with their schemas. |
 
-Open after the check, with no proposal yet:
+Open after the check:
 
-- How the status of a task relates to its executions. The server slice that decides the moves between statuses rules it.
+- How the status of a task relates to its executions. Issue #28 rules it, with the new layout of R57.
 
 ## The task directory
 
@@ -190,7 +191,7 @@ A repository binding is parsed, and each part is validated:
 | -2 | `paused` | error | A human stopped the task for now. |
 | -3 | `discarded` | error | The task will not be done. |
 
-The status in `input/` is the status at the moment the giver wrote the task. The client cannot write `input/`, so an outcome does not change the file. The server slice that decides the moves between statuses relates the status to the executions.
+The status in `input/` is the status at the moment the giver wrote the task. The client cannot write `input/`, so an outcome does not change the file. Issue #28 moves the status to a file that can change (R57), and relates it to the executions.
 
 ### Execution
 
