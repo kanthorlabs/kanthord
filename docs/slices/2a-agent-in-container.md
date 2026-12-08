@@ -1,8 +1,8 @@
 # Slice 2a: agent in a container
 
-Status: planned. Ruled, except D10 and D13. Not started.
+Status: planned. Ruled, except D10. Not started.
 
-`2-agent.md` holds the trials (T1 to T7), the rulings (R1 to R13) and the open decisions D10 and D13 that this plan names.
+`2-agent.md` holds the trials (T1 to T7), the rulings (R1 to R14) and the open decision D10 that this plan names.
 
 ## Result
 
@@ -37,7 +37,7 @@ Out of scope:
 
 ## Commands
 
-Ruled as R2 and R13. The parts that D13 holds are marked.
+Ruled as R2, R13 and R14.
 
 `agent` stands for `pnpm run agent`, which runs `node agent/src/command.ts`.
 
@@ -64,14 +64,14 @@ Rules of `run`:
 - `--network` joins a Podman network that exists. Without it the container uses the default network of Podman.
 - It passes no environment variable of the host into the container.
 - `--name` names the agent run. It is optional. An agent run with no name stops only by a signal.
-- D13: a name has 1 to 63 characters. Each one is a letter, a digit, `_`, `.` or `-`, and the first one is a letter or a digit. An execution id is a name as it is. Two agent runs that run at the same time never have the same name.
+- A name has 1 to 64 characters (R14). Each one is a letter, a digit, `-` or `.`. The first one is a letter or a digit, because Podman refuses any other start. `_` is refused, so an execution id is not a name as it is. Two agent runs that run at the same time never have the same name.
 - On `SIGTERM` or `SIGINT` it stops its container with a limit of 10 seconds, kills it when it does not stop in that time, and removes it. It does not leave this to Podman, which sets no limit (T7).
 
 Rules of `stop`:
 
 - It stops the container of that name with a limit of 10 seconds, kills it when it does not stop in that time, and removes it.
-- D13: it stops only a container that `agent run` started. Any other name is unknown, also the name of another container of the host.
-- D13: it prints nothing and exits with 0 when the container is gone, whether it stopped in the limit or was killed. The `run` process says which one happened.
+- It stops only a container that `agent run` started. Any other name is unknown, also the name of another container of the host.
+- It prints nothing and exits with 0 when the container is gone, whether it stopped in the limit or was killed. The `run` process says which one happened.
 
 Rules of `prompt`:
 
@@ -104,14 +104,14 @@ Output and exit codes, the same as `contract`:
 | `error.container.image.missing` | The image is not built | R2 |
 | `error.container.mount.malformed` | A mount has no target, a target that is not absolute, or an unknown mode | R2 |
 | `error.container.mount.source_missing` | The source of a mount does not exist | R2 |
-| `error.container.name.malformed` | A name breaks the form of a name | D13 |
-| `error.container.name.taken` | An agent run with that name runs already | D13 |
-| `error.container.name.unknown` | `stop` finds no running agent run with that name | D13 |
-| `error.container.command.killed` | The container did not stop in the limit and was killed | D13 |
+| `error.container.name.malformed` | A name breaks the form of a name | R14 |
+| `error.container.name.taken` | An agent run with that name runs already | R14 |
+| `error.container.name.unknown` | `stop` finds no running agent run with that name | R14 |
+| `error.container.command.killed` | The container did not stop in the limit and was killed | R14 |
 | `error.agent.container.required` | `prompt` runs outside a container | R2 |
 | `error.agent.model.unknown` | The models file does not define the model | R2 |
 | `error.agent.prompt.failed` | The last message of the agent ended with an error or was cut at the token limit | R2 |
-| `error.agent.prompt.stopped` | A signal stopped the prompt before the agent settled | D13 |
+| `error.agent.prompt.stopped` | A signal stopped the prompt before the agent settled | R14 |
 
 R2 listed "was aborted" under `error.agent.prompt.failed`. Only a signal aborts a prompt, so that case is now `error.agent.prompt.stopped`.
 
@@ -159,7 +159,7 @@ Ruled as R7 and R8.
 | 8 | Edge case, a stop by a signal: the fake scripts a `bash` call that writes a marker file and sleeps for 60 seconds. When the marker file is there, the test sends `SIGTERM` to `agent run`. A second agent run gets `SIGINT`. | For each: `run` exits with 1 and `error.agent.prompt.stopped`, in less than 10 seconds. No container is left. The marker file and the session file are on their mounts. |
 | 9 | Edge case, a stop by the command: the same script, with `--name`. When the marker file is there, the test runs `agent stop` with that name. | `stop` exits with 0. `run` exits with 1 and `error.agent.prompt.stopped`. No container is left. The session file is on its mount. |
 | 10 | Edge case, an agent run that does not stop in the limit: the same script, with `--name`. The test freezes the container with `podman kill --signal STOP`, and then runs `agent stop`. | `stop` exits with 0 after 10 seconds. `run` exits with 1 and `error.container.command.killed`. No container is left. The session file is on its mount. |
-| 11 | Edge case, a refused name: a name that breaks the form, a name that a running agent run has, `stop` with a name that no agent run has, `stop` with the name of the container of the fake | Exit 1 with the error code of each. The first agent run and the fake still run. |
+| 11 | Edge case, a refused name: a name of 65 characters, a name with `_`, a name that starts with `-`, a name that starts with `.`, a name that a running agent run has, `stop` with a name that no agent run has, `stop` with the name of the container of the fake | Exit 1 with the error code of each. The first agent run and the fake still run. |
 
 Pull request #32 asked for one test for each way of the stop: cases 8 and 9. Cases 10 and 11 are there because every error code of a contract needs a test that fails when the code diverges (rule 4).
 
@@ -182,7 +182,7 @@ Ruled as R1.
 | File | Change |
 | ---- | ------ |
 | `AGENTS.md` | The delegation row of `agent/`, as the human rules D10. |
-| `contracts/src/v1/agent.ts` | New: the contract of R2 and R13, with D13 as ruled. Its own commit. |
+| `contracts/src/v1/agent.ts` | New: the contract of R2 and R13, with R14. Its own commit. |
 | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` | The script `agent`, the package `agent`, the dependency of R1. |
 | `tsconfig.json` | R7. |
 | `.github/workflows/check.yml` | Only when step 2 shows that the runner needs a set-up step for Podman. |
@@ -192,7 +192,7 @@ Ruled as R1.
 
 ## Steps
 
-1. The human rules D10 and D13. The quiz of pull request #8 passes.
+1. The human rules D10. The quiz of pull request #8 passes.
 2. Open the issue and the branch. Prove T3 and T7 on GitHub Actions with the fake alone: two containers, one private network, one stop. Measure what the gate costs in time, cold and warm. If the runner cannot do it, stop and raise it (rule 2).
 3. Write `e2e/fake/model-provider.ts` and `e2e/agent.test.ts`. The tests fail.
 4. Commit the contract in `contracts/src/v1/agent.ts` on its own.

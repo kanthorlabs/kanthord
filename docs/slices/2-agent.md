@@ -1,6 +1,6 @@
 # Slice 2: agent
 
-Status: planned. Ruled, except D10 and D13. No layer has started. Read against `main` at `748ce77` on 2026-12-08.
+Status: planned. Ruled, except D10. No layer has started. Read against `main` at `748ce77` on 2026-12-08.
 
 ## Result
 
@@ -36,7 +36,7 @@ This plan was written against `main` at `521d4b8`. Six pull requests merged afte
 
 | Change on `main` | Source | What it does to slice 2 |
 | ---------------- | ------ | ----------------------- |
-| Plan ruling 52: a run of an agent stops by a signal to `agent run`, or by `agent stop <name>` | #32, and the comment of 2026-12-08 on issue #21 | It changes the commands that R2 approved. See R13, D13 and trial T7. Layer 2a gains an option, a command, five error codes, a signal handler and four tests. |
+| Plan ruling 52: a run of an agent stops by a signal to `agent run`, or by `agent stop <name>` | #32, and the comment of 2026-12-08 on issue #21 | It changes the commands that R2 approved. See R13, R14 and trial T7. Layer 2a gains an option, a command, five error codes, a signal handler and four tests. |
 | Plan ruling 51: the heartbeat of a worker | #32 | Nothing in slice 2. It is the reason for ruling 52: the worker of slice 3 stops its agent when the task is paused. |
 | Plan ruling 49: an agent receives an input and produces an output, and a worker writes every record | #30 | No layer writes a record, so no layer changes. `agent run` mounts what its caller names. Which mounts a worker gives is for slice 3. |
 | Plan ruling 50: an agent gets no server tool for now | #30 | The agent of 2a has the four default tools of pi and no other. The scope of 2a says so. |
@@ -52,7 +52,7 @@ This plan was written against `main` at `521d4b8`. Six pull requests merged afte
 ## Before the build of 2a starts
 
 - **Rule 6 blocks the start.** A stream does not start a slice until the last one is done, and done includes the quiz. Read on 2026-12-08: only pull request #2 holds the comment `Quiz: passed`. Pull request #8 (slice 1) has none. Neither have #4, #7, #10, #12, #14, #16, #18, #20, #25, #27, #30 and #32. The human takes the quiz of #8 at least, in another session.
-- **The human rules D10 and D13.**
+- **The human rules D10.**
 - **The waiting period of pnpm ends on 2026-12-10 at 12:41 UTC.** Before that moment, step 5 of 2a cannot install pi.
 
 ## Trials
@@ -95,21 +95,27 @@ Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Po
 | R10 | 2a | The fake model provider speaks the Anthropic Messages API and runs in its own container on a private network (T1, T3). It was D6. |
 | R11 | 2c | The scanner of `dotagents/hooks/secret-guard` (commit `8f4da4e`) is ported to TypeScript, with the same behaviour. The human grants the use of regular expressions for this port, because it is the easiest way to get it done. They sit under the marker comment of plan ruling 45. It was D11. |
 | R12 | 2d | Layer 2d is built (T5). It was D12. |
-| R13 | 2a | Ruled by the human on 2026-12-08 as plan ruling 52. A run of an agent stops in two ways, with the same result: a `SIGTERM` or a `SIGINT` to `agent run`, and the command `agent stop <name>` for a run that `agent run --name <name>` started. Both stop the container with a limit of 10 seconds, kill it after that, and remove it. `agent prompt` aborts the session and exits with an error code. The files that the agent wrote stay on the mounts. This changes R2. D13 holds what the ruling leaves open. |
+| R13 | 2a | Ruled by the human on 2026-12-08 as plan ruling 52. A run of an agent stops in two ways, with the same result: a `SIGTERM` or a `SIGINT` to `agent run`, and the command `agent stop <name>` for a run that `agent run --name <name>` started. Both stop the container with a limit of 10 seconds, kill it after that, and remove it. `agent prompt` aborts the session and exits with an error code. The files that the agent wrote stay on the mounts. This changes R2. R14 rules what the ruling leaves open. |
+| R14 | 2a | Ruled by the human on 2026-12-08. It was D13, what plan ruling 52 leaves open in the commands. The four points are below the table. |
+
+What R14 rules:
+
+1. **The form of a name.** At most 64 characters. Each one is a letter, a digit, `-` or `.`. The human took `_` out of the proposal and set the length to 64.
+2. **Five error codes.** `error.agent.prompt.stopped`, `error.container.command.killed`, `error.container.name.malformed`, `error.container.name.taken` and `error.container.name.unknown`.
+3. **`agent stop` stops only a run of `agent run`.** Another container of the host with that name is an unknown name.
+4. **`agent stop` exits with 0 when the container is gone,** whether it stopped in the limit or was killed. The `agent run` process reports which one happened. A stop of a run that already ended is `error.container.name.unknown`.
+
+What follows from the form of a name, read from Podman 5.5.1 on 2026-12-08:
+
+- **The first character is a letter or a digit.** Podman refuses a name that starts with `-` or `.`: `names must match [a-zA-Z0-9][a-zA-Z0-9_.-]*`. A name has at least one character.
+- **An execution id is not a name as it is,** because `execution_<ulid>` holds `_`. The worker of slice 3 makes the name of its agent run from the id. See "Open for slice 3".
+- **A name of 64 characters cannot be looked up on a Podman network.** A name of 63 characters can. No layer of slice 2 looks up an agent run by its name: the agent looks up the fake, and the name of the fake is the choice of the test.
 
 ## Decisions to rule
 
 | # | Decision | Recommendation | Door | Blocks |
 | - | -------- | -------------- | ---- | ------ |
 | D10 | The delegation row of `agent/` in `AGENTS.md` | `agent/` at level 3. The contract of the agent is in `contracts/src/v1/agent.ts`, so it stays at level 2 by its path. The alternative is `agent/` at level 2: the human approves every change in it. | level 1 | 2a |
-| D13 | What plan ruling 52 leaves open in the commands | Approve the four points below. The plan of 2a holds them in "Commands". | one-way, a contract | 2a |
-
-The four points of D13:
-
-1. **The form of a name.** 1 to 63 characters: a letter, a digit, `_`, `.` or `-`, and the first one is a letter or a digit. The characters are the rule of Podman for the name of a container, so an execution id is a name as it is. Podman sets no length. The limit of 63 is ours: it is the longest name that a network can look up.
-2. **Five error codes.** `error.agent.prompt.stopped`, `error.container.command.killed`, `error.container.name.malformed`, `error.container.name.taken` and `error.container.name.unknown`. Pull request #32 proposed the first two and asked for the last one.
-3. **`agent stop` stops only a run of `agent run`.** Another container of the host with that name is an unknown name. Without this rule, `agent stop` with the name of a database container of the developer would stop that database.
-4. **`agent stop` exits with 0 when the container is gone,** whether it stopped in the limit or was killed. The `agent run` process reports which one happened. A stop of a run that already ended is `error.container.name.unknown`, so the worker of slice 3 must expect that code.
 
 ## Open for the pull request of 2a
 
@@ -120,6 +126,7 @@ The four points of D13:
 These do not block slice 2.
 
 - **Where a worker runs.** Plan ruling 16 puts a worker in a container, and `agent run` starts a container from the host. Pull request #30 leaves it to slice 3.
+- **The name of an agent run.** An execution id holds `_`, which R14 refuses in a name. The worker makes the name from the id, for example with `-` in the place of `_`.
 - **The mounts that a worker gives.** Issue #28 says that the container of an agent gets its input read-only and one writable place for its output, and no directory of a table. `agent run` accepts any list of mounts.
 - **The check before a publication** (plan ruling 47), for the session file and for every file that becomes an evidence.
 
