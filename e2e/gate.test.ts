@@ -190,14 +190,14 @@ const proxyHandler = [
 	"\t},",
 ];
 
-const environment = {
-	...Object.fromEntries(
-		Object.entries(process.env).filter(
-			([key]) => key !== "NODE_TEST_CONTEXT" && !key.startsWith("GIT_"),
-		),
+const environment = Object.fromEntries(
+	Object.entries(process.env).filter(
+		([key]) =>
+			key !== "NODE_TEST_CONTEXT" &&
+			!key.startsWith("GIT_") &&
+			!key.startsWith("pnpm_"),
 	),
-	pnpm_config_verify_deps_before_run: "false",
-};
+);
 
 const run = (params: RunParams): Promise<Run> =>
 	new Promise((settle) => {
@@ -255,7 +255,7 @@ const withProject = async <Result>(
 
 const gate = (fileByPath: FileByPath): Promise<Run> =>
 	withProject(fileByPath, (directory) =>
-		run({ directory, command: "pnpm", argumentList: ["run", "check"] }),
+		run({ directory, command: "node", argumentList: ["--run", "check"] }),
 	);
 
 const git = (directory: string, argumentList: string[]): Promise<Run> =>
@@ -265,10 +265,18 @@ const withRepository = <Result>(
 	use: (commit: Commit) => Promise<Result>,
 ): Promise<Result> =>
 	withProject({ ".gitignore": "node_modules\n" }, async (directory) => {
-		await git(directory, ["init", "--quiet"]);
-		await git(directory, ["config", "user.name", "gate"]);
-		await git(directory, ["config", "user.email", "gate@kanthord.test"]);
-		await run({ directory, command: "pnpm", argumentList: ["exec", "husky"] });
+		accept(await git(directory, ["init", "--quiet"]));
+		accept(await git(directory, ["config", "user.name", "gate"]));
+		accept(
+			await git(directory, ["config", "user.email", "gate@kanthord.test"]),
+		);
+		accept(
+			await run({
+				directory,
+				command: "node",
+				argumentList: ["--run", "prepare"],
+			}),
+		);
 		return use(async (attempt) => {
 			writeFileByPath(directory, attempt.fileByPath);
 			const head = `refs/heads/${attempt.branch}`;

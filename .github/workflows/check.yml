@@ -30,4 +30,4 @@ jobs:
         run: node checks/commit-message.ts --range "origin/$BASE..HEAD"
         env:
           BASE: ${{ github.base_ref }}
-      - run: pnpm run check
+      - run: node --run check

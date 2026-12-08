@@ -64,7 +64,7 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | Term | Meaning | Do not say |
 | ---- | ------- | ---------- |
 | slice | One layer of the product, delivered by one pull request with one verifiable result. | milestone, sprint |
-| gate | The command `pnpm run check` and the same checks in GitHub Actions. | CI |
+| gate | The command `node --run check` and the same checks in GitHub Actions. | CI |
 | E2E test | A test that runs our own programs end to end. It fakes only an external platform. | integration test |
 | integration test | A test that runs several of our components together inside the test process. It is allowed only for what no E2E test can cover. | |
 | unit test | A test that calls one function or one class directly. It is allowed only for what no E2E test and no integration test can cover. | |
