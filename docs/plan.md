@@ -64,6 +64,7 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 | 48 | Sanitize first | A reader and a writer first remove what carries no meaning, and then refuse what is still invalid. They do not refuse a value for something that they can remove. What carries no meaning is whitespace at both ends of a value, a blank line around a text, a byte order mark at the start of a file and a carriage return before a line feed. What is removed never reaches a check or a store: the value that is checked is the value that is used. |
 | 49 | Agent and worker | An agent receives an input and produces an output. A worker talks to the world, KanthorD included. It prepares the input of an agent, for example the bindings of a task. It receives the output of the agent, and it decides what the system does with that output, for example what becomes an evidence. So a worker writes every record that the work on a task produces, the runtime columns of the task included, and an agent writes none. The giver still writes the task itself. |
 | 50 | Server tools of an agent | An agent needs server tools too, but for now an agent that a worker starts gets none. First the server tools are classified: which of them an agent can use, and which only a worker can use. Until that is ruled, the worker adds the evidence and submits the outcome (ruling 49). |
+| 51 | Heartbeat | A worker sends a heartbeat for its running execution. The answer carries the status of the task. So one round trip tells the system that the worker is active, and tells the worker that its task changed, for example that a human paused it. The worker then stops its agent. The file-based form and the server use the same operation. The time of a heartbeat is kept in memory only: it is a temporary value, and no record stores it. |
 
 ## Constraints that follow from the rulings
 
@@ -78,7 +79,7 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 
 ## Proposed, not yet ruled
 
-- **P2. Lease renewal.** The client renews a lease by heartbeat. A lease that expires returns the task to the queue.
+- **P2. Lease expiry.** A lease that expires returns the task to the queue. Ruling 51 rules the heartbeat that renews it.
 - **P4. Roles.** `admin`, `member` (a human) and `client` (a client or another harness).
 - **P5. Paths.** `/api/v<n>/…` for the control plane and `/mcp/v<n>` for MCP.
 - **P6. Tooling defaults.** TypeScript run by Node directly, `node:test`.
