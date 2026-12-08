@@ -4,6 +4,7 @@ import { frontmatter } from "micromark-extension-frontmatter";
 import { parse, stringify } from "yaml";
 import type { z } from "zod";
 import { type KanthordError, throwAny } from "../error.ts";
+import { toLineFeed } from "../text.ts";
 import { RecordFormatError, RecordValueError } from "./error.ts";
 import { trimSection } from "./section.ts";
 
@@ -316,7 +317,9 @@ const errorListOfKey = (
 		);
 
 const sanitizeFile = (text: string): string =>
-	text.startsWith(byteOrderMark) ? text.slice(byteOrderMark.length) : text;
+	toLineFeed(
+		text.startsWith(byteOrderMark) ? text.slice(byteOrderMark.length) : text,
+	);
 
 const fileReasonOf = (text: string): string | undefined => {
 	if (text.includes("\r")) {

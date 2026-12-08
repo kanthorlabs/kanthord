@@ -295,6 +295,27 @@ describe("validate a task", { concurrency: true }, () => {
 				},
 			},
 			{
+				name: "a file with CRLF line endings",
+				change: (directory) => {
+					const file = join(directory, pathOf(directory, "input/task_"));
+					writeFileSync(
+						file,
+						readFileSync(file, "utf8").replaceAll("\n", "\r\n"),
+					);
+				},
+			},
+			{
+				name: "a status in another form of the same integer",
+				change: editTask("status: 1", "status: 1.0"),
+			},
+			{
+				name: "an external with a query",
+				change: editTask(
+					"https://github.com/kanthorlabs/example/issues/12",
+					"https://github.com/kanthorlabs/example/issues?q=is%3Aopen",
+				),
+			},
+			{
 				name: "a section heading with spaces before it and after it",
 				change: editTask("## Criterion", "  ## Criterion  "),
 			},
@@ -345,14 +366,11 @@ describe("validate a task", { concurrency: true }, () => {
 				reason: /input\/task_.*: error\.task\.id\.file_name_mismatch/,
 			},
 			{
-				name: "a file with CRLF line endings",
-				change: (directory) => {
-					const file = join(directory, pathOf(directory, "input/task_"));
-					writeFileSync(
-						file,
-						readFileSync(file, "utf8").replaceAll("\n", "\r\n"),
-					);
-				},
+				name: "a carriage return with no line feed after it",
+				change: editTask(
+					"The endpoint needs no token.",
+					"The endpoint\rneeds no token.",
+				),
 				reason: /input\/task_.*: error\.task\.file\.carriage_return/,
 			},
 			{

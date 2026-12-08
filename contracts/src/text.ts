@@ -34,6 +34,9 @@ export const hasControlCharacter = (text: string): boolean =>
 
 export const hasText = (text: string): boolean => text.trim() !== "";
 
+export const toLineFeed = (text: string): string =>
+	text.replaceAll("\r\n", "\n");
+
 export const isSnakeCase = (text: string): boolean =>
 	lowerLetter.includes(text.charAt(0)) &&
 	text

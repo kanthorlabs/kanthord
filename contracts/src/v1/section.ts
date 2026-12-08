@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { hasText } from "../text.ts";
+import { hasText, toLineFeed } from "../text.ts";
 import { type ReasonOf, withReason } from "./reason.ts";
 
 const nullCharacter = "\u0000";
 
 export const trimSection = (text: string): string => {
-	const lineList = text.split("\n");
+	const lineList = toLineFeed(text).split("\n");
 	const first = lineList.findIndex(hasText);
 	return first === -1 ? "" : lineList.slice(first).join("\n").trimEnd();
 };

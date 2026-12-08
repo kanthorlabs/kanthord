@@ -82,6 +82,14 @@ test("edge case: the reader and the writer remove what carries no meaning before
 	assert.deepEqual(readRecord(taskDefinition, text), clean);
 	assert.deepEqual(readRecord(taskDefinition, `\uFEFF${text}`), clean);
 	assert.deepEqual(
+		readRecord(taskDefinition, text.replaceAll("\n", "\r\n")),
+		clean,
+	);
+	assert.equal(
+		Task.parse({ ...task, requirement: "line 1\r\nline 2\r\n" }).requirement,
+		"line 1\nline 2",
+	);
+	assert.deepEqual(
 		readRecord(
 			taskDefinition,
 			text
@@ -110,7 +118,7 @@ test("edge case: a section column refuses an empty text, a carriage return and a
 		"": "empty",
 		"   ": "empty",
 		"\n\n": "empty",
-		"a\r\nb": "carriage_return",
+		"a\rb": "carriage_return",
 		"a\u0000b": "null_character",
 	};
 	for (const [requirement, reason] of Object.entries(reasonByText)) {
