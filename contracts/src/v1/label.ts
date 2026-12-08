@@ -32,7 +32,7 @@ const isValue = (text: string): boolean => text === "" || isName(text);
 
 const LabelKey = z.string().refine(isKey, "malformed_key");
 
-const LabelValue = z.string().refine(isValue, "malformed_value");
+const LabelValue = z.string().trim().refine(isValue, "malformed_value");
 
 export const Label = z.record(LabelKey, LabelValue);
 export type Label = z.infer<typeof Label>;

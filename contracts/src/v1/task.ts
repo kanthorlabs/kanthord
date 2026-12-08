@@ -2,7 +2,7 @@ import { z } from "zod";
 import { digit, isEvery, lowerLetter } from "../text.ts";
 import { idOf } from "./id.ts";
 import { Label } from "./label.ts";
-import { asLine } from "./reason.ts";
+import { asLine, trimmed } from "./reason.ts";
 import type { RecordDefinition } from "./record.ts";
 import { RepositoryBinding } from "./repository.ts";
 import { SectionText } from "./section.ts";
@@ -34,9 +34,9 @@ const isExternalKey = (text: string): boolean =>
 
 const ExternalKey = z.string().refine(isExternalKey, "malformed_key");
 
-const Command = asLine(z.string().min(1));
+const Command = asLine(trimmed().min(1));
 
-const Name = asLine(z.string().min(1).max(200));
+const Name = asLine(trimmed().min(1).max(200));
 
 export const Task = z.strictObject({
 	id: idOf("task"),

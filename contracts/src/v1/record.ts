@@ -39,7 +39,7 @@ interface Section {
 	column: string | undefined;
 	content: string | null;
 	isRepeated: boolean;
-	isCanonical: boolean;
+	isPlain: boolean;
 }
 
 interface FormatParams {
@@ -128,9 +128,9 @@ const sectionListOf = <Row>(
 			column: columnList[position],
 			content: content === "" ? null : content,
 			isRepeated: columnList.indexOf(columnList[position]) < position,
-			isCanonical:
-				source === `${headingMark}${title}` &&
-				heading.position?.start.column === 1,
+			isPlain:
+				source.trimStart().startsWith(headingMark.trim()) &&
+				heading.children.every((child) => child.type === "text"),
 		};
 	});
 };
@@ -139,7 +139,7 @@ const errorListOfSection = (
 	scope: string,
 	section: Section,
 ): KanthordError[] => {
-	if (!section.isCanonical) {
+	if (!section.isPlain) {
 		return [
 			new RecordFormatError(`${scope}.section.malformed_heading`, {
 				detail: { heading: section.title },
@@ -315,10 +315,10 @@ const errorListOfKey = (
 				}),
 		);
 
+const sanitizeFile = (text: string): string =>
+	text.startsWith(byteOrderMark) ? text.slice(byteOrderMark.length) : text;
+
 const fileReasonOf = (text: string): string | undefined => {
-	if (text.startsWith(byteOrderMark)) {
-		return "byte_order_mark";
-	}
 	if (text.includes("\r")) {
 		return "carriage_return";
 	}
@@ -327,9 +327,10 @@ const fileReasonOf = (text: string): string | undefined => {
 
 export const readRecord = <Row>(
 	definition: RecordDefinition<Row>,
-	text: string,
+	file: string,
 ): Row => {
 	const scope = `error.${definition.entity}`;
+	const text = sanitizeFile(file);
 	const fileReason = fileReasonOf(text);
 	if (fileReason !== undefined) {
 		throw new RecordFormatError(`${scope}.file.${fileReason}`);
@@ -397,10 +398,16 @@ export const writeRecord = <Row extends Record<string, unknown>>(
 		],
 		`${scope}.record.invalid`,
 	);
+	const columnByName: Record<string, unknown> = {
+		...definition.schema.parse(row),
+	};
 	const sectionByColumn = Object.fromEntries(
-		definition.sectionList.map((column) => [column, String(row[column] ?? "")]),
+		definition.sectionList.map((column) => [
+			column,
+			String(columnByName[column] ?? ""),
+		]),
 	);
-	const text = formatRecord(definition, { columnByName: row, sectionByColumn });
+	const text = formatRecord(definition, { columnByName, sectionByColumn });
 	const body = readBody(definition, parseDocument(text));
 	const brokenColumn = definition.sectionList.find(
 		(column) =>
@@ -413,7 +420,7 @@ export const writeRecord = <Row extends Record<string, unknown>>(
 	return text;
 };
 
-export const writeDraft = <Row>(
+export const writeDraft = <Row extends Record<string, unknown>>(
 	definition: RecordDefinition<Row>,
 	columnByName: Record<string, unknown>,
 ): string => {
@@ -427,5 +434,8 @@ export const writeDraft = <Row>(
 		errorListOfRow(definition, { candidate, missingList: [] }),
 		`error.${definition.entity}.record.invalid`,
 	);
-	return formatRecord(definition, { columnByName, sectionByColumn: {} });
+	return formatRecord(definition, {
+		columnByName: { ...definition.schema.parse(candidate) },
+		sectionByColumn: {},
+	});
 };

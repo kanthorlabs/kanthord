@@ -56,14 +56,62 @@ test("edge case: the writer refuses a row that breaks the schema, holds the key 
 	);
 });
 
-test("edge case: a section column refuses an empty text, a carriage return and a blank line around the text, in memory as in a file", () => {
+test("edge case: the reader and the writer remove what carries no meaning before they check a value", () => {
+	const padded = {
+		...task,
+		id: ` ${task.id} `,
+		name: `  ${task.name}\n`,
+		label: { worker: " coder " },
+		bindings: { repository: " git@github.com:user/repo.git#main " },
+		externals: { jira: " https://jira.example.com/browse/K-1 " },
+		verification: [" make ", "make test\n"],
+		requirement: "\n\n    code\n\ntext\n\n",
+		criterion: `${task.criterion}  \n`,
+	};
+	const clean = {
+		...task,
+		label: { worker: "coder" },
+		bindings: { repository: "git@github.com:user/repo.git#main" },
+		externals: { jira: "https://jira.example.com/browse/K-1" },
+		verification: ["make", "make test"],
+		requirement: "    code\n\ntext",
+	};
+	assert.deepEqual(Task.parse(padded), clean);
+	const text = writeRecord(taskDefinition, padded);
+	assert.equal(text, writeRecord(taskDefinition, clean));
+	assert.deepEqual(readRecord(taskDefinition, text), clean);
+	assert.deepEqual(readRecord(taskDefinition, `\uFEFF${text}`), clean);
+	assert.deepEqual(
+		readRecord(
+			taskDefinition,
+			text
+				.replace("## Requirement", "  ## Requirement  ")
+				.replace("## Criterion", "##  Criterion ##"),
+		),
+		clean,
+	);
+	assert.deepEqual(
+		codeListOf(() =>
+			writeRecord(taskDefinition, {
+				...task,
+				verification: ["make", " make "],
+			}),
+		),
+		["error.task.verification.duplicated_command"],
+	);
+	assert.deepEqual(
+		codeListOf(() => writeRecord(taskDefinition, { ...task, name: "   " })),
+		["error.task.name.too_small"],
+	);
+});
+
+test("edge case: a section column refuses an empty text, a carriage return and a NUL character, in memory as in a file", () => {
 	const reasonByText = {
 		"": "empty",
 		"   ": "empty",
+		"\n\n": "empty",
 		"a\r\nb": "carriage_return",
 		"a\u0000b": "null_character",
-		"\n\ntext": "surrounding_blank",
-		"text\n": "surrounding_blank",
 	};
 	for (const [requirement, reason] of Object.entries(reasonByText)) {
 		assert.deepEqual(

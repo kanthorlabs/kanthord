@@ -1,7 +1,6 @@
-import { z } from "zod";
 import { KanthordError } from "../error.ts";
 import { hasControlCharacter, hasWhitespace } from "../text.ts";
-import { type ReasonOf, withReason } from "./reason.ts";
+import { type ReasonOf, trimmed, withReason } from "./reason.ts";
 import { authorityOf } from "./url.ts";
 
 export interface Repository {
@@ -122,6 +121,7 @@ const checkUrl = (url: URL, address: string): void => {
 		fail("query_in_address");
 	}
 	const isHostRefused =
+		authority.startsWith("-") ||
 		authority.slice(authority.lastIndexOf("@") + 1) !== url.host ||
 		url.hostname.startsWith("-") ||
 		(isFile ? url.hostname !== "" : url.hostname === "");
@@ -138,12 +138,13 @@ const checkUrl = (url: URL, address: string): void => {
 };
 
 export const parseRepository = (text: string): Repository => {
-	const hash = text.indexOf("#");
+	const binding = text.trim();
+	const hash = binding.indexOf("#");
 	if (hash === -1) {
 		fail("missing_position");
 	}
-	const address = text.slice(0, hash);
-	const position = text.slice(hash + 1);
+	const address = binding.slice(0, hash);
+	const position = binding.slice(hash + 1);
 	checkAddress(address);
 	checkPosition(position);
 	const url = toUrl(address);
@@ -174,4 +175,4 @@ const refusalReasonOf: ReasonOf = (text) => {
 	}
 };
 
-export const RepositoryBinding = withReason(z.string(), refusalReasonOf);
+export const RepositoryBinding = withReason(trimmed(), refusalReasonOf);

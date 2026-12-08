@@ -1,4 +1,3 @@
-import { z } from "zod";
 import {
 	digit,
 	hasControlCharacter,
@@ -6,7 +5,7 @@ import {
 	isEvery,
 	letter,
 } from "../text.ts";
-import { type ReasonOf, withReason } from "./reason.ts";
+import { type ReasonOf, trimmed, withReason } from "./reason.ts";
 
 const webPrefixList = ["http://", "https://"];
 const authoritySeparator = "://";
@@ -54,4 +53,4 @@ const webUrlReasonOf: ReasonOf = (text) => {
 	return hasCredential(text) ? "credential_in_url" : undefined;
 };
 
-export const WebUrl = withReason(z.string(), webUrlReasonOf);
+export const WebUrl = withReason(trimmed(), webUrlReasonOf);

@@ -32,8 +32,6 @@ export const isSingleLine = (text: string): boolean =>
 export const hasControlCharacter = (text: string): boolean =>
 	[...text].some(isControl);
 
-export const isTrimmed = (text: string): boolean => text === text.trim();
-
 export const hasText = (text: string): boolean => text.trim() !== "";
 
 export const isSnakeCase = (text: string): boolean =>

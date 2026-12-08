@@ -1,5 +1,5 @@
-import type { z } from "zod";
-import { hasControlCharacter, isSingleLine, isTrimmed } from "../text.ts";
+import { z } from "zod";
+import { hasControlCharacter, isSingleLine } from "../text.ts";
 
 export type ReasonOf = (text: string) => string | undefined;
 
@@ -16,14 +16,13 @@ export const withReason = (schema: z.ZodString, reasonOf: ReasonOf) =>
 		});
 	});
 
+export const trimmed = (): z.ZodString => z.string().trim();
+
 const lineReasonOf: ReasonOf = (text) => {
 	if (!isSingleLine(text)) {
 		return "not_single_line";
 	}
-	if (hasControlCharacter(text)) {
-		return "control_character";
-	}
-	return isTrimmed(text) ? undefined : "surrounding_whitespace";
+	return hasControlCharacter(text) ? "control_character" : undefined;
 };
 
 export const asLine = (schema: z.ZodString) => withReason(schema, lineReasonOf);

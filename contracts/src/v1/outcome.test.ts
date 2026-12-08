@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { RecordLinkError } from "./error.ts";
+import { RecordLinkError, RecordValueError } from "./error.ts";
 import type { Evidence } from "./evidence.ts";
 import type { Execution } from "./execution.ts";
 import { outcomeOf } from "./outcome.ts";
@@ -42,13 +42,35 @@ test("happy case: an ended execution with a passing evidence for each command is
 	);
 });
 
-test("edge case: the function judges an execution by its own evidence and its own task", () => {
+test("edge case: the function checks its rows, and judges an execution by its own evidence and its own task", () => {
 	assert.equal(
 		outcomeOf({ task, execution, evidenceList: [evidence, otherEvidence] }),
 		TaskStatus.completed,
 	);
 	assert.equal(
 		outcomeOf({ task, execution, evidenceList: [otherEvidence] }),
+		TaskStatus.blocked,
+	);
+	for (const error of ["", "   "]) {
+		assert.throws(
+			() =>
+				outcomeOf({
+					task,
+					execution: { ...execution, error },
+					evidenceList: [evidence],
+				}),
+			(thrown) =>
+				thrown instanceof RecordValueError &&
+				thrown.code === "error.outcome.record.invalid",
+			JSON.stringify(error),
+		);
+	}
+	assert.equal(
+		outcomeOf({
+			task,
+			execution: { ...execution, error: "boom\n" },
+			evidenceList: [evidence],
+		}),
 		TaskStatus.blocked,
 	);
 	assert.throws(

@@ -17,10 +17,10 @@ const sectionReasonOf: ReasonOf = (text) => {
 	if (text.includes("\r")) {
 		return "carriage_return";
 	}
-	if (text.includes(nullCharacter)) {
-		return "null_character";
-	}
-	return text === trimSection(text) ? undefined : "surrounding_blank";
+	return text.includes(nullCharacter) ? "null_character" : undefined;
 };
 
-export const SectionText = withReason(z.string(), sectionReasonOf);
+export const SectionText = withReason(
+	z.string().overwrite(trimSection),
+	sectionReasonOf,
+);

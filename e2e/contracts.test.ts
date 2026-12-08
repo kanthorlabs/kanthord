@@ -285,6 +285,52 @@ describe("validate a task", { concurrency: true }, () => {
 		]);
 	});
 
+	test("edge case: accepts a record after it removed what carries no meaning", async () => {
+		await acceptEach("available", [
+			{
+				name: "a byte order mark at the start of the file",
+				change: (directory) => {
+					const file = join(directory, pathOf(directory, "input/task_"));
+					writeFileSync(file, `\uFEFF${readFileSync(file, "utf8")}`);
+				},
+			},
+			{
+				name: "a section heading with spaces before it and after it",
+				change: editTask("## Criterion", "  ## Criterion  "),
+			},
+			{
+				name: "a section heading with a closing sequence",
+				change: editTask("## Criterion", "##  Criterion ##"),
+			},
+			{
+				name: "a name with spaces around it",
+				change: editTask(
+					"name: Add a health endpoint",
+					"name: '  Add a health endpoint  '",
+				),
+			},
+			{
+				name: "a command with a space at the end",
+				change: editTask("  - pnpm run check", "  - 'pnpm run check '"),
+			},
+			{
+				name: "an external with spaces around it",
+				change: editTask(
+					"https://github.com/kanthorlabs/example/issues/12",
+					"' https://github.com/kanthorlabs/example/issues/12 '",
+				),
+			},
+			{
+				name: "a repository binding with spaces around it",
+				change: editTask(address, `' ${address} '`),
+			},
+			{
+				name: "an id with a space after it",
+				change: editTask(taskIdLine, `id: '${taskIdLine.slice(4)} '`),
+			},
+		]);
+	});
+
 	test("edge case: refuses a record file that breaks the format", async () => {
 		await refuseEach("available", [
 			{
@@ -339,14 +385,6 @@ describe("validate a task", { concurrency: true }, () => {
 				name: "text before the first section",
 				change: editTask("## Requirement", "Some text.\n\n## Requirement"),
 				reason: /input\/task_.*: error\.task\.body\.text_before_section/,
-			},
-			{
-				name: "a byte order mark at the start of the file",
-				change: (directory) => {
-					const file = join(directory, pathOf(directory, "input/task_"));
-					writeFileSync(file, `\uFEFF${readFileSync(file, "utf8")}`);
-				},
-				reason: /input\/task_.*: error\.task\.file\.byte_order_mark/,
 			},
 			{
 				name: "a NUL character in a section",
@@ -452,7 +490,7 @@ describe("validate a task", { concurrency: true }, () => {
 			{
 				name: "a name of one space",
 				change: editTask("name: Add a health endpoint", "name: ' '"),
-				reason: /input\/task_.*: error\.task\.name\.surrounding_whitespace/,
+				reason: /input\/task_.*: error\.task\.name\.too_small/,
 			},
 			{
 				name: "a name with a carriage return",
@@ -470,10 +508,9 @@ describe("validate a task", { concurrency: true }, () => {
 				reason: /input\/task_.*: error\.task\.name\.control_character/,
 			},
 			{
-				name: "a command with a space at the end",
-				change: editTask("  - pnpm run check", "  - 'pnpm run check '"),
-				reason:
-					/input\/task_.*: error\.task\.verification\.surrounding_whitespace \{"path":"verification.0"\}/,
+				name: "the same command twice, one of them with a space at the end",
+				change: editTask("  - pnpm run test:health", "  - 'pnpm run check '"),
+				reason: /input\/task_.*: error\.task\.verification\.duplicated_command/,
 			},
 			{
 				name: "an external with a user name and a password",
@@ -489,14 +526,6 @@ describe("validate a task", { concurrency: true }, () => {
 				change: editTask(
 					"https://github.com/kanthorlabs/example/issues/12",
 					"https:///user:secret@jira.example.com/browse/K-1",
-				),
-				reason: /input\/task_.*: error\.task\.externals\.not_web_url/,
-			},
-			{
-				name: "an external with a space before it",
-				change: editTask(
-					"https://github.com/kanthorlabs/example/issues/12",
-					"' https://example.com/x'",
 				),
 				reason: /input\/task_.*: error\.task\.externals\.not_web_url/,
 			},
@@ -578,6 +607,7 @@ describe("validate a task", { concurrency: true }, () => {
 			malformed_host: [
 				"file://host/srv/git/example.git#main",
 				"ssh://-oProxyCommand=id/example.git#main",
+				"ssh://-x@github.com/kanthorlabs/example.git#main",
 				"git@-oProxyCommand=id:example.git#main",
 				"https://-oproxy.example/kanthorlabs/example.git#main",
 				"https://GitHub.com/kanthorlabs/example.git#main",

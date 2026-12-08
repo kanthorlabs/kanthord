@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { hasControlCharacter, isSingleLine } from "../text.ts";
 import { idOf } from "./id.ts";
-import { asLine, type ReasonOf, withReason } from "./reason.ts";
+import { asLine, type ReasonOf, trimmed, withReason } from "./reason.ts";
 import type { RecordDefinition } from "./record.ts";
 import { SectionText } from "./section.ts";
 import { hasCredential, hasScheme, isWebUrl } from "./url.ts";
@@ -34,10 +34,10 @@ const fileLinkReasonOf: ReasonOf = (text) => {
 const linkReasonOf: ReasonOf = (text) =>
 	hasScheme(text) ? webLinkReasonOf(text) : fileLinkReasonOf(text);
 
-const Link = withReason(z.string(), linkReasonOf);
+const Link = withReason(trimmed(), linkReasonOf);
 
 const Verification = z.strictObject({
-	command: asLine(z.string().min(1)),
+	command: asLine(trimmed().min(1)),
 	exit_code: z.int().min(0).max(lastExitCode),
 	duration_ms: z.int().min(0),
 });
@@ -46,7 +46,7 @@ export const Evidence = z
 	.strictObject({
 		id: idOf("evidence"),
 		execution_id: idOf("execution"),
-		name: asLine(z.string().min(1).max(200)),
+		name: asLine(trimmed().min(1).max(200)),
 		link: Link.optional(),
 		verification: Verification.optional(),
 		content: SectionText.nullable(),
