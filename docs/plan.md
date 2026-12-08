@@ -72,7 +72,8 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 | 56 | Credential of the model provider | The agent uses the authentication file of pi. The run command mounts the file (ruling 16), and `agent prompt` takes its path by the option `--credential`. |
 | 57 | Pull request of a task | The worker pushes the branch and makes the pull request, on the repository that the task binds (ruling 34). So the container of an agent needs no credential of the repository. |
 | 58 | Limit | An execution has a limit of time and a limit of cost, and the human sets the numbers. At a limit the worker stops its agent (ruling 52), the execution ends with an error, and the task becomes `blocked`. A handoff (ruling 10) then says what the execution left. The next execution of the task either resumes that work or starts fresh. The design of this handoff is part of slice 5, and it changes the contract. |
-| 59 | Output of an agent | A contract defines what an agent produces for its worker. |
+| 59 | Output of an agent | A contract defines what an agent produces for its worker. A layer of slice 2 builds it, before slice 3. |
+| 60 | Checkpoint and resume | A worker keeps what an execution that stopped left, as a checkpoint, and a resume gives the checkpoint back to the next agent run. For now, only the same worker on the same machine resumes. Workers on several machines register to KanthorD, and a checkpoint does not travel between them. Any other worker starts the task fresh. |
 
 ## Constraints that follow from the rulings
 
@@ -120,7 +121,7 @@ Each slice is one layer on top of a verified base (`AGENTS.md` rule 10) and one 
 | 2 | Agent | E2E in a container with a fake model provider: the agent runs from its command and completes a prompt, and the secret guard refuses to read a file that holds a secret. This slice is cut into several layers when it starts. |
 | 3 | Worker and client, file-based | E2E in a container with a fake model provider and real Git: a task directory goes in, a coder worker completes it, and outcome and evidence files come out. |
 | 4 | Evaluation | Not an E2E test. A set of scenarios runs with a real model provider and a real hosted Git remote, with no orchestrator. Code writes a measurement for each execution, and a report compares two evaluations. Results are in `.dev/evals/<run>/`. Plan: `docs/slices/4-evaluation.md`. |
-| 5 | Dogfooding | E2E with a fake model provider: the scripts of the skill `orchestrate` give a task to a file-based worker, send a message to its execution, and collect its outcome and its measurement. An execution that stops at its limit leaves a handoff, and the next execution resumes the work. Then, not an E2E test: a worker makes one pull request of this repository. Plan: `docs/slices/5-dogfooding.md`. |
+| 5 | Dogfooding | E2E with a fake model provider: the scripts of the skill `orchestrate` give a task to a file-based worker, send a message to its execution, and collect its outcome and its measurement. An execution that stops at its limit leaves a handoff and a checkpoint, and the same worker resumes the work. Then, not an E2E test: a worker makes one pull request of this repository. Plan: `docs/slices/5-dogfooding.md`. |
 | 6 | Server: task round trip | E2E: with a person's token from the token issue command, the command line creates a task and shows it. The server runs in a Podman container. |
 | 7 | Server: lease | E2E: with a client token, the command line registers a worker, takes the next task, renews the lease and submits an outcome. A second client is refused on the same task. |
 | 8 | Server tools | E2E: with a client token, calls to the MCP endpoint read the held task, add evidence and submit the outcome. |

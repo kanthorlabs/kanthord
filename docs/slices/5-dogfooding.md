@@ -4,7 +4,7 @@ Status: planned, as an outline. Ruled in part by the human on 2026-12-08: see "R
 
 ## Result
 
-A harness session loads the skill `orchestrate`. With it, the session and the human plan a piece of work, give it to file-based workers as tasks, watch each execution, send a message when the direction must change, and read each outcome. The worker makes the pull request. An execution that stops at its limit leaves a handoff, and the next execution resumes the work or starts fresh. Each execution leaves a measurement. Milestone 2 is the first pull request of this repository that a worker made.
+A harness session loads the skill `orchestrate`. With it, the session and the human plan a piece of work, give it to file-based workers as tasks, watch each execution, send a message when the direction must change, and read each outcome. The worker makes the pull request. An execution that stops at its limit leaves a handoff and a checkpoint, and the next execution resumes the work or starts fresh. Each execution leaves a measurement. Milestone 2 is the first pull request of this repository that a worker made.
 
 From slice 6 on, each slice is built this way. Its pull request reports the measurements of its executions, so each slice shows whether the agent and the worker got better.
 
@@ -120,7 +120,7 @@ orchestrator ──command──► message record ──► worker ──standa
 
 ## Output of an agent
 
-Ruled as R7: a contract defines what an agent produces for its worker. Its form below is proposed. It changes the commands of slice 2a, so the plan of slice 2 takes it (issue #21).
+Ruled as R7 and R8: a contract defines what an agent produces for its worker, and a new layer 2e of slice 2 builds it. Its form below is proposed. The plan of slice 2 takes it (issue #21).
 
 Why the worker needs more than slice 2a gives, which is the last text of the agent and an exit code:
 
@@ -155,7 +155,7 @@ What the worker does with each part of the output file:
 
 ## Limit and handoff
 
-Ruled as R6: at a limit the task becomes `blocked`, and a handoff says what the execution left. The human asked whether another status fits better. The proposal is to keep `blocked`:
+Ruled as R6: at a limit the task becomes `blocked`, and a handoff says what the execution left. The human asked whether another status fits better. The status stays `blocked` (R8):
 
 - **The contract gives it today, with no change.** An execution with an error has the outcome `blocked` (`contracts/src/v1/outcome.ts`).
 - **The move out of it is the place of the decision.** Issue #28 rules the move from `blocked` to `available`, by the giver, when the blocker is resolved. Resume or fresh is decided at that move.
@@ -163,48 +163,96 @@ Ruled as R6: at a limit the task becomes `blocked`, and a handoff says what the 
 
 The rest of this section is proposed.
 
-**What an execution leaves when it stops in the middle:**
-
-| What | Where | After a kill |
-| ---- | ----- | ------------ |
-| The work: the commits and the changes that are not committed | The mount of the repository | It stays (plan ruling 52). |
-| The session file | The mount of the session | It holds what pi had written at that moment (the plan of slice 2a, pull request #22). |
-| The output file | The writable place of the agent | It is there only when the agent wrote it before. |
-
 **Two steps at a limit,** so that the agent can say what is left:
 
 1. At the limit, the worker sends a message: the limit is reached, write the output file now. This is the message of R2.
 2. After a short time, the worker stops the agent run (plan ruling 52).
 
-The worker then commits what the working directory holds and pushes it to a position of this execution, so that another worker can take the work. It writes the handoff. In slice 4 there is no message yet, so a limit is step 2 alone, and an evaluation never resumes.
+The worker then keeps the checkpoint and writes the handoff. In slice 4 there is no message yet, so a limit is step 2 alone, and an evaluation never resumes.
 
-**The handoff** is a record that the worker writes: its execution, its kind (plan ruling 10), its cause as an error code, the position where the work is, what was done and what is left from the output file, and a proposal for the next execution: resume or fresh.
+**The handoff** is a record that the worker writes: its execution, its worker, its kind (plan ruling 10), its cause as an error code, what was done and what is left from the output file, what names the checkpoint, and a proposal for the next execution: resume or fresh.
 
 **Resume and fresh:**
 
-- **Resume.** The next execution starts from the position that the handoff names, and it receives the handoff as a part of its input.
-- **Fresh.** The next execution starts from the position of the binding, and it receives the task alone. The earlier work is never deleted: it stays at its position, as an evidence.
+- **Resume.** The next execution gets the checkpoint back: the same working directory and the same session. Only the worker that keeps the checkpoint can do it (R9).
+- **Fresh.** The next execution starts from the position of the binding, with a new session, and it receives the task alone. Any worker can do it.
 
-**Who decides.** The worker proposes by a program, from the cause. The giver decides when it moves the task from `blocked` to `available`. The proposal by cause:
+**Who decides.** The worker proposes by a program, from the cause. The giver decides when it moves the task from `blocked` or `paused` to `available`. The proposal by cause:
 
 | Cause | Proposal | Why |
 | ----- | -------- | --- |
 | A human paused the task (plan ruling 51) | resume | Nothing was wrong. |
 | A limit, for the first time | resume | The work was on its way, and the handoff says what is left. |
 | A limit, for the second time | fresh, or the orchestrator takes the task back | One resume did not arrive. |
-| The container was killed, or the worker died | resume | The commits are there. The handoff says only what the worker knows itself. |
+| The container was killed, or the client process died | resume | The checkpoint is on the machine. The handoff says only what the worker knows itself. |
 | The verification failed after the claim `completed` | resume | The next execution receives the output of each failed command. |
 | The agent claims `blocked`, and the giver answered the blocker | resume | The answer is the missing part. |
 | The task changed: its requirement, its criterion or its verification | fresh | The earlier work answers another task. |
 | The giver says that the direction was wrong | fresh | A resume carries the wrong direction on. |
+| The worker of the checkpoint does not come back | fresh | Nobody else can resume (R9). |
 | An evaluation | fresh, always | Two executions must be comparable. |
+
+## Checkpoint and resume
+
+Ruled as R9. The human asked for a design of how the work of an execution that stopped is kept and given back to the next agent. And the human ruled the limit: for now, only the same worker on the same machine resumes. The design below is proposed.
+
+**A checkpoint** is what a worker keeps of an execution that stopped. It has four parts:
+
+| Part | What it holds | After a stop in the limit | After a kill |
+| ---- | ------------- | ------------------------- | ------------ |
+| The working directory | The clone of the repository: the commits, the changes that are not committed, and the files that Git does not track, for example the installed dependencies | As the agent left it. A command that was running is cut. | The same |
+| The session file | Each message up to the stop | It ends with the tool call, its result as aborted, and an aborted message of the agent (T10). | It ends with the tool call, with no result (T10). |
+| The output file | The claim of the agent and what is left | It is there when the agent wrote it. The two steps at a limit ask for it. | It is there only when the agent wrote it before. |
+| The events | The usage and each event up to the stop | Whole | Up to the kill |
+
+What a checkpoint does not hold: the container. Plan ruling 52 removes it, and with it each process and each file outside a mount, for example a program that the agent installed. So the image and the mounts carry all that the work needs.
+
+**How a worker keeps it:**
+
+- **It keeps what it has, and it copies nothing.** The directories that the worker mounted into the agent run are the checkpoint. They are in the directory of its client, one place for each task.
+- **It changes nothing in the working directory.** No commit and no clean at a stop. The agent finds what it left.
+- **A task has one checkpoint,** the one of its last execution. One worker at a time holds a task (plan ruling 18).
+- **The handoff names it:** the id of the worker, the commit at the head of the working directory, and the name of the session file.
+- **The change leaves the machine as an evidence.** At each stop, the worker writes the change of the working directory against the position of the binding as a patch, and the session file, as evidence of the execution. The giver reads them to decide. They pass the scanner before they are published (plan ruling 47).
+- **It is removed when nobody can resume it:** the task is `completed` or `discarded`, or an execution of the task started fresh. Its evidence is written before, so the removal deletes nothing that a reader can ask for.
+
+**How a worker gives it back.** The next agent run gets four things:
+
+1. The same working directory, on the same mount as before.
+2. The same session, continued. `agent prompt` opens the session file of the checkpoint and starts no new one. This is one new option, and layer 5b adds it.
+3. One prompt that the worker writes by a program, the resume prompt: the cause of the stop, the answer of the giver, the output of each failed command of the verification, that a command may have been cut, and the limit of this execution.
+4. An empty writable place, for a new output file. The earlier output file is in the handoff.
+
+**Trial T10**, on 2026-12-08, with the machine and the versions of T8. The scripts are in `.dev/trial-slice-4/`. The fake scripted one `bash` call that writes `half` to a file, sleeps for 60 seconds, and then writes `whole`. The first agent run was stopped during the sleep. A second agent run started in a new container with the same two mounts, opened the session file, and sent one prompt.
+
+| The first agent run ended by | What the session file held | What the fake received from the second agent run |
+| ---------------------------- | -------------------------- | ------------------------------------------------ |
+| `podman stop`, with the signal handler of T7. Exit code 1. | The prompt, the tool call, its result as an error, and an aborted message of the agent | The prompt, the tool call, the result "Command aborted", and then the resume prompt |
+| `podman kill`. Exit code 137. | The prompt and the tool call, with no result | The prompt, the tool call, a result "No result provided" that pi added, and then the resume prompt |
+
+What T10 showed:
+
+- **The two mounts are enough.** A new container continued the session. Nothing else of the first container was needed.
+- **pi closes the open tool call itself,** also after a kill. The second agent run exited with 0 in both cases.
+- **The command was cut in the middle.** The file held `half` in both cases. The resume prompt must say that a command may have been cut.
+- **One session file holds both executions.** After the stop it grew from 8 entries to 10, and after the kill from 6 to 8. So a measurement counts the entries from the start of its own execution. Each entry holds a timestamp (T8).
+- **Not tried:** a kill at the moment at which pi writes an entry, a session file that an older version of pi wrote, and a real model provider.
+
+**Who may resume.** Ruled as R9: only the worker that keeps the checkpoint, on its machine.
+
+- **An execution names its worker.** The execution record of today has no such column (`contracts/src/v1/execution.ts`). The handoff takes the worker from its execution.
+- **A worker keeps its id.** The id is in the directory of its client, so it is the same after a restart of the client process, and it is on one machine.
+- **A task that waits for a resume is taken by that worker only.** Every other worker passes over it. In the file-based form the worker checks it. Later the server checks it when it grants the lease, as a part of the eligibility of plan ruling 1.
+- **The worker checks two things before it resumes:** the id of the handoff is its own, and its checkpoint is there with the commit and the session file that the handoff names. If one fails, it refuses with an error code, and it starts no agent. The task is `blocked` again, with a handoff that proposes fresh.
+- **When that worker does not come back, the task waits.** The giver changes its answer to fresh, and then any worker takes the task. The time that a task waited for a resume is a measure.
+- **A checkpoint that travels to another machine is a later ruling.** The patch and the session file are an evidence already, so the parts are there.
 
 ## Layers
 
 | # | Layer | What proves it |
 | - | ----- | -------------- |
 | 5a | A message to an execution that runs | E2E with the fake model provider and a real worker: a message that is written during a scripted tool call is in the next request that the fake receives. A message to an evaluation is refused. |
-| 5b | The handoff of an execution that stopped | E2E with the fake model provider and real Git: an execution reaches its limit, the task is `blocked`, and a handoff names the position of the work. After a resume, the next execution starts from that position and the fake receives the handoff. After a fresh start, it starts from the position of the binding, and the earlier work is still there. This layer changes the contract. |
+| 5b | The handoff and the checkpoint of an execution that stopped | E2E with the fake model provider and real Git: an execution reaches its limit, the task is `blocked`, and a handoff names the worker and the checkpoint. After a resume by the same worker, the working directory holds what the first execution left, and the fake receives the earlier messages and then the resume prompt. A worker with another id passes over the task, and a resume with no checkpoint is refused. After a fresh start, the next execution starts from the position of the binding, and the change of the earlier execution is an evidence. This layer changes the contract. |
 | 5c | The skill `orchestrate` | E2E with the fake model provider: the scripts of the skill give a task, start the client, wait, send a message, answer a handoff, and read the outcome and the measurement. `e2e/skills.test.ts` already checks the frontmatter of each skill. |
 | 5d | The record of dogfooding | E2E with the fake model provider and a fake of GitHub: the groups of "Measure" are computed, a cause is written in its form, and one command freezes a task as a scenario. |
 | 5e | The first real work | Not an E2E test. One task of slice 6 goes through the skill with a real model provider, and the pull request of the worker merges. Milestone 2. |
@@ -224,9 +272,11 @@ Proposed. Each one becomes a check in the layer that builds it, where code can d
 
 | Slice | Need | State |
 | ----- | ---- | ----- |
-| 2 | The output of an agent: the events, the end and the output file (R7). | Not in the plan of slice 2. See D4. |
+| 2 | The output of an agent: the events, the end and the output file (R7). | A new layer 2e of slice 2 (R8). Its plan file is written in the session of slice 2. |
+| 2 | `agent prompt` opens a session file that is there and continues it. | Layer 5b adds the option. |
 | 2a | `agent run` passes its standard input to the container, behind an option. `agent prompt` reads a message from it. | Layer 5a adds it (R2). The commands that the human approved for 2a stay as they are until then. |
 | 3 | The client runs in the background from a command, and a second command stops it. | Slice 3 has no plan yet. |
+| 3 | A worker has an id that stays the same after a restart of its client, and an execution names its worker (R9). | Slice 3 has no plan yet. Layer 5b adds it, if slice 3 does not. |
 | 3 | The worker writes each event of its agent run to a file. | Slice 3 has no plan yet. |
 | 3 | The worker pushes the branch and makes the pull request (R5). Its body comes from the output file. GitHub is an external platform, and `e2e/fake/gh.ts` is its fake today. | Slice 3 has no plan yet. |
 | 3 | The image of an agent can carry what a task repository needs. This repository needs `pnpm` and its dependencies. | Open. See M4. |
@@ -245,12 +295,14 @@ Ruled by the human on 2026-12-08. A ruling of this slice is recorded here, so th
 | R5 | The worker pushes the branch and makes the pull request, on the repository that the task binds (plan ruling 57). The human gave the reason: this is what the bindings are for. It was M3, and it replaces the proposal that the orchestrator opens the pull request. |
 | R6 | An execution has a limit of time and a limit of cost. At a limit the task becomes `blocked`, and a handoff says what the execution left. The next execution resumes the work or starts fresh, and the design says which case is which. It changes the contract (plan ruling 58). It was M6. |
 | R7 | A contract defines what an agent produces for its worker (plan ruling 59). The human added it to the ruling on M1 and M2, and said that it changes the plan of slice 2 (pull request #22). |
+| R8 | The output of an agent is built in a new layer 2e of slice 2, after 2d and before slice 3. Layer 2a stays as it is planned. And the status at a limit stays `blocked`: the human asked for a better one, and approved the proposal to keep it. It was D4. |
+| R9 | A resume needs a design of how the work of an execution that stopped is kept and given back to the next agent. For now, only the same worker on the same machine resumes: workers on several machines register to KanthorD, and what one of them keeps does not travel to another (plan ruling 60). |
 
 ## Decisions to rule now
 
 | # | Decision | Recommendation | Other choice |
 | - | -------- | -------------- | ------------ |
-| D4 | Where the output of an agent (R7) is built. | A new layer 2e in slice 2, after 2d and before slice 3: the events, the end and the output file. Layer 2a stays as it is planned, with the last text on the standard output. Layer 2e replaces that output before any worker reads it, so no caller breaks. | Layer 2a prints the events from the start. Its plan and its eleven cases change before its build, and its build is not started. |
+| D5 | The design under "Checkpoint and resume": the worker keeps the mounted directories as they are, the handoff names them, the next agent run continues the same session with a resume prompt, and only the worker of the checkpoint resumes. | Yes. T10 proves the mechanism with the fake. H1 to H7 below are its parts, and each one is ruled again with its numbers and its names when layer 5b starts. | A resume with a new session, which receives the handoff as a text. It costs less for a long session, and it loses what the agent knew. |
 
 ## To rule when this slice starts
 
@@ -261,9 +313,12 @@ Each one carries a recommendation. The human rules.
 | O1 | The form of the output file (R7). | The table under "Output of an agent". Its schema is a contract in `contracts/src/v1/`. | One-way: a contract. |
 | O2 | How the agent comes to write the output file. | The worker says it in the prompt first. A client tool that takes the parts and writes the file comes when the numbers show that the agent forgets the file or breaks its form. | Two-way: an internal of the agent. |
 | O3 | The hold time and the claim (R4). | With the claim `completed`, the worker runs the verification at once and does not wait. The hold time is for the claim `blocked` and for no output file. This narrows R4. | One-way: a contract. |
-| H1 | Whether a resume continues the session of pi, or starts a new session with the handoff as its input. | A new session. Another worker can then resume, with the repository and the records alone. A continued session sends its whole history again, and it carries on what led to the limit. A continued session for a pause in the same worker can follow when the numbers ask for it. Not verified: no trial continued a session file in a container. | One-way: a contract. |
+| H1 | Whether a resume continues the session of pi, or starts a new session with the handoff as its input. | It continues the session. This changes the first proposal, which was a new session so that another worker could resume: R9 keeps a resume on one machine, and T10 shows that a continued session works. When the session file cannot be opened, the worker starts a new session in the same working directory, with the handoff as its input, and the execution record says so. | One-way: a contract. |
 | H2 | The record of a handoff, and where the giver writes its answer. | Its own table in the layout of issue #28. The worker writes the record. The giver writes its answer to a file of its own in that record, as issue #28 rules for `runtime.json`. | One-way: a contract. |
-| H3 | The position to which the worker pushes the work of an execution that stopped. | A position of its own for each execution, so that a fresh start deletes nothing. | One-way: a contract. |
+| H3 | Whether the worker pushes the work of an execution that stopped. | No. Nothing is pushed before the task passes its verification. The change is an evidence, as a patch. This changes the first proposal, which pushed the work so that another worker could take it. | Two-way |
+| H5 | The id of a worker, and the column of the execution that names it (R9). | `worker_<ulid>`, kept in the directory of the client. The execution record gains `worker_id`. | One-way: a contract. |
+| H6 | When a checkpoint is removed. | When the task is `completed` or `discarded`, or when an execution of the task started fresh, and only after its evidence is written. | One-way: a deletion of data. |
+| H7 | What the worker does to the working directory at a stop. | Nothing: no commit and no clean. | Two-way |
 | H4 | The time between the message at the limit and the stop. | The human sets it with the numbers of the limit. | Two-way |
 | M4 | Where the verification of this repository runs. The gate needs a running Podman (R8 of slice 2, pull request #22), and an agent run is inside a container (plan ruling 16). So `pnpm run check` cannot pass inside the container of an agent as it is. | A trial first: Podman inside the container, without more rights on the host. If it fails: the verification of a task leaves out the container tests, and the gate on the pull request runs them. The socket of the host engine is never mounted, because it gives the host away. | One-way: a security boundary. Not verified: no trial ran. |
 | M5 | Rule 6 allows two agent streams. It does not say whether an execution is a stream. | An execution is a stream, and the orchestrator is not one while it writes no code. So at most two executions run at the same time, until the numbers support more. | Level 1: `AGENTS.md`. |
@@ -287,5 +342,6 @@ They enter `docs/vocabulary.md` in the pull request that first builds them.
 | limit | The most time or the most cost that one execution may take. |
 | output | What an agent produces for its worker: the events, the end and the output file. |
 | claim | What an agent says about its own work in its output file: `completed` or `blocked`. The verification decides the outcome. |
-| resume | To start the next execution of a task from the work that the last one left. |
-| fresh | To start the next execution of a task from the position of its binding. |
+| checkpoint | What a worker keeps of an execution that stopped, on its own machine: the working directory, the session file, the output file and the events. |
+| resume | To start the next execution of a task from its checkpoint. Only the worker that keeps the checkpoint can do it. |
+| fresh | To start the next execution of a task from the position of its binding, with a new session. |
