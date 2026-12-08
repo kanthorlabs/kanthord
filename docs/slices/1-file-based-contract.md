@@ -70,6 +70,8 @@ Out of scope:
 | R52 | Ruled by the human on 2026-12-08. A token in the query of a URL is accepted as it is. No check can tell it from another value of a query, and a refusal of every query would break an ordinary link. The giver keeps a credential out of a URL. |
 | R53 | Ruled by the human on 2026-12-08. An integer column takes every form that YAML reads as that integer, for example `1.0` and `0x1` for 1. The value in memory and in the database is the same integer. |
 | R54 | Ruled by the human on 2026-12-08. The `## Error` section of an execution follows the rule of every section: no line that Markdown reads as a level 2 heading. The client replaces such a line before it writes the record, and keeps the text as it was in a file that an evidence links. An execution gets no link of its own. |
+| R55 | Ruled by the human on 2026-12-08. A file under `output/file/` that no evidence links is refused, because everything in `output/` is published (plan ruling 47) and a file that no record names is a file that nobody reviewed. A file under `file/<execution id>/` is accepted while that execution has no `ended_at`: the client writes the file first, then the evidence record that links it. |
+| R56 | Ruled by the human on 2026-12-08. A level 1 heading inside the text of a section is accepted. A line that starts with `# ` is common in a real text, for example a comment of a shell script. Only a level 2 heading is refused there. |
 
 ## Proposed by the DbC check
 
@@ -93,8 +95,6 @@ The DbC check of issue #19 found clauses of this document that the code did not 
 
 Open after the check, with no proposal yet:
 
-- Whether a file under `output/file/` that no evidence links is refused.
-- Whether a level 1 heading inside a section is refused.
 - How the status of a task relates to its executions. The server slice that decides the moves between statuses rules it.
 
 ## The task directory
@@ -115,6 +115,7 @@ Open after the check, with no proposal yet:
 - A task directory holds every execution of its task. At most one execution runs at a time. The order of the ids is the order of the attempts. Only the last execution can run, and an execution does not start before the execution before it ended.
 - A worker puts the files of an attempt under `file/<execution id>/`, so that two attempts never write the same file. An evidence links only a file of its own execution.
 - `input/` and `output/` are directories and not symbolic links. No symbolic link sits under `output/file/`.
+- Each file under `output/file/` is linked by an evidence. The client writes the file first, then the evidence record that links it, so a file under `file/<execution id>/` with no evidence yet is accepted while that execution runs.
 
 ## The record file
 
@@ -124,7 +125,7 @@ One Markdown file is one row of a table (plan ruling 29).
 - The file uses LF line endings. A CRLF line ending is read as LF, and a byte order mark at the start of the file is removed, before the file is checked. A carriage return with no line feed after it and a NUL character are refused.
 - The frontmatter is YAML. An integer column takes every form that YAML reads as that integer, for example `1.0` and `0x1` for 1. Each key is a column, except `version`. A key that appears twice is refused.
 - Each long text column is a level 2 section of the body. The heading is the column name with a capital first letter: `## Requirement` is the column `requirement`. Whitespace around the heading carries no meaning. A level 2 heading in the underline form, and one whose text holds other markup such as inline code, are refused.
-- The body holds every section of the record, in a fixed order, and nothing else. An empty section means no value. The text of a section starts at its first line that is not blank, with the indentation of that line, and ends at its last character that is not whitespace. In memory a text is brought to the same form, and `""` is not a text. The file is read by the rules of CommonMark, with a standard Markdown parser. A section is a level 2 heading at the top level of the body. A level 2 heading inside a fenced code block, a block quote or a list is text. Any other level 2 heading inside the text of a section is refused; the text uses level 3 and deeper.
+- The body holds every section of the record, in a fixed order, and nothing else. An empty section means no value. The text of a section starts at its first line that is not blank, with the indentation of that line, and ends at its last character that is not whitespace. In memory a text is brought to the same form, and `""` is not a text. The file is read by the rules of CommonMark, with a standard Markdown parser. A section is a level 2 heading at the top level of the body. A level 2 heading inside a fenced code block, a block quote or a list is text. Any other level 2 heading inside the text of a section is refused; the text uses every other level.
 - An unknown key and an unknown section are refused. The key `__proto__` is refused in every map.
 
 ### Task
