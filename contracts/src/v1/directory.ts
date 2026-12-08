@@ -13,7 +13,7 @@ import { type Evidence, evidenceDefinition } from "./evidence.ts";
 import { type Execution, executionDefinition } from "./execution.ts";
 import { type Outcome, outcomeOf } from "./outcome.ts";
 import { type RecordDefinition, readRecord } from "./record.ts";
-import { type Task, taskDefinition } from "./task.ts";
+import { type Task, TaskStatus, taskDefinition } from "./task.ts";
 import { isWebUrl } from "./url.ts";
 
 export interface ExecutionOutcome {
@@ -506,6 +506,23 @@ const unlinkedErrorListOf = (params: FileParams): KanthordError[] => {
 		);
 };
 
+const afterCompletedErrorListOf = (
+	executionOutcomeList: ExecutionOutcome[],
+): KanthordError[] => {
+	const completedPosition = executionOutcomeList.findIndex(
+		(item) => item.outcome === TaskStatus.completed,
+	);
+	if (completedPosition === -1) {
+		return [];
+	}
+	return executionOutcomeList.slice(completedPosition + 1).map(
+		(item) =>
+			new DirectoryLayoutError("error.directory.execution.after_completed", {
+				detail: { file: `output/${item.executionId}.md` },
+			}),
+	);
+};
+
 const isKnownOutput = (name: string): boolean =>
 	name === "file" ||
 	isRecordOf("execution", name) ||
@@ -557,6 +574,10 @@ const readOutput = (params: OutputParams): DirectoryResult => {
 			),
 		}),
 	}));
+	throwAny(
+		afterCompletedErrorListOf(executionOutcomeList),
+		"error.directory.record.invalid",
+	);
 	return {
 		executionOutcomeList,
 		outcome: executionOutcomeList.at(-1)?.outcome,
