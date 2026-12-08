@@ -73,7 +73,7 @@ A Biome JavaScript plugin walks every token of a file and reports each comment. 
 | D6 | Package manager | pnpm. |
 | D7 | Install scripts | pnpm does not run the install script of a dependency unless the project allows it. No dependency is allowed. Versions are exact. |
 | D8 | TypeScript execution | Node 24 runs `.ts` files directly, with no build step. `tsconfig.json` sets `erasableSyntaxOnly`. |
-| D9 | Local gate | husky installs the hooks on `pnpm install`. `.husky/pre-commit` runs the branch name check and `pnpm run check`. `.husky/commit-msg` runs the commit message check. |
+| D9 | Local gate | husky installs the hooks on `pnpm install`. `.husky/pre-commit` runs the branch name check and `node --run check`, so pnpm installs and does not run the gate. `.husky/commit-msg` runs the commit message check. |
 | D10 | Commit message | `<type>(<scope>): <subject>`. The scope is optional. The type is one of `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`. |
 | D11 | Branch name | `<type>/#<issueNumber>-<alias>`. The type is one of the commit types or `feature`. `main` is exempt. |
 

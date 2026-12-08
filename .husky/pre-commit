@@ -1,2 +1,2 @@
 node checks/branch-name.ts
-pnpm run check
+node --run check
