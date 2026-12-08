@@ -7,6 +7,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -172,10 +173,15 @@ test("happy case: restores the last findings, counts what the run changed and op
 
 		const restored = await pass(place, "restore", {
 			GITHUB_REPOSITORY: "kanthorlabs/kanthord",
+			GITHUB_REF_NAME: "main",
 			FAKE_GH_RUN: '[{"databaseId":41}]',
 			FAKE_GH_STATE: state,
 		});
 		assert.match(restored.output, /The findings of run 41 are in \.dev/);
+		const listCall = callListOf(place).find(
+			(argumentList) => argumentList.slice(0, 2).join(" ") === "run list",
+		);
+		assert.equal(listCall?.[(listCall?.indexOf("--branch") ?? 0) + 1], "main");
 		await pass(place, "snapshot", { ANTHROPIC_API_KEY: key });
 		assert.equal(
 			existsSync(join(place.directory, ".dev", "weekly", "answer.md")),
@@ -244,6 +250,7 @@ test("edge case: reports a first run with no earlier findings, a reader that can
 	await withPlace(async (place) => {
 		const restored = await pass(place, "restore", {
 			GITHUB_REPOSITORY: "kanthorlabs/kanthord",
+			GITHUB_REF_NAME: "main",
 			FAKE_GH_RUN: '[{"databaseId":41}]',
 		});
 		assert.match(restored.output, /This run is the base/);
@@ -285,7 +292,7 @@ test("edge case: reports a first run with no earlier findings, a reader that can
 	});
 });
 
-test("edge case: refuses a missing key, a result that holds the key, an empty answer, a refusal of GitHub and a usage error", async () => {
+test("edge case: refuses a missing key, a result that holds the key in any form or behind a link, an empty answer, a refusal of GitHub and a usage error", async () => {
 	await withPlace(async (place) => {
 		refuse(
 			await weekly(place, "snapshot"),
@@ -309,25 +316,49 @@ test("edge case: refuses a missing key, a result that holds the key, an empty an
 			await weekly(place, "report", { RESULT: "success" }),
 			/error\.weekly\.environment\.missing/,
 		);
-
-		writeFinding(place, {
-			name: "F01-a.md",
-			text: `In base64: ${Buffer.from(key).toString("base64")}`,
-		});
 		refuse(
-			await weekly(place, "guard", { ANTHROPIC_API_KEY: key }),
-			/error\.weekly\.key\.leaked \{"file":"\.dev\/findings\/F01-a\.md"\}/,
+			await weekly(place, "restore", {
+				GITHUB_REPOSITORY: "kanthorlabs/kanthord",
+			}),
+			/error\.weekly\.environment\.missing \{"name":\["GITHUB_REF_NAME"\]\}/,
 		);
-		await pass(place, "snapshot", { ANTHROPIC_API_KEY: key });
-		writeFinding(place, { name: "F01-a.md", text: `The key is ${key}.` });
+
+		const leakList = [
+			`The key is ${key}.`,
+			`In base64: ${Buffer.from(key).toString("base64")}`,
+			...["", "A", "AB"].map((prefix) =>
+				Buffer.from(`${prefix}ANTHROPIC_API_KEY=${key}\n`).toString("base64"),
+			),
+			Buffer.from(`?${key}?`).toString("base64url"),
+			Buffer.from(key).toString("hex").toUpperCase(),
+		];
+		for (const leak of leakList) {
+			writeFinding(place, { name: "F01-a.md", text: leak });
+			refuse(
+				await weekly(place, "guard", { ANTHROPIC_API_KEY: key }),
+				/error\.weekly\.key\.leaked \{"file":"\.dev\/findings\/F01-a\.md"\}/,
+			);
+			assert.equal(
+				existsSync(join(place.directory, ".dev")),
+				false,
+				`nothing is left to upload after ${leak}`,
+			);
+		}
+
+		writeFileSync(join(place.directory, "outside.txt"), key);
+		mkdirSync(join(place.directory, ".dev", "findings"), { recursive: true });
+		symlinkSync(
+			join(place.directory, "outside.txt"),
+			join(place.directory, ".dev", "findings", "F01-a.md"),
+		);
 		refuse(
 			await weekly(place, "guard", { ANTHROPIC_API_KEY: key }),
-			/error\.weekly\.key\.leaked \{"file":"\.dev\/findings\/F01-a\.md"\}/,
+			/error\.weekly\.file\.not_regular \{"file":"\.dev\/findings\/F01-a\.md"\}/,
 		);
 		assert.equal(
 			existsSync(join(place.directory, ".dev")),
 			false,
-			"nothing is left to upload",
+			"nothing is left to upload after a link",
 		);
 
 		const usageList = await Promise.all([

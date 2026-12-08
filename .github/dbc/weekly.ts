@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+	type Dirent,
 	existsSync,
 	mkdirSync,
 	readdirSync,
@@ -45,6 +46,9 @@ const titlePrefix = "# ";
 const answerLimit = 55000;
 const hourOffset = 7;
 const millisecondInHour = 3600000;
+const bitInByte = 8;
+const bitInCharacter = 6;
+const offsetList = [0, 1, 2];
 const usage = [
 	"Usage:",
 	"  node .github/dbc/weekly.ts restore    Get the findings of the last run that passed.",
@@ -61,6 +65,11 @@ const Argument = z.tuple([
 const Key = z.string().min(1);
 
 const Repository = z.string().min(1);
+
+const RestoreEnvironment = z.object({
+	GITHUB_REPOSITORY: Repository,
+	GITHUB_REF_NAME: z.string().min(1),
+});
 
 const ReportEnvironment = z.object({
 	GITHUB_REPOSITORY: Repository,
@@ -158,22 +167,34 @@ const findingByFileOf = (): FindingByFile =>
 		]),
 	);
 
-const restore = (): void => {
-	const repository = Repository.safeParse(process.env.GITHUB_REPOSITORY);
-	if (!repository.success) {
+const environmentOf = <Shape extends z.ZodRawShape>(
+	schema: z.ZodObject<Shape>,
+): z.infer<z.ZodObject<Shape>> => {
+	const parsed = schema.safeParse(process.env);
+	if (!parsed.success) {
 		throw new WeeklyError("error.weekly.environment.missing", {
-			detail: { name: "GITHUB_REPOSITORY" },
+			detail: {
+				name: parsed.error.issues.map((issue) => issue.path.join(".")),
+			},
 		});
 	}
+	return parsed.data;
+};
+
+const restore = (): void => {
+	const environment = environmentOf(RestoreEnvironment);
+	const repository = environment.GITHUB_REPOSITORY;
 	const runList = RunList.parse(
 		JSON.parse(
 			gh([
 				"run",
 				"list",
 				"--repo",
-				repository.data,
+				repository,
 				"--workflow",
 				workflow,
+				"--branch",
+				environment.GITHUB_REF_NAME,
 				"--status",
 				"success",
 				"--limit",
@@ -191,7 +212,7 @@ const restore = (): void => {
 			"download",
 			String(run.databaseId),
 			"--repo",
-			repository.data,
+			repository,
 			"--name",
 			artifact,
 			"--dir",
@@ -211,29 +232,58 @@ const snapshot = (): void => {
 	writeFileSync(beforeFile, JSON.stringify(findingByFileOf()));
 };
 
-const formListOf = (key: string): string[] => [
-	key,
-	Buffer.from(key).toString("base64"),
-	Buffer.from(key).toString("base64url"),
-	Buffer.from(key).toString("hex"),
-];
+const alignedFormListOf = (
+	key: Buffer,
+	encoding: "base64" | "base64url",
+): string[] =>
+	offsetList.map((offset) =>
+		Buffer.concat([Buffer.alloc(offset), key])
+			.toString(encoding)
+			.slice(
+				Math.ceil((offset * bitInByte) / bitInCharacter),
+				Math.floor(((offset + key.length) * bitInByte) / bitInCharacter),
+			),
+	);
+
+const formListOf = (key: string): string[] => {
+	const buffer = Buffer.from(key);
+	const hex = buffer.toString("hex");
+	return [
+		key,
+		...alignedFormListOf(buffer, "base64"),
+		...alignedFormListOf(buffer, "base64url"),
+		hex,
+		hex.toUpperCase(),
+	];
+};
+
+const pathOf = (entry: Dirent): string => join(entry.parentPath, entry.name);
+
+const refuseResult = (code: string, file: string): never => {
+	rmSync(stateDirectory, { recursive: true, force: true });
+	throw new WeeklyError(code, { detail: { file } });
+};
 
 const guard = (): void => {
 	const formList = formListOf(keyOf());
-	const leakedFile = existsSync(stateDirectory)
+	const entryList = existsSync(stateDirectory)
 		? readdirSync(stateDirectory, { recursive: true, withFileTypes: true })
-				.filter((entry) => entry.isFile())
-				.map((entry) => join(entry.parentPath, entry.name))
-				.find((file) => {
-					const content = readFileSync(file);
-					return formList.some((form) => content.includes(form));
-				})
-		: undefined;
-	if (leakedFile !== undefined) {
-		rmSync(stateDirectory, { recursive: true, force: true });
-		throw new WeeklyError("error.weekly.key.leaked", {
-			detail: { file: leakedFile },
+		: [];
+	const linkedFile = entryList.find(
+		(entry) => !(entry.isFile() || entry.isDirectory()),
+	);
+	if (linkedFile !== undefined) {
+		refuseResult("error.weekly.file.not_regular", pathOf(linkedFile));
+	}
+	const leakedFile = entryList
+		.filter((entry) => entry.isFile())
+		.map(pathOf)
+		.find((file) => {
+			const content = readFileSync(file);
+			return formList.some((form) => content.includes(form));
 		});
+	if (leakedFile !== undefined) {
+		refuseResult("error.weekly.key.leaked", leakedFile);
 	}
 };
 
@@ -354,15 +404,7 @@ const passedIssueOf = (
 };
 
 const report = (): void => {
-	const parsed = ReportEnvironment.safeParse(process.env);
-	if (!parsed.success) {
-		throw new WeeklyError("error.weekly.environment.missing", {
-			detail: {
-				name: parsed.error.issues.map((issue) => issue.path.join(".")),
-			},
-		});
-	}
-	const environment = parsed.data;
+	const environment: ReportEnvironment = environmentOf(ReportEnvironment);
 	const repository = environment.GITHUB_REPOSITORY;
 	gh([
 		"label",
