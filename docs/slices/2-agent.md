@@ -1,6 +1,6 @@
 # Slice 2: agent
 
-Status: planned. Ruled by the human. No layer has started. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08.
+Status: planned. Layer 2a is ruled and in build (#42). The plans of 2b to 2e are detailed (#43), and D15 to D28 are open. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `419bbd5` and #34 at `6622f2c`, on 2026-12-09.
 
 ## Result
 
@@ -8,7 +8,7 @@ Our agent runs from one command inside a container. It completes a prompt agains
 
 ## Layers
 
-The plan says that this slice is cut when it starts. Each layer is one verifiable result on top of the layer before it (`AGENTS.md` rule 10).
+The plan says that this slice is cut when it starts. Each layer is one verifiable result on top of the layers that it needs (`AGENTS.md` rule 10). R19 rules which layer needs which, and the order.
 
 | # | Layer | Plan file | What proves it |
 | - | ----- | --------- | -------------- |
@@ -18,15 +18,32 @@ The plan says that this slice is cut when it starts. Each layer is one verifiabl
 | 2d | Secret guard on command output | `2d-secret-guard-on-command-output.md` | E2E: the output of a `bash` call that holds a secret reaches neither the model nor the session file. |
 | 2e | Output of an agent | `2e-agent-output.md` | E2E: an agent run prints one JSON line for each event, with the usage of each turn, and ends with its reason. The agent writes an output file with its claim, and the file follows its schema. |
 
+The order, ruled as R19. Two streams run at the same time (rule 6), in three waves:
+
+| Wave | Stream 1 | Stream 2 |
+| ---- | -------- | -------- |
+| 1 | 2a | The detailed plans of 2b to 2e |
+| 2 | 2b | 2c |
+| 3 | 2e | 2d |
+
+| Layer | Needs |
+| ----- | ----- |
+| 2b | 2a |
+| 2c | 2a |
+| 2d | 2c |
+| 2e | 2a, and it starts after 2b |
+
+Each layer has its own E2E test file: `e2e/agent.test.ts` for 2a, `e2e/agent-mount.test.ts` for 2b, `e2e/agent-secret-guard.test.ts` for 2c, `e2e/agent-secret-guard-output.test.ts` for 2d and `e2e/agent-output.test.ts` for 2e. So two streams of one wave never change the same test file. Only 2e changes the file of another layer: the expectations of 2a that read the standard output.
+
 ## How a layer is worked
 
 The human ruled one plan file, one session and one pull request for each layer (R6), so that each layer gets a careful review.
 
-1. A session opens the plan file of its layer and details it: the table of cases, the changed files, the steps. The plan of 2a is detailed. The plans of 2b, 2c, 2d and 2e are outlines.
+1. A session opens the plan file of its layer and details it: the table of cases, the changed files, the steps. Every plan is detailed: 2a first, and 2b to 2e in #43. What a plan can only write once 2a has merged is marked "after 2a".
 2. Before a layer changes the contract of the layer before it, its session runs the `dbc` skill on that contract. The skill asks for it. Layer 2b is the first one: it adds error codes to the contract of 2a. Layer 2e changes that contract too.
 3. The human rules the open decisions of that plan file.
 4. The session builds the layer behind one issue, one branch and one pull request.
-5. The next layer starts after the merge (rule 6). A quiz is optional and gates nothing (rule 7).
+5. A layer starts when the layers that it needs are merged, in the wave of R19. A stream starts no new layer before its current one is merged (rule 6). A quiz is optional and gates nothing (rule 7).
 
 This file holds what the layers share: the trials, the rulings and the open decisions. A ruling of any layer is recorded in the table below, so that a ruling number is unique in slice 2.
 
@@ -73,7 +90,9 @@ Nothing blocks it. Every decision is ruled, no quiz gates the start (rule 7), an
 
 ## Trials
 
-All trials ran on macOS with Podman 5.5.1, pi 1.8.0 and the image `node:24-bookworm-slim`. The scripts are in `.dev/trial-slice-2/`.
+T1 to T7 ran on macOS with Podman 5.5.1, pi 1.8.0 and the image `node:24-bookworm-slim`. T12 to T16 ran on 2026-12-09 on the same Mac, with pi 1.8.0 installed from `.github/dbc/pi/package-lock.json`, Node 24.15.0 and the fake on the loopback, outside a container: they ask what pi does, not what the container does. T15 ran `scan.sh` in the image too. The scripts are in `.dev/trial-slice-2/`.
+
+The numbers T8 to T11 are taken by pull request #34 (`4-evaluation.md` and `5-dogfooding.md`), so the trials of 2026-12-09 start at T12.
 
 | # | Trial | Result |
 | - | ----- | ------ |
@@ -92,6 +111,18 @@ What T7 showed:
 - **A command that ignores `SIGTERM` stopped in the same way.** The abort took 5 ms.
 - **A frozen container was killed after 10 seconds, with exit code 137.** The trial froze it with `podman kill --signal STOP`. This is how a test reaches the kill.
 - **A `SIGTERM` to the `podman run` process on the host reached the container too.** Podman sets no limit on that path, so a container that does not answer would stay. `agent run` therefore stops its container itself.
+
+What T12 to T16 showed. The fake scripted the calls, and an inline extension took the part of a guard: in `tool_result` it replaced the content of a result that held a marker text with `REDACTED`. A subscriber to the session and the handlers of the extension wrote every event to a file. The trial then looked for the marker in each event, in the session file and in the requests that the fake received.
+
+| # | Trial | Result |
+| - | ----- | ------ |
+| T12 | Does `tool_execution_end` hold the output of a tool call before or after a `tool_result` handler changes it? A `bash` call printed a file with the marker twice, 0.5 seconds apart. | **After.** `tool_execution_end` held `REDACTED`, and so did `message_end` of the tool result, `turn_end`, `agent_end`, the session file and the next request. **`tool_execution_update` held the marker**, twice: it streams the output before `tool_result` runs. With no handler, the marker was in each of them. The order was `tool_execution_start`, `tool_call`, `tool_execution_update`, `tool_result`, `tool_execution_end`, `message_end`, `turn_end`, as the documents of pi say. |
+| T13 | A handler that throws | **In `tool_call`, pi refuses the call:** the `read` did not run, and the model received the message of the error as a failed tool result. `tool_execution_end` had no `durationMs`. **In `tool_result`, pi keeps the output as it was:** the marker reached the model, the session file and every event. So a guard on `tool_call` fails closed by pi, and a guard on `tool_result` must catch its own error. |
+| T14 | A secret in `details`. An `edit` changed the line under a line that held the marker. A `bash` call printed 5000 lines and then the marker. | **The content held no marker, but `details` did.** The `edit` result held a diff and a patch with the lines around the change. The cut `bash` output held its kept part again in `details.truncation.content`. A guard that replaced the content alone left the marker in the session file and in `tool_execution_end`. A guard that also set `details` to an empty object left it nowhere. pi never sent `details` to the model. A cut output is also kept whole in a temporary file that `details.fullOutputPath` names. |
+| T15 | A file with a NUL byte and an AWS key on its second line | **`scan.sh` of `dotagents` at `8f4da4e` found nothing and exited with 0**, with GNU grep 3.8 in `node:24-bookworm-slim` and with BSD grep 2.6.0 of macOS: `grep -I` skips a binary file. **The `read` tool of pi sent the text of that file to the model,** the key included. The same file without the NUL byte was found. |
+| T16 | The usage in the events | `turn_end` holds the assistant message, and its `usage` holds `input`, `output`, `cacheRead`, `cacheWrite`, `totalTokens` and `cost` with `input`, `output`, `cacheRead`, `cacheWrite`, `total` and `totalFromProvider: false`. The cost came from the prices of the models file, as T11 of #34 found in the session file. `agent_settled` holds `aborted`. One run gave `agent_start`, `turn_start`, `message_start`, `message_update`, `message_end`, `tool_execution_start`, `tool_execution_update`, `tool_execution_end`, `turn_end`, `agent_end` and `agent_settled`. A `message_end` of the role `system` holds the whole system prompt. |
+
+What follows for the plans: T12 answers the question of 2e, and D25 builds on it. T13 and T14 change the plan of 2d: the guard catches its own error and replaces `details` too, and D19 asks whether it covers `edit`. T15 is D18.
 
 Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Podman, and I did not verify its version or its container name lookup. Step 1 of 2a proves it before anything else is built.
 
@@ -117,6 +148,7 @@ Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Po
 | R16 | 2e | Ruled by the human on 2026-12-08, as plan ruling 59 and as R8 of slice 5, both in pull request #34. A contract defines what an agent produces for its worker, and a new layer 2e builds it, after 2d and before slice 3. Layer 2a stays as it is planned. The form of the output is ruled when 2e starts. |
 | R17 | 2a | Ruled by the human on 2026-12-08. The option of `agent prompt` for the models file stays `--models`, as R2 approved it. It is a plural name that the human names as an exception of plan ruling 32, with `bindings` and `externals`. It is the name of the file `models.json` of pi. The lint of singular names reads a name in the code and not the text of an option, so the check does not change: the code names the value in the singular. It was D14. |
 | R18 | 2a | Ruled by the human on 2026-12-08. pi 1.8.0 is installed at its exact version, and the install does not wait for the seven days of `minimumReleaseAge`. The pull request of 2a adds the eight `@earendil-works` packages at `1.8.0` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, as #25 did for Biome 2.6.10. The ruling covers these eight exact versions and no other package. An install after 2026-12-10 12:41 UTC needs no line. |
+| R19 | all | Ruled by the human on 2026-12-09. The layers of slice 2 run in two streams. 2b and 2c need 2a. 2d needs 2c. 2e needs 2a and starts after 2b. Wave 1: 2a and the detailed plans of 2b to 2e. Wave 2: 2b and 2c. Wave 3: 2e and 2d. This replaces the line "It starts after" of each plan file of a layer, and step 5 of "How a layer is worked". It also changes the order of R16: 2e no longer waits for 2d, and slice 3 still starts after 2e. |
 
 What R14 rules:
 
@@ -133,7 +165,33 @@ What follows from the form of a name, read from Podman 5.5.1 on 2026-12-08:
 
 ## Decisions to rule
 
-None is open. A layer that finds a new decision adds it here.
+The open decisions of 2b and 2e, and the new decisions that the detailed plans of 2b to 2e found. Each one carries a recommendation. The human rules. A layer that finds a new decision adds it here.
+
+| # | Layer | Decision | Recommendation | Door |
+| - | ----- | -------- | -------------- | ---- |
+| D15 | 2b | Whether `agent run` refuses a credential directory inside the home directory, for example `~/.ssh`, `~/.aws` and `~/.pi`. Plan ruling 22 names only the home directory and the root directory. | Yes. A source is refused when it is, is inside, or contains one of: `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.config/gcloud`, `~/.config/gh`, `~/.kube`, `~/.docker`, `~/.pi`, `~/.netrc`, `~/.npmrc`, `~/.git-credentials` and `~/.pgpass`. The list is in the contract, so a new path is a change of the contract. Plan ruling 22 grows by it. | One-way: a security boundary. Level 1: credentials. |
+| D16 | 2b | How the authentication file of pi stays a mount that is accepted. Plan ruling 56 in #34 mounts it for `--credential` of layer 4a. | No exception. `~/.pi` is refused with everything in it, `~/.pi/agent/auth.json` included. The credential of an agent lives in a directory of its own outside `~/.pi`, as E7 of #34 recommends for a login, or as a file of its own for an API key. T9 of #34 shows that both work. Case 5 of 2b proves that such a file is accepted. | One-way: a security boundary. Level 1: credentials. |
+| D17 | 2b | New. Whether a mount may cover the agent itself: the directory of the code of the agent in the image, or the state directory of pi. A mount there replaces the code of the agent, and the secret guard with it. Plan ruling 22 does not cover a target. | Refuse a target that is or contains one of them, with `error.container.mount.agent_target`. The paths are read from the image after 2a. | One-way: a security boundary. |
+| D18 | 2c, 2d | New. Whether the scanner skips a text with a NUL byte, as `scan.sh` does. R11 keeps the behaviour of `scan.sh`. T15 shows that the skip lets a key reach the model, because the `read` tool of pi sends the text of such a file. | Scan it like any text. This changes the behaviour that R11 keeps, for this one point. The cost is a rare match inside an image or an archive, which refuses its read. | Two-way: a change of the code of the agent. It changes R11, so the human rules it. |
+| D19 | 2d | New. Which results the guard of 2d scans. The outline says the output of every `bash` call. T14 shows that an `edit` puts the lines around its change in `details`, which pi writes to the session file. | Every tool result but `read`, whose guard is 2c. The guard scans the content and every text inside `details`, and on a match replaces the content with the reason and `details` with an empty object. For `bash` alone, `details` must go too: a cut output holds its kept part there (T14). | One-way: a security boundary. A secret in a published session file cannot be taken back. |
+| D20 | 2d | New. How the failure of a scan in `tool_result` is tested. pi passes the output on when the handler throws (T13), so the catch of the guard is the only thing that fails closed. No input of a program makes the scan of a text throw. | One unit test that gives the handler a scanner that throws, and its entry in `checks/e2e-first.json` with that reason. | Two-way. Level 2: a new entry in `checks/e2e-first.json`. |
+| D21 | 2e | The form of the output file. O1 of #34. | The table of #34, as `2e-agent-output.md` writes it: a record file with `version` and `claim` (`completed` or `blocked`) in the frontmatter, and the sections `summary`, `decision`, `remaining`, `blocker` and `suggestion`, each always there. Its definition holds an `entity`, `output`, and a `schema`, so `convention.test.ts` takes it in: the list of record entities gains `output`, and the assertion that a record has `id` keeps to the tables. | One-way: a contract. The change of `convention.test.ts` is level 2. |
+| D22 | 2e | How the agent comes to write the output file. O2 of #34. | `agent prompt --output` adds a fixed text to the system prompt: the path, the form and the rule to write it before the last answer. So the worker does not need to know the form. #34 proposed that the worker says it in its prompt. A client tool comes when the numbers show that the agent forgets the file or breaks its form. | Two-way: an internal of the agent. |
+| D23 | 2e | The list of events and the columns of each. | `start`, `turn`, `tool_start`, `tool_end`, `tool_fail`, `settle` and `end`, with the columns of `2e-agent-output.md`. Every line has `type` and `created_at`. No boolean column: a failed call is its own type. The id of a call that pi gives is `tool_call`, not `tool_call_id`, because `_id` holds an id of KanthorD. Each schema passes `checkConvention`. | One-way: a contract. |
+| D24 | 2e | What the usage of a turn holds: the tokens only, or a cost too. | Both: `input_token`, `output_token`, `cache_read_token`, `cache_write_token`, and `cost` in USD as pi computes it from the models file (T16). A model with no price gives 0, and the worker of slice 4 refuses a limit of cost for it (R4 of slice 4 in #34). | One-way: a contract. |
+| D25 | 2e | Whether an event holds the output of a tool call, or only its name and how it ended. | Neither the output nor the arguments: the id of the call, the name of the tool, how it ended and its duration. `tool_execution_end` holds the output after the guard (T12), but `tool_execution_update` holds it before (T12), a guard that throws lets it through (T13), and `details` can hold what the content does not show (T14). With no output in an event, 2d and 2e need no order between them and no check of each other. The session file still holds the output, behind the guard. | One-way: a contract and a security boundary. |
+| D26 | 2e | Where the last text of the agent goes, once the standard output holds events. | In the column `text` of the `end` line. The standard output holds event lines only, and no text form stays. An error still writes its line to the standard error, as in 2a. The expectations of 2a that read the standard output change, each one listed as a level 2 change. | One-way: a contract. |
+| D27 | 2e | The option of `agent prompt` that names the path of the output file. | `--output <file>`, optional, an absolute path in the container, in a directory that exists and can be written. Two error codes: `error.agent.output.path_malformed` and `error.agent.output.directory_unwritable`, both before the session starts. | One-way: a contract. |
+| D28 | 2e | New. Which program checks the output file by its schema. The outline asks for a test of a file that breaks it, so a program must refuse it. | `agent prompt`, after the settle, with the parser of record files of slice 1. A broken file ends the agent run with exit 1 and `error.agent.output.malformed`. No file is valid. The worker checks it again when it reads it. | One-way: a contract. |
+
+## After 2a
+
+What the detailed plans cannot write before the contract and the code of 2a have merged:
+
+- **2b**: the `dbc` run on the contract of 2a, and its findings. The paths of the agent in the image, for D17.
+- **2c**: where `agent prompt` builds its resource loader, and where the shared test setup of 2a lives.
+- **2e**: the `dbc` run on the contracts of 2a and 2b. The exact list of the cases of `e2e/agent.test.ts` whose expectation changes.
+- **All**: the method of 2a to assert that no container started, which 2b reuses.
 
 ## Open for the pull request of 2a
 
