@@ -120,7 +120,7 @@ orchestrator ──command──► message record ──► worker ──standa
 
 ## Output of an agent
 
-Ruled as R7 and R8: a contract defines what an agent produces for its worker, and a new layer 2e of slice 2 builds it. Its form below is proposed. The plan file of that layer is `docs/slices/2e-agent-output.md`, an outline that takes this proposal (R16 of slice 2). The form is ruled when 2e starts.
+Ruled as R7 and R8: a contract defines what an agent produces for its worker, and a new layer 2e of slice 2 builds it. Its form below is proposed. The plan file of that layer is `docs/slices/2e-agent-output.md`, which takes this proposal (R16 of slice 2). The form is ruled in slice 2, as R21, R22 and R24 to R30.
 
 Why the worker needs more than slice 2a gives, which is the last text of the agent and an exit code:
 
@@ -133,8 +133,8 @@ The output has three parts:
 
 | Part | Form | What the worker does with it |
 | ---- | ---- | ---------------------------- |
-| Event | The standard output of `agent run`: one JSON line for each event. The start. The end of a turn with its usage. The start and the end of a tool call. A message that was taken. The settle. The end with its reason. | It knows that the agent is active, for its heartbeat. It adds up the cost and stops at the limit. It writes the events to a file for the watch of the orchestrator. |
-| End | The exit code, and the reason in the last event. | It writes the error of the execution. |
+| Event | The standard output of `agent run`: one JSON line for each event of pi, unchanged, with the session header first (R30 of slice 2). Among them are the end of a turn with its usage, the start and the end of a tool call, and the settle. Layer 2e adds no event of its own. | It knows that the agent is active, for its heartbeat. It adds up the cost and stops at the limit. It writes the events to a file for the watch of the orchestrator. |
+| End | The exit code, and the error line of 2a on the standard error (R30 of slice 2). | It writes the error of the execution. |
 | Output file | One Markdown file that the agent writes to its writable place before it settles. It has the form of a record file: `version` in the frontmatter, and the sections `summary`, `decision`, `remaining`, `blocker` and `suggestion`. | See the table below. |
 
 What the worker does with each part of the output file:
@@ -152,7 +152,7 @@ What the worker does with each part of the output file:
 - **The agent still writes no record** (plan ruling 49). The output file is the input of the worker. The worker checks it by its schema and writes each record itself.
 - **A missing output file is `incorrect`** (R27 of slice 2): the worker asks the agent to write it. An agent run that was stopped gets no verdict, and the rules of a limit apply.
 - **The session file is not part of this contract.** Its format belongs to pi. It stays an evidence, and only the code of the measurement reads it.
-- **The file of the events is published.** The worker writes it under `file/` of its execution, and an evidence links it, as for the session file. Everything under `file/` is published (plan ruling 47, and R55 of slice 1). So it passes the scanner before it leaves the machine, and an event must never hold what the secret guard of 2d took out. Whether pi gives the output of a tool call to an event before or after the guard changed it is a trial of 2e. This answers the question of the plan of 2e.
+- **The file of the events is published.** The worker writes it under `file/` of its execution, and an evidence links it, as for the session file. Everything under `file/` is published (plan ruling 47, and R55 of slice 1). So it passes the scanner before it leaves the machine. Trial T12 of slice 2 answers the question of the plan of 2e: every event holds the output of a tool call after the secret guard of 2d changed it, but `tool_execution_update`, which holds it before. The human accepts that as a known limit (R25 of slice 2), and the scanner is what keeps such a file from a publication: it finds a secret inside a JSON line (R47 of slice 2).
 - **The cost of a turn comes from the prices of the models file.** A model with no price reports a cost of 0, so a limit of cost never stops it (trial T11 in `4-evaluation.md`). The worker refuses to start such an execution (R12).
 
 ## Limit and handoff
@@ -276,9 +276,9 @@ Proposed. Each one becomes a check in the layer that builds it, where code can d
 
 | Slice | Need | State |
 | ----- | ---- | ----- |
-| 2 | The output of an agent: the events, the end and the output file (R7). | Layer 2e of slice 2 (R8, and R16 of slice 2). Its plan file is `docs/slices/2e-agent-output.md`, an outline. |
+| 2 | The output of an agent: the events, the end and the output file (R7). | Layer 2e of slice 2 (R8, and R16 of slice 2). Its plan file is `docs/slices/2e-agent-output.md`. |
 | 2 | `agent prompt` opens a session file that is there and continues it. | Layer 5b adds the option. It changes the contract of 2a: one session file then holds more than one agent run. |
-| 2a | `agent run` passes its standard input to the container, behind an option. `agent prompt` reads a message from it. | Layer 5a adds it (R2). The commands that the human approved for 2a stay as they are until then. |
+| 2a | `agent run` passes its standard input to the container, behind an option. `agent prompt` reads a message from it. | Layer 2f of slice 2 adds it, before slice 3 (R24 of slice 2). The message record and the worker part stay in layer 5a (R2). |
 | 3 | The client runs in the background from a command, and a second command stops it. | Slice 3 has no plan yet. |
 | 3 | A worker has an id that stays the same after a restart of its client, and an execution names its worker (R9). | Slice 3 has no plan yet. Layer 5b adds it, if slice 3 does not. |
 | 3 | The worker writes each event of its agent run to a file under `file/` of its execution, and an evidence links it. | Slice 3 has no plan yet. |
@@ -293,13 +293,13 @@ Ruled by the human on 2026-12-08. A ruling of this slice is recorded here, so th
 | # | Ruling |
 | - | ------ |
 | R1 | Dogfooding is slice 5, and the slices of the server move from 5 to 9 to 6 to 10 (plan ruling 53). It was D1. |
-| R2 | The message is built in layer 5a, through the agent, the worker and the record. Slice 2a stays as the human ruled it (plan ruling 55). It was D2. |
+| R2 | The message is built in layer 5a, through the agent, the worker and the record. Slice 2a stays as the human ruled it (plan ruling 55). It was D2. R24 of slice 2 moves one part before slice 3, as layer 2f: the standard input of `agent run`. |
 | R3 | The skill is `orchestrate`, and the term is `orchestrator` (plan ruling 54). It was D3. |
 | R4 | A message has one kind. It enters at the next moment at which the agent can take it: after the current tool call, or as a new turn when the agent has settled. The worker has a hold time: when the agent settles, the worker waits that long for a message. The orchestrator can end the wait at once. In an evaluation the hold time is 0 (plan ruling 55). It was M1 and M2. |
 | R5 | The worker pushes the branch and makes the pull request, on the repository that the task binds (plan ruling 57). The human gave the reason: this is what the bindings are for. It was M3, and it replaces the proposal that the orchestrator opens the pull request. |
 | R6 | An execution has a limit of time and a limit of cost. At a limit the task becomes `blocked`, and a handoff says what the execution left. The next execution resumes the work or starts fresh, and the design says which case is which. It changes the contract (plan ruling 58). It was M6. |
 | R7 | A contract defines what an agent produces for its worker (plan ruling 59). The human added it to the ruling on M1 and M2, and said that it changes the plan of slice 2. That plan is on `main` since pull request #22, and its R16 records the ruling. |
-| R8 | The output of an agent is built in a new layer 2e of slice 2, after 2d and before slice 3. Layer 2a stays as it is planned. And the status at a limit stays `blocked`: the human asked for a better one, and approved the proposal to keep it. It was D4. |
+| R8 | The output of an agent is built in a new layer 2e of slice 2, after 2d and before slice 3. Layer 2a stays as it is planned. And the status at a limit stays `blocked`: the human asked for a better one, and approved the proposal to keep it. It was D4. R19 and R25 of slice 2 change the order: 2e no longer waits for 2d, and slice 3 starts after 2f (R38 of slice 2). |
 | R9 | A resume needs a design of how the work of an execution that stopped is kept and given back to the next agent. For now, only the same worker on the same machine resumes: workers on several machines register to KanthorD, and what one of them keeps does not travel to another (plan ruling 60). |
 | R10 | The design under "Checkpoint and resume" is approved. The worker keeps the mounted directories as they are and copies nothing. The handoff names the worker, the commit and the session file. The next agent run gets the same working directory, the same session continued, and a resume prompt that the worker writes by a program. Only the worker of the checkpoint resumes, and it checks its id and its checkpoint first. The other choice was a resume with a new session that receives the handoff as a text. H1 to H7 are the parts of the design, and each one is ruled with its numbers and its names when layer 5b starts. It was D5. |
 | R11 | A handoff has its own table under the root, `handoff/` (R59 of slice 1), and the worker writes its record. The giver writes its answer, resume or fresh, as a runtime column of the task in `runtime.json`, in the same write as its move to `available`. With two files, a worker could take the task between the move and the answer. It changes the contract: `runtime.json` refuses an unknown key today (R60 of slice 1). It was a part of H2. |
@@ -315,7 +315,7 @@ Each one carries a recommendation. The human rules.
 
 | # | Decision | Recommendation | Door |
 | - | -------- | -------------- | ---- |
-| O1 | The form of the output file (R7). | The table under "Output of an agent". Its schema is a contract in `contracts/src/v1/`. | One-way: a contract. |
+| O1 | The form of the output file (R7). | The table under "Output of an agent". Its schema is a contract in `contracts/src/v1/`. | Ruled as R26 of slice 2: the file has no `claim`, and the rest is as recommended. One-way: a contract. |
 | O2 | How the agent comes to write the output file. | The worker says it in the prompt first. A client tool that takes the parts and writes the file comes when the numbers show that the agent forgets the file or breaks its form. | Ruled as R28 of slice 2, as recommended. Two-way: an internal of the agent. |
 | O3 | The hold time and the output file (R4). | With the verdict `finished` (R27 of slice 2), the worker runs the verification at once and does not wait. The hold time is for `blocker` and `remaining`. `incorrect` gets no hold time: the worker sends the errors back at once. The flows of a handoff, defined later, can narrow it. This narrows R4. | Ruled as R29 of slice 2, as recommended. One-way: a contract. |
 | H1 | What a resume does when the session file cannot be opened. R10 rules that a resume continues the session of pi. | When the session file cannot be opened, the worker starts a new session in the same working directory, with the handoff as its input, and the execution record says so. | One-way: a contract. |

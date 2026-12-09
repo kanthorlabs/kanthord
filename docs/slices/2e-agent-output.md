@@ -220,7 +220,7 @@ The task asks for a public path. `AGENTS.md` says that every path needs a token.
 
 - `node --run contract validate-output <file>` prints the verdict of one output file on the standard output: `finished`, `blocker`, `remaining` or `incorrect`. For `incorrect` it also prints one error code on each line of the standard error, with its detail, as `validate` does for a root, and exits with 1. It exits with 0 for the other three.
 - The worker of slice 3 calls the same function. For `incorrect`, it sends these lines back to the agent as a message, at most twice (R21, R24, R27). The message travels by the option of layer 2f.
-- The error codes follow the reader of record files of slice 1, for example `error.record.section.missing` with the detail of the column. The exact list is written with the tests.
+- The error codes follow the reader of record files of slice 1, for example a code of the form `<scope>.<name>.missing_section` for a section that is not there (`contracts/src/v1/record.ts`). The exact list is written with the tests.
 
 ## How the agent comes to write it (R28)
 
@@ -237,7 +237,7 @@ From #34, with the verdict of R27 in the place of `claim`: with `finished`, the 
 | # | Case | Expected |
 | - | ---- | -------- |
 | 1 | Happy case: the models file gives the model a price. The prompt names the path of the output file. The fake scripts a `bash` call, a `write` of the output file of the first example, and a final text. | Exit 0. The first line is the session header of pi. The lines hold `tool_execution_start` and `tool_execution_end` for each call, one `turn_end` for each answer with the tokens that the fake sent and the cost from the price, and `agent_settled` with `aborted: false`. `validate-output` prints `finished` and exits with 0. |
-| 2 | Edge case, a command that streams its output: a `bash` call prints a marker text twice, 0.5 seconds apart | The lines hold the `tool_execution_update` of pi with the marker, as pi gives it (R25). The contract passes every event, and this case fails when a filter drops one. |
+| 2 | Edge case, a command that streams its output: a `bash` call prints a marker text twice, 0.5 seconds apart | The lines hold the `tool_execution_update` of pi with the marker, as pi gives it (R25). The contract passes every event, and this case fails when a filter drops one. The test splits the output into lines on a line feed only: a JSON text can hold U+2028 and U+2029, and a reader that splits on them cuts a line in two (`docs/rpc.md` of pi). |
 | 3 | Edge case, `validate-output` refuses a file that breaks the schema: no frontmatter, a column in the frontmatter that the schema does not know, a missing section, an empty `summary`, an item of `decision` with no door, a wrong `version` | `incorrect` and exit 1, and one error code for each, with the column in its detail. |
 | 4 | Edge case, `validate-output` with no file at the path | `incorrect` and exit 1, with the error code of a missing file. |
 | 5 | Edge case, an agent run that does not end normally: the fake answers with an HTTP error, a signal stops the agent run during a `bash` call that sleeps, a frozen container is killed | The HTTP error: exit 1 and `error.agent.prompt.failed` on the standard error. The signal: the last line is `agent_settled` with `aborted: true`, exit 1 and `error.agent.prompt.stopped`. The kill: no `agent_settled`, and `error.container.command.killed`. |
