@@ -71,7 +71,7 @@ const modeOf = (text: string | undefined): MountMode | undefined => {
 	if (text === undefined) {
 		return MountMode.readOnly;
 	}
-	return text === MountMode.readWrite ? MountMode.readWrite : undefined;
+	return Object.values(MountMode).find((mode) => mode === text);
 };
 
 const mountOf = (text: string): Mount | undefined => {
