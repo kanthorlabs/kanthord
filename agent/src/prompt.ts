@@ -10,7 +10,11 @@ import {
 	SessionManager,
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import { AgentError, ErrorCode } from "@kanthord/contracts/src/v1/agent.ts";
+import {
+	AgentError,
+	ErrorCode,
+	stateDirectoryPrefix,
+} from "@kanthord/contracts/src/v1/agent.ts";
 import { secretGuard } from "./extension/secret-guard.ts";
 import type { SessionInput } from "./input.ts";
 import { SessionStatus, writeText } from "./output.ts";
@@ -65,7 +69,7 @@ const stopped = (): AgentError => new AgentError(ErrorCode.promptStopped);
 
 const openSession = async (input: SessionInput): Promise<AgentSession> => {
 	const directory = resolve(input.directory);
-	const state = mkdtempSync(join(tmpdir(), "kanthord-agent-state-"));
+	const state = mkdtempSync(join(tmpdir(), stateDirectoryPrefix));
 	const modelRuntime = await ModelRuntime.create({
 		authPath: join(state, "auth.json"),
 		modelsPath: resolve(input.modelFile),
