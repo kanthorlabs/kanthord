@@ -69,6 +69,42 @@ describe("agent", { concurrency: true }, () => {
 		);
 	});
 
+	test("edge case: a codemode script calls the default tools", async () => {
+		await withSandbox(
+			[
+				{
+					tool: "codemode",
+					input: {
+						code: [
+							'await tools.write({ path: "code.txt", content: "from codemode" });',
+							'return await tools.read({ path: "code.txt" });',
+						].join("\n"),
+					},
+				},
+				{ text: "done" },
+			],
+			async (sandbox) => {
+				const run = await agent(promptArgumentList(sandbox));
+				assert.equal(run.status, 0, run.stderr);
+				assert.equal(
+					readFileSync(join(sandbox.work, "code.txt"), "utf8"),
+					"from codemode",
+				);
+				const [first, second] = requestListOf(sandbox);
+				assert.deepEqual(first?.toolNameList.toSorted(), [
+					"bash",
+					"codemode",
+					"edit",
+					"read",
+					"write",
+				]);
+				const result = toolResultOf(second, "toolu_1");
+				assert.notEqual(result?.is_error, true);
+				assert.match(JSON.stringify(result), /from codemode/);
+			},
+		);
+	});
+
 	test("edge case: the container sees only what is mounted, and a mount is read-only unless it says rw, also when it says ro", async () => {
 		const hostFile = join(repository, "package.json");
 		const host = readFileSync(hostFile, "utf8");

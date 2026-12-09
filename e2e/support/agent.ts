@@ -77,6 +77,11 @@ export interface Message {
 export interface Request {
 	system: unknown;
 	messageList: Message[];
+	toolNameList: string[];
+}
+
+interface ToolDeclaration {
+	name: string;
 }
 
 export const repository = resolve(import.meta.dirname, "..", "..");
@@ -301,13 +306,18 @@ export const promptArgumentList = (
 ];
 
 const messageKey = "messages";
+const toolKey = "tools";
 
 const requestOf = (line: string): Request => {
 	const body: Record<string, unknown> = JSON.parse(line);
 	const messageList = body[messageKey];
+	const toolList: ToolDeclaration[] = Array.isArray(body[toolKey])
+		? body[toolKey]
+		: [];
 	return {
 		system: body.system,
 		messageList: Array.isArray(messageList) ? messageList : [],
+		toolNameList: toolList.map((tool) => tool.name),
 	};
 };
 
