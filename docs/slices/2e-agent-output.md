@@ -1,6 +1,6 @@
 # Slice 2e: output of an agent
 
-Status: planned, detailed on 2026-12-09. R21, R22 and R24 to R28 rule parts of it. Not ruled: O3 and D23 of `2-agent.md` are open. Not started. It needs 2a, starts after 2b, and runs in wave 3 next to 2d (R19). Layer 2f follows it (D31), and slice 3 starts after 2f.
+Status: planned, detailed on 2026-12-09. R21, R22 and R24 to R29 rule parts of it. Not ruled: D23 of `2-agent.md` are open. Not started. It needs 2a, starts after 2b, and runs in wave 3 next to 2d (R19). Layer 2f follows it (D31), and slice 3 starts after 2f.
 
 `2-agent.md` holds the trials and the rulings of slice 2. R16 rules that this layer is built.
 
@@ -49,7 +49,7 @@ Out of scope:
 - **The check of the output file inside the agent.** R21: the agent writes the file, and the worker or the client checks it.
 - **Sending the errors back to the agent.** R21 asks for it, and R24 rules how: a message. The worker does it in slice 3, with the option of layer 2f.
 - **An option of `agent prompt` for the path of the output file.** With R28, the worker names the path in its prompt, and the agent process needs to know neither the path nor the form. The former D27 falls away.
-- **The hold time** (O3). It is work of the worker, in slice 3. This layer records the ruling.
+- **The hold time** (R29). It is work of the worker, in slice 3. This layer records the ruling.
 - **The event of a message that was taken.** Layer 5a builds the message. Under R22 it is a new event only when pi gives none and it has a reader.
 - **The session file.** Its format belongs to pi.
 
@@ -226,7 +226,7 @@ The task asks for a public path. `AGENTS.md` says that every path needs a token.
 
 The worker says it in its prompt first: the path, the form above, and the rule to write the file before the last answer. A client tool that takes the parts and writes the file comes when the numbers show that the agent forgets the file or breaks its form. This is the recommendation of #34. The former recommendation of this plan, an option of `agent prompt` that adds the text to the system prompt, falls away with R21: the agent process no longer reads the file.
 
-## The verdict and the hold time (O3, as recommended)
+## The verdict and the hold time (R29)
 
 From #34, with the verdict of R27 in the place of `claim`: with `finished`, the worker runs the verification at once and does not wait. The hold time of R4 of slice 5 is for `blocker` and `remaining`. `incorrect` gets no hold time: the worker sends the errors back at once (R24). The flows of a handoff, defined later, can narrow it. This is work of slice 3. This layer only records it.
 
@@ -265,7 +265,7 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 | `contracts/src/v1/convention.test.ts` | With R26: the list of record entities gains `output`, and the assertion that a record has `id` keeps to the tables. A change of a check, level 2. |
 | `e2e/agent.test.ts` | The expectations above. |
 | `docs/vocabulary.md` | `output` and `output file`, from "New terms" of `5-dogfooding.md`, `event line`, `output verdict` and `finished` (R27). `claim` does not enter (R26). |
-| `docs/slices/2-agent.md` | The rulings of O3 and D23, and the findings of the DbC run. |
+| `docs/slices/2-agent.md` | The ruling of D23, and the findings of the DbC run. |
 
 ## Steps
 
@@ -281,7 +281,7 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 ## Done when
 
 - `node --run check` passes locally and in GitHub Actions.
-- The human ruled O3 and D23, and approved the contract.
+- The human ruled D23, and approved the contract.
 - The pull request is merged.
 
 ## Known cost
