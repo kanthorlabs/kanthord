@@ -57,6 +57,7 @@ const ignoreFile = join(repository, "agent", "Containerfile.containerignore");
 const labelKey = "io.kanthord.agent.name";
 const anonymousPrefix = "kanthord-agent-";
 const killedStatus = 137;
+const memoryLimit = "1g";
 const takenReason = "already in use";
 const missingReason = "ENOENT";
 
@@ -184,6 +185,10 @@ const createArgumentListOf = (
 	`${labelKey}=${input.name ?? ""}`,
 	"--stop-timeout",
 	String(stopLimitSecond),
+	"--memory",
+	memoryLimit,
+	"--memory-swap",
+	memoryLimit,
 	...(input.network === undefined ? [] : ["--network", input.network]),
 	...mountArgumentListOf(params.mountList),
 	...variableArgumentListOf(input.variableList),
