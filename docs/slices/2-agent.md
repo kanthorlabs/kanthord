@@ -1,6 +1,6 @@
 # Slice 2: agent
 
-Status: planned. Layer 2a is ruled and in build (#42). The plans of 2b to 2e are detailed (#43). Open: D31. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
+Status: planned. Layer 2a is ruled and in build (#42). The plans of 2b to 2e are detailed (#43). No decision is open. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
 
 ## Result
 
@@ -26,7 +26,7 @@ The order, ruled as R19. Two streams run at the same time (rule 6), in three wav
 | 1 | 2a | The detailed plans of 2b to 2e |
 | 2 | 2b | 2c |
 | 3 | 2e | 2d |
-| 4 | 2f, as D31 proposes | |
+| 4 | 2f | |
 
 | Layer | Needs |
 | ----- | ----- |
@@ -34,7 +34,7 @@ The order, ruled as R19. Two streams run at the same time (rule 6), in three wav
 | 2c | 2a |
 | 2d | 2c |
 | 2e | 2a, and it starts after 2b |
-| 2f | 2a. D31 proposes that it starts after 2e. |
+| 2f | 2a, and it starts after 2e (R38) |
 
 Each layer has its own E2E test file: `e2e/agent.test.ts` for 2a, `e2e/agent-mount.test.ts` for 2b, `e2e/agent-secret-guard.test.ts` for 2c, `e2e/agent-secret-guard-output.test.ts` for 2d, `e2e/agent-output.test.ts` for 2e and `e2e/agent-message.test.ts` for 2f. So two streams of one wave never change the same test file. Only 2e changes the file of another layer: the expectations of 2a that read the standard output.
 
@@ -173,6 +173,7 @@ Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Po
 | R35 | 2c, 2d | Ruled by the human on 2026-12-09, on D32, as recommended. The exemptions of a path check the real path, with every symbolic link, `.` and `..` resolved, in 2c and in 2d. This changes R11 at a second point, after R33. |
 | R36 | 2c, 2d | Ruled by the human on 2026-12-09. The detection of a secret is a contract, shared by every program that asks whether a text holds one: `contracts/src/v1/secret.ts` holds `SecretKind`, the 13 kinds as codes in snake_case, `secretMatchListOf`, `redactSecret`, the error codes of the guard and the regular expressions. Only the pi part is in `agent/src/extension/secret-guard.ts`: the path that pi reads, the exemptions of a path, and the `tool_call` and `tool_result` handlers. The marker of a redaction is a code like an error code: `redacted.secret.<kind>`. The reasons are error codes with a detail: `error.secret.read.refused`, `error.secret.output.redacted` and `error.secret.scan.failed`. This changes R11 at a third point: the text of `pi.ts` and `claude-bash.sh` is no longer printed. |
 | R37 | 2d | Ruled by the human on 2026-12-09, on D20, as recommended. One unit test file, `agent/src/extension/secret-guard.test.ts`, for the three failure paths of the guard of 2d: a scanner that throws, a redaction that throws, and a match left after the redaction. Each one expects the reason in the content and no `details`. It has an entry in `checks/e2e-first.json`, because no input of a program reaches these paths. |
+| R38 | 2f | Ruled by the human on 2026-12-09, on D31, as recommended. Layer 2f needs 2a and runs in wave 4, after 2e in stream 1. Slice 3 starts after 2f. This extends R19. |
 
 What R14 rules:
 
@@ -189,15 +190,11 @@ What follows from the form of a name, read from Podman 5.5.1 on 2026-12-08:
 
 ## Decisions to rule
 
-The open decisions of 2b to 2f, and the new decisions that the detailed plans found. O1, O2 and O3 of `5-dogfooding.md` were the open decisions of 2e, and R26, R28 and R29 rule them. Each one carries a recommendation. The human rules. A layer that finds a new decision adds it here.
-
-| # | Layer | Decision | Recommendation | Door |
-| - | ----- | -------- | -------------- | ---- |
-| D31 | 2f | New, from R24. Where layer 2f sits in the order of R19. | 2f needs 2a. Both streams are full in waves 2 and 3, so 2f is wave 4, after 2e in its stream. Slice 3 starts after 2f. | Two-way: an order of work. It extends R19, so the human rules it. |
+None is open. The human ruled every decision of the detailed plans of 2b to 2e as R20 to R38. O1, O2 and O3 of `5-dogfooding.md` were the open decisions of 2e, and R26, R28 and R29 rule them. The outline of 2f lists what its session rules when it starts. A layer that finds a new decision adds it here.
 
 Ruled or gone, with no decision left:
 
-- **D15** is ruled by R23, **D16** by R20, **D25** by R25, **D28** by R21, **D30** by R24, **O1** by R26, **O2** by R28, **O3** by R29 and **D23** by R30 and **D17** by R31 and **D29** by R32 and **D18** by R33, **D19** by R34 and **D32** by R35 and **D20** by R37.
+- **D15** is ruled by R23, **D16** by R20, **D25** by R25, **D28** by R21, **D30** by R24, **O1** by R26, **O2** by R28, **O3** by R29 and **D23** by R30 and **D17** by R31 and **D29** by R32 and **D18** by R33, **D19** by R34 and **D32** by R35 and **D20** by R37 and **D31** by R38.
 - **D21** and **D22** became O1 and O2.
 - **D24** follows from R22: the usage is the `usage` of `turn_end`, with the tokens and the cost (T16).
 - **D26** follows from R22: the last text is the content of the last `message_end` with the role `assistant`.

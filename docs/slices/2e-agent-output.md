@@ -1,6 +1,6 @@
 # Slice 2e: output of an agent
 
-Status: planned, detailed on 2026-12-09. R21, R22 and R24 to R30 rule it. No decision of this layer is open. Not started. It needs 2a, starts after 2b, and runs in wave 3 next to 2d (R19). Layer 2f follows it (D31), and slice 3 starts after 2f.
+Status: planned, detailed on 2026-12-09. R21, R22 and R24 to R30 rule it. No decision of this layer is open. Not started. It needs 2a, starts after 2b, and runs in wave 3 next to 2d (R19). Layer 2f follows it (R38), and slice 3 starts after 2f.
 
 `2-agent.md` holds the trials and the rulings of slice 2. R16 rules that this layer is built.
 

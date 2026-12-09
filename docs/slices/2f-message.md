@@ -1,6 +1,6 @@
 # Slice 2f: message to an agent run
 
-Status: planned, as an outline. Not started. R24 adds this layer. D31 proposes that it needs 2a and starts after 2e, in wave 4. Slice 3 starts after it. Its session details this plan, and the human rules it, before the build.
+Status: planned, as an outline. Not started. R24 adds this layer. It needs 2a and starts after 2e, in wave 4 (R38). Slice 3 starts after it. Its session details this plan, and the human rules it, before the build.
 
 `2-agent.md` holds the trials and the rulings of slice 2. The design of a message is in `5-dogfooding.md`, under "Message", with plan ruling 55 and R4 of slice 5.
 
