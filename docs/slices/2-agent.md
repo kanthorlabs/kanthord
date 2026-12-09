@@ -1,6 +1,6 @@
 # Slice 2: agent
 
-Status: planned. Layer 2a is ruled and in build (#42). The plans of 2b to 2e are detailed (#43), and their review added R39 to R50. No decision is open. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
+Status: planned. Layer 2a is built, in issue #42 and pull request #45. The plans of 2b to 2e are detailed (#43), and their review added R39 to R50. No decision is open. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
 
 ## Result
 
@@ -75,7 +75,7 @@ This plan was written against `main` at `521d4b8`. The table says what each late
 
 ## What pull request #34 changes
 
-Pull request #34 holds the plan of slice 4 (evaluation) and slice 5 (dogfooding), with plan rulings 53 to 60. The human ruled them on 2026-12-08, and #34 merged as `b366470` on 2026-12-09. It uses the trials T8 to T11. Three comments on issue #21 say what each one does to slice 2.
+Pull request #34 holds the plan of slice 4 (evaluation) and slice 5 (dogfooding), with plan rulings 53 to 60. The human ruled them on 2026-12-08, and #34 merged as `b366470` on 2026-12-09. Each number below is the number of the merged plan, and the rulings of slice 2 that join the plan follow them, from 61. It uses the trials T8 to T11. Three comments on issue #21 say what each one does to slice 2.
 
 | Ruling in #34 | What it does to slice 2 |
 | ------------- | ----------------------- |
@@ -146,7 +146,7 @@ What T20 to T30 showed. They ran on 2026-12-09, in the review of pull request #4
 | T29 | What a variable of `--env` does. One agent run in the image of pull request #45 for each of 26 variables, against a fake. | **14 changed nothing, 3 made the run fail, and 9 changed the agent or its commands while the run ended with 0.** `NODE_OPTIONS` with `--require` ran a file of the working directory inside the agent process. `HOME` and `PI_CODING_AGENT_DIR` moved the state directory of pi, the second one into the working directory. The others were `PATH`, `BASH_ENV`, `LD_PRELOAD`, `NODE_V8_COVERAGE`, `NODE_DEBUG` and `NODE_EXTRA_CA_CERTS`. The rule of R49 refuses the 9, and none of the 43 names of a credential or of a provider setting in the documents of pi 1.8.0. Base of R49. |
 | T30 | A NUL byte between two records, as `/proc/self/environ` and `env -0` write it. The 70 inputs in three such forms, and pi in the container with 5 values in its environment. | **With the text read as one line, 26 of 108 refused inputs were not found and 16 of 102 allowed inputs were found by mistake. With a NUL byte as the end of a line, 0 and 0.** Read as one line, the mask of a fixture variable took the rest of the text, and so did a mark. In pi, 3 of the 5 values were left, and then 0, with every other variable kept. Of 1500 real files with a NUL byte, none was refused before or after. Base of R50. |
 
-Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Podman, and I did not verify its version or its container name lookup. Step 1 of 2a proves it before anything else is built.
+T3 and T7 on GitHub Actions, proven by step 1 of 2a on 2026-12-09 (issue #42, run 48212221349). The runner `ubuntu-latest` is Ubuntu 26.04.1 with Podman 5.7.0, rootless, with netavark. It needs no set-up step. A second container reached the fake by its container name, also on a network made with `--internal`, where `https://pi.dev` was not reachable. A process with a `SIGTERM` handler stopped in under 2 seconds. A process with no handler, and a frozen container, were killed after 10.1 to 10.4 seconds with exit code 137. The pull of the base image took 3.9 seconds cold, and the build with `git`, `ripgrep` and `ca-certificates` 6.4 seconds cold.
 
 ## Ruled so far
 
@@ -202,6 +202,10 @@ Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Po
 | R48 | 2b | Ruled by the human on 2026-12-09, in the review of pull request #44, after T28. The mount rule decides "is", "is inside" and "contains" by the device and the inode number of each directory on the real path, never by the text. The list of R23 starts from both home directories, of `HOME` and of the user database. A file named by its exact path stays accepted read-only and read-write, as R20 rules: the human refused a rule that would accept it read-only only. Accepted: CI on Linux does not test the compare by inode number. One-way: a security boundary. |
 | R49 | 2b | Ruled by the human on 2026-12-09, in the review of pull request #44, after T29. `agent run --env` refuses a name that the image sets, the name `HOME`, and a name that starts with `NODE_`, `PI_`, `LD_` or `BASH_`. The names that the image sets are read from the image. The error code is `error.container.env.reserved`. A mount is checked before a variable. Accepted: the switches of pi that start with `PI_` are refused too, and a later need for one is a new ruling. This extends R32. One-way: a contract, an error code. |
 | R50 | 2c, 2d | Ruled by the human on 2026-12-09, in the review of pull request #44, after T30. A NUL byte ends a line for the patterns, as a line feed does. The line number of a match counts line feeds only. Accepted: a text in UTF-16 is still not found. This refines R33 and changes R11 at a ninth point. One-way: a contract, what counts as a secret. |
+| R51 | 2a | Ruled by the human on 2026-12-09. `agent run --network <name>` with a network that does not exist exits with `error.container.network.unknown`, a thirteenth error code. The run command checks the network before it creates the container. |
+| R52 | 2a | Ruled by the human on 2026-12-09. `agent run --name <name>` with the name of another container of the host, which `agent run` did not start, exits with `error.container.name.taken`: Podman refuses the name. `agent stop` with that name stays `error.container.name.unknown` (R14). |
+| R53 | 2a | Ruled by the human on 2026-12-09. `image` and `run` read the name of the image from the environment variable `KANTHORD_AGENT_IMAGE`, and use `kanthord-agent` when it is empty or not set. The variable is part of the contract. It lets case 7 test a missing image while other tests use the image. |
+| R54 | 2a | Ruled by the human on 2026-12-09. A failure that no error code names takes a code that is there. A build of the image that fails is `error.container.image.missing`. Any other failure of Podman to create or start the container is `error.container.engine.unavailable`, with the message of Podman in the detail. A models file that pi cannot parse is `error.agent.model.unknown`, with the message of pi. Any other failure of the session is `error.agent.prompt.failed`, with its cause. |
 
 What R14 rules:
 
@@ -240,7 +244,7 @@ What the detailed plans cannot write before the contract and the code of 2a have
 
 ## Open for the pull request of 2a
 
-- **The weekly DbC check and the image.** The weekly check probes the newest slice whose status says that it is built. After 2a merges, that is 2a, and its probes run the commands of the agent. The `dbc` workflow then needs Podman and the image. The pull request of 2a says how, or raises it.
+- **The weekly DbC check and the image.** Settled in the pull request of 2a. The weekly check probes the newest slice whose status says that it is built, and after 2a merges that is 2a. Step 1 showed that the runner carries Podman, so `dbc.yml` gains one `run` step, `node --run agent image`, before the skill runs. The probes then run the commands of the agent as a user does. `agent run` passes no environment variable of the host into the container, so the key of the weekly run does not reach an agent run.
 
 ## Open for slice 3
 

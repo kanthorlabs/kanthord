@@ -41,6 +41,20 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | lease | The lock that gives a task to one worker at a time. | claim, reservation |
 | heartbeat | The call that a worker repeats for its running execution. Its answer carries the status of the task. Its time is kept in memory only. | ping, keepalive |
 
+## Agent
+
+| Term | Meaning | Do not say |
+| ---- | ------- | ---------- |
+| container | One isolated process tree that Podman runs from an image. It sees only what is mounted into it. | sandbox, VM |
+| image | The file system and the settings that a container starts from. The image of the agent is `kanthord-agent`, built from `agent/Containerfile`. | |
+| mount | A file or a directory of the host that a container sees at a path of its own. It is read-only unless it says `rw`. | volume, bind |
+| agent run | One start of the agent in a container, until it ends. It can have a name, and a signal or `agent stop` ends it. `run` alone is not a term: say `agent run` for this, and `execution` for an attempt at a task. | |
+| model provider | The external platform that serves a model through its API, for example Anthropic. | LLM provider, vendor |
+| fake | A program in `e2e/fake/` that takes the place of an external platform in an E2E test. | mock, stub |
+| prompt | The text that the agent receives as the user message of one session. | query, instruction |
+| session file | The file in which pi writes each message of one session, one agent run each. Its format belongs to pi. | transcript, log |
+| extension | Code that pi loads into a session to add tools or to act on its events, for example the secret guard. It is the official name in pi. | hook, plugin |
+
 ## Data
 
 | Term | Meaning | Do not say |
@@ -75,7 +89,7 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | happy case | The main path of a capability: a valid input and the expected result. The first test of a suite. | happy path, golden path |
 | edge case | A case off the main path that the product must handle: a limit, an invalid input, a failure. | corner case |
 | evaluation | A run of the client against real resources: a real model, a real Git remote. | benchmark |
-| external platform | A system that we do not control, for example an LLM provider or GitHub. | third party |
+| external platform | A system that we do not control, for example a model provider or GitHub. | third party |
 | quiz | The questions that an agent asks the human about a merged pull request. | review |
 | ruling | A decision of the human, recorded in `docs/plan.md` or in a slice plan. | |
 | clause | One sentence about an operation of a contract that a run can decide: a precondition, a postcondition or an invariant. | assertion, rule |

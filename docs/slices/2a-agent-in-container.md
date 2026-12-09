@@ -1,8 +1,8 @@
 # Slice 2a: agent in a container
 
-Status: planned. Ruled by the human. Not started.
+Status: ruled by the human. Built, in issue #42.
 
-`2-agent.md` holds the trials (T1 to T7), the rulings (R1 to R17) that this plan names.
+`2-agent.md` holds the trials (T1 to T7), the rulings (R1 to R22) that this plan names.
 
 ## Result
 
@@ -38,9 +38,9 @@ Out of scope:
 
 ## Commands
 
-Ruled as R2, R13 and R14.
+Ruled as R2, R13, R14 and R19 to R22.
 
-`agent` stands for `node --run agent`, which runs `node agent/src/command.ts`.
+`agent` stands for `node --run agent --`, which runs `node agent/src/command.ts`. Node passes the arguments of a script only after `--`.
 
 ```
 agent image
@@ -51,7 +51,7 @@ agent prompt --model <provider>/<model> --models <file> --directory <directory> 
 
 | Command | Where it runs | What it does |
 | ------- | ------------- | ------------ |
-| `image` | host | Builds the image `kanthord-agent` from `agent/Containerfile`. |
+| `image` | host | Builds the image `kanthord-agent` from `agent/Containerfile`. Podman prints its build output on stderr. |
 | `run` | host | Starts one container of the image, runs the agent command after `--` inside it, and removes the container when the command ends. |
 | `stop` | host | Stops the agent run of that name, from any process. |
 | `prompt` | container | Starts one pi session, sends the prompt, waits until the agent settles, and prints the last text of the agent. |
@@ -61,9 +61,10 @@ Every command removes whitespace at both ends of an option value before it check
 Rules of `run`:
 
 - It mounts nothing by default. `--mount` can repeat.
-- `<source>` is a file or a directory of the host that exists. `<target>` is an absolute path in the container. A mount is read-only unless it ends with `:rw`.
-- `--network` joins a Podman network that exists. Without it the container uses the default network of Podman.
+- `<source>` is a file or a directory of the host that exists. `<target>` is an absolute path in the container. A mount is read-only unless it ends with `:rw`. `rw` is the only mode, so `:ro` is an unknown mode.
+- `--network` joins a Podman network that exists, and refuses one that does not (R19). Without it the container uses the default network of Podman.
 - It passes no environment variable of the host into the container.
+- `image` and `run` take the name of the image from `KANTHORD_AGENT_IMAGE`, and use `kanthord-agent` when it is empty or not set (R21).
 - `--name` names the agent run. It is optional. An agent run with no name stops only by a signal.
 - A name has 1 to 64 characters (R14). Each one is a letter, a digit, `-` or `.`. The first one is a letter or a digit, because Podman refuses any other start. `_` is refused, so an execution id is not a name as it is. Two agent runs that run at the same time never have the same name.
 - On `SIGTERM` or `SIGINT` it stops its container with a limit of 10 seconds, kills it when it does not stop in that time, and removes it. It does not leave this to Podman, which sets no limit (T7).
@@ -101,17 +102,18 @@ Output and exit codes, the same as `contract`:
 
 | Error code | When | From |
 | ---------- | ---- | ---- |
-| `error.container.engine.unavailable` | Podman is not installed or does not answer | R2 |
-| `error.container.image.missing` | The image is not built | R2 |
+| `error.container.engine.unavailable` | Podman is not installed or does not answer, or it fails to create or start the container for a reason that no other code names | R2, R22 |
+| `error.container.image.missing` | The image is not built, or its build failed | R2, R22 |
 | `error.container.mount.malformed` | A mount has no target, a target that is not absolute, or an unknown mode | R2 |
 | `error.container.mount.source_missing` | The source of a mount does not exist | R2 |
+| `error.container.network.unknown` | The network of `--network` does not exist | R19 |
 | `error.container.name.malformed` | A name breaks the form of a name | R14 |
-| `error.container.name.taken` | An agent run with that name runs already | R14 |
+| `error.container.name.taken` | An agent run with that name runs already, or another container of the host has that name | R14, R20 |
 | `error.container.name.unknown` | `stop` finds no running agent run with that name | R14 |
 | `error.container.command.killed` | The container did not stop in the limit and was killed | R14 |
 | `error.agent.container.required` | `prompt` runs outside a container | R2 |
-| `error.agent.model.unknown` | The models file does not define the model | R2 |
-| `error.agent.prompt.failed` | The last message of the agent ended with an error or was cut at the token limit | R2 |
+| `error.agent.model.unknown` | The models file does not define the model, is missing, or pi cannot parse it | R2, R22 |
+| `error.agent.prompt.failed` | The last message of the agent ended with an error or was cut at the token limit, or the session failed for another reason | R2, R22 |
 | `error.agent.prompt.stopped` | A signal stopped the prompt before the agent settled | R14 |
 
 R2 listed "was aborted" under `error.agent.prompt.failed`. Only a signal aborts a prompt, so that case is now `error.agent.prompt.stopped`.
@@ -157,8 +159,8 @@ Ruled as R7 and R8.
 | 3 | Edge case, the working directory is not trusted: it holds `.pi/extensions/` with an extension that writes a marker file, and an `AGENTS.md` | No marker file. The system prompt that the fake received holds the text of `AGENTS.md`. |
 | 4 | Edge case, a failed agent run: the fake answers with an HTTP error, the model is unknown, the models file is missing | Exit 1 with the error code of each. |
 | 5 | Edge case, a usage error: an unknown subcommand, no prompt, no model, `stop` with no name | Exit 2 with the usage text. |
-| 6 | Edge case, a refused mount: no target, a target that is not absolute, an unknown mode, a source that does not exist | Exit 1 with the error code of each. No container starts. |
-| 7 | Edge case, a missing part: the image is not built, Podman is not on the path, `prompt` runs outside a container | Exit 1 with the error code of each. |
+| 6 | Edge case, a refused mount or network: no target, a target that is not absolute, an unknown mode, a source that does not exist, a network that does not exist (R19) | Exit 1 with the error code of each. No container starts. |
+| 7 | Edge case, a missing part: the image is not built (by `KANTHORD_AGENT_IMAGE`, R21), Podman is not on the path, `prompt` runs outside a container | Exit 1 with the error code of each. |
 | 8 | Edge case, a stop by a signal: the fake scripts a `bash` call that writes a marker file and sleeps for 60 seconds. When the marker file is there, the test sends `SIGTERM` to `agent run`. A second agent run gets `SIGINT`. | For each: `run` exits with 1 and `error.agent.prompt.stopped`, in less than 10 seconds. No container is left. The marker file and the session file are on their mounts. |
 | 9 | Edge case, a stop by the command: the same script, with `--name`. When the marker file is there, the test runs `agent stop` with that name. | `stop` exits with 0. `run` exits with 1 and `error.agent.prompt.stopped`. No container is left. The session file is on its mount. |
 | 10 | Edge case, an agent run that does not stop in the limit: the same script, with `--name`. The test freezes the container with `podman kill --signal STOP`, and then runs `agent stop`. | `stop` exits with 0 after 10 seconds. `run` exits with 1 and `error.container.command.killed`. No container is left. The session file is on its mount. |
