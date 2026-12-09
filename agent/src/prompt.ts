@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import {
 	type AgentSession,
 	createAgentSession,
+	createCodemodeExtension,
 	DefaultResourceLoader,
 	ModelRuntime,
 	SessionManager,
@@ -32,7 +33,7 @@ interface PromptState {
 
 const containerVariable = "KANTHORD_AGENT_CONTAINER";
 const offlineVariable = "PI_OFFLINE";
-const toolList = ["read", "bash", "edit", "write"];
+const toolList = ["read", "bash", "edit", "write", "codemode"];
 const settledReason = "stop";
 const abortedReason = "aborted";
 
@@ -91,6 +92,9 @@ const openSession = async (input: PromptInput): Promise<AgentSession> => {
 		agentDir: state,
 		settingsManager: setting,
 		noExtensions: true,
+		extensionFactories: [
+			createCodemodeExtension({ mode: "on", models: false }),
+		],
 		noSkills: true,
 		noPromptTemplates: true,
 		noThemes: true,
