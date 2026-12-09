@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { before, describe, test } from "node:test";
 import { z } from "zod";
@@ -48,6 +48,7 @@ const readRefused = "error.secret.read.refused";
 const scanFailed = "error.secret.scan.failed";
 const hangLimit = 120_000;
 const agentRunLimit = 4;
+const sizeLimit = 32 * 1024 * 1024;
 
 const SecretKind = z.enum([
 	"aws_access_key_id",
@@ -531,17 +532,26 @@ describe("agent secret guard", { concurrency: agentRunLimit }, () => {
 		]);
 	});
 
-	test("edge case: the guard fails closed on a directory, a FIFO and an empty path", async () => {
+	test("edge case: the guard fails closed on a directory, a FIFO, an empty path and a file above 32 MiB, and reads a file of 32 MiB", async () => {
 		await withSandbox(
 			[
 				{ tool: "bash", input: { command: "mkfifo /tmp/pipe" } },
 				readStepOf("folder"),
 				readStepOf("/tmp/pipe"),
+				readStepOf("large.bin"),
+				readStepOf("limit.bin"),
 				readStepOf(""),
 				{ text: "done" },
 			],
 			async (sandbox) => {
 				mkdirSync(join(sandbox.work, "folder"));
+				for (const [name, size] of [
+					["large.bin", sizeLimit + 1],
+					["limit.bin", sizeLimit],
+				] as const) {
+					writeFileSync(join(sandbox.work, name), "");
+					truncateSync(join(sandbox.work, name), size);
+				}
 				const started = startAgent(runArgumentList(sandbox));
 				const timer = setTimeout(
 					() => started.child.kill("SIGTERM"),
@@ -554,10 +564,19 @@ describe("agent secret guard", { concurrency: agentRunLimit }, () => {
 					0,
 					`the FIFO hung the agent run. ${run.stderr}`,
 				);
-				const [fifo, folder, pipe, empty] = resultListOf(sandbox, 4);
+				const [fifo, folder, pipe, large, limit, empty] = resultListOf(
+					sandbox,
+					6,
+				);
 				assert.notEqual(fifo?.is_error, true, textOfBlock(fifo));
-				const pathList = [`${workTarget}/folder`, "/tmp/pipe"];
-				for (const [position, block] of [folder, pipe].entries()) {
+				assert.notEqual(limit?.is_error, true, textOfBlock(limit));
+				assert.doesNotMatch(textOfBlock(limit), /error\.secret\./);
+				const pathList = [
+					`${workTarget}/folder`,
+					"/tmp/pipe",
+					`${workTarget}/large.bin`,
+				];
+				for (const [position, block] of [folder, pipe, large].entries()) {
 					assert.equal(block?.is_error, true);
 					const refusal = refusalOf(block);
 					assert.equal(refusal.code, scanFailed);

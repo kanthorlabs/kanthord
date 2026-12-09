@@ -36,6 +36,7 @@ interface SecretItem {
 }
 
 const scanLimit = 10_000;
+const sizeLimit = 32 * 1024 * 1024;
 const lineLimit = 5;
 const readTool = "read";
 const scanWorker = new URL("./secret-scan.ts", import.meta.url);
@@ -109,6 +110,28 @@ const secretListOf = (matchList: SecretMatch[]): SecretItem[] =>
 		}))
 		.filter((item) => item.line.length > 0);
 
+const textOf = async (
+	handle: FileHandle,
+	params: FileParams,
+): Promise<string> => {
+	const chunkList: Buffer[] = [];
+	let size = 0;
+	for await (const chunk of handle.createReadStream({
+		autoClose: false,
+		end: sizeLimit,
+		signal: params.signal,
+	})) {
+		chunkList.push(chunk);
+		size += chunk.length;
+	}
+	if (size > sizeLimit) {
+		throw new SecretError(SecretErrorCode.scanFailed, {
+			detail: { path: params.path },
+		});
+	}
+	return Buffer.concat(chunkList).toString("utf8");
+};
+
 const scanFile = async (
 	handle: FileHandle,
 	params: FileParams,
@@ -121,7 +144,10 @@ const scanFile = async (
 	if (isExempt(path)) {
 		return;
 	}
-	const text = await handle.readFile({ encoding: "utf8", signal });
+	if (status.size > sizeLimit) {
+		throw new SecretError(SecretErrorCode.scanFailed, { detail: { path } });
+	}
+	const text = await textOf(handle, params);
 	const matchList = await scanSecret(text, { limit: scanLimit, signal });
 	if (matchList.length > 0) {
 		throw new SecretError(SecretErrorCode.readRefused, {
