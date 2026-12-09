@@ -48,6 +48,8 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | container | One isolated process tree that Podman runs from an image. It sees only what is mounted into it. | sandbox, VM |
 | image | The file system and the settings that a container starts from. The image of the agent is `kanthord-agent`, built from `agent/Containerfile`. | |
 | mount | A file or a directory of the host that a container sees at a path of its own. It is read-only unless it says `rw`. | volume, bind |
+| real path | The path of a file after every symbolic link, `.` and `..` are resolved. | canonical path |
+| credential directory | A directory of the host that holds credentials, from the list of R23 of slice 2, for example `~/.ssh`. `agent run` refuses it as a source. | |
 | agent run | One start of the agent in a container, until it ends. It can have a name, and a signal or `agent stop` ends it. `run` alone is not a term: say `agent run` for this, and `execution` for an attempt at a task. | |
 | model provider | The external platform that serves a model through its API, for example Anthropic. | LLM provider, vendor |
 | fake | A program in `e2e/fake/` that takes the place of an external platform in an E2E test. | mock, stub |
