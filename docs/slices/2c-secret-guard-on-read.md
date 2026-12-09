@@ -78,7 +78,7 @@ In the order of `scan.sh`, which is the order of the lines of the reason. The la
 ## What the port keeps
 
 - The 13 kinds, their order and their labels.
-- Every exemption of the table above, with the result of each case of `test.sh`.
+- Every exemption of the table above but the binary file (R33), with the result of each case of `test.sh`.
 - The reason, and its limit of five lines for each kind. It never holds the value.
 - **It fails closed.** A path that is empty or not a text, a session that is aborted, a path that is not a regular file and a scan that throws each refuse the read with the reason of a failure. T13 shows that pi refuses the call by itself when a `tool_call` handler throws. The extension still catches its own error, so that the reason is its own and not the message of a stack.
 - **The path that pi reads.** `pi.ts` turns the path into the file that the `read` tool of pi opens: Unicode spaces become spaces, a leading `@` goes, `~` and `~/` become the home directory, a `file://` URL becomes a path, and a relative path resolves against the working directory. The scanner then reads that file.
