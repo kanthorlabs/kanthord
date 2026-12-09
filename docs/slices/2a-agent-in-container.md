@@ -2,7 +2,7 @@
 
 Status: ruled by the human. Built, in issue #42.
 
-`2-agent.md` holds the trials (T1 to T7), the rulings (R1 to R25) that this plan names.
+`2-agent.md` holds the trials (T1 to T7), the rulings (R1 to R27) that this plan names.
 
 ## Result
 
@@ -34,11 +34,11 @@ Out of scope:
 - Three options that pull request #34 plans for later layers: the credential of the model provider (layer 4a), a message to an agent run (layer 5a), and a session file to continue (layer 5b).
 - Docker (R9), and the native form with a sandbox.
 - The `bootstrap` step (R8).
-- A system prompt of our own, and client tools. The agent uses the default prompt, the four default tools of pi, `read`, `bash`, `edit` and `write`, and the tool `codemode` of pi, with its global `models` off (R25).
+- A system prompt of our own, and client tools. The agent uses the default prompt, the four default tools of pi, `read`, `bash`, `edit` and `write`, and the tool `codemode` of pi, with its global `models` on (R25, R26).
 
 ## Commands
 
-Ruled as R2, R13, R14 and R19 to R25.
+Ruled as R2, R13, R14 and R19 to R27.
 
 `agent` stands for `node --run agent --`, which runs `node agent/src/command.ts`. Node passes the arguments of a script only after `--`.
 
@@ -125,7 +125,7 @@ Each code has three parts after `error`, as R45 of slice 1 asks. An error of the
 Ruled as R4.
 
 - The base is `node:24-bookworm-slim`, pinned by digest, plus `git`, `ripgrep` and `ca-certificates`.
-- The build installs the dependencies of the package `agent` from the lock file, without install scripts, and then copies the sources. A change of a source file therefore does not install again.
+- The build installs the dependencies of the package `agent` from the lock file, without install scripts, then runs the one script that R27 allows, `protobufjs` 7.6.6, and then copies the sources. A change of a source file therefore does not install again.
 - Node runs the TypeScript files directly, as everywhere in the repository.
 - The agent runs as root inside the container, under rootless Podman.
 
@@ -165,7 +165,7 @@ Ruled as R7 and R8.
 | 9 | Edge case, a stop by the command: the same script, with `--name`. When the marker file is there, the test runs `agent stop` with that name. | `stop` exits with 0. `run` exits with 1 and `error.agent.prompt.stopped`. No container is left. The session file is on its mount. |
 | 10 | Edge case, an agent run that does not stop in the limit: the same script, with `--name`. The test freezes the container with `podman kill --signal STOP`, and then runs `agent stop`. | `stop` exits with 0 after 10 seconds. `run` exits with 1 and `error.container.command.killed`. No container is left. The session file is on its mount. |
 | 11 | Edge case, a refused name: a name of 65 characters, a name with `_`, a name that starts with `-`, a name that starts with `.`, a name that a running agent run has, `stop` with a name that no agent run has, `stop` with the name of the container of the fake | Exit 1 with the error code of each. The first agent run and the fake still run. |
-| 12 | Edge case, `codemode` (R25): the fake scripts a `codemode` call whose script writes `code.txt` with `tools.write` and reads it back with `tools.read` | Exit 0. `code.txt` is in the working directory. The fake was offered exactly `read`, `bash`, `edit`, `write` and `codemode`, and the result of the script holds the text of the file. |
+| 12 | Edge case, `codemode` (R25, R26): the fake scripts a `codemode` call whose script writes `code.txt` with `tools.write`, reads it back with `tools.read`, and asks `models` for the decision models that the session can run | Exit 0. `code.txt` is in the working directory. The fake was offered exactly `read`, `bash`, `edit`, `write` and `codemode`. The result of the script holds the text of the file, `models` is an object, and the list of decision models is empty, because the fake defines none. |
 
 Pull request #32 asked for one test for each way of the stop: cases 8 and 9. Case 12 was added with R25. Cases 10 and 11 are there because every error code of a contract needs a test that fails when the code diverges (rule 4).
 
@@ -177,7 +177,7 @@ Ruled as R1.
 
 | Package | Version | Built-in considered | Gap | Cost |
 | ------- | ------- | ------------------- | --- | ---- |
-| `@earendil-works/pi-coding-agent` | 1.8.0 | None exists | The agent itself: the model loop, the four tools, the session file and the extension interface. The plan defines the agent as built on it. | MIT. In the tree that the installer of pi builds: 122 packages, 162 MB, every licence permissive. One package of the tree, `protobufjs`, has an install script. pnpm does not run it, and pi installs without scripts too. The package is released often, so the exact version is raised on purpose. Lock-in: the session file format and the extension interface of pi. |
+| `@earendil-works/pi-coding-agent` | 1.8.0 | None exists | The agent itself: the model loop, the four tools, the session file and the extension interface. The plan defines the agent as built on it. | MIT. In the tree that the installer of pi builds: 122 packages, 162 MB, every licence permissive. One package of the tree, `protobufjs`, has an install script, `postinstall`, which prints a warning about version prefixes and builds nothing. pnpm runs it for version 7.6.6 only (R27). The package is released often, so the exact version is raised on purpose. Lock-in: the session file format and the extension interface of pi. |
 
 - `zod` 4.6.7 and `@kanthord/contracts` are already in the repository.
 - **The waiting period.** `pnpm-workspace.yaml` refuses a release that is younger than seven days, and pi 1.8.0 is younger until 2026-12-10 at 12:41 UTC. The human ruled that the install does not wait (R18). Step 4 adds eight lines to `minimumReleaseAgeExclude`, each at the exact version `1.8.0`: `pi-coding-agent`, `pi-agent-core`, `pi-ai`, `pi-codemode`, `pi-mcp`, `pi-schema`, `pi-telemetry` and `pi-tui` of `@earendil-works`. An install after that moment adds none.
