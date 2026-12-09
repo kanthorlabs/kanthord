@@ -1,6 +1,6 @@
 # Slice 2: agent
 
-Status: planned. Layer 2a is ruled and in build (#42). The plans of 2b to 2e are detailed (#43). Open: D19, D20, D31 and D32. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
+Status: planned. Layer 2a is ruled and in build (#42). The plans of 2b to 2e are detailed (#43). Open: D20 and D31. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
 
 ## Result
 
@@ -128,7 +128,7 @@ What T12 to T19 showed. In T12 to T16 the fake scripted the calls, and an inline
 | T18 | Two calls in one answer, on 2026-12-09. The fake scripted one answer with a `bash` call that writes an AWS key into `x.txt` and a `read` of `x.txt`, which held a clean text. An inline guard scanned the file in `tool_call` and refused a read that held the key. Run 8 times. | **pi ran both `tool_call` handlers first, and then both calls at the same time.** The order was `tool_call` of `bash`, `tool_call` of `read`, the end of `read`, the end of `bash`, in 8 of 8 runs. So the guard of the read scanned the file before the `bash` call wrote it. **The key leaked in none of the 8 runs,** only because `read` ended before `bash` had started its command. Nothing in pi orders the two, so a slower read or a faster write can leak. The docs of pi say the same: sibling calls are checked one by one, then run at the same time. |
 | T19 | A symbolic link under an exempt directory, on 2026-12-09. `e2e/notes.md` pointed at `.env`, which held an AWS key. | **`scan.sh` at `8f4da4e` exempted the link and exited with 0,** because its exemption reads the path as it is given, and the path holds `/e2e/`. The same `.env` read by its own path was found. **The `read` tool of pi followed the link and sent the key to the model.** The agent can make such a link with one `bash` call. |
 
-What follows for the plans: T12 answers the question of 2e, and R25 accepts what it shows about `tool_execution_update`. T13 and T14 change the plan of 2d: the guard catches its own error and replaces `details` too, and D19 asks whether it covers `edit`. T15 is the base of R33. T17 is the base of R20 and R32.
+What follows for the plans: T12 answers the question of 2e, and R25 accepts what it shows about `tool_execution_update`. T13 and T14 change the plan of 2d: the guard catches its own error and replaces `details` too, and R34 makes it cover every tool result and redact `details`. T15 is the base of R33. T17 is the base of R20 and R32.
 
 Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Podman, and I did not verify its version or its container name lookup. Step 1 of 2a proves it before anything else is built.
 
@@ -169,6 +169,8 @@ Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Po
 | R31 | 2b | Ruled by the human on 2026-12-09, on D17. `agent run` refuses a mount whose target is, or contains, a system directory of the agent: the directory of the code of the agent in the image, or the state directory of pi. The error code says so: `error.container.mount.system_agent_target`. The paths are read from the image after 2a. A path that the agent also needs outside these two, for example the directory of Node, is raised then. |
 | R32 | 2b | Ruled by the human on 2026-12-09, on D29, as recommended. `agent run --env <name>` passes one variable of its environment into the container, under the same name. It can repeat, and it takes the name only: Podman reads the value from its own environment, so the value is in no command line. Nothing is passed without it. Three error codes: `error.container.env.malformed`, `error.container.env.missing` and `error.container.env.duplicate`. |
 | R33 | 2c, 2d | Ruled by the human on 2026-12-09, on D18, as recommended. The scanner scans a text with a NUL byte like any other text. `scan.sh` skips it with `grep -I`, and T15 shows that the skip lets a key reach the model. This changes R11 for this one point: the port keeps every other behaviour of `scan.sh`. |
+| R34 | 2c, 2d | Ruled by the human on 2026-12-09, on D19. The guard of 2d checks every tool result, `read` included. On a match it replaces the content with the reason, and it redacts `details`: `details` stay, because the self-improvement reads them. The redaction matches the detection of the guard: the scanner of 2c returns each match with its position, and the redaction replaces exactly those spans with a marker that names the kind and never the value. When a match is left after the redaction, or the redaction throws, the guard removes `details` entirely. |
+| R35 | 2c, 2d | Ruled by the human on 2026-12-09, on D32, as recommended. The exemptions of a path check the real path, with every symbolic link, `.` and `..` resolved, in 2c and in 2d. This changes R11 at a second point, after R33. |
 
 What R14 rules:
 
@@ -189,14 +191,12 @@ The open decisions of 2b to 2f, and the new decisions that the detailed plans fo
 
 | # | Layer | Decision | Recommendation | Door |
 | - | ----- | -------- | -------------- | ---- |
-| D19 | 2d | New. Which results the guard of 2d scans. The outline says the output of every `bash` call. T14 shows that an `edit` puts the lines around its change in `details`, which pi writes to the session file. T18 shows that a file can change between the guard of 2c and the read. | Every tool result, `read` included. The guard scans each text of the content and every string inside `details`, and on a match replaces the content with the reason and `details` with an empty object. For `read` it applies the exemptions of a path of 2c, on the path of the input, so that a fixture stays allowed. The guard of 2c stays: it refuses the read before it runs, and it refuses what is not a regular file. For `bash` alone, `details` must go too: a cut output holds its kept part there (T14). | One-way: a security boundary. A secret in a published session file cannot be taken back. |
 | D20 | 2d | New. How the failure of a scan in `tool_result` is tested. pi passes the output on when the handler throws (T13), so the catch of the guard is the only thing that fails closed. No input of a program makes the scan of a text throw. | One unit test that gives the handler a scanner that throws, and its entry in `checks/e2e-first.json` with that reason. | Two-way. Level 2: a new entry in `checks/e2e-first.json`. |
-| D32 | 2c, 2d | New. Which path the exemptions of a path check. `scan.sh` checks the path as it is given, so a symbolic link under `e2e/` to a file with a secret is exempt, and the `read` of pi follows it (T19). | The real path: every symbolic link, `.` and `..` resolved, as 2b does for a mount. A link under `e2e/` to `.env` is then scanned as `.env`. A real fixture under `e2e/` stays exempt. This changes R11 for one more point. | Two-way: a change of the code of the agent. It changes R11, so the human rules it. |
 | D31 | 2f | New, from R24. Where layer 2f sits in the order of R19. | 2f needs 2a. Both streams are full in waves 2 and 3, so 2f is wave 4, after 2e in its stream. Slice 3 starts after 2f. | Two-way: an order of work. It extends R19, so the human rules it. |
 
 Ruled or gone, with no decision left:
 
-- **D15** is ruled by R23, **D16** by R20, **D25** by R25, **D28** by R21, **D30** by R24, **O1** by R26, **O2** by R28, **O3** by R29 and **D23** by R30 and **D17** by R31 and **D29** by R32 and **D18** by R33.
+- **D15** is ruled by R23, **D16** by R20, **D25** by R25, **D28** by R21, **D30** by R24, **O1** by R26, **O2** by R28, **O3** by R29 and **D23** by R30 and **D17** by R31 and **D29** by R32 and **D18** by R33, **D19** by R34 and **D32** by R35.
 - **D21** and **D22** became O1 and O2.
 - **D24** follows from R22: the usage is the `usage` of `turn_end`, with the tokens and the cost (T16).
 - **D26** follows from R22: the last text is the content of the last `message_end` with the role `assistant`.

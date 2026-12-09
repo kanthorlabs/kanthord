@@ -1,12 +1,12 @@
 # Slice 2d: secret guard on command output
 
-Status: planned, detailed on 2026-12-09. R33 rules D18. Not ruled: D19 and D20 of `2-agent.md` are open. Not started. It needs 2c, and it runs in wave 3 next to 2e (R19).
+Status: planned, detailed on 2026-12-09. R33 rules D18, R34 rules D19 and R35 rules D32. Not ruled: D20 of `2-agent.md` is open. Not started. It needs 2c, and it runs in wave 3 next to 2e (R19).
 
 `2-agent.md` holds the trials and the rulings of slice 2. R12 rules that this layer is built.
 
 ## Result
 
-The output of a `bash` call that holds a secret reaches neither the model nor the session file. With D19 ruled as recommended, the same holds for the result of every tool call, `read` included.
+The output of a `bash` call that holds a secret reaches neither the model nor the session file. The same holds for the result of every tool call, `read` included (R34). `details` keep their form, with each secret redacted, because the self-improvement reads them.
 
 ## Why
 
@@ -23,6 +23,7 @@ The trials of 2026-12-09 add three facts (T12 to T14):
 In scope:
 
 - A `tool_result` handler in `agent/src/extension/secret-guard.ts`, next to the `tool_call` handler of 2c. It uses the scanner of 2c on the text of the result.
+- A redaction function in `agent/src/extension/secret-scan.ts`. It replaces exactly the matches that the scanner of 2c reports, so the redaction and the guard detect the same thing (R34).
 - `e2e/agent-secret-guard-output.test.ts`, a test file of its own.
 - With D20 ruled as recommended, one unit test and its entry in `checks/e2e-first.json`.
 
@@ -34,11 +35,23 @@ Out of scope:
 
 ## What the guard does
 
-1. It runs on every tool result, `read` included (D19). The guard of 2c still refuses a read before it runs. The guard of 2d checks the text that the read returned, because a file can change between the two (T18). With D19 ruled for `bash` alone, it runs on `bash` only, and cases 5 and 7 below leave the plan.
-2. It gives the scanner of 2c each text of the result: each text part of the content, and each string inside `details`, at any depth. Each one is scanned as a text of its own, so that a line stays a line. The JSON of `details` is not scanned as one text: it holds a line feed as `\n` and a quote as `\"`, and the kinds that need the start of a line or a quote would miss. The exemptions of a variable and of a value hold, as for a file. The exemptions of a path hold only for `read`, on the real path of its input (D32), so that a fixture that 2c lets through is not taken out here. Any other output has no path.
-3. When the scanner finds a secret, the guard returns a new content with one text, the reason, and `details` as an empty object. `isError` stays. The model knows that the call ran and that its output was taken out.
-4. When the scan throws, it does the same with the reason of a failure.
-5. When the scanner finds nothing, it returns nothing, and pi keeps the result.
+1. It runs on every tool result, `read` included (R34). The guard of 2c still refuses a read before it runs. The guard of 2d checks the text that the read returned, because a file can change between the two (T18).
+2. It gives the scanner of 2c each text of the result: each text part of the content, and each string inside `details`, at any depth. Each one is scanned as a text of its own, so that a line stays a line. The JSON of `details` is not scanned as one text: it holds a line feed as `\n` and a quote as `\"`, and the kinds that need the start of a line or a quote would miss. The exemptions of a variable and of a value hold, as for a file. The exemptions of a path hold only for `read`, on the real path of its input (R35), so that a fixture that 2c lets through is not taken out here. Any other output has no path.
+3. When the scanner finds a secret in the content, the guard replaces the content with one text, the reason. `isError` stays. The model knows that the call ran and that its output was taken out.
+4. When the scanner finds a secret in a string of `details`, the guard redacts that string: each match that the scanner reports becomes `[redacted: <label>]`, and the rest of the string stays. Every other field of `details` stays as pi wrote it. A redacted `patch` is for reading, not for applying.
+5. After the redaction, the guard scans each string of `details` again. When a match is left, or when the redaction throws, it removes `details` entirely. So a session file never holds a match of the scanner, and a fault of the redaction fails closed.
+6. When the scan of the content throws, the content gets the reason of a failure, and `details` are removed.
+7. When the scanner finds nothing, the guard returns nothing, and pi keeps the result.
+
+### The redaction (R34)
+
+The human ruled that the redaction matches the detection of the guard. So the two share one function:
+
+- **The scanner of 2c returns each match**, not only the kinds and the lines: its kind, its line, and where it starts and ends in that line of the original text. The reason of 2c is built from that list.
+- **The redaction replaces those spans** and nothing else. A match that an exemption drops is not replaced, for example a value that starts with `test_`.
+- **The mask of the fixture variables keeps the positions.** `scan.sh` removes the value of an `E2E_`, `TEST_` or `DEBUG_` variable before it matches. The port marks it as masked instead, so that a position in the masked line is a position in the original line.
+- **The marker holds the label, never the value:** `[redacted: AWS access key ID]`. No pattern of the scanner matches a marker, which the scan of step 5 checks. The form of the marker is level 3: no program reads it.
+- **The content stays replaced by the reason**, as the human ruled for the content. Only `details` are redacted.
 
 The reasons keep the text of `claude-bash.sh` (R11):
 
@@ -47,7 +60,7 @@ The reasons keep the text of `claude-bash.sh` (R11):
 
 For a tool other than `bash`, `command output` becomes `tool output`. Level 3.
 
-A `bash` output that pi cut is also kept whole in a temporary file, and `details.fullOutputPath` names it. The model can ask to read that file, and the guard of 2c scans it like any file. On a find the guard of this layer drops `details`, and the path with it.
+A `bash` output that pi cut is also kept whole in a temporary file, and `details.fullOutputPath` names it. The path is not a secret, and it stays. The model can ask to read that file, and the guard of 2c scans it like any file.
 
 ## Tests, written first
 
@@ -58,10 +71,11 @@ A `bash` output that pi cut is also kept whole in a temporary file, and `details
 | 1 | Happy case: a `bash` call prints a file that holds a private key, and a second `bash` call prints a clean text | `test.sh` lines 129, 132 | The fake receives the reason for the first call and the clean text for the second. The session file holds no value. The reason names `Private key` and holds no value. |
 | 2 | Edge case, each way a command prints a secret: on the standard error, an AWS key on the standard output, a command that exits with 3 after it printed the secret | `test.sh` lines 130, 131, 134, 140, and T12 | The reason in each case, with no value. The call that exited with 3 is still a failed call. |
 | 3 | Edge case, a fixture variable is kept: `E2E_PASSWORD` with a value | `test.sh` line 133 | The output reaches the fake as it is. |
-| 4 | Edge case, a cut output: a command prints 5000 lines and the secret on the last one, and a second command prints the secret on the first line and then 5000 lines. Then the fake scripts a `read` of the file that `details.fullOutputPath` names. | T14, and the cut of pi | The first output is replaced, and the session file holds the value in no place, `details` included. The second output reaches the model without the secret. The `read` of the full output is refused by the guard of 2c. |
-| 5 | Edge case, a tool other than `bash` (D19): an `edit` of a file that holds an AWS key on the line above the change | T14 | The fake receives the reason. The session file holds the value in no place, `details` included. The file on the mount holds the change. |
+| 4 | Edge case, a cut output: a command prints 5000 lines and the secret on the last one, and a second command prints the secret on the first line and then 5000 lines. Then the fake scripts a `read` of the file that `details.fullOutputPath` names. | T14, and the cut of pi | The first output is replaced. In the session file, `details.truncation.content` holds `[redacted: AWS access key ID]` where the key was, and the rest of the kept lines. The second output reaches the model without the secret. The `read` of the full output is refused by the guard of 2c. |
+| 5 | Edge case, a tool other than `bash` (R34): an `edit` of a file that holds an AWS key on the line above the change | T14 | The fake receives the reason. In the session file, the `diff` and the `patch` of `details` hold `[redacted: AWS access key ID]` where the key was, and every other line of the change. The file on the mount holds the change. |
 | 6 | Edge case, an output with a NUL byte and a secret (R33) | T15 | The reason. |
-| 7 | Edge case, a `read` that the guard of 2c let through (D19): a `read` of a symbolic link under `e2e/` that points at a file with an AWS key (T19), and a `read` of a real fixture under `e2e/` with a key | T19, D32 | With D32 as recommended, 2c refuses the first read. The fixture reaches the fake as it is. The race of T18 has no case: no test can order two calls that pi runs at the same time. The guard of 2d covers it whatever the order. |
+| 7 | Edge case, a `read` that the guard of 2c let through (R34): a `read` of a symbolic link under `e2e/` that points at a file with an AWS key (T19), and a `read` of a real fixture under `e2e/` with a key | T19, R35 | 2c refuses the first read. The fixture reaches the fake as it is. The race of T18 has no case: no test can order two calls that pi runs at the same time. The guard of 2d covers it whatever the order. |
+| 8 | Edge case, the redaction matches the detection (R34): one file for each case of groups 2 to 5 of 2c, each with the line of the case and a line `x=1` under it. The fake scripts one `edit` of `x=1` for each file, so that each diff holds the line of the case. | 2c, cases 2 to 5 | In the session file, the diff of each case that 2c refuses holds a marker in the place of each value, and the diff of each case that 2c allows holds its line as it is. No string of `details` holds a value. |
 
 What is not ported, and why:
 
@@ -76,7 +90,7 @@ So 8 of the 11 cases of `test.sh` are ported as E2E cases, and the failure of a 
 | File | Change |
 | ---- | ------ |
 | `checks/e2e-first.json` | With D20: one entry, the unit test of the failure of a scan, kind `unit`, with the reason that no input of a program makes the scan of a text throw. |
-| `docs/slices/2-agent.md` | The rulings of D19 and D20. |
+| `docs/slices/2-agent.md` | The ruling of D20. |
 | `docs/vocabulary.md` | Nothing new: 2c adds the terms. |
 
 `AGENTS.md`, `contracts/`, `package.json` and the workflows do not change.
@@ -93,7 +107,7 @@ So 8 of the 11 cases of `test.sh` are ported as E2E cases, and the failure of a 
 ## Done when
 
 - `node --run check` passes locally and in GitHub Actions.
-- The human ruled D19 and D20.
+- The human ruled D20.
 - The pull request is merged.
 
 ## Known limit
