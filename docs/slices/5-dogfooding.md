@@ -135,20 +135,20 @@ The output has three parts:
 | ---- | ---- | ---------------------------- |
 | Event | The standard output of `agent run`: one JSON line for each event. The start. The end of a turn with its usage. The start and the end of a tool call. A message that was taken. The settle. The end with its reason. | It knows that the agent is active, for its heartbeat. It adds up the cost and stops at the limit. It writes the events to a file for the watch of the orchestrator. |
 | End | The exit code, and the reason in the last event. | It writes the error of the execution. |
-| Output file | One Markdown file that the agent writes to its writable place before it settles. It has the form of a record file: `claim` in the frontmatter, and the sections `summary`, `decision`, `remaining`, `blocker` and `suggestion`. | See the table below. |
+| Output file | One Markdown file that the agent writes to its writable place before it settles. It has the form of a record file: `version` in the frontmatter, and the sections `summary`, `decision`, `remaining`, `blocker` and `suggestion`. | See the table below. |
 
 What the worker does with each part of the output file:
 
 | Part | Content | Use |
 | ---- | ------- | --- |
-| `claim` | `completed` or `blocked` | `completed`: the worker runs the verification. `blocked`: the worker holds the execution open for a message (R4), and then ends it. |
 | `summary` | What the agent did | The conclusion of the pull request |
 | `decision` | Each decision with its door: `one-way` or `two-way` | The decisions of the pull request (rule 1) |
 | `remaining` | What is left to do | The handoff |
 | `blocker` | What stops the agent, and what it needs | The handoff, as a blocker (plan ruling 10) |
 | `suggestion` | What a follow-up task should do | The handoff, as a suggestion (plan ruling 10) |
 
-- **A claim is not an outcome.** The verification decides (plan ruling 40). An agent that claims `completed` and fails the verification is `blocked`.
+- **The output file holds no claim** (R26 of slice 2). A `remaining` or a `blocker` that is not empty means that the execution needs a handoff, and the code computes it. A blocker and remaining work lead to different flows, defined later.
+- **The output file is not an outcome.** The verification decides (plan ruling 40). An agent that says it is done and fails the verification is `blocked`.
 - **The agent still writes no record** (plan ruling 49). The output file is the input of the worker. The worker checks it by its schema and writes each record itself.
 - **No output file is a valid output.** An agent that was stopped wrote none. The worker reads it as `blocked` with empty sections.
 - **The session file is not part of this contract.** Its format belongs to pi. It stays an evidence, and only the code of the measurement reads it.
@@ -189,8 +189,8 @@ The worker then keeps the checkpoint and writes the handoff. In slice 4 there is
 | A limit, for the first time | resume | The work was on its way, and the handoff says what is left. |
 | A limit, for the second time | fresh, or the orchestrator takes the task back | One resume did not arrive. |
 | The container was killed, or the client process died | resume | The checkpoint is on the machine. The handoff says only what the worker knows itself. |
-| The verification failed after the claim `completed` | resume | The next execution receives the output of each failed command. |
-| The agent claims `blocked`, and the giver answered the blocker | resume | The answer is the missing part. |
+| The verification failed after an output file with no blocker and no remaining work | resume | The next execution receives the output of each failed command. |
+| The output file holds a blocker, and the giver answered it | resume | The answer is the missing part. |
 | The task changed: its requirement, its criterion or its verification | fresh | The earlier work answers another task. |
 | The giver says that the direction was wrong | fresh | A resume carries the wrong direction on. |
 | The worker of the checkpoint does not come back | fresh | Nobody else can resume (R9). |
@@ -206,7 +206,7 @@ Ruled as R9. The human asked for a design of how the work of an execution that s
 | ---- | ------------- | ------------------------- | ------------ |
 | The working directory | The clone of the repository: the commits, the changes that are not committed, and the files that Git does not track, for example the installed dependencies | As the agent left it. A command that was running is cut. | The same |
 | The session file | Each message up to the stop | It ends with the tool call, its result as aborted, and an aborted message of the agent (T10). | It ends with the tool call, with no result (T10). |
-| The output file | The claim of the agent and what is left | It is there when the agent wrote it. The two steps at a limit ask for it. | It is there only when the agent wrote it before. |
+| The output file | What the agent did, what is left and what blocks it | It is there when the agent wrote it. The two steps at a limit ask for it. | It is there only when the agent wrote it before. |
 | The events | The usage and each event up to the stop | Whole | Up to the kill |
 
 What a checkpoint does not hold: the container. Plan ruling 52 removes it, and with it each process and each file outside a mount, for example a program that the agent installed. So the image and the mounts carry all that the work needs.
@@ -266,7 +266,7 @@ What T10 showed:
 Proposed. Each one becomes a check in the layer that builds it, where code can decide it (rule 3).
 
 - **A slice never waits for a worker.** When a task ended as `blocked` twice, the orchestrator takes it back and does it itself. The record says so, and the task becomes a scenario. This is rule 10: never trade a working product for unfinished complexity.
-- **A worker gets no unruled decision.** The orchestrator raises a `one-way` decision and a decision at level 1 or 2 before it gives the task. An agent that finds one claims `blocked` and names it as its blocker, and it does not go past it on a guess (rule 2).
+- **A worker gets no unruled decision.** The orchestrator raises a `one-way` decision and a decision at level 1 or 2 before it gives the task. An agent that finds one names it as its blocker, and it does not go past it on a guess (rule 2).
 - **The rules of the repository reach the agent.** The agent loads `AGENTS.md` from its working directory (R3 of slice 2). The verification of a task of this repository is the gate.
 - **The human still reads only the `one-way` decisions.** The pull request of a worker has the shape of rule 8. A quiz is optional and gates nothing (rule 7). When the human asks for one, a session that is not the orchestrator gives it.
 - **Nothing is published unchecked** (plan ruling 47). A session file, a file of events, the patch of a checkpoint and a record of dogfooding pass the scanner of slice 2c before they leave the machine. The body of a pull request passes it too.
@@ -317,7 +317,7 @@ Each one carries a recommendation. The human rules.
 | - | -------- | -------------- | ---- |
 | O1 | The form of the output file (R7). | The table under "Output of an agent". Its schema is a contract in `contracts/src/v1/`. | One-way: a contract. |
 | O2 | How the agent comes to write the output file. | The worker says it in the prompt first. A client tool that takes the parts and writes the file comes when the numbers show that the agent forgets the file or breaks its form. | Two-way: an internal of the agent. |
-| O3 | The hold time and the claim (R4). | With the claim `completed`, the worker runs the verification at once and does not wait. The hold time is for the claim `blocked` and for no output file. This narrows R4. | One-way: a contract. |
+| O3 | The hold time and the output file (R4). | With no blocker and no remaining work, the worker runs the verification at once and does not wait. The hold time is for an output file that needs a handoff (R26 of slice 2) and for no output file. The flows of a handoff, defined later, can narrow it. This narrows R4. | One-way: a contract. |
 | H1 | What a resume does when the session file cannot be opened. R10 rules that a resume continues the session of pi. | When the session file cannot be opened, the worker starts a new session in the same working directory, with the handoff as its input, and the execution record says so. | One-way: a contract. |
 | H2 | The columns of a handoff record, and the name and the values of the runtime column that holds the answer of the giver. R11 rules where each one lives. | The columns that "Limit and handoff" lists for a handoff. The runtime column is an integer enum (plan ruling 28), and its name is singular (plan ruling 32). | One-way: a contract. |
 | H3 | Whether the worker pushes the work of an execution that stopped. | No. Nothing is pushed before the task passes its verification. The change is an evidence, as a patch. This changes the first proposal, which pushed the work so that another worker could take it. | Two-way |
@@ -346,7 +346,6 @@ They enter `docs/vocabulary.md` in the pull request that first builds them.
 | message | A text that an orchestrator sends to an execution that runs. |
 | limit | The most time or the most cost that one execution may take. |
 | output | What an agent produces for its worker: the events, the end and the output file. |
-| claim | What an agent says about its own work in its output file: `completed` or `blocked`. The verification decides the outcome. |
 | checkpoint | What a worker keeps of an execution that stopped, on its own machine: the working directory, the session file, the output file and the events. |
 | resume | To start the next execution of a task from its checkpoint. Only the worker that keeps the checkpoint can do it. |
 | fresh | To start the next execution of a task from the position of its binding, with a new session. |
