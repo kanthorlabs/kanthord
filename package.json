@@ -8,6 +8,7 @@
 		"node": ">=24"
 	},
 	"scripts": {
+		"agent": "node agent/src/command.ts",
 		"check": "biome check --error-on-warnings . && node checks/no-suppressions.ts && node checks/e2e-first.ts && tsc --noEmit && node --test",
 		"contract": "node contracts/src/command.ts",
 		"format": "biome check --write .",

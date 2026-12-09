@@ -1,0 +1,14 @@
+import { sessionInputOf } from "./input.ts";
+import { report, SessionStatus } from "./output.ts";
+import { failed, runPrompt } from "./prompt.ts";
+
+const main = async (): Promise<number> => {
+	try {
+		return await runPrompt(sessionInputOf(process.argv.slice(2)));
+	} catch (error) {
+		await report(failed(error));
+		return SessionStatus.error;
+	}
+};
+
+process.exit(await main());

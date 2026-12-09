@@ -1,0 +1,9 @@
+*
+!package.json
+!pnpm-workspace.yaml
+!pnpm-lock.yaml
+!agent/package.json
+!agent/src
+!contracts/package.json
+!contracts/src
+contracts/src/**/*.test.ts

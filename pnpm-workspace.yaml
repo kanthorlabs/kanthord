@@ -1,7 +1,18 @@
 packages:
+  - agent
   - contracts
+allowBuilds:
+  protobufjs@7.6.6: true
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
+  - "@earendil-works/pi-agent-core@1.8.0"
+  - "@earendil-works/pi-ai@1.8.0"
+  - "@earendil-works/pi-codemode@1.8.0"
+  - "@earendil-works/pi-coding-agent@1.8.0"
+  - "@earendil-works/pi-mcp@1.8.0"
+  - "@earendil-works/pi-schema@1.8.0"
+  - "@earendil-works/pi-telemetry@1.8.0"
+  - "@earendil-works/pi-tui@1.8.0"
   - "@biomejs/biome@2.6.10"
   - "@biomejs/cli-android-arm64@2.6.10"
   - "@biomejs/cli-android-x64@2.6.10"

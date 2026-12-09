@@ -1,0 +1,11 @@
+{
+	"name": "@kanthord/agent",
+	"private": true,
+	"license": "Apache-2.0",
+	"type": "module",
+	"dependencies": {
+		"@earendil-works/pi-coding-agent": "1.8.0",
+		"@kanthord/contracts": "workspace:*",
+		"zod": "4.6.7"
+	}
+}
