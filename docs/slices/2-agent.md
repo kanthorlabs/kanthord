@@ -43,7 +43,7 @@ Each layer has its own E2E test file: `e2e/agent.test.ts` for 2a, `e2e/agent-mou
 The human ruled one plan file, one session and one pull request for each layer (R6), so that each layer gets a careful review.
 
 1. A session opens the plan file of its layer and details it: the table of cases, the changed files, the steps. Every plan but 2f is detailed: 2a first, and 2b to 2e in #43. 2f is an outline (R24). What a plan can only write once 2a has merged is marked "after 2a".
-2. Before a layer changes the contract of the layer before it, its session runs the `dbc` skill on that contract. The skill asks for it. Layer 2b is the first one: it adds error codes to the contract of 2a. Layer 2e changes that contract too.
+2. Before a layer changes the contract of the layer before it, its session runs the `dbc` skill on that contract. The skill asks for it. Layer 2b is the first one: it adds error codes to the contract of 2a. Layer 2e changes that contract too. Layer 2d changes the contract of 2c, the detection of a secret (R45).
 3. The human rules the open decisions of that plan file.
 4. The session builds the layer behind one issue, one branch and one pull request.
 5. A layer starts when the layers that it needs are merged, in the wave of R19. A stream starts no new layer before its current one is merged (rule 6). A quiz is optional and gates nothing (rule 7).
