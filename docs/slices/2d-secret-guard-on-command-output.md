@@ -6,7 +6,7 @@ Status: planned, detailed on 2026-12-09. R33 rules D18. Not ruled: D19 and D20 o
 
 ## Result
 
-The output of a `bash` call that holds a secret reaches neither the model nor the session file. With D19 ruled as recommended, the same holds for the result of every tool call but `read`, whose guard is 2c.
+The output of a `bash` call that holds a secret reaches neither the model nor the session file. With D19 ruled as recommended, the same holds for the result of every tool call, `read` included.
 
 ## Why
 
@@ -34,8 +34,8 @@ Out of scope:
 
 ## What the guard does
 
-1. It runs on every tool result but `read` (D19). With D19 ruled for `bash` alone, it runs on `bash` only, and case 5 below leaves the plan.
-2. It gives the scanner of 2c each text of the result: each text part of the content, and each string inside `details`, at any depth. Each one is scanned as a text of its own, so that a line stays a line. The JSON of `details` is not scanned as one text: it holds a line feed as `\n` and a quote as `\"`, and the kinds that need the start of a line or a quote would miss. The exemptions of a variable and of a value hold, as for a file. No exemption of a path holds: an output has no path.
+1. It runs on every tool result, `read` included (D19). The guard of 2c still refuses a read before it runs. The guard of 2d checks the text that the read returned, because a file can change between the two (T18). With D19 ruled for `bash` alone, it runs on `bash` only, and cases 5 and 7 below leave the plan.
+2. It gives the scanner of 2c each text of the result: each text part of the content, and each string inside `details`, at any depth. Each one is scanned as a text of its own, so that a line stays a line. The JSON of `details` is not scanned as one text: it holds a line feed as `\n` and a quote as `\"`, and the kinds that need the start of a line or a quote would miss. The exemptions of a variable and of a value hold, as for a file. The exemptions of a path hold only for `read`, on the real path of its input (D32), so that a fixture that 2c lets through is not taken out here. Any other output has no path.
 3. When the scanner finds a secret, the guard returns a new content with one text, the reason, and `details` as an empty object. `isError` stays. The model knows that the call ran and that its output was taken out.
 4. When the scan throws, it does the same with the reason of a failure.
 5. When the scanner finds nothing, it returns nothing, and pi keeps the result.
@@ -61,6 +61,7 @@ A `bash` output that pi cut is also kept whole in a temporary file, and `details
 | 4 | Edge case, a cut output: a command prints 5000 lines and the secret on the last one, and a second command prints the secret on the first line and then 5000 lines. Then the fake scripts a `read` of the file that `details.fullOutputPath` names. | T14, and the cut of pi | The first output is replaced, and the session file holds the value in no place, `details` included. The second output reaches the model without the secret. The `read` of the full output is refused by the guard of 2c. |
 | 5 | Edge case, a tool other than `bash` (D19): an `edit` of a file that holds an AWS key on the line above the change | T14 | The fake receives the reason. The session file holds the value in no place, `details` included. The file on the mount holds the change. |
 | 6 | Edge case, an output with a NUL byte and a secret (R33) | T15 | The reason. |
+| 7 | Edge case, a `read` that the guard of 2c let through (D19): a `read` of a symbolic link under `e2e/` that points at a file with an AWS key (T19), and a `read` of a real fixture under `e2e/` with a key | T19, D32 | With D32 as recommended, 2c refuses the first read. The fixture reaches the fake as it is. The race of T18 has no case: no test can order two calls that pi runs at the same time. The guard of 2d covers it whatever the order. |
 
 What is not ported, and why:
 

@@ -1,6 +1,6 @@
 # Slice 2c: secret guard on `read`
 
-Status: planned, detailed on 2026-12-09. R33 rules D18. No decision of this layer is open. Not started. It needs 2a, and it runs in wave 2 next to 2b (R19).
+Status: planned, detailed on 2026-12-09. R33 rules D18. Not ruled: D32 of `2-agent.md` is open. Not started. It needs 2a, and it runs in wave 2 next to 2b (R19).
 
 `2-agent.md` holds the trials and the rulings of slice 2. R5 and R11 rule this layer.
 
@@ -61,7 +61,7 @@ In the order of `scan.sh`, which is the order of the lines of the reason. The la
 
 | Exemption | How `scan.sh` does it | Where |
 | --------- | --------------------- | ----- |
-| A path with a directory named `e2e`, `test`, `tests`, `testdata` or `__tests__` | The path as the adapter gives it, with `/` in front, matches `*/<name>/*`. `pi.ts` gives the absolute path, so a directory anywhere above the file counts, the working directory included. | line 6 |
+| A path with a directory named `e2e`, `test`, `tests`, `testdata` or `__tests__` | The path as the adapter gives it, with `/` in front, matches `*/<name>/*`. `pi.ts` gives the absolute path, so a directory anywhere above the file counts, the working directory included. | line 6 With D32 as recommended, the port checks the real path instead: a symbolic link under `e2e/` to a secret is not exempt (T19). |
 | A file named `*.test.*`, `*.spec.*` or `*_test.go` | The last part of the path | line 7 |
 | A variable whose name starts with `E2E_`, `TEST_` or `DEBUG_` | Before any pattern runs, `sed` removes its value: at the start of a line, after an optional `- ` or `export `, then `=` or `:` with a space. Only the first one on a line. | lines 11, 12 |
 | A value that starts with `debug_` or `test_` | A find of kind 12 or 13 is dropped when its value starts so. A find of kind 4 or 5 is dropped when its password starts so. It is checked for each find, so a second value on the same line still counts. | lines 23, 24 |
@@ -127,6 +127,7 @@ Rules for the test file:
 | 9 | Edge case, the guard reads the file that pi reads: the file with a secret named by `@<path>`, by `~/<path>` with the home directory of the container, by a `file://` URL, with a Unicode space in its name, and by a relative path | `pi.ts` lines 22 to 26 | Each read is refused. |
 | 10 | Edge case, a file that is not there | `test.sh` line 109 | The read fails with the error of the `read` tool, not with the reason of the guard. |
 | 11 | Edge case, a file with a NUL byte and a secret (R33) | T15 | Refused. |
+| 12 | Edge case, a symbolic link that hides a secret behind an exempt path (D32): `e2e/notes.md` that points at `.env` with an AWS key, and a link outside `e2e/` that points at a real fixture under `e2e/` | T19 | With D32 as recommended: the first read is refused, and the second returns its content. |
 
 What is not ported, and why:
 
@@ -157,6 +158,7 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 ## Done when
 
 - `node --run check` passes locally and in GitHub Actions.
+- The human ruled D32.
 - The pull request is merged.
 
 ## Known cost
@@ -165,7 +167,7 @@ The two copies of the scanner can drift apart after the port. A case that `dotag
 
 ## Known limit
 
-- **The exemption of a path sees the path in the container.** A working directory mounted on a target such as `/src/test/app` exempts every file in it. The worker of slice 3 chooses the target, and it must hold no exempt directory name.
+- **The exemption of a path sees the path in the container.** With D32 it sees the real path, after every symbolic link. A working directory mounted on a target such as `/src/test/app` exempts every file in it. The worker of slice 3 chooses the target, and it must hold no exempt directory name.
 - **A file in an exempt directory reaches the model.** That is the purpose of the exemption: a fixture of a test is not a secret. A real secret in `e2e/` still reaches the model.
 
 ## A second use, not in this layer
