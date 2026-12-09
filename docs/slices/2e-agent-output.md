@@ -1,6 +1,6 @@
 # Slice 2e: output of an agent
 
-Status: planned, detailed on 2026-12-09. R21, R22 and R24 to R29 rule parts of it. Not ruled: D23 of `2-agent.md` are open. Not started. It needs 2a, starts after 2b, and runs in wave 3 next to 2d (R19). Layer 2f follows it (D31), and slice 3 starts after 2f.
+Status: planned, detailed on 2026-12-09. R21, R22 and R24 to R30 rule it. No decision of this layer is open. Not started. It needs 2a, starts after 2b, and runs in wave 3 next to 2d (R19). Layer 2f follows it (D31), and slice 3 starts after 2f.
 
 `2-agent.md` holds the trials and the rulings of slice 2. R16 rules that this layer is built.
 
@@ -53,7 +53,7 @@ Out of scope:
 - **The event of a message that was taken.** Layer 5a builds the message. Under R22 it is a new event only when pi gives none and it has a reader.
 - **The session file.** Its format belongs to pi.
 
-## The events (R22, R25, D23)
+## The events (R22, R25, R30)
 
 R22: the event lines reuse the events of pi. A new event is added only for what pi does not give, it answers a business question, and it names its reader. No reader, no new event.
 
@@ -71,7 +71,7 @@ R22: the event lines reuse the events of pi. A new event is added only for what 
 | Will pi go on by itself? | The worker | `agent_settled`, with `aborted` |
 | What did the agent answer last? | A person who reads the file | The last `message_end` with the role `assistant` |
 
-**No new event in this layer** (D23, as recommended). The proposal of #34 had two events that pi does not give:
+**No new event in this layer** (R30). The proposal of #34 had two events that pi does not give:
 
 - **The start.** The session header of pi is the first line already: the id of the session, the time and the working directory.
 - **The end with its reason.** Its reader is the worker, which writes the error of the execution. The worker reads the exit code and the error line on the standard error, which 2a gives already. The orchestrator reads that error in the execution record, not in the events. So it has no reader of its own.
@@ -265,7 +265,7 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 | `contracts/src/v1/convention.test.ts` | With R26: the list of record entities gains `output`, and the assertion that a record has `id` keeps to the tables. A change of a check, level 2. |
 | `e2e/agent.test.ts` | The expectations above. |
 | `docs/vocabulary.md` | `output` and `output file`, from "New terms" of `5-dogfooding.md`, `event line`, `output verdict` and `finished` (R27). `claim` does not enter (R26). |
-| `docs/slices/2-agent.md` | The ruling of D23, and the findings of the DbC run. |
+| `docs/slices/2-agent.md` | The findings of the DbC run. |
 
 ## Steps
 
@@ -281,7 +281,7 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 ## Done when
 
 - `node --run check` passes locally and in GitHub Actions.
-- The human ruled D23, and approved the contract.
+- The human approved the contract.
 - The pull request is merged.
 
 ## Known cost
