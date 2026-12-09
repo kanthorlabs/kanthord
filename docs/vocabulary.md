@@ -53,6 +53,7 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | fake | A program in `e2e/fake/` that takes the place of an external platform in an E2E test. | mock, stub |
 | prompt | The text that the agent receives as the user message of one session. | query, instruction |
 | session file | The file in which pi writes each message of one session, one agent run each. Its format belongs to pi. | transcript, log |
+| session entry | The program of the image that runs one pi session inside the container. `agent run` starts it and writes its arguments. It is not a command. | agent prompt |
 | extension | Code that pi loads into a session to add tools or to act on its events, for example the secret guard. It is the official name in pi. | hook, plugin |
 
 ## Data
