@@ -89,6 +89,7 @@ const stripeValue = `abcdef${"123456"}`;
 const githubToken = `gh${"p_0123456789abcdefghijABCDEFGHIJ012345"}`;
 const privateKeyHead = `-----BEGIN RSA PRIVATE ${"KEY-----"}`;
 const base64Line = "QUJD".repeat(262_144);
+const manyKeyLine = `${amazonKey} `.repeat(1_000_000);
 
 const amazonSecret = (line: number): SecretItem[] => [
 	{ kind: "aws_access_key_id", line: [line] },
@@ -180,6 +181,10 @@ const kindCaseList: SecretCase[] = [
 	{ text: `STRIPE_SECRET : ${stripeValue}`, secret: one("env_file_secret") },
 	{ text: `STRIPE_SECRET = ${stripeValue}`, secret: one("env_file_secret") },
 	{ text: `NPM_TOKEN: "${stripeValue}"`, secret: one("env_file_secret") },
+	{
+		text: `STRIPE_SECRET = ${stripeValue} # live\r`,
+		secret: one("env_file_secret"),
+	},
 	{
 		text: `{"body":"{\\"password\\":\\"${password}\\"}"}`,
 		secret: one("password_literal"),
@@ -500,7 +505,7 @@ describe("agent secret guard", { concurrency: agentRunLimit }, () => {
 		await runReadCaseList([...exemptList, relative, ...scannedList]);
 	});
 
-	test("edge case: the reason names each kind on its first five lines, in the order of the kinds, and holds no value", async () => {
+	test("edge case: the reason names each kind on its first five lines, in the order of the kinds, and holds no value, also for a line with a million matches", async () => {
 		const text = [
 			...Array.from({ length: 7 }, () => amazonLine),
 			privateKeyHead,
@@ -516,6 +521,12 @@ describe("agent secret guard", { concurrency: agentRunLimit }, () => {
 					{ kind: "aws_access_key_id", line: [1, 2, 3, 4, 5] },
 					{ kind: "private_key", line: [8] },
 				],
+			},
+			{
+				path: "many.txt",
+				read: "many.txt",
+				text: `${manyKeyLine}\n`,
+				secret: amazonSecret(1),
 			},
 		]);
 	});

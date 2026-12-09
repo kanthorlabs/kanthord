@@ -130,26 +130,39 @@ const scanFile = async (
 	}
 };
 
-const requireCleanFile = async (
-	file: string,
-	signal: AbortSignal | undefined,
-): Promise<void> => {
-	const path = await realpath(file);
-	const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
-	try {
-		await scanFile(handle, { path, signal });
-	} finally {
-		await handle.close();
-	}
-};
-
 const failedOf = (cause: unknown, path: string): SecretError =>
-	cause instanceof SecretError && cause.code === SecretErrorCode.readRefused
+	cause instanceof SecretError && Object.keys(cause.detail).length > 0
 		? cause
 		: new SecretError(SecretErrorCode.scanFailed, {
 				cause,
 				detail: { path },
 			});
+
+const scanPath = async (params: FileParams): Promise<void> => {
+	const handle = await open(
+		params.path,
+		constants.O_RDONLY | constants.O_NONBLOCK,
+	);
+	try {
+		await scanFile(handle, params);
+	} finally {
+		await handle.close();
+	}
+};
+
+const requireCleanFile = async (
+	file: string,
+	signal: AbortSignal | undefined,
+): Promise<void> => {
+	const path = await realpath(file);
+	const deadline = AbortSignal.any([
+		AbortSignal.timeout(scanLimit),
+		...(signal === undefined ? [] : [signal]),
+	]);
+	await scanPath({ path, signal: deadline }).catch((cause: unknown) => {
+		throw failedOf(cause, path);
+	});
+};
 
 const requireNoSecret = async (
 	input: unknown,
