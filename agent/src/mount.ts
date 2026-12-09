@@ -36,6 +36,7 @@ interface Place {
 }
 
 interface Candidate extends CheckedMount {
+	givenTarget: string;
 	place: Place | undefined;
 }
 
@@ -260,6 +261,7 @@ const targetRuleList: Rule[] = [
 
 const candidateOf = (mount: CheckedMount): Candidate => ({
 	...mount,
+	givenTarget: mount.target,
 	target:
 		mount.option === MountOption.mount ? targetOf(mount.target) : mount.target,
 	place: placeOf(resolve(mount.source)),
@@ -320,7 +322,7 @@ const requireCandidate = (candidate: Candidate, params: RuleParams): void => {
 		const code = rule(candidate, params);
 		if (code !== undefined) {
 			throw new ContainerError(code, {
-				detail: { option: candidate.option, target: candidate.target },
+				detail: { option: candidate.option, target: candidate.givenTarget },
 			});
 		}
 	}

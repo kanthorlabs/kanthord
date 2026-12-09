@@ -3,6 +3,7 @@ import {
 	existsSync,
 	mkdirSync,
 	readFileSync,
+	realpathSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
@@ -81,6 +82,9 @@ const homeOf = (sandbox: Sandbox): string => {
 };
 
 const codeOf = (run: Run): string => errorLineOf(run).split(" ")[0] ?? "";
+
+const lineOf = (code: string, detail: Record<string, string>): string =>
+	`${code} ${JSON.stringify(detail)}`;
 
 const runIn = (
 	sandbox: Sandbox,
@@ -235,6 +239,15 @@ describe("agent mount", { concurrency: true }, () => {
 				},
 			];
 			await assertRefused(sandbox, caseList);
+			const run = await runIn(sandbox, mount(chainLink, "/data"));
+			assert.equal(
+				errorLineOf(run),
+				lineOf(Code.rootSource, {
+					option: "mount",
+					source: chainLink,
+					realPath: realpathSync(chainLink),
+				}),
+			);
 		});
 	});
 
@@ -334,6 +347,12 @@ describe("agent mount", { concurrency: true }, () => {
 					code: Code.systemAgentTarget,
 				})),
 			]);
+			const target = "/var/run/../kanthord";
+			const run = await runIn(sandbox, mount(source, target));
+			assert.equal(
+				errorLineOf(run),
+				lineOf(Code.systemAgentTarget, { option: "mount", target }),
+			);
 		});
 	});
 
