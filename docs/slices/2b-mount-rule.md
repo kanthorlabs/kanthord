@@ -1,6 +1,6 @@
 # Slice 2b: mount rules and explicit variables
 
-Status: planned, detailed on 2026-12-09. R20 rules D16, R23 rules D15, and R31 rules D17. Not ruled: D29 of `2-agent.md` is open. Not started. It needs 2a, and it runs in wave 2 next to 2c (R19).
+Status: planned, detailed on 2026-12-09. R20 rules D16, R23 rules D15, R31 rules D17 and R32 rules D29. No decision of this layer is open. Not started. It needs 2a, and it runs in wave 2 next to 2c (R19).
 
 `2-agent.md` holds the trials and the rulings of slice 2.
 
@@ -8,14 +8,14 @@ Status: planned, detailed on 2026-12-09. R20 rules D16, R23 rules D15, and R31 r
 
 The run command refuses a mount that would show the container the home directory, the root directory or a directory that contains them. Code enforces plan ruling 22. It also refuses a credential directory of the host (R23), and a target that would replace a system directory of the agent (R31).
 
-A credential reaches the container only when the caller names it (R20): a file by its exact path, as a mount of that one file, or an environment variable by its name. 2a passes no variable of the host, so this layer adds the option of D29. On the machine of a developer the credential is the `auth.json` of pi. In CI it is a variable that pi reads already, for example `ANTHROPIC_API_KEY` (T17).
+A credential reaches the container only when the caller names it (R20): a file by its exact path, as a mount of that one file, or an environment variable by its name. 2a passes no variable of the host, so this layer adds the option of R32. On the machine of a developer the credential is the `auth.json` of pi. In CI it is a variable that pi reads already, for example `ANTHROPIC_API_KEY` (T17).
 
 ## Scope
 
 In scope:
 
 - The checks of `--mount` in `agent run`, before any container starts.
-- The option `--env <name>` of `agent run` (D29).
+- The option `--env <name>` of `agent run` (R32).
 - New error codes under `error.container.mount` and `error.container.env` in `contracts/src/v1/agent.ts`. This layer changes a contract.
 - `e2e/agent-mount.test.ts`, a test file of its own.
 
@@ -42,7 +42,7 @@ The home directory is both the value of `HOME` and the home directory of the use
 
 The order of the checks decides which code a source gets when it breaks two rules. `/` contains the home directory, and it gets the code of the root directory. The order is the order of the list above.
 
-## Rules of `--env`, new in this layer (D29, as recommended)
+## Rules of `--env`, new in this layer (R32)
 
 - `agent run --env <name>` passes one variable of the environment of `agent run` into the container, under the same name. It can repeat. Nothing is passed without it, as in 2a.
 - The option takes the name only. `agent run` gives Podman `--env <name>`, which reads the value from its own environment, so the value is in no command line and in no output.
@@ -82,7 +82,7 @@ A refused source never reaches Podman, so most cases need no image and no fake. 
 | 3 | Edge case, a path that hides a refused source: a symbolic link to the home directory, a chain of two symbolic links to `/`, a path with `..` that reaches the home directory, a path with `/` at the end and a repeated `/`, whitespace at both ends | Exit 1 with the code of the real path. |
 | 4 | Edge case, a credential directory (R23): each listed directory, a directory inside one, a directory that contains one inside the home directory, and a symbolic link to one | Exit 1 with `credential_source`. |
 | 5 | Edge case, an accepted path near a refused one: a file inside the home directory, a directory whose name starts with the name of a listed directory (`.sshx`), a directory next to the home directory with a name that starts the same (`/home/runner2` next to `/home/runner`), and an `auth.json` named by its exact path inside a `.pi/agent` directory of the home directory of the test (R20) | Exit 0 for each. |
-| 8 | Edge case, a credential from a variable (R20, D29): `ANTHROPIC_API_KEY` set to a made-up key for `agent run`, passed by `--env`, with a models file that points the provider `anthropic` at the fake and holds no key | Exit 0. The fake received the key. No line of the output of `agent run` holds it. |
+| 8 | Edge case, a credential from a variable (R20, R32): `ANTHROPIC_API_KEY` set to a made-up key for `agent run`, passed by `--env`, with a models file that points the provider `anthropic` at the fake and holds no key | Exit 0. The fake received the key. No line of the output of `agent run` holds it. |
 | 9 | Edge case, a refused variable: a name that is not set, a name that starts with a digit, a name with `=`, the same name twice, and a variable of the host that `--env` does not name | Exit 1 with `env.missing`, `env.malformed` and `env.duplicate`. The variable that was not named is not in the container: a scripted `bash` call prints the environment, and the fake receives no such name. |
 | 6 | Edge case, a refused target: `/`, two mounts with the same target, two targets that are the same after normalization, and each system directory of the agent (R31) | Exit 1 with `root_target`, `duplicate_target` and `system_agent_target`. |
 | 7 | Edge case, two broken rules in one call: the source `/` with the target `/`, and a mount list where the second mount breaks a rule | Exit 1 with the code of the first rule in the order of the list above, for the first broken mount. |
@@ -98,7 +98,7 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 | `contracts/src/v1/agent.ts` | The option `--env` and the nine error codes. The list of credential directories of R23. The system directories of the agent (R31). Its own commit. |
 | `docs/plan.md` | Plan ruling 22 grows by R20, R23 and R31. |
 | `docs/vocabulary.md` | `real path`: the path of a file after every symbolic link, `.` and `..` are resolved. `credential directory`: a directory of the list of R23. |
-| `docs/slices/2-agent.md` | The ruling of D29, and the findings of the DbC run. |
+| `docs/slices/2-agent.md` | The findings of the DbC run. |
 
 `AGENTS.md`, `checks/`, `package.json` and the workflows do not change.
 
@@ -115,5 +115,5 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 ## Done when
 
 - `node --run check` passes locally and in GitHub Actions.
-- The human ruled D29, and approved the error codes.
+- The human approved the error codes.
 - The pull request is merged.
