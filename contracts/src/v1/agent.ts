@@ -116,10 +116,14 @@ const mountSeparator = ":";
 const modelSeparator = "/";
 const alphanumeric = `${letter}${digit}`;
 
-export const isVariableName = (text: string): boolean =>
+const isVariableName = (text: string): boolean =>
 	text !== "" &&
 	`${letter}_`.includes(text.charAt(0)) &&
 	isEvery(text, `${alphanumeric}_`);
+
+export const VariableName = z
+	.string()
+	.refine(isVariableName, { error: ErrorCode.envMalformed });
 
 const isName = (text: string): boolean =>
 	alphanumeric.includes(text.charAt(0)) && isEvery(text, `${alphanumeric}-.`);
