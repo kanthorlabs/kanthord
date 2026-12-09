@@ -1,6 +1,6 @@
 # Slice 2c: secret guard on `read`
 
-Status: planned, detailed on 2026-12-09. R33 rules D18, and R35 rules D32. R36 places the detection in a contract. The review of this plan added R40, R43 to R47 and R50. No decision of this layer is open. Not started. It needs 2a, and it runs in wave 2 next to 2b (R19).
+Status: planned, detailed on 2026-12-09. R33 rules D18, and R35 rules D32. R36 places the detection in a contract. The review of this plan added R40, R43 to R47 and R50. No decision of this layer is open. Built, in issue #47. It needs 2a, and it runs in wave 2 next to 2b (R19).
 
 `2-agent.md` holds the trials and the rulings of slice 2. R5 and R11 rule this layer.
 
@@ -91,7 +91,7 @@ The port gives an error code instead (R36, plan ruling 44), in the form of the e
 | Error code | When | Detail |
 | ---------- | ---- | ------ |
 | `error.secret.read.refused` | The file holds a secret | `path`: the real path. `secret`: one item for each kind, in the order of the table above, with `kind` and `line`, the first five distinct lines. |
-| `error.secret.scan.failed` | The path is empty, the session is aborted, the path is not a regular file, the scan throws, or the scan takes more than 10 seconds (R46) | `path`, when there is one |
+| `error.secret.scan.failed` | The path is empty, the session is aborted, the path is not a regular file, the file is larger than 32 MiB (R71), the scan throws, or the scan takes more than 10 seconds (R46) | `path`, when there is one |
 
 The detail never holds a value. The codes are in `contracts/src/v1/secret.ts`, so a test asserts on them, and the worker of slice 3 can read them.
 
@@ -100,7 +100,7 @@ The detail never holds a value. The codes are in `contracts/src/v1/secret.ts`, s
 - The 13 kinds and their order. Their names become codes (R36).
 - Every exemption of the table above but the binary file (R33), with the result of each case of `test.sh`.
 - The limit of five lines for each kind in the reason. The reason never holds the value. Its form becomes an error code (R36).
-- **It fails closed.** A path that is empty or not a text, a session that is aborted, a path that is not a regular file, a scan that throws and a scan that takes more than 10 seconds each refuse the read with `error.secret.scan.failed`. The 10 seconds are the limit that `pi.ts` gives `scan.sh` (line 34). T13 shows that pi refuses the call by itself when a `tool_call` handler throws. The extension still catches its own error, so that the reason is its own code and not the message of a stack.
+- **It fails closed.** A path that is empty or not a text, a session that is aborted, a path that is not a regular file, a file larger than 32 MiB (R71), a scan that throws and a scan that takes more than 10 seconds each refuse the read with `error.secret.scan.failed`. The 10 seconds are the limit that `pi.ts` gives `scan.sh` (line 34). T13 shows that pi refuses the call by itself when a `tool_call` handler throws. The extension still catches its own error, so that the reason is its own code and not the message of a stack.
 - **The path that pi reads.** `pi.ts` turns the path into the file that the `read` tool of pi opens: Unicode spaces become spaces, a leading `@` goes, `~` and `~/` become the home directory, a `file://` URL becomes a path, and a relative path resolves against the working directory. The scanner then reads that file. **pi tries four more names when that path does not exist** (R44, T24), in this order: the narrow space of macOS, U+202F, before `AM.` or `PM.`, the name in the NFD form, `’` for `'`, and the last two together (`resolveReadPathAsync` in `core/tools/path-utils.js` of pi 1.8.0). The port tries the same five names in the same order and scans the first one that exists. pi 1.8.0 exports no function for it, so the names are a copy.
 
 ## What the port changes
@@ -152,7 +152,7 @@ Rules for the test file:
 | 5 | Edge case, a text that is not a secret: a JSON Web Token, plain source, a DSN on each local host, a DSN with no password, each placeholder, a lookup of an env variable, a constant named like a token. Then the texts that the review added. For R43: a constant with spaces around `=` and a number, a lookup of a variable behind `NAME = `, a word of letters behind `NAME: `, a path behind `NAME = `, and a fixture variable with a long word after its value. For R47: a line with a password name and a quoted value of two escaped characters. For R46: a file with one base64 line of 1 MiB. | `test.sh` lines 89 to 102, and T23, T26 and T27 | Each read returns its content: the 14 first ones, and 7 more. For the base64 line, pi returns its note on a long line. As regular expressions, kinds 4 and 5 do not end on that file. |
 | 6 | Edge case, an exempt path is allowed and a path that only looks exempt is not: the same AWS key under each exempt directory and file name, and under each name that only looks so | `test.sh` lines 152 to 164 | 12 reads return their content (11, and the relative path of line 164). 10 reads are refused. |
 | 7 | Edge case, the form of the reason: a file with the same key on 7 lines and a private key on line 8 | new, from `scan.sh` lines 18 and 48 | The detail names `aws_access_key_id` on lines 1 to 5 and then `private_key` on line 8, in that order, and holds no value. |
-| 8 | Edge case, the guard fails closed: a directory, a FIFO, a path that is an empty text | `test.sh` line 107, `pi.ts` lines 18 and 28 | Each read is refused with `error.secret.scan.failed`. The FIFO does not hang the agent run. |
+| 8 | Edge case, the guard fails closed: a directory, a FIFO, a path that is an empty text, and a file of 32 MiB and one byte (R71). A file of exactly 32 MiB is read. | `test.sh` line 107, `pi.ts` lines 18 and 28 | Each read but the last is refused with `error.secret.scan.failed`. The FIFO does not hang the agent run. |
 | 9 | Edge case, the guard reads the file that pi reads: the file with a secret named by `@<path>`, by `~/<path>` with the home directory of the container, by a `file://` URL, with a Unicode space in its name, and by a relative path. Then one file for each of the four more names of pi (R44): the file exists under the second name only, and the read asks for the first. | `pi.ts` lines 22 to 26, and T24 | Each read is refused. |
 | 10 | Edge case, a file that is not there | `test.sh` line 109 | The read fails with the error of the `read` tool, not with the reason of the guard. |
 | 11 | Edge case, a file with a NUL byte and a secret (R33), a secret of kind 13 between two variables with NUL bytes, and one behind a fixture variable and a NUL byte (R50) | T15, T30 | Each read is refused. |
@@ -208,6 +208,7 @@ The two copies of the scanner can drift apart after the port. A case that `dotag
 - **A string that the view does not decode** (R47): a single-quoted string with a backslash, and a string that is escaped more than 6 times. A text with an odd number of quotes pairs them wrongly from there on.
 - **A text in UTF-16** (R50): it holds a NUL byte after each letter, and no pattern finds anything in it.
 - **A file that needs more than 10 seconds** (R46) is refused, whether it holds a secret or not. In T26 that was a log of about 90 MiB.
+- **A file larger than 32 MiB** (R71) is refused without being read, whether it holds a secret or not, so that the memory of a scan stays bounded. An exempt file is not read, so the limit does not apply to it.
 - **The five names are a copy of pi 1.8.0** (R44). When a later pi tries a sixth name, the guard of this layer lets that read through, and the guard of 2d redacts its result.
 
 ## A second use, not in this layer
