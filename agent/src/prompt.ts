@@ -11,6 +11,7 @@ import {
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { AgentError, ErrorCode } from "@kanthord/contracts/src/v1/agent.ts";
+import { secretGuard } from "./extension/secret-guard.ts";
 import type { SessionInput } from "./input.ts";
 import { SessionStatus, writeText } from "./output.ts";
 
@@ -88,7 +89,10 @@ const openSession = async (input: SessionInput): Promise<AgentSession> => {
 		agentDir: state,
 		settingsManager: setting,
 		noExtensions: true,
-		extensionFactories: [createCodemodeExtension({ mode: "on", models: true })],
+		extensionFactories: [
+			createCodemodeExtension({ mode: "on", models: true }),
+			secretGuard,
+		],
 		noSkills: true,
 		noPromptTemplates: true,
 		noThemes: true,
