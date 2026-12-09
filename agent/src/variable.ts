@@ -16,6 +16,7 @@ interface VariableParams {
 interface VariableRule {
 	code: string;
 	isBroken: Rule;
+	isNameShown: boolean;
 }
 
 const isReserved = (name: string, params: VariableParams): boolean =>
@@ -27,17 +28,20 @@ const ruleList: VariableRule[] = [
 	{
 		code: ErrorCode.envMalformed,
 		isBroken: (name) => !VariableName.safeParse(name).success,
+		isNameShown: false,
 	},
 	{
 		code: ErrorCode.envMissing,
 		isBroken: (name) => !Object.hasOwn(process.env, name),
+		isNameShown: false,
 	},
 	{
 		code: ErrorCode.envDuplicate,
 		isBroken: (name: string, params: VariableParams) =>
 			params.earlierList.includes(name),
+		isNameShown: true,
 	},
-	{ code: ErrorCode.envReserved, isBroken: isReserved },
+	{ code: ErrorCode.envReserved, isBroken: isReserved, isNameShown: true },
 ];
 
 export const imageNameListOf = (text: string): string[] => {
@@ -56,7 +60,9 @@ export const requireVariableList = (
 		const rule = ruleList.find((item) => item.isBroken(name, params));
 		if (rule !== undefined) {
 			throw new ContainerError(rule.code, {
-				detail: { name: name.split("=")[0] ?? "" },
+				detail: rule.isNameShown
+					? { name }
+					: { option: "env", position: position + 1 },
 			});
 		}
 	}
