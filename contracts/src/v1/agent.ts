@@ -45,6 +45,14 @@ export const MountMode = {
 
 export type MountMode = (typeof MountMode)[keyof typeof MountMode];
 
+export const MountTarget = {
+	modelFile: "/config/models.json",
+	directory: "/work",
+	session: "/session",
+} as const;
+
+export type MountTarget = (typeof MountTarget)[keyof typeof MountTarget];
+
 const mountSeparator = ":";
 const modelSeparator = "/";
 const alphanumeric = `${letter}${digit}`;
@@ -100,21 +108,6 @@ export const Mount = z
 
 const OptionText = z.string().trim().min(1);
 
-export const RunInput = z.strictObject({
-	name: Name.optional(),
-	mountList: z.array(Mount),
-	network: OptionText.optional(),
-	command: z.array(z.string()).min(1),
-});
-
-export type RunInput = z.infer<typeof RunInput>;
-
-export const StopInput = z.strictObject({
-	name: Name,
-});
-
-export type StopInput = z.infer<typeof StopInput>;
-
 export interface ModelReference {
 	provider: string;
 	id: string;
@@ -132,7 +125,10 @@ export const ModelReference = OptionText.transform((text, context) => {
 	};
 });
 
-export const PromptInput = z.strictObject({
+export const RunInput = z.strictObject({
+	name: Name.optional(),
+	mountList: z.array(Mount),
+	network: OptionText.optional(),
 	model: ModelReference,
 	modelFile: OptionText,
 	directory: OptionText,
@@ -140,7 +136,13 @@ export const PromptInput = z.strictObject({
 	prompt: OptionText,
 });
 
-export type PromptInput = z.infer<typeof PromptInput>;
+export type RunInput = z.infer<typeof RunInput>;
+
+export const StopInput = z.strictObject({
+	name: Name,
+});
+
+export type StopInput = z.infer<typeof StopInput>;
 
 export const isErrorCode = (text: string): text is ErrorCode =>
 	Object.values<string>(ErrorCode).includes(text);
