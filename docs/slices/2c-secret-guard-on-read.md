@@ -1,6 +1,6 @@
 # Slice 2c: secret guard on `read`
 
-Status: planned, detailed on 2026-12-09. R33 rules D18, and R35 rules D32. R36 places the detection in a contract. The review of this plan added R40, R43 to R47 and R50. No decision of this layer is open. Not started. It needs 2a, and it runs in wave 2 next to 2b (R19).
+Status: planned, detailed on 2026-12-09. R33 rules D18, and R35 rules D32. R36 places the detection in a contract. The review of this plan added R40, R43 to R47 and R50. No decision of this layer is open. Built, in issue #47. It needs 2a, and it runs in wave 2 next to 2b (R19).
 
 `2-agent.md` holds the trials and the rulings of slice 2. R5 and R11 rule this layer.
 

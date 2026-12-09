@@ -57,6 +57,9 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | session file | The file in which pi writes each message of one session, one agent run each. Its format belongs to pi. | transcript, log |
 | session entry | The program of the image that runs one pi session inside the container. `agent run` starts it and writes its arguments. It is not a command. | agent prompt |
 | extension | Code that pi loads into a session to add tools or to act on its events, for example the secret guard. It is the official name in pi. | hook, plugin |
+| secret guard | The extension of the agent that keeps a secret from the model and from the session file. It refuses a `read` of a file that holds a secret. | secret hook |
+| secret kind | One of the 13 kinds of secret that the scanner finds, named by its code, for example `aws_access_key_id`. | secret type |
+| scanner | The function of the contract that finds the secret kinds in a text, `secretMatchListOf`. It reports a match: the kind and the line, never the value. Say `match`, not `finding`, which is a term of DbC. | detector |
 
 ## Data
 
