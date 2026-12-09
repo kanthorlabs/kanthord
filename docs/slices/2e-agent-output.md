@@ -6,7 +6,7 @@ Status: planned, detailed on 2026-12-09. R21, R22 and R24 to R30 rule it. No dec
 
 ## Source
 
-The proposed form is the section "Output of an agent" of `docs/slices/5-dogfooding.md`, on `main` since #34 (`b366470`). Its open decisions O1, O2 and O3 are the open decisions of this layer, with the ids of that file. `2-agent.md` lists them with D23, which the detail of this plan found.
+The proposed form is the section "Output of an agent" of `docs/slices/5-dogfooding.md`, on `main` since #34 (`b366470`). Its open decisions O1, O2 and O3 were the open decisions of this layer. R26, R28 and R29 rule them, and R30 rules D23, which the detail of this plan found.
 
 The output has three parts: the events, the end and the output file.
 
