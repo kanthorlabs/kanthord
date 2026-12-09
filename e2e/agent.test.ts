@@ -69,7 +69,7 @@ describe("agent", { concurrency: true }, () => {
 		);
 	});
 
-	test("edge case: a codemode script calls the default tools", async () => {
+	test("edge case: a codemode script calls the default tools and reaches the models of the session", async () => {
 		await withSandbox(
 			[
 				{
@@ -77,7 +77,9 @@ describe("agent", { concurrency: true }, () => {
 					input: {
 						code: [
 							'await tools.write({ path: "code.txt", content: "from codemode" });',
-							'return await tools.read({ path: "code.txt" });',
+							'const file = await tools.read({ path: "code.txt" });',
+							'const available = await models.getAvailableOfType("classifier");',
+							"return { file, models: typeof models, available };",
 						].join("\n"),
 					},
 				},
@@ -100,7 +102,10 @@ describe("agent", { concurrency: true }, () => {
 				]);
 				const result = toolResultOf(second, "toolu_1");
 				assert.notEqual(result?.is_error, true);
-				assert.match(JSON.stringify(result), /from codemode/);
+				const output = JSON.stringify(result);
+				assert.match(output, /from codemode/);
+				assert.match(output, /\\"models\\":\s*\\"object\\"/);
+				assert.match(output, /\\"available\\":\s*\[\]/);
 			},
 		);
 	});
