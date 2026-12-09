@@ -21,6 +21,7 @@ const sessionOption = {
 const runOption = {
 	name: { type: "string" },
 	mount: { type: "string", multiple: true },
+	env: { type: "string", multiple: true },
 	network: { type: "string" },
 	...sessionOption,
 } satisfies ParseArgsOptionsConfig;
@@ -90,6 +91,7 @@ export const runInputOf = (argumentList: string[]): RunInput => {
 	return inputOf(RunInput, {
 		name: option.name,
 		mountList: option.mount ?? [],
+		variableList: option.env ?? [],
 		network: option.network,
 		model: option.model,
 		modelFile: option.models,

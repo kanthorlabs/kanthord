@@ -370,7 +370,7 @@ describe("agent", { concurrency: true }, () => {
 					code: "error.container.network.unknown",
 				},
 				{
-					option: ["--mount", `${source}:/etc/passwd`],
+					option: ["--mount", `${source}:/root/.profile`],
 					code: "error.container.engine.unavailable",
 				},
 			];

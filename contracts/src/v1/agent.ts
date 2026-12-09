@@ -12,6 +12,18 @@ export const ErrorCode = {
 	imageMissing: "error.container.image.missing",
 	mountMalformed: "error.container.mount.malformed",
 	mountSourceMissing: "error.container.mount.source_missing",
+	mountSourceNotDirectory: "error.container.mount.source_not_directory",
+	mountRootSource: "error.container.mount.root_source",
+	mountHomeSource: "error.container.mount.home_source",
+	mountCredentialSource: "error.container.mount.credential_source",
+	mountWritableSource: "error.container.mount.writable_source",
+	mountRootTarget: "error.container.mount.root_target",
+	mountOverlappingTarget: "error.container.mount.overlapping_target",
+	mountSystemAgentTarget: "error.container.mount.system_agent_target",
+	envMalformed: "error.container.env.malformed",
+	envMissing: "error.container.env.missing",
+	envDuplicate: "error.container.env.duplicate",
+	envReserved: "error.container.env.reserved",
 	networkUnknown: "error.container.network.unknown",
 	nameMalformed: "error.container.name.malformed",
 	nameTaken: "error.container.name.taken",
@@ -53,9 +65,65 @@ export const MountTarget = {
 
 export type MountTarget = (typeof MountTarget)[keyof typeof MountTarget];
 
+export const credentialDirectoryList = [
+	".ssh",
+	".gnupg",
+	".aws",
+	".azure",
+	".config/gcloud",
+	".config/gh",
+	".kube",
+	".docker",
+	".pi",
+] as const;
+
+export const systemAgentTargetList = [
+	"/kanthord",
+	"/usr",
+	"/bin",
+	"/sbin",
+	"/lib",
+	"/etc",
+	"/run",
+	MountTarget.modelFile,
+	MountTarget.directory,
+	MountTarget.session,
+] as const;
+
+export const stateDirectoryParent = "/tmp";
+export const stateDirectoryPrefix = "kanthord-agent-state-";
+
+export const imageLinkByPath: ReadonlyMap<string, string> = new Map([
+	["/bin", "/usr/bin"],
+	["/sbin", "/usr/sbin"],
+	["/lib", "/usr/lib"],
+	["/lib64", "/usr/lib64"],
+	["/lib32", "/usr/lib32"],
+	["/libx32", "/usr/libx32"],
+	["/var/run", "/run"],
+	["/var/lock", "/run/lock"],
+]);
+
+export const reservedVariableNameList = ["HOME", "TMPDIR"] as const;
+export const reservedVariablePrefixList = [
+	"NODE_",
+	"PI_",
+	"LD_",
+	"BASH_",
+] as const;
+
 const mountSeparator = ":";
 const modelSeparator = "/";
 const alphanumeric = `${letter}${digit}`;
+
+const isVariableName = (text: string): boolean =>
+	text !== "" &&
+	`${letter}_`.includes(text.charAt(0)) &&
+	isEvery(text, `${alphanumeric}_`);
+
+export const VariableName = z
+	.string()
+	.refine(isVariableName, { error: ErrorCode.envMalformed });
 
 const isName = (text: string): boolean =>
 	alphanumeric.includes(text.charAt(0)) && isEvery(text, `${alphanumeric}-.`);
@@ -128,6 +196,7 @@ export const ModelReference = OptionText.transform((text, context) => {
 export const RunInput = z.strictObject({
 	name: Name.optional(),
 	mountList: z.array(Mount),
+	variableList: z.array(z.string().trim()),
 	network: OptionText.optional(),
 	model: ModelReference,
 	modelFile: OptionText,
