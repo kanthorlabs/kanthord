@@ -92,9 +92,7 @@ const openSession = async (input: PromptInput): Promise<AgentSession> => {
 		agentDir: state,
 		settingsManager: setting,
 		noExtensions: true,
-		extensionFactories: [
-			createCodemodeExtension({ mode: "on", models: false }),
-		],
+		extensionFactories: [createCodemodeExtension({ mode: "on", models: true })],
 		noSkills: true,
 		noPromptTemplates: true,
 		noThemes: true,
