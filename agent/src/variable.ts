@@ -1,9 +1,9 @@
 import {
 	ContainerError,
 	ErrorCode,
-	isVariableName,
 	reservedVariableNameList,
 	reservedVariablePrefixList,
+	VariableName,
 } from "@kanthord/contracts/src/v1/agent.ts";
 
 type Rule = (name: string, params: VariableParams) => boolean;
@@ -24,7 +24,10 @@ const isReserved = (name: string, params: VariableParams): boolean =>
 	reservedVariablePrefixList.some((prefix) => name.startsWith(prefix));
 
 const ruleList: VariableRule[] = [
-	{ code: ErrorCode.envMalformed, isBroken: (name) => !isVariableName(name) },
+	{
+		code: ErrorCode.envMalformed,
+		isBroken: (name) => !VariableName.safeParse(name).success,
+	},
 	{
 		code: ErrorCode.envMissing,
 		isBroken: (name) => !Object.hasOwn(process.env, name),
