@@ -55,6 +55,7 @@ const podmanEnv = {
 		process.env.XDG_DATA_HOME ?? join(podmanHome, ".local", "share"),
 };
 const madeUpKey = "sk-ant-kanthord-made-up-key-0000";
+const madeUpToken = "ghp_kanthordMadeUpToken000000000000000000";
 
 const Code = {
 	sourceMissing: "error.container.mount.source_missing",
@@ -413,7 +414,7 @@ describe("agent mount", { concurrency: true }, () => {
 		});
 	});
 
-	test("edge case: a variable that is not set, malformed, repeated or reserved is refused, and a variable that --env does not name stays out", async () => {
+	test("edge case: a variable that is not set, malformed, repeated or reserved is refused, no error line holds the text of a malformed or missing name, and a variable that --env does not name stays out", async () => {
 		await withSandbox(
 			[{ tool: "bash", input: { command: "env" } }, doneStep],
 			async (sandbox) => {
@@ -453,6 +454,28 @@ describe("agent mount", { concurrency: true }, () => {
 						env,
 					})),
 				]);
+				const valueList = [
+					{ value: madeUpKey, code: Code.envMalformed },
+					{ value: `ANTHROPIC_API_KEY=${madeUpKey}`, code: Code.envMalformed },
+					{ value: madeUpToken, code: Code.envMissing },
+				];
+				for (const item of valueList) {
+					const refused = await runIn(
+						sandbox,
+						["--env", "KANTHORD_SET", "--env", item.value],
+						{ env },
+					);
+					assert.equal(refused.status, 1, refused.stderr);
+					assert.equal(
+						refused.stderr.trim(),
+						`${item.code} {"option":"env","position":2}`,
+					);
+					assert.equal(
+						`${refused.stdout}${refused.stderr}`.includes(madeUpKey),
+						false,
+					);
+					assert.equal(refused.stderr.includes(madeUpToken), false);
+				}
 				const run = await runIn(
 					sandbox,
 					["--env", "KANTHORD_NAMED", "--env", "_KANTHORD_EMPTY"],
