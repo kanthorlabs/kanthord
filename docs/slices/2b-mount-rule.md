@@ -44,6 +44,8 @@ The rules of 2a still hold: nothing is mounted by default, a mount is read-only 
    - the three targets of R60: `/config/models.json`, `/work` and `/session`;
    - the directories of Node, the loader, the shell, `git`, the certificates and `/run/.containerenv`: `/usr`, `/bin`, `/sbin`, `/lib`, `/etc` and `/run`, and the names of the image that lead into them, `/lib64`, `/lib32`, `/libx32`, `/var/run` and `/var/lock`.
 
+   A target is read through the links of the image before the compare, one part at a time, so that `..` after a link goes where the container goes: `/bin`, `/sbin`, `/lib`, `/lib64`, `/lib32` and `/libx32` lead into `/usr`, and `/var/run` and `/var/lock` lead into `/run`. So `/var/run/../kanthord` is `/kanthord`, and `/var` is accepted: it holds the link `/var/run`, not `/run`.
+
 `agent run` gives each mount to Podman as `--mount type=bind` with quoted fields (R69), so a source with `:`, `,` or `"` is mounted as it is.
 
 The home directory is both the value of `HOME` and the home directory of the user in the user database (`os.userInfo().homedir`), when they differ. Both are refused. A caller cannot widen the rule by a change of `HOME`, and a test can still give `run` a home directory of its own. Level 3.
@@ -55,6 +57,7 @@ The order of the checks decides which code a call gets when it breaks two rules.
 ## Rules of `--env`, new in this layer (R32)
 
 - `agent run --env <name>` passes one variable of the environment of `agent run` into the container, under the same name. It can repeat. Nothing is passed without it, as in 2a.
+- The usage is `agent run [--name <name>] [--mount <source>:<target>[:ro|:rw]]... [--env <name>]... [--network <name>] --model <provider>/<model> --models <file> --directory <directory> --session <directory> [--] <prompt>`.
 - The option takes the name only. `agent run` gives Podman `--env <name>`, which reads the value from its own environment, so the value is in no command line and in no output.
 - A name has the form of a variable of the shell: a letter or `_` first, then letters, digits and `_`. Plan ruling 48 applies first.
 - A name that is not set in the environment of `agent run` is refused. An empty value is accepted.
@@ -86,7 +89,7 @@ The names are part of the contract, so the human approves them with the pull req
 | `error.container.env.duplicate` | A name of `--env` repeats |
 | `error.container.env.reserved` | A name of `--env` is reserved (R49, R66) |
 
-The detail of the error names the source or the target as the caller gave it, and the real path. Neither is a secret. The detail of a variable names the name and never the value. Exit code 1, and no container starts, as for the mount errors of 2a.
+The detail of the error names the source or the target as the caller gave it, and the real path. Neither is a secret. The detail of a variable names the name and never the value: for a malformed name, only the part before the first `=`. Exit code 1, and no container starts, as for the mount errors of 2a.
 
 ## Tests, written first
 
