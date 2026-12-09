@@ -69,7 +69,7 @@ describe("agent", { concurrency: true }, () => {
 		);
 	});
 
-	test("edge case: the container sees only what is mounted, and a mount is read-only unless it says rw", async () => {
+	test("edge case: the container sees only what is mounted, and a mount is read-only unless it says rw, also when it says ro", async () => {
 		const hostFile = join(repository, "package.json");
 		const host = readFileSync(hostFile, "utf8");
 		await withSandbox(
@@ -79,18 +79,27 @@ describe("agent", { concurrency: true }, () => {
 					tool: "write",
 					input: { path: "/config/models.json", content: "changed" },
 				},
+				{
+					tool: "write",
+					input: { path: "/explicit/models.json", content: "changed" },
+				},
 				{ text: "done" },
 			],
 			async (sandbox) => {
 				const modelFile = join(sandbox.config, "models.json");
 				const modelText = readFileSync(modelFile, "utf8");
-				const run = await agent(promptArgumentList(sandbox));
+				const run = await agent(
+					promptArgumentList(sandbox, {
+						runOptionList: ["--mount", ` ${sandbox.config}:/explicit:ro `],
+					}),
+				);
 				assert.equal(run.status, 0, run.stderr);
-				const [, second, third] = requestListOf(sandbox);
+				const [, second, third, fourth] = requestListOf(sandbox);
 				const readResult = toolResultOf(second, "toolu_1");
 				assert.equal(readResult?.is_error, true);
 				assert.doesNotMatch(JSON.stringify(readResult), /packageManager/);
 				assert.equal(toolResultOf(third, "toolu_2")?.is_error, true);
+				assert.equal(toolResultOf(fourth, "toolu_3")?.is_error, true);
 				assert.equal(readFileSync(modelFile, "utf8"), modelText);
 				assert.equal(readFileSync(hostFile, "utf8"), host);
 			},
@@ -221,7 +230,7 @@ describe("agent", { concurrency: true }, () => {
 					code: "error.container.mount.malformed",
 				},
 				{
-					option: ["--mount", `${source}:/config:ro`],
+					option: ["--mount", `${source}:/config:xx`],
 					code: "error.container.mount.malformed",
 				},
 				{
