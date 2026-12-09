@@ -34,6 +34,10 @@ const finalText = "I wrote hello.txt.";
 const helloText = "hello from the agent\n";
 const hostValue = "kanthord-host-value";
 const dashPrompt = "-fix the test";
+const memoryText = JSON.stringify("1073741824\n0").slice(1, -1);
+const allocatedText = "allocated";
+const aliveText = "alive";
+const allocateCommand = `node -e 'const list = []; for (let count = 0; count < 24; count += 1) { list.push(Buffer.alloc(64 * 2 ** 20, 1)); } console.log("${allocatedText}")'`;
 
 const sleepStepOf = (marker: string): Step => ({
 	tool: "bash",
@@ -175,6 +179,37 @@ describe("agent", { concurrency: true }, () => {
 					new RegExp(hostValue),
 				);
 				assert.equal(existsSync(join(sandbox.session, "target")), true);
+			},
+		);
+	});
+
+	test("edge case: an agent run has 1 GiB of memory and no swap, and a command that needs more is killed while the agent run goes on", async () => {
+		await withSandbox(
+			[
+				{
+					tool: "bash",
+					input: {
+						command:
+							"cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.swap.max",
+					},
+				},
+				{ tool: "bash", input: { command: allocateCommand } },
+				{ tool: "bash", input: { command: `echo ${aliveText}` } },
+				{ text: finalText },
+			],
+			async (sandbox) => {
+				const run = await agent(runArgumentList(sandbox));
+				assert.equal(run.status, 0, run.stderr);
+				assert.equal(run.stdout.trim(), finalText);
+				const last = requestListOf(sandbox).at(-1);
+				const [limit, allocate, alive] = [1, 2, 3].map((position) =>
+					JSON.stringify(toolResultOf(last, `toolu_${position}`) ?? null),
+				);
+				assert.ok(limit?.includes(memoryText), limit);
+				assert.ok(allocate?.includes('"is_error":true'), allocate);
+				assert.ok(!allocate?.includes(allocatedText), allocate);
+				assert.ok(alive?.includes(aliveText), alive);
+				await assertNoContainer(sandbox);
 			},
 		);
 	});
