@@ -2,7 +2,7 @@
 
 Status: ruled by the human. Built, in issue #42.
 
-`2-agent.md` holds the trials (T1 to T7), the rulings (R1 to R23) that this plan names.
+`2-agent.md` holds the trials (T1 to T7), the rulings (R1 to R25) that this plan names.
 
 ## Result
 
@@ -34,11 +34,11 @@ Out of scope:
 - Three options that pull request #34 plans for later layers: the credential of the model provider (layer 4a), a message to an agent run (layer 5a), and a session file to continue (layer 5b).
 - Docker (R9), and the native form with a sandbox.
 - The `bootstrap` step (R8).
-- A system prompt of our own, and client tools. The agent uses the default prompt and the four default tools of pi: `read`, `bash`, `edit`, `write`.
+- A system prompt of our own, and client tools. The agent uses the default prompt, the four default tools of pi, `read`, `bash`, `edit` and `write`, and the tool `codemode` of pi, with its global `models` off (R25).
 
 ## Commands
 
-Ruled as R2, R13, R14 and R19 to R23.
+Ruled as R2, R13, R14 and R19 to R25.
 
 `agent` stands for `node --run agent --`, which runs `node agent/src/command.ts`. Node passes the arguments of a script only after `--`.
 
@@ -165,8 +165,9 @@ Ruled as R7 and R8.
 | 9 | Edge case, a stop by the command: the same script, with `--name`. When the marker file is there, the test runs `agent stop` with that name. | `stop` exits with 0. `run` exits with 1 and `error.agent.prompt.stopped`. No container is left. The session file is on its mount. |
 | 10 | Edge case, an agent run that does not stop in the limit: the same script, with `--name`. The test freezes the container with `podman kill --signal STOP`, and then runs `agent stop`. | `stop` exits with 0 after 10 seconds. `run` exits with 1 and `error.container.command.killed`. No container is left. The session file is on its mount. |
 | 11 | Edge case, a refused name: a name of 65 characters, a name with `_`, a name that starts with `-`, a name that starts with `.`, a name that a running agent run has, `stop` with a name that no agent run has, `stop` with the name of the container of the fake | Exit 1 with the error code of each. The first agent run and the fake still run. |
+| 12 | Edge case, `codemode` (R25): the fake scripts a `codemode` call whose script writes `code.txt` with `tools.write` and reads it back with `tools.read` | Exit 0. `code.txt` is in the working directory. The fake was offered exactly `read`, `bash`, `edit`, `write` and `codemode`, and the result of the script holds the text of the file. |
 
-Pull request #32 asked for one test for each way of the stop: cases 8 and 9. Cases 10 and 11 are there because every error code of a contract needs a test that fails when the code diverges (rule 4).
+Pull request #32 asked for one test for each way of the stop: cases 8 and 9. Case 12 was added with R25. Cases 10 and 11 are there because every error code of a contract needs a test that fails when the code diverges (rule 4).
 
 No unit test and no integration test is planned, so `checks/e2e-first.json` gains no entry.
 
