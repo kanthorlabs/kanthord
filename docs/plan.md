@@ -66,6 +66,14 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 | 50 | Server tools of an agent | An agent needs server tools too, but for now an agent that a worker starts gets none. First the server tools are classified: which of them an agent can use, and which only a worker can use. Until that is ruled, the worker adds the evidence and submits the outcome (ruling 49). |
 | 51 | Heartbeat | A worker sends a heartbeat for its running execution. The answer carries the status of the task. So one round trip tells the system that the worker is active, and tells the worker that its task changed, for example that a human paused it. The worker then stops its agent. The file-based form and the server use the same operation. The time of a heartbeat is kept in memory only: it is a temporary value, and no record stores it. |
 | 52 | Stop of an agent run | A run of an agent stops in two ways, with the same result. A `SIGTERM` or a `SIGINT` to `agent run` stops the run that this process started. The command `agent stop <name>` stops the run that `agent run --name <name>` started, from any process. Both stop the container with a limit of 10 seconds, kill it when it does not stop in that time, and remove it. Inside the container, `agent prompt` aborts the session of the agent and exits with an error code. The files that the agent wrote stay on the mounts, and the worker decides what the system does with them (ruling 49). |
+| 53 | Dogfooding | KanthorD is used to build KanthorD. Dogfooding is its own slice, after the evaluation. Both run the same worker, and both write the same measurement. An evaluation runs a fixed set of scenarios with no orchestrator, so that two evaluations can be compared. In dogfooding an orchestrator gives the work of a later slice to workers as tasks, and an execution that goes wrong becomes a scenario of the evaluation. |
+| 54 | Orchestrator | An orchestrator is a harness session that plans work with the human, gives it to workers as tasks, watches each execution and reads each outcome. It works through the skill `orchestrate`. The skill runs commands only: the commands of the file-based client first, the command line of `apps/cli/` later. |
+| 55 | Message | An orchestrator sends a message to an execution that runs, to change its direction. A message has one kind. The worker passes it to its agent, and the agent takes it after its current tool call, or as a new turn when it has settled. After the agent settled, the worker holds the execution open for a time, so that a message still finds it. An evaluation takes no message. The message is built in slice 5, and the commands of slice 2a stay as they are until then. |
+| 56 | Credential of the model provider | The agent uses the authentication file of pi. The run command mounts the file (ruling 16), and `agent prompt` takes its path by the option `--credential`. The file holds a subscription login or an API key, depending on the model provider. The first one is the subscription of Anthropic. |
+| 57 | Pull request of a task | The worker pushes the branch and makes the pull request, on the repository that the task binds (ruling 34). So the container of an agent needs no credential of the repository. |
+| 58 | Limit | An execution has a limit of time and a limit of cost, and the human sets the numbers. A limit of cost needs a price of the model: the worker refuses to start an execution with a limit of cost for a model with no price. At a limit the worker stops its agent (ruling 52), the execution ends with an error, and the task becomes `blocked`. A handoff (ruling 10) then says what the execution left. The next execution of the task either resumes that work or starts fresh. The design of this handoff is part of slice 5, and it changes the contract. |
+| 59 | Output of an agent | A contract defines what an agent produces for its worker. A layer of slice 2 builds it, before slice 3. |
+| 60 | Checkpoint and resume | A worker keeps what an execution that stopped left, as a checkpoint, and a resume gives the checkpoint back to the next agent run: the same working directory, the same session continued, and a prompt that says why the execution stopped. The giver answers resume or fresh in the same write as its move of the task to `available`. For now, only the same worker on the same machine resumes. Workers on several machines register to KanthorD, and a checkpoint does not travel between them. Any other worker starts the task fresh. |
 
 ## Constraints that follow from the rulings
 
@@ -85,6 +93,7 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 - **P5. Paths.** `/api/v<n>/…` for the control plane and `/mcp/v<n>` for MCP.
 - **P6. Tooling defaults.** TypeScript run by Node directly, `node:test`.
 - **P7. Command line details.** Each slice adds the commands for the API it adds. The evaluation steps run the same commands. Every command has a machine-readable output form and stable exit codes, because harnesses consume it. The token issue command stays with the server, because it needs the signing secret.
+- **P11. Measurement.** Code computes one measurement for each execution, from the records and the session file: the result, the cost, the effort and the messages that it needed. No agent writes a number.
 
 ## Repository layout
 
@@ -97,8 +106,9 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 | `apps/cli/` | Command line. |
 | `apps/web/` | Webapp. |
 | `e2e/` | E2E tests and the fakes of external platforms. |
-| `evals/` | Evaluation step files and runner. |
-| `.dev/` | Local work, ignored by git. Evaluation results go to `.dev/evals/<run>/`. |
+| `evals/` | The scenarios of the evaluation and its runner. |
+| `.agents/skills/` | The skills of a harness. The skill `orchestrate` is the one of dogfooding. |
+| `.dev/` | Local work, ignored by git. Evaluation results go to `.dev/evals/<run>/`. The records of dogfooding go to `.dev/dogfood/`. |
 
 ## Slices
 
@@ -110,13 +120,16 @@ Each slice is one layer on top of a verified base (`AGENTS.md` rule 10) and one 
 | 1 | File-based contract | zod schemas and a directory layout for what the server gives a client (task, resources) and what the client returns (outcome, evidence, handoff). The human approves them. A test validates sample directories against the schemas. |
 | 2 | Agent | E2E in a container with a fake model provider: the agent runs from its command and completes a prompt, and the secret guard refuses to read a file that holds a secret. This slice is cut into several layers when it starts. |
 | 3 | Worker and client, file-based | E2E in a container with a fake model provider and real Git: a root with one task goes in, a coder worker completes it, and the execution and evidence records come out. |
-| 4 | Evaluation | Not an E2E test. The same scenario runs with a real model provider and a real hosted Git remote. Results are in `.dev/evals/<run>/`. |
-| 5 | Server: task round trip | E2E: with a person's token from the token issue command, the command line creates a task and shows it. The server runs in a Podman container. |
-| 6 | Server: lease | E2E: with a client token, the command line registers a worker, takes the next task, renews the lease and submits an outcome. A second client is refused on the same task. |
-| 7 | Server tools | E2E: with a client token, calls to the MCP endpoint read the held task, add evidence and submit the outcome. |
-| 8 | Client, API-based | E2E: the command line creates a task, a worker in the client container takes it from the server and completes it, and the command line shows the outcome and evidence. |
-| 9 | Webapp viewer | A human reads tasks, outcomes and evidence in the browser. |
+| 4 | Evaluation | Not an E2E test. A set of scenarios runs with a real model provider and a real hosted Git remote, with no orchestrator. Code writes a measurement for each execution, and a report compares two evaluations. Results are in `.dev/evals/<run>/`. Plan: `docs/slices/4-evaluation.md`. |
+| 5 | Dogfooding | E2E with a fake model provider: the scripts of the skill `orchestrate` give a task to a file-based worker, send a message to its execution, and collect its outcome and its measurement. An execution that stops at its limit leaves a handoff and a checkpoint, and the same worker resumes the work. Then, not an E2E test: a worker makes one pull request of this repository. Plan: `docs/slices/5-dogfooding.md`. |
+| 6 | Server: task round trip | E2E: with a person's token from the token issue command, the command line creates a task and shows it. The server runs in a Podman container. |
+| 7 | Server: lease | E2E: with a client token, the command line registers a worker, takes the next task, renews the lease and submits an outcome. A second client is refused on the same task. |
+| 8 | Server tools | E2E: with a client token, calls to the MCP endpoint read the held task, add evidence and submit the outcome. |
+| 9 | Client, API-based | E2E: the command line creates a task, a worker in the client container takes it from the server and completes it, and the command line shows the outcome and evidence. |
+| 10 | Webapp viewer | A human reads tasks, outcomes and evidence in the browser. |
 
 Milestone 1 is slice 4, the first passing evaluation.
 
-Later, in an order to be ruled: examine worker and handoff design, the classes of server tools that ruling 50 asks for, native client with sandbox, Cloudflare deployment.
+Milestone 2 is slice 5, the first pull request of this repository that a worker made. From slice 6 on, each slice is built through the skill of slice 5, and its pull request reports the measurements of its executions. A slice never waits for a worker: the orchestrator takes back a task that a worker does not complete.
+
+Later, in an order to be ruled: examine worker, the suggestion kind of a handoff, the classes of server tools that ruling 50 asks for, native client with sandbox, Cloudflare deployment.
