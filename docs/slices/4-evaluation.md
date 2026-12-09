@@ -134,7 +134,7 @@ Ruled as R5. Read from pi 1.8.0 on 2026-12-08. Nothing below was run with a real
 | ----- | ---- | ----- |
 | 2 | The option `--credential` of `agent prompt` (R1). | Layer 4a adds it, with an E2E test in the form of T9: the fake receives the key of the mounted file. |
 | 2 | The agent reports the usage of each turn while it runs. Without it the worker cannot stop an execution at its limit of cost (R3). | Layer 2e of slice 2 builds it, as the event part of the output of an agent (plan ruling 59, and R16 of slice 2). Its plan asks whether the usage holds a cost: see T11. |
-| 2b | The mount rule accepts the authentication file of pi as a file, and for a login the directory that holds it (R5, E7). The plan of 2b asks whether `~/.pi` is refused as a directory. | The plan of 2b lists it under what is ruled when it starts. |
+| 2b | The mount rule accepts the authentication file of pi as a file, and for a login the directory that holds it (R5, E7). The plan of 2b asks whether `~/.pi` is refused as a directory. | Ruled in the plan of 2b. The file is accepted by its exact path, read-only or read-write (R20 of slice 2). The login directory of E7 is accepted as a directory of its own outside the listed ones, mounted read-write. `~/.pi` and what is inside it are refused as a directory (R23 of slice 2). |
 | 3 | An execution names its variant: the model, the image of the agent and the kind of the worker. | Slice 3 has no plan yet. |
 | 3 | An execution has a limit of time, and the worker stops its agent at the limit, by the stop of plan ruling 52. The error of the execution names the limit, for example `error.execution.limit.time`. | Slice 3 has no plan yet. |
 | 3 | The session file of an execution is kept with its evidence. | Slice 3 has no plan yet. |
