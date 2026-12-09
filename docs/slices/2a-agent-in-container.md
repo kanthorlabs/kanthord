@@ -2,7 +2,7 @@
 
 Status: ruled by the human. Built, in issue #42.
 
-`2-agent.md` holds the trials (T1 to T7), the rulings (R1 to R22) that this plan names.
+`2-agent.md` holds the trials (T1 to T7), the rulings (R1 to R23) that this plan names.
 
 ## Result
 
@@ -38,7 +38,7 @@ Out of scope:
 
 ## Commands
 
-Ruled as R2, R13, R14 and R19 to R22.
+Ruled as R2, R13, R14 and R19 to R23.
 
 `agent` stands for `node --run agent --`, which runs `node agent/src/command.ts`. Node passes the arguments of a script only after `--`.
 
@@ -61,7 +61,7 @@ Every command removes whitespace at both ends of an option value before it check
 Rules of `run`:
 
 - It mounts nothing by default. `--mount` can repeat.
-- `<source>` is a file or a directory of the host that exists. `<target>` is an absolute path in the container. A mount is read-only unless it ends with `:rw`. `rw` is the only mode, so `:ro` is an unknown mode.
+- `<source>` is a file or a directory of the host that exists. `<target>` is an absolute path in the container. A mount is read-only unless it ends with `:rw`. The modes are `ro` and `rw`, as in the option `--volume` of Podman, and `ro` is the default, so `:ro` may be written out (R23). Any other mode is an unknown mode.
 - `--network` joins a Podman network that exists, and refuses one that does not (R19). Without it the container uses the default network of Podman.
 - It passes no environment variable of the host into the container.
 - `image` and `run` take the name of the image from `KANTHORD_AGENT_IMAGE`, and use `kanthord-agent` when it is empty or not set (R21).
@@ -155,7 +155,7 @@ Ruled as R7 and R8.
 | # | Case | Expected |
 | - | ---- | -------- |
 | 1 | Happy case: the fake scripts a `write` of `hello.txt` and a final text | Exit 0. stdout holds the text. `hello.txt` is in the mounted working directory. One session file is in the session directory. The fake received the prompt and the result of the tool. |
-| 2 | Edge case, the container sees only its mounts: a scripted `read` of a host path that is not mounted, and a scripted `write` to a read-only mount | Both tool calls fail. The host file is unchanged. |
+| 2 | Edge case, the container sees only its mounts: a scripted `read` of a host path that is not mounted, a scripted `write` to a mount with no mode, and a scripted `write` to a mount that ends with `:ro` (R23) | Each tool call fails. The host file is unchanged. |
 | 3 | Edge case, the working directory is not trusted: it holds `.pi/extensions/` with an extension that writes a marker file, and an `AGENTS.md` | No marker file. The system prompt that the fake received holds the text of `AGENTS.md`. |
 | 4 | Edge case, a failed agent run: the fake answers with an HTTP error, the model is unknown, the models file is missing | Exit 1 with the error code of each. |
 | 5 | Edge case, a usage error: an unknown subcommand, no prompt, no model, `stop` with no name | Exit 2 with the usage text. |
