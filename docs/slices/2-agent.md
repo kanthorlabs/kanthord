@@ -1,6 +1,6 @@
 # Slice 2: agent
 
-Status: planned. Layer 2a is ruled and in build (#42). The plans of 2b to 2e are detailed (#43). Open: D20 and D31. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
+Status: planned. Layer 2a is ruled and in build (#42). The plans of 2b to 2e are detailed (#43). Open: D31. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
 
 ## Result
 
@@ -169,8 +169,10 @@ Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Po
 | R31 | 2b | Ruled by the human on 2026-12-09, on D17. `agent run` refuses a mount whose target is, or contains, a system directory of the agent: the directory of the code of the agent in the image, or the state directory of pi. The error code says so: `error.container.mount.system_agent_target`. The paths are read from the image after 2a. A path that the agent also needs outside these two, for example the directory of Node, is raised then. |
 | R32 | 2b | Ruled by the human on 2026-12-09, on D29, as recommended. `agent run --env <name>` passes one variable of its environment into the container, under the same name. It can repeat, and it takes the name only: Podman reads the value from its own environment, so the value is in no command line. Nothing is passed without it. Three error codes: `error.container.env.malformed`, `error.container.env.missing` and `error.container.env.duplicate`. |
 | R33 | 2c, 2d | Ruled by the human on 2026-12-09, on D18, as recommended. The scanner scans a text with a NUL byte like any other text. `scan.sh` skips it with `grep -I`, and T15 shows that the skip lets a key reach the model. This changes R11 for this one point: the port keeps every other behaviour of `scan.sh`. |
-| R34 | 2c, 2d | Ruled by the human on 2026-12-09, on D19. The guard of 2d checks every tool result, `read` included. On a match it replaces the content with the reason, and it redacts `details`: `details` stay, because the self-improvement reads them. The redaction matches the detection of the guard: the scanner of 2c returns each match with its position, and the redaction replaces exactly those spans with a marker that names the kind and never the value. When a match is left after the redaction, or the redaction throws, the guard removes `details` entirely. |
+| R34 | 2c, 2d | Ruled by the human on 2026-12-09, on D19. The guard of 2d checks every tool result, `read` included. On a match it replaces the content with the reason, and it redacts `details`: `details` stay, because the self-improvement reads them. The redaction matches the detection of the guard: the scanner of 2c returns each match with its position, and the redaction replaces exactly those spans with a marker that names the kind and never the value. R36 gives the marker its form. When a match is left after the redaction, or the redaction throws, the guard removes `details` entirely. |
 | R35 | 2c, 2d | Ruled by the human on 2026-12-09, on D32, as recommended. The exemptions of a path check the real path, with every symbolic link, `.` and `..` resolved, in 2c and in 2d. This changes R11 at a second point, after R33. |
+| R36 | 2c, 2d | Ruled by the human on 2026-12-09. The detection of a secret is a contract, shared by every program that asks whether a text holds one: `contracts/src/v1/secret.ts` holds `SecretKind`, the 13 kinds as codes in snake_case, `secretMatchListOf`, `redactSecret`, the error codes of the guard and the regular expressions. Only the pi part is in `agent/src/extension/secret-guard.ts`: the path that pi reads, the exemptions of a path, and the `tool_call` and `tool_result` handlers. The marker of a redaction is a code like an error code: `redacted.secret.<kind>`. The reasons are error codes with a detail: `error.secret.read.refused`, `error.secret.output.redacted` and `error.secret.scan.failed`. This changes R11 at a third point: the text of `pi.ts` and `claude-bash.sh` is no longer printed. |
+| R37 | 2d | Ruled by the human on 2026-12-09, on D20, as recommended. One unit test file, `agent/src/extension/secret-guard.test.ts`, for the three failure paths of the guard of 2d: a scanner that throws, a redaction that throws, and a match left after the redaction. Each one expects the reason in the content and no `details`. It has an entry in `checks/e2e-first.json`, because no input of a program reaches these paths. |
 
 What R14 rules:
 
@@ -191,12 +193,11 @@ The open decisions of 2b to 2f, and the new decisions that the detailed plans fo
 
 | # | Layer | Decision | Recommendation | Door |
 | - | ----- | -------- | -------------- | ---- |
-| D20 | 2d | New. How the failure paths of the guard of 2d are tested. pi passes the output on when a `tool_result` handler throws (T13), so the catch of the guard is the only thing that fails closed. R34 adds two more: a redaction that throws, and a match that is left after the redaction. No input of a program reaches any of the three: pi cuts an output to 50 KB, and the redaction replaces exactly what the scanner matched. | One unit test file for the handler, with three cases: a scanner that throws, a redaction that throws, and a redaction that leaves a match. Each one expects the reason in the content and no `details`. One entry in `checks/e2e-first.json` with that reason. | Two-way. Level 2: a new entry in `checks/e2e-first.json`. |
 | D31 | 2f | New, from R24. Where layer 2f sits in the order of R19. | 2f needs 2a. Both streams are full in waves 2 and 3, so 2f is wave 4, after 2e in its stream. Slice 3 starts after 2f. | Two-way: an order of work. It extends R19, so the human rules it. |
 
 Ruled or gone, with no decision left:
 
-- **D15** is ruled by R23, **D16** by R20, **D25** by R25, **D28** by R21, **D30** by R24, **O1** by R26, **O2** by R28, **O3** by R29 and **D23** by R30 and **D17** by R31 and **D29** by R32 and **D18** by R33, **D19** by R34 and **D32** by R35.
+- **D15** is ruled by R23, **D16** by R20, **D25** by R25, **D28** by R21, **D30** by R24, **O1** by R26, **O2** by R28, **O3** by R29 and **D23** by R30 and **D17** by R31 and **D29** by R32 and **D18** by R33, **D19** by R34 and **D32** by R35 and **D20** by R37.
 - **D21** and **D22** became O1 and O2.
 - **D24** follows from R22: the usage is the `usage` of `turn_end`, with the tokens and the cost (T16).
 - **D26** follows from R22: the last text is the content of the last `message_end` with the role `assistant`.

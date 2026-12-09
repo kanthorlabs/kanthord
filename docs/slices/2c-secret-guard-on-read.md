@@ -1,6 +1,6 @@
 # Slice 2c: secret guard on `read`
 
-Status: planned, detailed on 2026-12-09. R33 rules D18, and R35 rules D32. No decision of this layer is open. Not started. It needs 2a, and it runs in wave 2 next to 2b (R19).
+Status: planned, detailed on 2026-12-09. R33 rules D18, and R35 rules D32. R36 places the detection in a contract. No decision of this layer is open. Not started. It needs 2a, and it runs in wave 2 next to 2b (R19).
 
 `2-agent.md` holds the trials and the rulings of slice 2. R5 and R11 rule this layer.
 
@@ -12,8 +12,8 @@ The agent refuses to read a file that holds a secret, and reads a clean file. Th
 
 In scope:
 
-- `agent/src/extension/secret-scan.ts`: the scanner. A function that takes a text and returns the kinds of secret that it found, each with its line numbers. It needs no agent and no file, so slice 3 can use it before a publication (plan ruling 47).
-- `agent/src/extension/secret-guard.ts`: the extension. It blocks a `read` call in `tool_call` when the scanner finds a secret in the file.
+- `contracts/src/v1/secret.ts` (R36): the detection, shared by every program that asks whether a text holds a secret. `SecretKind`, the 13 kinds as codes. `secretMatchListOf(text)`, which returns each match with its kind, its line, and where it starts and ends in that line. `redactSecret(text)`, which 2d uses. The error codes of the guard. It needs no agent, no pi and no file, so the worker of slice 3 checks a file before a publication with it (plan ruling 47), and dogfooding too. A contract file, in its own commit.
+- `agent/src/extension/secret-guard.ts`: the pi part only. The path that pi reads and its real path (R35), the exemptions of a path, and the `tool_call` handler that refuses a `read` when the detection finds a secret in the file.
 - The loading of the extension in `agent prompt`, as an inline extension of the SDK. It always loads, and no option turns it off.
 - `e2e/agent-secret-guard.test.ts`, a test file of its own.
 - New terms in `docs/vocabulary.md`.
@@ -22,7 +22,6 @@ Out of scope:
 
 - The output of a tool call. Layer 2d uses the same scanner in `tool_result`.
 - The mount checks of `agent run` and `contracts/src/v1/agent.ts`. Layer 2b owns them at the same time.
-- A contract. No program reads the reason: the model reads it, and the tests assert on it. So this layer adds no error code.
 
 ## Source
 
@@ -39,23 +38,23 @@ The working example is `dotagents/hooks/secret-guard` at commit `8f4da4e`, read 
 
 ### The 13 kinds of secret
 
-In the order of `scan.sh`, which is the order of the lines of the reason. The label is the text of the reason, kept as it is (R11). `-i` marks a pattern that ignores case.
+In the order of `scan.sh`, which is the order of the kinds in the reason. The code is the name of the kind in `SecretKind`, in the reason and in the marker of a redaction (R36). The label is the text of `scan.sh`, which the port no longer prints. `-i` marks a pattern that ignores case.
 
-| # | Label | What it finds | `scan.sh` |
-| - | ----- | ------------- | --------- |
-| 1 | `AWS access key ID` | A word that starts with `AKIA`, `ASIA`, `ABIA` or `ACCA` and has 16 more capitals or digits | line 32 |
-| 2 | `AWS secret access key` | `aws_secret_access_key` in its spellings, `:` or `=`, and 40 characters of base64 (`-i`) | line 33 |
-| 3 | `AWS session token` | `aws_session_token` in its spellings, `:` or `=`, and 100 or more characters of base64 (`-i`) | line 34 |
-| 4 | `URL or DSN with password` | `<scheme>://<user>:<password>@<host>` | line 35, `scan_dsn` |
-| 5 | `Go MySQL DSN with password` | `<user>:<password>@tcp(<host>` or `@unix(` | line 36, `scan_dsn` |
-| 6 | `Private key` | The line `-----BEGIN <kind> PRIVATE KEY-----`, with or without a kind | line 37 |
-| 7 | `GitHub token` | A token of the forms `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` with 36 characters, or `github_pat_` with 60 or more | line 38 |
-| 8 | `Slack token` | `xoxa-`, `xoxb-`, `xoxp-`, `xoxr-` or `xoxs-` and 10 or more characters | line 39 |
-| 9 | `Stripe live key` | `sk_live_` or `rk_live_` and 24 or more characters | line 40 |
-| 10 | `Google API key` | `AIza` and 35 characters | line 41 |
-| 11 | `Anthropic or OpenAI API key` | `sk-`, then `ant-` or `proj-` or nothing, and 32 or more characters | line 42 |
-| 12 | `Password or secret literal` | `password`, `passwd`, `secret`, `api_key`, `access_token` or `auth_token` in their spellings, `:` or `=`, and a quoted value of 8 or more characters with no space (`-i`) | line 43 |
-| 13 | `Password or secret in env file` | At the start of a line, an upper-case name that ends with `PASSWORD`, `PASSWD`, `SECRET`, `TOKEN`, `API_KEY` or `PRIVATE_KEY`, `=`, and 8 or more characters | line 44 |
+| # | Code | Label in `scan.sh` | What it finds | `scan.sh` |
+| - | ---- | ------------------ | ------------- | --------- |
+| 1 | `aws_access_key_id` | `AWS access key ID` | A word that starts with `AKIA`, `ASIA`, `ABIA` or `ACCA` and has 16 more capitals or digits | line 32 |
+| 2 | `aws_secret_access_key` | `AWS secret access key` | `aws_secret_access_key` in its spellings, `:` or `=`, and 40 characters of base64 (`-i`) | line 33 |
+| 3 | `aws_session_token` | `AWS session token` | `aws_session_token` in its spellings, `:` or `=`, and 100 or more characters of base64 (`-i`) | line 34 |
+| 4 | `url_password` | `URL or DSN with password` | `<scheme>://<user>:<password>@<host>` | line 35, `scan_dsn` |
+| 5 | `go_mysql_dsn_password` | `Go MySQL DSN with password` | `<user>:<password>@tcp(<host>` or `@unix(` | line 36, `scan_dsn` |
+| 6 | `private_key` | `Private key` | The line `-----BEGIN <kind> PRIVATE KEY-----`, with or without a kind | line 37 |
+| 7 | `github_token` | `GitHub token` | A token of the forms `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` with 36 characters, or `github_pat_` with 60 or more | line 38 |
+| 8 | `slack_token` | `Slack token` | `xoxa-`, `xoxb-`, `xoxp-`, `xoxr-` or `xoxs-` and 10 or more characters | line 39 |
+| 9 | `stripe_live_key` | `Stripe live key` | `sk_live_` or `rk_live_` and 24 or more characters | line 40 |
+| 10 | `google_api_key` | `Google API key` | `AIza` and 35 characters | line 41 |
+| 11 | `anthropic_or_openai_api_key` | `Anthropic or OpenAI API key` | `sk-`, then `ant-` or `proj-` or nothing, and 32 or more characters | line 42 |
+| 12 | `password_literal` | `Password or secret literal` | `password`, `passwd`, `secret`, `api_key`, `access_token` or `auth_token` in their spellings, `:` or `=`, and a quoted value of 8 or more characters with no space (`-i`) | line 43 |
+| 13 | `env_file_secret` | `Password or secret in env file` | At the start of a line, an upper-case name that ends with `PASSWORD`, `PASSWD`, `SECRET`, `TOKEN`, `API_KEY` or `PRIVATE_KEY`, `=`, and 8 or more characters | line 44 |
 
 ### The exemptions
 
@@ -73,14 +72,23 @@ In the order of `scan.sh`, which is the order of the lines of the reason. The la
 
 ### The reason
 
-`pi.ts` gives the reason `secret-guard: read blocked because <file> contains possible sensitive data:` and then one line for each kind: `<label> (lines <n>,<n>)`. The lines of a kind are the first five distinct lines. When the scan fails, the reason is `secret-guard: read blocked because the scan failed.` The port keeps both texts (R11), so that the cases port with their assertions.
+`pi.ts` gives the reason `secret-guard: read blocked because <file> contains possible sensitive data:` and then one line for each kind: `<label> (lines <n>,<n>)`. The lines of a kind are the first five distinct lines. When the scan fails, the reason is `secret-guard: read blocked because the scan failed.`
+
+The port gives an error code instead (R36, plan ruling 44), in the form of the error line of 2a: the code, then its detail as JSON. The model reads it as well as the text.
+
+| Error code | When | Detail |
+| ---------- | ---- | ------ |
+| `error.secret.read.refused` | The file holds a secret | `path`: the real path. `secret`: one item for each kind, in the order of the table above, with `kind` and `line`, the first five distinct lines. |
+| `error.secret.scan.failed` | The path is empty, the session is aborted, the path is not a regular file, or the scan throws | `path`, when there is one |
+
+The detail never holds a value. The codes are in `contracts/src/v1/secret.ts`, so a test asserts on them, and the worker of slice 3 can read them.
 
 ## What the port keeps
 
-- The 13 kinds, their order and their labels.
+- The 13 kinds and their order. Their names become codes (R36).
 - Every exemption of the table above but the binary file (R33), with the result of each case of `test.sh`.
-- The reason, and its limit of five lines for each kind. It never holds the value.
-- **It fails closed.** A path that is empty or not a text, a session that is aborted, a path that is not a regular file and a scan that throws each refuse the read with the reason of a failure. T13 shows that pi refuses the call by itself when a `tool_call` handler throws. The extension still catches its own error, so that the reason is its own and not the message of a stack.
+- The limit of five lines for each kind in the reason. The reason never holds the value. Its form becomes an error code (R36).
+- **It fails closed.** A path that is empty or not a text, a session that is aborted, a path that is not a regular file and a scan that throws each refuse the read with `error.secret.scan.failed`. T13 shows that pi refuses the call by itself when a `tool_call` handler throws. The extension still catches its own error, so that the reason is its own code and not the message of a stack.
 - **The path that pi reads.** `pi.ts` turns the path into the file that the `read` tool of pi opens: Unicode spaces become spaces, a leading `@` goes, `~` and `~/` become the home directory, a `file://` URL becomes a path, and a relative path resolves against the working directory. The scanner then reads that file.
 
 ## What the port changes
@@ -88,12 +96,13 @@ In the order of `scan.sh`, which is the order of the lines of the reason. The la
 - The scanner is TypeScript, not `bash` with `grep` and `sed`. It runs inside the agent process, so the image needs no extra program.
 - The 17 regular expressions of `scan.sh` stay regular expressions, by the grant of the human (R11). Each one sits under the marker comment `// allow-regex: <reason>` of plan ruling 45. Four of them are helpers (lines 11, 22, 23, 24), and 13 are the kinds.
 - The code follows the other lints: linear branches, no comment, every parameter checked with zod.
-- `secret-scan.ts` takes a text. Reading the file is the work of `secret-guard.ts`.
+- The detection is in `contracts/src/v1/secret.ts` and takes a text (R36). Reading the file is the work of `secret-guard.ts`.
 - **The scanner returns each match** with its kind, its line, and where it starts and ends in that line of the original text. The reason is built from that list. Layer 2d redacts the same spans in `details` (R34), so the guard and the redaction detect the same thing. The mask of a fixture variable marks its value as masked and keeps the positions, where `scan.sh` removes it.
 - A file that is not there: `pi.ts` throws from `stat`, so pi refuses the call with the message of the error. The port lets the call go on instead, and the `read` tool of pi fails with its own error. The model sees a failed call in both. Level 3.
 - A text with a NUL byte is scanned like any other text (R33).
 - The exemptions of a path check the real path, with every symbolic link, `.` and `..` resolved (R35, T19).
-- These two are the points where the port leaves the behaviour that R11 keeps.
+- The reason is an error code, not the text of `pi.ts` (R36).
+- These three are the points where the port leaves the behaviour that R11 keeps.
 
 ### Traps of the port
 
@@ -119,14 +128,14 @@ Rules for the test file:
 
 | # | Case | Source | Expected |
 | - | ---- | ------ | -------- |
-| 1 | Happy case: one file with an AWS access key id on line 1, and one clean file | `pi.test.mjs`, `test.sh` lines 115, 116 | The first read is refused. The reason starts with `secret-guard: read blocked because`, names `AWS access key ID (lines 1)`, and does not hold the value. The second read returns the content. |
-| 2 | Edge case, each kind is refused: the 14 cases of `test.sh` for a kind, and one new case for each kind that has none: an AWS session token, a Slack token, a Stripe live key, a Google API key, and an OpenAI key with `sk-proj-` | `test.sh` lines 30 to 43, and 5 new cases | 19 reads refused, each with the label of its kind. |
+| 1 | Happy case: one file with an AWS access key id on line 1, and one clean file | `pi.test.mjs`, `test.sh` lines 115, 116 | The first read is refused with `error.secret.read.refused`, and its detail names `aws_access_key_id` on line 1 and does not hold the value. The second read returns the content. |
+| 2 | Edge case, each kind is refused: the 14 cases of `test.sh` for a kind, and one new case for each kind that has none: an AWS session token, a Slack token, a Stripe live key, a Google API key, and an OpenAI key with `sk-proj-` | `test.sh` lines 30 to 43, and 5 new cases | 19 reads refused, each with the code of its kind. |
 | 3 | Edge case, a fixture value is allowed and an ordinary value next to it is not: the prefixes `debug_` and `test_` in a literal, a JSON value, an env value and a DSN, and the 11 lines that mix them with an ordinary value | `test.sh` lines 45 to 62, `pi.test.mjs` | 7 reads return their content, 11 are refused. |
 | 4 | Edge case, a fixture variable is allowed and an ordinary one is not: `E2E_`, `TEST_` and `DEBUG_` in an env file, quoted, exported, indented, in a YAML map and a YAML list, and the lines that put an ordinary secret next to one or under one | `test.sh` lines 64 to 87 | 13 reads return their content, 11 are refused. |
 | 5 | Edge case, a text that is not a secret: a JSON Web Token, plain source, a DSN on each local host, a DSN with no password, each placeholder, a lookup of an env variable, a constant named like a token | `test.sh` lines 89 to 102 | 14 reads return their content. |
 | 6 | Edge case, an exempt path is allowed and a path that only looks exempt is not: the same AWS key under each exempt directory and file name, and under each name that only looks so | `test.sh` lines 152 to 164 | 12 reads return their content (11, and the relative path of line 164). 10 reads are refused. |
-| 7 | Edge case, the form of the reason: a file with the same key on 7 lines and a private key on line 8 | new, from `scan.sh` lines 18 and 48 | The reason names `AWS access key ID (lines 1,2,3,4,5)` and then `Private key (lines 8)`, in that order, and holds no value. |
-| 8 | Edge case, the guard fails closed: a directory, a FIFO, a path that is an empty text | `test.sh` line 107, `pi.ts` lines 18 and 28 | Each read is refused with `secret-guard: read blocked because the scan failed.` The FIFO does not hang the agent run. |
+| 7 | Edge case, the form of the reason: a file with the same key on 7 lines and a private key on line 8 | new, from `scan.sh` lines 18 and 48 | The detail names `aws_access_key_id` on lines 1 to 5 and then `private_key` on line 8, in that order, and holds no value. |
+| 8 | Edge case, the guard fails closed: a directory, a FIFO, a path that is an empty text | `test.sh` line 107, `pi.ts` lines 18 and 28 | Each read is refused with `error.secret.scan.failed`. The FIFO does not hang the agent run. |
 | 9 | Edge case, the guard reads the file that pi reads: the file with a secret named by `@<path>`, by `~/<path>` with the home directory of the container, by a `file://` URL, with a Unicode space in its name, and by a relative path | `pi.ts` lines 22 to 26 | Each read is refused. |
 | 10 | Edge case, a file that is not there | `test.sh` line 109 | The read fails with the error of the `read` tool, not with the reason of the guard. |
 | 11 | Edge case, a file with a NUL byte and a secret (R33) | T15 | Refused. |
@@ -146,21 +155,24 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 
 | File | Change |
 | ---- | ------ |
-| `docs/vocabulary.md` | `secret guard`: the extension of the agent that keeps a secret from the model and from the session file. `secret kind`: one of the 13 kinds that the scanner finds. `scanner`: the function that finds the secret kinds in a text. The scanner reports a `match`, never a `finding`: `finding` is a term of DbC already. |
+| `contracts/src/v1/secret.ts` | New (R36): `SecretKind`, `secretMatchListOf`, `redactSecret`, the error codes of the guard, and the 17 regular expressions under `// allow-regex:`. A change of what counts as a secret is a level 2 change from now on. Its own commit. |
+| `docs/vocabulary.md` | `secret guard`: the extension of the agent that keeps a secret from the model and from the session file. `secret kind`: one of the 13 kinds, by its code. `scanner`: the function that finds the secret kinds in a text. The scanner reports a `match`, never a `finding`: `finding` is a term of DbC already. |
 
-`AGENTS.md`, `contracts/`, `checks/`, `package.json` and the workflows do not change. A marker comment of plan ruling 45 is allowed by the check that exists.
+`AGENTS.md`, `checks/`, `package.json` and the workflows do not change. A marker comment of plan ruling 45 is allowed by the check that exists.
 
 ## Steps
 
 1. **After 2a.** Read where `agent prompt` builds its resource loader, and where the shared test setup of 2a is.
 2. Open the issue and the branch `feat/#<issue>-secret-guard-on-read` in a worktree under `.dev/`.
 3. Write `e2e/agent-secret-guard.test.ts`. The tests fail.
-4. Write `secret-scan.ts`, then `secret-guard.ts`, then load the extension in `agent prompt`, until every case passes. Touch nothing of the mount checks and of `contracts/src/v1/agent.ts`.
-5. Report in the shape of rule 8 and open the pull request.
+4. Commit `contracts/src/v1/secret.ts` on its own.
+5. Write `secret-guard.ts`, then load the extension in `agent prompt`, until every case passes. Touch nothing of the mount checks and of `contracts/src/v1/agent.ts`.
+6. Report in the shape of rule 8 and open the pull request. Its first line says that it touches a contract.
 
 ## Done when
 
 - `node --run check` passes locally and in GitHub Actions.
+- The human approved the contract.
 - The pull request is merged.
 
 ## Known cost
@@ -174,4 +186,4 @@ The two copies of the scanner can drift apart after the port. A case that `dotag
 
 ## A second use, not in this layer
 
-Plan ruling 47 says that code checks a file before it is published. In slice 3 a worker publishes the session file and other files as evidence. The scanner of this layer can serve that check, so it is written as a function that takes a text and needs no agent. Slice 3 decides whether it uses it. The plan of slice 5, in pull request #34, names the same use: a session file and a record of dogfooding pass this scanner before they leave the machine.
+Plan ruling 47 says that code checks a file before it is published. In slice 3 a worker publishes the session file and other files as evidence. The detection of this layer is in `contracts/src/v1/secret.ts` (R36), so the worker uses the same definition of a secret as the guard. The plan of slice 5 names the same use: a session file and a record of dogfooding pass this scanner before they leave the machine.
