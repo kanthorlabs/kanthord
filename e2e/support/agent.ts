@@ -53,7 +53,7 @@ export interface Sandbox {
 	log: string;
 }
 
-export interface PromptParams {
+export interface RunParams {
 	prompt?: string;
 	model?: string;
 	modelFile?: string;
@@ -86,6 +86,8 @@ interface ToolDeclaration {
 
 export const repository = resolve(import.meta.dirname, "..", "..");
 export const agentCommand = join(repository, "agent", "src", "command.ts");
+export const sessionEntry = join(repository, "agent", "src", "session.ts");
+export const agentLabel = "io.kanthord.agent.name";
 const fakeFile = join(repository, "e2e", "fake", "model-provider.ts");
 export const baseImage =
 	"docker.io/library/node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f";
@@ -98,11 +100,12 @@ const waitLimit = 60_000;
 export const uniqueId = (): string =>
 	Math.random().toString(36).slice(2, 10).padEnd(8, "0");
 
-export const startAgent = (
+const start = (
+	file: string,
 	argumentList: string[],
 	params: AgentParams = {},
 ): AgentProcess => {
-	const child = spawn(process.execPath, [agentCommand, ...argumentList], {
+	const child = spawn(process.execPath, [file, ...argumentList], {
 		env: { ...process.env, ...params.env },
 	});
 	let stdout = "";
@@ -121,10 +124,20 @@ export const startAgent = (
 	return { child, result };
 };
 
+export const startAgent = (
+	argumentList: string[],
+	params: AgentParams = {},
+): AgentProcess => start(agentCommand, argumentList, params);
+
 export const agent = (
 	argumentList: string[],
 	params: AgentParams = {},
 ): Promise<Run> => startAgent(argumentList, params).result;
+
+export const runSessionEntry = (
+	argumentList: string[],
+	params: AgentParams = {},
+): Promise<Run> => start(sessionEntry, argumentList, params).result;
 
 export const podman = (argumentList: string[]): Promise<Run> =>
 	new Promise((settle) => {
@@ -278,30 +291,22 @@ export const withSandbox = async (
 	}
 };
 
-export const promptArgumentList = (
+export const runArgumentList = (
 	sandbox: Sandbox,
-	params: PromptParams = {},
+	params: RunParams = {},
 ): string[] => [
 	"run",
-	...(params.runOptionList ?? []),
 	"--network",
 	sandbox.network,
-	"--mount",
-	`${sandbox.config}:/config`,
-	"--mount",
-	`${sandbox.work}:/work:rw`,
-	"--mount",
-	`${sandbox.session}:/session:rw`,
-	"--",
-	"prompt",
 	"--model",
 	params.model ?? fakeModel,
 	"--models",
-	params.modelFile ?? "/config/models.json",
+	params.modelFile ?? join(sandbox.config, "models.json"),
 	"--directory",
-	params.directory ?? "/work",
+	params.directory ?? sandbox.work,
 	"--session",
-	"/session",
+	sandbox.session,
+	...(params.runOptionList ?? []),
 	params.prompt ?? "Do the task.",
 ];
 
