@@ -147,10 +147,10 @@ What the worker does with each part of the output file:
 | `blocker` | What stops the agent, and what it needs | The handoff, as a blocker (plan ruling 10) |
 | `suggestion` | What a follow-up task should do | The handoff, as a suggestion (plan ruling 10) |
 
-- **The output file holds no claim** (R26 of slice 2). A `remaining` or a `blocker` that is not empty means that the execution needs a handoff, and the code computes it. A blocker and remaining work lead to different flows, defined later.
+- **The output file holds no claim** (R26 of slice 2). The worker derives an output verdict from it (R27 of slice 2): `incorrect` when the file is missing or breaks its schema, then `blocker`, then `remaining`, else `finished`. A blocker and remaining work lead to different flows, defined later. `incorrect` stays between the worker and the agent until the agent fixes the file.
 - **The output file is not an outcome.** The verification decides (plan ruling 40). An agent that says it is done and fails the verification is `blocked`.
 - **The agent still writes no record** (plan ruling 49). The output file is the input of the worker. The worker checks it by its schema and writes each record itself.
-- **No output file is a valid output.** An agent that was stopped wrote none. The worker reads it as `blocked` with empty sections.
+- **A missing output file is `incorrect`** (R27 of slice 2): the worker asks the agent to write it. An agent run that was stopped gets no verdict, and the rules of a limit apply.
 - **The session file is not part of this contract.** Its format belongs to pi. It stays an evidence, and only the code of the measurement reads it.
 - **The file of the events is published.** The worker writes it under `file/` of its execution, and an evidence links it, as for the session file. Everything under `file/` is published (plan ruling 47, and R55 of slice 1). So it passes the scanner before it leaves the machine, and an event must never hold what the secret guard of 2d took out. Whether pi gives the output of a tool call to an event before or after the guard changed it is a trial of 2e. This answers the question of the plan of 2e.
 - **The cost of a turn comes from the prices of the models file.** A model with no price reports a cost of 0, so a limit of cost never stops it (trial T11 in `4-evaluation.md`). The worker refuses to start such an execution (R12).
@@ -189,7 +189,7 @@ The worker then keeps the checkpoint and writes the handoff. In slice 4 there is
 | A limit, for the first time | resume | The work was on its way, and the handoff says what is left. |
 | A limit, for the second time | fresh, or the orchestrator takes the task back | One resume did not arrive. |
 | The container was killed, or the client process died | resume | The checkpoint is on the machine. The handoff says only what the worker knows itself. |
-| The verification failed after an output file with no blocker and no remaining work | resume | The next execution receives the output of each failed command. |
+| The verification failed after the verdict `finished` | resume | The next execution receives the output of each failed command. |
 | The output file holds a blocker, and the giver answered it | resume | The answer is the missing part. |
 | The task changed: its requirement, its criterion or its verification | fresh | The earlier work answers another task. |
 | The giver says that the direction was wrong | fresh | A resume carries the wrong direction on. |
@@ -317,7 +317,7 @@ Each one carries a recommendation. The human rules.
 | - | -------- | -------------- | ---- |
 | O1 | The form of the output file (R7). | The table under "Output of an agent". Its schema is a contract in `contracts/src/v1/`. | One-way: a contract. |
 | O2 | How the agent comes to write the output file. | The worker says it in the prompt first. A client tool that takes the parts and writes the file comes when the numbers show that the agent forgets the file or breaks its form. | Two-way: an internal of the agent. |
-| O3 | The hold time and the output file (R4). | With no blocker and no remaining work, the worker runs the verification at once and does not wait. The hold time is for an output file that needs a handoff (R26 of slice 2) and for no output file. The flows of a handoff, defined later, can narrow it. This narrows R4. | One-way: a contract. |
+| O3 | The hold time and the output file (R4). | With the verdict `finished` (R27 of slice 2), the worker runs the verification at once and does not wait. The hold time is for `blocker` and `remaining`. `incorrect` gets no hold time: the worker sends the errors back at once. The flows of a handoff, defined later, can narrow it. This narrows R4. | One-way: a contract. |
 | H1 | What a resume does when the session file cannot be opened. R10 rules that a resume continues the session of pi. | When the session file cannot be opened, the worker starts a new session in the same working directory, with the handoff as its input, and the execution record says so. | One-way: a contract. |
 | H2 | The columns of a handoff record, and the name and the values of the runtime column that holds the answer of the giver. R11 rules where each one lives. | The columns that "Limit and handoff" lists for a handoff. The runtime column is an integer enum (plan ruling 28), and its name is singular (plan ruling 32). | One-way: a contract. |
 | H3 | Whether the worker pushes the work of an execution that stopped. | No. Nothing is pushed before the task passes its verification. The change is an evidence, as a patch. This changes the first proposal, which pushed the work so that another worker could take it. | Two-way |

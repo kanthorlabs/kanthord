@@ -1,6 +1,6 @@
 # Slice 2e: output of an agent
 
-Status: planned, detailed on 2026-12-09. R21, R22 and R24 to R26 rule parts of it. Not ruled: O2, O3 and D23 of `2-agent.md` are open. Not started. It needs 2a, starts after 2b, and runs in wave 3 next to 2d (R19). Layer 2f follows it (D31), and slice 3 starts after 2f.
+Status: planned, detailed on 2026-12-09. R21, R22 and R24 to R27 rule parts of it. Not ruled: O2, O3 and D23 of `2-agent.md` are open. Not started. It needs 2a, starts after 2b, and runs in wave 3 next to 2d (R19). Layer 2f follows it (D31), and slice 3 starts after 2f.
 
 `2-agent.md` holds the trials and the rulings of slice 2. R16 rules that this layer is built.
 
@@ -117,40 +117,55 @@ export const outputDefinition: RecordDefinition<Output> = {
 | `version` | frontmatter | The contract version, `1`, as in every record file. The reader of record files checks it. | |
 | `summary` | section | Required. What the agent did. | The conclusion of the pull request |
 | `decision` | section | Empty, or a list. Each item starts with `one-way:` or `two-way:` and then the decision. `DecisionList` parses the Markdown list, with no regular expression (plan ruling 45). | The decisions of the pull request (rule 1) |
-| `remaining` | section | Empty, or what is left to do. | Not empty: a handoff (R26). |
-| `blocker` | section | Empty, or what stops the agent and what it needs. | Not empty: a handoff, as a blocker (plan ruling 10, R26). |
+| `remaining` | section | Empty, or what is left to do. | Not empty: the verdict `remaining` (R27). |
+| `blocker` | section | Empty, or what stops the agent and what it needs. | Not empty: the verdict `blocker` (R27). |
 | `suggestion` | section | Empty, or what a follow-up task should do. | The handoff, as a suggestion (plan ruling 10) |
 
 - The file has no `id`. It is not a record of a table: the worker reads it and writes the records (plan ruling 49). So `convention.test.ts` takes it in for the rules of names and types, and the assertion that a record has `id` keeps to the tables. A change of a check, level 2.
 - The output file is not an outcome. The verification decides (plan ruling 40).
-- No output file is a valid output. The worker reads it as `blocked` with empty sections, as `5-dogfooding.md` says.
+- A missing output file is `incorrect` (R27): the worker asks the agent to write it.
 
-### What needs a handoff (R26)
+### The output verdict (R26, R27)
 
-The code computes it from the file. A `blocker` that is not empty, or a `remaining` that is not empty, means that the execution needs a handoff. A blocker and remaining work lead to different flows, which are defined later. Slice 2 prepares the computation, so that the flows build on it:
+The worker derives one value from the output file, by a fixed order. The first rule that holds gives the verdict:
+
+1. **`incorrect`**: the file is missing, or it breaks the schema.
+2. **`blocker`**: the `blocker` section is not empty.
+3. **`remaining`**: the `remaining` section is not empty.
+4. **`finished`**: otherwise. The agent ended its work with nothing left and nothing that blocks it. The verification judges it, and a later flow can add a review by an agent or a human. So the name says what the agent did, not whether the task is `completed`.
 
 ```ts
-export const HandoffSection = {
-	blocker: "blocker",
-	remaining: "remaining",
+export const OutputVerdict = {
+	incorrect: -3,
+	blocker: -2,
+	remaining: -1,
+	finished: 1,
 } as const;
-export type HandoffSection = (typeof HandoffSection)[keyof typeof HandoffSection];
+export type OutputVerdict = (typeof OutputVerdict)[keyof typeof OutputVerdict];
 
-const handoffSectionOrder: HandoffSection[] = [
-	HandoffSection.blocker,
-	HandoffSection.remaining,
-];
-
-export const handoffSectionListOf = (output: Output): HandoffSection[] =>
-	handoffSectionOrder.filter((section) => output[section] !== null);
+export const outputVerdictOf = (text: string | undefined): OutputVerdict => …
 ```
 
-- **An empty list** means no handoff: the worker runs the verification at once (O3).
-- **Both can be there.** The list holds each section that is not empty, the blocker first. Which flow wins when both are there is for the flows to rule.
-- **It is computed and not stored.** No column holds it. A status column comes later, when the flows need one (R26).
-- **It is not named `status`.** `status` is the term of the state of a task (`docs/vocabulary.md`), and this value is about the sections of one file.
-- **`suggestion` is not in the list.** R26 names only the blocker and the remaining work. A suggestion is the second kind of handoff of plan ruling 10, and its flow is defined with the others.
-- `validate-output` prints the list when the file passes: one line for each section, in that order, and nothing when the list is empty. So an E2E test can reach it (rule 12), and the worker of slice 3 calls the same function.
+- **The values follow the sign of `TaskStatus`** (plan ruling 37): the success side is positive, the error side negative. They are not the numbers of `TaskStatus`: -2 and -3 there are `paused` and `discarded`, which the worker cannot reach.
+- **It is computed, not stored.** A status column comes later, if the flows need one (R26).
+- **It returns the value only.** The error codes of an `incorrect` file come from the reader of the file, which throws them (plan ruling 43).
+- **`blocker` comes before `remaining`.** A file with both is `blocker`, and the text of `remaining` stays in the file for the handoff.
+- **`suggestion` plays no part.** A suggestion is the second kind of handoff of plan ruling 10, and its flow is defined with the others.
+- **It is not named `status`.** `status` is the term of a task (`docs/vocabulary.md`), and `state` is a word not to say for it.
+
+What the worker does with each verdict, and the task status that follows. The task status comes from `outcomeOf` of `contracts/src/v1/outcome.ts`, which does not change: an execution with an error is `blocked`.
+
+| Verdict | What the worker does | Error of the execution | Task status |
+| ------- | -------------------- | ---------------------- | ----------- |
+| `finished` | It runs the verification at once. | none | `completed` when every command passes, `blocked` otherwise |
+| `blocker` | It waits for the hold time, and then hands off by the blocker flow. | `error.output.verdict.blocker` | `blocked` |
+| `remaining` | It waits for the hold time, and then hands off by the flow of remaining work. | `error.output.verdict.remaining` | `blocked` |
+| `incorrect` | It sends the errors back to the agent as a message and asks it to fix the file (R21, R24). This stays between the worker and the agent. | none while it asks | the task stays `executing` |
+| `incorrect`, after the second message | It ends the execution. | `error.output.verdict.incorrect` | `blocked` |
+
+- **`incorrect` stays inside** (R27). The worker and the agent settle it between them. It reaches the task only after the last try, as the error of the execution.
+- **The error codes are a contract.** They join `contracts/src/v1/output.ts`, each one with three parts after `error`. The flows of a handoff read them to tell a blocker from remaining work.
+- **A stopped agent run gets no verdict.** The limit flow of `5-dogfooding.md` applies to it.
 
 ### An example
 
@@ -203,17 +218,17 @@ The task asks for a public path. `AGENTS.md` says that every path needs a token.
 
 ### The check, and the errors that go back
 
-- `node --run contract validate-output <file>` checks one output file. When it passes: exit 0, and the list of the sections that need a handoff on the standard output. When it does not: exit 1, and one error code on each line of the standard error, with its detail, as `validate` does for a root.
-- The worker of slice 3 calls the same function. When the file breaks the schema, it sends these lines back to the agent as a message, at most twice (R21, R24). The message travels by the option of layer 2f.
+- `node --run contract validate-output <file>` prints the verdict of one output file on the standard output: `finished`, `blocker`, `remaining` or `incorrect`. For `incorrect` it also prints one error code on each line of the standard error, with its detail, as `validate` does for a root, and exits with 1. It exits with 0 for the other three.
+- The worker of slice 3 calls the same function. For `incorrect`, it sends these lines back to the agent as a message, at most twice (R21, R24, R27). The message travels by the option of layer 2f.
 - The error codes follow the reader of record files of slice 1, for example `error.record.section.missing` with the detail of the column. The exact list is written with the tests.
 
 ## How the agent comes to write it (O2, as recommended)
 
 The worker says it in its prompt first: the path, the form above, and the rule to write the file before the last answer. A client tool that takes the parts and writes the file comes when the numbers show that the agent forgets the file or breaks its form. This is the recommendation of #34. The former recommendation of this plan, an option of `agent prompt` that adds the text to the system prompt, falls away with R21: the agent process no longer reads the file.
 
-## The handoff and the hold time (O3, as recommended)
+## The verdict and the hold time (O3, as recommended)
 
-From #34, with the computation of R26 in the place of `claim`: when no section needs a handoff, the worker runs the verification at once and does not wait. The hold time of R4 of slice 5 is for an output file that needs a handoff and for no output file. The flows of a handoff, defined later, can narrow it. R21 and R24 add one step before: the worker checks the file by its schema first, and a file that breaks it goes back to the agent as a message before any verification. This is work of slice 3. This layer only records it.
+From #34, with the verdict of R27 in the place of `claim`: with `finished`, the worker runs the verification at once and does not wait. The hold time of R4 of slice 5 is for `blocker` and `remaining`. `incorrect` gets no hold time: the worker sends the errors back at once (R24). The flows of a handoff, defined later, can narrow it. This is work of slice 3. This layer only records it.
 
 ## Tests, written first
 
@@ -221,13 +236,13 @@ From #34, with the computation of R26 in the place of `claim`: when no section n
 
 | # | Case | Expected |
 | - | ---- | -------- |
-| 1 | Happy case: the models file gives the model a price. The prompt names the path of the output file. The fake scripts a `bash` call, a `write` of the output file of the first example, and a final text. | Exit 0. The first line is the session header of pi. The lines hold `tool_execution_start` and `tool_execution_end` for each call, one `turn_end` for each answer with the tokens that the fake sent and the cost from the price, and `agent_settled` with `aborted: false`. `validate-output` accepts the file with exit 0 and prints no section. |
+| 1 | Happy case: the models file gives the model a price. The prompt names the path of the output file. The fake scripts a `bash` call, a `write` of the output file of the first example, and a final text. | Exit 0. The first line is the session header of pi. The lines hold `tool_execution_start` and `tool_execution_end` for each call, one `turn_end` for each answer with the tokens that the fake sent and the cost from the price, and `agent_settled` with `aborted: false`. `validate-output` prints `finished` and exits with 0. |
 | 2 | Edge case, a command that streams its output: a `bash` call prints a marker text twice, 0.5 seconds apart | The lines hold the `tool_execution_update` of pi with the marker, as pi gives it (R25). The contract passes every event, and this case fails when a filter drops one. |
-| 3 | Edge case, `validate-output` refuses a file that breaks the schema: no frontmatter, a column in the frontmatter that the schema does not know, a missing section, an empty `summary`, an item of `decision` with no door, a wrong `version` | Exit 1, and one error code for each, with the column in its detail. |
-| 4 | Edge case, `validate-output` with no file at the path | Exit 1 with the error code of a missing file. The worker reads the same case as "no output file". |
+| 3 | Edge case, `validate-output` refuses a file that breaks the schema: no frontmatter, a column in the frontmatter that the schema does not know, a missing section, an empty `summary`, an item of `decision` with no door, a wrong `version` | `incorrect` and exit 1, and one error code for each, with the column in its detail. |
+| 4 | Edge case, `validate-output` with no file at the path | `incorrect` and exit 1, with the error code of a missing file. |
 | 5 | Edge case, an agent run that does not end normally: the fake answers with an HTTP error, a signal stops the agent run during a `bash` call that sleeps, a frozen container is killed | The HTTP error: exit 1 and `error.agent.prompt.failed` on the standard error. The signal: the last line is `agent_settled` with `aborted: true`, exit 1 and `error.agent.prompt.stopped`. The kill: no `agent_settled`, and `error.container.command.killed`. |
 | 6 | Edge case, a model with no price in the models file | Each `turn_end` holds the tokens and a cost of 0. |
-| 7 | Edge case, the sections that need a handoff (R26): a file with a blocker, a file with remaining work, a file with both, and a file with a suggestion only | `validate-output` exits with 0 each time and prints `blocker`, `remaining`, `blocker` then `remaining`, and nothing. |
+| 7 | Edge case, each verdict that is not `finished` (R27): a file with a blocker, a file with remaining work, a file with both, and a file with a suggestion only | `validate-output` exits with 0 each time and prints `blocker`, `remaining`, `blocker` and `finished`. |
 
 Case 5 shares the setup of cases 8 to 10 of 2a. The stop stays tested in `e2e/agent.test.ts`. This file only asserts on the lines.
 
@@ -244,12 +259,12 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 
 | File | Change |
 | ---- | ------ |
-| `contracts/src/v1/output.ts` | New: the output file, and the events of pi that the contract relies on. Its own commit. |
+| `contracts/src/v1/output.ts` | New: the output file, the output verdict and its three error codes, and the events of pi that the contract relies on. Its own commit. |
 | `contracts/src/v1/agent.ts` | The standard output of `prompt` and `run`. |
 | `contracts/src/command.ts` | The subcommand `validate-output`. |
 | `contracts/src/v1/convention.test.ts` | With R26: the list of record entities gains `output`, and the assertion that a record has `id` keeps to the tables. A change of a check, level 2. |
 | `e2e/agent.test.ts` | The expectations above. |
-| `docs/vocabulary.md` | `output` and `output file`, from "New terms" of `5-dogfooding.md`, and `event line`. `claim` does not enter (R26). |
+| `docs/vocabulary.md` | `output` and `output file`, from "New terms" of `5-dogfooding.md`, `event line`, `output verdict` and `finished` (R27). `claim` does not enter (R26). |
 | `docs/slices/2-agent.md` | The rulings of O2, O3 and D23, and the findings of the DbC run. |
 
 ## Steps
