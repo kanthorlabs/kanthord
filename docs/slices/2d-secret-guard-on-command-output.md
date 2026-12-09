@@ -28,7 +28,7 @@ In scope:
 
 Out of scope:
 
-- The events of 2e. Layer 2e runs at the same time. With D25 ruled as recommended, no event holds the output of a tool call, and this layer has nothing to check there. If D25 is ruled otherwise, the layer that merges second checks that no event holds what this guard took out.
+- The events of 2e. Layer 2e runs at the same time. With D25 as recommended, the event lines of 2e pass the events of pi that hold an output after this guard, and drop `tool_execution_update`. So this guard is what keeps a secret out of the event lines too, and 2e merges after this layer and checks it. If D25 is ruled to strip every output from the events, 2e needs nothing from this layer.
 - A secret that a command encodes, for example with `base64`. See "Known limit".
 - `contracts/`. No program reads the reason.
 
@@ -86,7 +86,7 @@ So 8 of the 11 cases of `test.sh` are ported as E2E cases, and the failure of a 
 2. Open the issue and the branch `feat/#<issue>-secret-guard-on-command-output` in a worktree under `.dev/`.
 3. Write `e2e/agent-secret-guard-output.test.ts`. The tests fail. With D20, write the unit test too.
 4. Add the `tool_result` handler until every case passes. Touch only `agent/src/extension/` and the test files.
-5. If 2e merged first and D25 lets an event hold the output of a tool call, check that no event holds what the guard took out.
+5. If 2e merged first, check that no event line holds what the guard took out. With D25 as recommended, 2e waits for this layer instead.
 6. Report in the shape of rule 8 and open the pull request.
 
 ## Done when
