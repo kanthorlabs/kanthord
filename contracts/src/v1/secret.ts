@@ -179,7 +179,7 @@ const envFileSecretPattern =
 
 // allow-regex: the second form of kind 13, `NAME : value` and `NAME = value` of R43
 const spacedEnvFileSecretPattern =
-	/(?<=^|[ \t\n\v\f\r:|>+\-"'`])[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|PRIVATE_KEY)(?:[ \t\n\v\f\r]*:[ \t\n\v\f\r]+|[ \t\n\v\f\r]+=[ \t\n\v\f\r]*|=[ \t\n\v\f\r]+)(?<quote>["']?)(?<value>[^ \t\n\v\f\r"'$<{][^ \t\n\v\f\r"']{7,})\k<quote>[ \t\n\v\f\r]*(?:(?:#|\/\/).*)?$/g;
+	/(?<=^|[ \t\n\v\f\r:|>+\-"'`])[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|PRIVATE_KEY)(?:[ \t\n\v\f\r]*:[ \t\n\v\f\r]+|[ \t\n\v\f\r]+=[ \t\n\v\f\r]*|=[ \t\n\v\f\r]+)(?<quote>["']?)(?<value>[^ \t\n\v\f\r"'$<{][^ \t\n\v\f\r"']{7,})\k<quote>[ \t\n\v\f\r]*(?:(?:#|\/\/).*)?$/gs;
 
 const isFixture = (value: string): boolean =>
 	fixturePrefixList.some((prefix) => value.startsWith(prefix));
@@ -648,16 +648,17 @@ export const secretMatchListOf = (text: string): SecretMatch[] => {
 	const input = z.string().parse(text);
 	const view = viewOf(input);
 	const lineFeedList = lineFeedListOf(input);
-	const foundList: (Found & SecretMatch)[] = [];
+	const lineList: (Found & SecretMatch)[][] = [];
 	let viewAt = 0;
 	for (const line of view.text.split(lineFeed)) {
 		const number = lastAtOrBefore(lineFeedList, originOf(view, viewAt) - 1) + 2;
-		foundList.push(
-			...lineFoundListOf(line).map((found) => ({ ...found, line: number })),
+		lineList.push(
+			lineFoundListOf(line).map((found) => ({ ...found, line: number })),
 		);
 		viewAt += line.length + 1;
 	}
-	return foundList
+	return lineList
+		.flat()
 		.toSorted(byOrder)
 		.map((found) => SecretMatch.parse({ kind: found.kind, line: found.line }));
 };
