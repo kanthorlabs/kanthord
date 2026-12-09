@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
@@ -10,13 +10,9 @@ import {
 	SessionManager,
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import {
-	AgentError,
-	ErrorCode,
-	ExitCode,
-	type PromptInput,
-} from "@kanthord/contracts/src/v1/agent.ts";
-import { writeText } from "./output.ts";
+import { AgentError, ErrorCode } from "@kanthord/contracts/src/v1/agent.ts";
+import type { SessionInput } from "./input.ts";
+import { SessionStatus, writeText } from "./output.ts";
 
 type ContextFileList = Parameters<
 	NonNullable<
@@ -31,7 +27,7 @@ interface PromptState {
 	isStopRequested: boolean;
 }
 
-const containerVariable = "KANTHORD_AGENT_CONTAINER";
+const containerFile = "/run/.containerenv";
 const offlineVariable = "PI_OFFLINE";
 const toolList = ["read", "bash", "edit", "write", "codemode"];
 const settledReason = "stop";
@@ -48,7 +44,7 @@ const requestStop = (): void => {
 };
 
 const requireContainer = (): void => {
-	if (process.env[containerVariable] !== "1") {
+	if (!existsSync(containerFile)) {
 		throw new AgentError(ErrorCode.containerRequired);
 	}
 };
@@ -66,7 +62,7 @@ const ownContextFileOf = (
 
 const stopped = (): AgentError => new AgentError(ErrorCode.promptStopped);
 
-const openSession = async (input: PromptInput): Promise<AgentSession> => {
+const openSession = async (input: SessionInput): Promise<AgentSession> => {
 	const directory = resolve(input.directory);
 	const state = mkdtempSync(join(tmpdir(), "kanthord-agent-state-"));
 	const modelRuntime = await ModelRuntime.create({
@@ -143,7 +139,7 @@ const settle = async (
 	return session.getLastAssistantText() ?? "";
 };
 
-const failed = (cause: unknown): AgentError =>
+export const failed = (cause: unknown): AgentError =>
 	cause instanceof AgentError
 		? cause
 		: new AgentError(ErrorCode.promptFailed, {
@@ -151,7 +147,7 @@ const failed = (cause: unknown): AgentError =>
 				detail: { message: cause instanceof Error ? cause.message : "" },
 			});
 
-export const runPrompt = async (input: PromptInput): Promise<number> => {
+export const runPrompt = async (input: SessionInput): Promise<number> => {
 	requireContainer();
 	process.env[offlineVariable] ??= "1";
 	process.on("SIGTERM", requestStop);
@@ -162,7 +158,7 @@ export const runPrompt = async (input: PromptInput): Promise<number> => {
 		const text = await settle(session, input.prompt);
 		session.dispose();
 		await writeText(process.stdout, text);
-		return ExitCode.settled;
+		return SessionStatus.settled;
 	} catch (cause) {
 		promptState.session?.dispose();
 		throw failed(cause);

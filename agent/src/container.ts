@@ -7,18 +7,27 @@ import {
 	ContainerError,
 	defaultImage,
 	ErrorCode,
+	ExitCode,
 	imageVariable,
 	type Mount,
+	MountMode,
+	MountTarget,
 	type RunInput,
 	type StopInput,
 	stopLimitSecond,
 } from "@kanthord/contracts/src/v1/agent.ts";
+import { SessionStatus, write } from "./output.ts";
 
 interface PodmanResult {
 	status: number | null;
 	stdout: string;
 	stderr: string;
 	isMissing: boolean;
+}
+
+interface Attached {
+	status: number | null;
+	stderr: string;
 }
 
 interface RunState {
@@ -39,6 +48,12 @@ const anonymousPrefix = "kanthord-agent-";
 const killedStatus = 137;
 const takenReason = "already in use";
 const missingReason = "ENOENT";
+const missingModelFileReason = "the models file does not exist";
+
+const exitCodeBySessionStatus = new Map<number | null, ExitCode>([
+	[SessionStatus.settled, ExitCode.settled],
+	[SessionStatus.error, ExitCode.error],
+]);
 
 const runState: RunState = {
 	name: undefined,
@@ -73,10 +88,11 @@ const podman = (argumentList: string[]): Promise<PodmanResult> =>
 		);
 	});
 
+const lastLineOf = (text: string): string =>
+	text.trim().split("\n").at(-1) ?? "";
+
 const reasonOf = (result: PodmanResult): string =>
-	result.isMissing
-		? "podman is not on the path"
-		: (result.stderr.trim().split("\n").at(-1) ?? "");
+	result.isMissing ? "podman is not on the path" : lastLineOf(result.stderr);
 
 const unavailable = (result: PodmanResult): ContainerError =>
 	new ContainerError(ErrorCode.engineUnavailable, {
@@ -122,9 +138,52 @@ const resolveMount = (mount: Mount): Mount => {
 	return { ...mount, source };
 };
 
+const modelOf = (input: RunInput): string =>
+	`${input.model.provider}/${input.model.id}`;
+
+const requireModelFile = (input: RunInput): void => {
+	if (!existsSync(resolve(input.modelFile))) {
+		throw new AgentError(ErrorCode.modelUnknown, {
+			detail: { model: modelOf(input), reason: missingModelFileReason },
+		});
+	}
+};
+
+const sessionMountListOf = (input: RunInput): Mount[] => [
+	{
+		source: input.modelFile,
+		target: MountTarget.modelFile,
+		mode: MountMode.readOnly,
+	},
+	{
+		source: input.directory,
+		target: MountTarget.directory,
+		mode: MountMode.readWrite,
+	},
+	{
+		source: input.session,
+		target: MountTarget.session,
+		mode: MountMode.readWrite,
+	},
+];
+
+const sessionArgumentListOf = (input: RunInput): string[] => [
+	"--model",
+	modelOf(input),
+	"--models",
+	MountTarget.modelFile,
+	"--directory",
+	MountTarget.directory,
+	"--session",
+	MountTarget.session,
+	"--",
+	input.prompt,
+];
+
 const createArgumentListOf = (input: RunInput, name: string): string[] => [
 	"create",
 	"--rm",
+	"--http-proxy=false",
 	"--name",
 	name,
 	"--label",
@@ -132,14 +191,14 @@ const createArgumentListOf = (input: RunInput, name: string): string[] => [
 	"--stop-timeout",
 	String(stopLimitSecond),
 	...(input.network === undefined ? [] : ["--network", input.network]),
-	...input.mountList
+	...[...input.mountList, ...sessionMountListOf(input)]
 		.map(resolveMount)
 		.flatMap((mount) => [
 			"--volume",
 			`${mount.source}:${mount.target}:${mount.mode}`,
 		]),
 	imageName(),
-	...input.command,
+	...sessionArgumentListOf(input),
 ];
 
 const create = async (input: RunInput, name: string): Promise<void> => {
@@ -167,15 +226,37 @@ const requestStop = (): void => {
 	}
 };
 
-const attach = (name: string): Promise<number | null> =>
+const attach = (name: string): Promise<Attached> =>
 	new Promise((settle) => {
 		const child = spawn("podman", ["start", "--attach", name], {
-			stdio: ["ignore", "inherit", "inherit"],
+			stdio: ["ignore", "inherit", "pipe"],
 			detached: true,
 		});
-		child.on("error", () => settle(null));
-		child.on("close", (status) => settle(status));
+		let stderr = "";
+		child.stderr.setEncoding("utf8");
+		child.stderr.on("data", (chunk: string) => {
+			stderr += chunk;
+		});
+		child.on("error", () => settle({ status: null, stderr }));
+		child.on("close", (status) => settle({ status, stderr }));
 	});
+
+const exitCodeOf = async (
+	attached: Attached,
+	name: string,
+): Promise<ExitCode> => {
+	if (attached.status === killedStatus) {
+		throw new ContainerError(ErrorCode.commandKilled, { detail: { name } });
+	}
+	const exitCode = exitCodeBySessionStatus.get(attached.status);
+	if (exitCode === undefined) {
+		throw new ContainerError(ErrorCode.engineUnavailable, {
+			detail: { reason: lastLineOf(attached.stderr) },
+		});
+	}
+	await write(process.stderr, attached.stderr);
+	return exitCode;
+};
 
 export const buildImage = (): Promise<number> =>
 	new Promise((settle, refuse) => {
@@ -214,8 +295,10 @@ export const buildImage = (): Promise<number> =>
 export const runAgent = async (input: RunInput): Promise<number> => {
 	process.on("SIGTERM", requestStop);
 	process.on("SIGINT", requestStop);
+	process.on("SIGHUP", requestStop);
 	await requireImage(imageName());
 	await requireNetwork(input.network);
+	requireModelFile(input);
 	const name = input.name ?? `${anonymousPrefix}${randomUUID()}`;
 	await create(input, name);
 	runState.name = name;
@@ -223,18 +306,16 @@ export const runAgent = async (input: RunInput): Promise<number> => {
 		await stopContainer(name);
 		throw new AgentError(ErrorCode.promptStopped);
 	}
-	const status = await attach(name);
+	const attached = await attach(name);
 	await runState.stopping;
 	await podman(["rm", "--force", "--ignore", name]);
-	if (status === killedStatus) {
-		throw new ContainerError(ErrorCode.commandKilled, { detail: { name } });
-	}
-	return status ?? 1;
+	return exitCodeOf(attached, name);
 };
 
 export const stopAgent = async (input: StopInput): Promise<number> => {
 	const result = await podman([
 		"ps",
+		"--all",
 		"--filter",
 		`label=${labelKey}=${input.name}`,
 		"--format",

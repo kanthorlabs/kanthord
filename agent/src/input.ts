@@ -3,28 +3,37 @@ import {
 	AgentError,
 	ContainerError,
 	isErrorCode,
-	PromptInput,
 	RunInput,
 	StopInput,
 } from "@kanthord/contracts/src/v1/agent.ts";
 import type { z } from "zod";
 import { UsageError } from "./output.ts";
 
-const commandSeparator = "--";
 const containerScope = "error.container.";
 
-const runOption = {
-	name: { type: "string" },
-	mount: { type: "string", multiple: true },
-	network: { type: "string" },
-} satisfies ParseArgsOptionsConfig;
-
-const promptOption = {
+const sessionOption = {
 	model: { type: "string" },
 	models: { type: "string" },
 	directory: { type: "string" },
 	session: { type: "string" },
 } satisfies ParseArgsOptionsConfig;
+
+const runOption = {
+	name: { type: "string" },
+	mount: { type: "string", multiple: true },
+	network: { type: "string" },
+	...sessionOption,
+} satisfies ParseArgsOptionsConfig;
+
+export const SessionInput = RunInput.pick({
+	model: true,
+	modelFile: true,
+	directory: true,
+	session: true,
+	prompt: true,
+});
+
+export type SessionInput = z.infer<typeof SessionInput>;
 
 const parseOption = <Option extends ParseArgsOptionsConfig>(
 	argumentList: string[],
@@ -71,20 +80,22 @@ export const requireNoArgument = (argumentList: string[]): void => {
 };
 
 export const runInputOf = (argumentList: string[]): RunInput => {
-	const separator = argumentList.indexOf(commandSeparator);
-	if (separator === -1) {
-		throw new UsageError("usage");
-	}
 	const { values: option, positionals: positionalList } = parseOption(
-		argumentList.slice(0, separator),
+		argumentList,
 		runOption,
 	);
-	requireNoArgument(positionalList);
+	if (positionalList.length !== 1) {
+		throw new UsageError("usage");
+	}
 	return inputOf(RunInput, {
 		name: option.name,
 		mountList: option.mount ?? [],
 		network: option.network,
-		command: argumentList.slice(separator + 1),
+		model: option.model,
+		modelFile: option.models,
+		directory: option.directory,
+		session: option.session,
+		prompt: positionalList[0],
 	});
 };
 
@@ -96,15 +107,15 @@ export const stopInputOf = (argumentList: string[]): StopInput => {
 	return inputOf(StopInput, { name: positionalList[0] });
 };
 
-export const promptInputOf = (argumentList: string[]): PromptInput => {
+export const sessionInputOf = (argumentList: string[]): SessionInput => {
 	const { values: option, positionals: positionalList } = parseOption(
 		argumentList,
-		promptOption,
+		sessionOption,
 	);
 	if (positionalList.length !== 1) {
 		throw new UsageError("usage");
 	}
-	return inputOf(PromptInput, {
+	return inputOf(SessionInput, {
 		model: option.model,
 		modelFile: option.models,
 		directory: option.directory,

@@ -1,12 +1,6 @@
 import { buildImage, runAgent, stopAgent } from "./container.ts";
-import {
-	promptInputOf,
-	requireNoArgument,
-	runInputOf,
-	stopInputOf,
-} from "./input.ts";
+import { requireNoArgument, runInputOf, stopInputOf } from "./input.ts";
 import { report, UsageError } from "./output.ts";
-import { runPrompt } from "./prompt.ts";
 
 type Handler = (argumentList: string[]) => Promise<number>;
 
@@ -17,7 +11,6 @@ const handlerByCommand: Record<string, Handler> = {
 	},
 	run: (argumentList) => runAgent(runInputOf(argumentList)),
 	stop: (argumentList) => stopAgent(stopInputOf(argumentList)),
-	prompt: (argumentList) => runPrompt(promptInputOf(argumentList)),
 };
 
 const handlerOf = (command: string): Handler => {

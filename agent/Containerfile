@@ -4,8 +4,7 @@ RUN apt-get update \
 	&& apt-get install --yes --no-install-recommends git ripgrep ca-certificates \
 	&& rm -rf /var/lib/apt/lists/*
 
-ENV KANTHORD_AGENT_CONTAINER=1 \
-	PI_OFFLINE=1 \
+ENV PI_OFFLINE=1 \
 	COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 
 WORKDIR /kanthord
@@ -21,4 +20,4 @@ RUN corepack enable \
 COPY contracts/src contracts/src
 COPY agent/src agent/src
 
-ENTRYPOINT ["node", "/kanthord/agent/src/command.ts"]
+ENTRYPOINT ["node", "/kanthord/agent/src/session.ts"]

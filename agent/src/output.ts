@@ -4,21 +4,30 @@ import { ExitCode } from "@kanthord/contracts/src/v1/agent.ts";
 
 export class UsageError extends Error {}
 
+export const SessionStatus = {
+	settled: 0,
+	error: 65,
+} as const;
+
 export const usage = [
 	"Usage:",
 	"  agent image",
-	"  agent run [--name <name>] [--mount <source>:<target>[:rw]]... [--network <name>] -- <agent command>",
+	"  agent run [--name <name>] [--mount <source>:<target>[:ro|:rw]]... [--network <name>] --model <provider>/<model> --models <file> --directory <directory> --session <directory> [--] <prompt>",
 	"  agent stop <name>",
-	"  agent prompt --model <provider>/<model> --models <file> --directory <directory> --session <directory> <prompt>",
 ].join("\n");
 
-export const writeText = (
+export const write = (
 	stream: NodeJS.WriteStream,
 	text: string,
 ): Promise<void> =>
 	new Promise((settle) => {
-		stream.write(`${text}\n`, () => settle());
+		stream.write(text, () => settle());
 	});
+
+export const writeText = (
+	stream: NodeJS.WriteStream,
+	text: string,
+): Promise<void> => write(stream, `${text}\n`);
 
 const lineOf = (error: KanthordError): string => {
 	const note =
