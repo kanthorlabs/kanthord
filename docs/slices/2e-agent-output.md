@@ -1,18 +1,18 @@
 # Slice 2e: output of an agent
 
-Status: planned, detailed on 2026-12-09. Not ruled: O1, O2, O3, D23, D25 and D30 of `2-agent.md` are open. Not started. It needs 2a, starts after 2b, and runs in wave 3 next to 2d (R19). With D25 as recommended, it merges after 2d. Slice 3 starts after it.
+Status: planned, detailed on 2026-12-09. R21, R22, R24 and R25 rule parts of it. Not ruled: O1, O2, O3 and D23 of `2-agent.md` are open. Not started. It needs 2a, starts after 2b, and runs in wave 3 next to 2d (R19). Layer 2f follows it (D31), and slice 3 starts after 2f.
 
-`2-agent.md` holds the trials and the rulings of slice 2. R16 rules that this layer is built. R21 and R22 rule parts of its form.
+`2-agent.md` holds the trials and the rulings of slice 2. R16 rules that this layer is built.
 
 ## Source
 
-The proposed form is the section "Output of an agent" of `docs/slices/5-dogfooding.md`, on `main` since #34 (`b366470`). Its open decisions O1, O2 and O3 are the open decisions of this layer, with the ids of that file. `2-agent.md` lists them with D23, D25 and D30, which the detail of this plan found.
+The proposed form is the section "Output of an agent" of `docs/slices/5-dogfooding.md`, on `main` since #34 (`b366470`). Its open decisions O1, O2 and O3 are the open decisions of this layer, with the ids of that file. `2-agent.md` lists them with D23, which the detail of this plan found.
 
 The output has three parts: the events, the end and the output file.
 
 ## Result
 
-A worker reads what an agent run produces by a program. The agent run prints the events of pi as JSON lines, it ends with an exit code and an error line, and the agent writes an output file with its claim. A contract defines the three parts, and a program checks an output file by its schema.
+A worker reads what an agent run produces by a program. The agent run prints the events of pi as JSON lines, it ends with an exit code and an error line, and the agent writes an output file. A contract defines the three parts, and a program checks an output file by its schema.
 
 ## Why
 
@@ -40,26 +40,26 @@ In scope:
 - `contracts/src/v1/output.ts`: the schema of the output file, and the list of the events of pi that this contract relies on. A contract file of its own, because 2d runs at the same time. Its own commit.
 - `contracts/src/v1/agent.ts`: the standard output of `agent prompt` and `agent run` becomes the event lines.
 - `contracts/src/command.ts`: a subcommand that checks an output file by its schema and prints each error code. The worker of slice 3 calls the same function. An E2E test needs a program to run (rule 12).
-- `agent prompt`: it subscribes to the session and prints each event that D25 lets through.
+- `agent prompt`: it subscribes to the session and prints each event of pi (R25).
 - `e2e/agent-output.test.ts`, a test file of its own.
 - The expectations of the 2a cases in `e2e/agent.test.ts` that read the standard output. Each one is a level 2 change, listed in the pull request.
 
 Out of scope:
 
 - **The check of the output file inside the agent.** R21: the agent writes the file, and the worker or the client checks it.
-- **Sending the errors back to the agent.** R21 asks for it, and D30 asks how. It is work of the worker, in slice 3, with the option that D30 rules.
+- **Sending the errors back to the agent.** R21 asks for it, and R24 rules how: a message. The worker does it in slice 3, with the option of layer 2f.
 - **An option of `agent prompt` for the path of the output file.** With O2 as recommended, the worker names the path in its prompt, and the agent process needs to know neither the path nor the form. The former D27 falls away.
 - **The hold time** (O3). It is work of the worker, in slice 3. This layer records the ruling.
 - **The event of a message that was taken.** Layer 5a builds the message. Under R22 it is a new event only when pi gives none and it has a reader.
 - **The session file.** Its format belongs to pi.
 
-## The events (R22, D23, D25)
+## The events (R22, R25, D23)
 
 R22: the event lines reuse the events of pi. A new event is added only for what pi does not give, it answers a business question, and it names its reader. No reader, no new event.
 
 **The form.** `agent prompt` prints the events of its pi session in the form of `pi --mode json`, documented in `docs/json.md` of pi 1.8.0: the session header first, then one JSON object on each line, with the names and the shapes of pi. `agent run` passes the lines on. The names of pi are in camelCase. They are names of pi, not of KanthorD, so plan ruling 26 does not apply to them.
 
-**The filter** (D25, as recommended). Every event of pi passes, except `tool_execution_update`. That one carries the output of a command while it streams, before the secret guard runs (T12). Every other event that holds an output holds it after the guard of 2d.
+**No filter** (R25). Every event of pi passes, `tool_execution_update` included. That one carries the output of a command while it streams, before the secret guard runs (T12). The human accepts it as a known limit: the file of the events passes the check before a publication (plan ruling 47) in slice 3. Every other event holds the output after the guard of 2d (T12).
 
 **What each reader takes from the events of pi.** Each business question of "Output of an agent" has its answer in an event that pi gives:
 
@@ -85,32 +85,30 @@ R22: the event lines reuse the events of pi. A new event is added only for what 
 
 ## The output file (O1, as recommended)
 
-A Markdown file that the agent writes before it settles, at the path that the worker names in its prompt. It has the form of a record file (plan ruling 29), and every section always appears (plan ruling 42). The form is the table of "Output of an agent" in `5-dogfooding.md`.
+A Markdown file that the agent writes before it settles, at the path that the worker names in its prompt. It has the form of a record file (plan ruling 29), and every section always appears (plan ruling 42). The form is the table of "Output of an agent" in `5-dogfooding.md`, with no `claim`.
+
+### Why no `claim`
+
+The human asked why the frontmatter holds `claim`, because it looks like a status. #34 named it so because it is what the agent says about its own work, and not the outcome: the verification decides (plan ruling 40). But the column has three faults:
+
+- **It looks like a status.** Its values `completed` and `blocked` are the names of two statuses of a task.
+- **It repeats a section.** The agent cannot go on exactly when it has a blocker. A file can hold `completed` with a blocker, and the schema must refuse that case.
+- **It is a boolean in disguise.** It has two values, and plan ruling 28 has no boolean column.
+
+So the recommendation drops it. Whether the agent can go on is the `blocker` section, empty or not. The worker reads it as the question that O3 asks.
 
 ### The schema
 
 Proposed for `contracts/src/v1/output.ts`, in the style of `task.ts`:
 
 ```ts
-export const Claim = {
-	completed: "completed",
-	blocked: "blocked",
-} as const;
-export type Claim = (typeof Claim)[keyof typeof Claim];
-
-export const Output = z
-	.strictObject({
-		claim: z.literal(Object.values(Claim)),
-		summary: SectionText,
-		decision: DecisionList.nullable(),
-		remaining: SectionText.nullable(),
-		blocker: SectionText.nullable(),
-		suggestion: SectionText.nullable(),
-	})
-	.refine(
-		(output) => output.claim !== Claim.blocked || output.blocker !== null,
-		{ message: "blocked_without_blocker", path: ["blocker"] },
-	);
+export const Output = z.strictObject({
+	summary: SectionText,
+	decision: DecisionList.nullable(),
+	remaining: SectionText.nullable(),
+	blocker: SectionText.nullable(),
+	suggestion: SectionText.nullable(),
+});
 export type Output = z.infer<typeof Output>;
 
 export const outputDefinition: RecordDefinition<Output> = {
@@ -120,26 +118,24 @@ export const outputDefinition: RecordDefinition<Output> = {
 };
 ```
 
-| Column | Where | Rule |
-| ------ | ----- | ---- |
-| `version` | frontmatter | The contract version, `1`, as in every record file. The reader of record files checks it. |
-| `claim` | frontmatter | `completed` or `blocked`. A text and not an integer: the model writes it, and the worker maps it to `TaskStatus`. |
-| `summary` | section | Required. What the agent did. |
-| `decision` | section | Empty, or a list. Each item starts with `one-way:` or `two-way:` and then the decision. `DecisionList` parses the Markdown list, with no regular expression (plan ruling 45). |
-| `remaining` | section | Empty, or what is left to do. |
-| `blocker` | section | Required with the claim `blocked`. What stops the agent, and what it needs. |
-| `suggestion` | section | Empty, or what a follow-up task should do. |
+| Column | Where | Rule | What the worker does with it, from #34 |
+| ------ | ----- | ---- | -------------------------------------- |
+| `version` | frontmatter | The contract version, `1`, as in every record file. The reader of record files checks it. | |
+| `summary` | section | Required. What the agent did. | The conclusion of the pull request |
+| `decision` | section | Empty, or a list. Each item starts with `one-way:` or `two-way:` and then the decision. `DecisionList` parses the Markdown list, with no regular expression (plan ruling 45). | The decisions of the pull request (rule 1) |
+| `remaining` | section | Empty, or what is left to do. | The handoff |
+| `blocker` | section | Empty, or what stops the agent and what it needs. | Empty: the verification runs at once. Not empty: the hold time, and then the handoff as a blocker (plan ruling 10). |
+| `suggestion` | section | Empty, or what a follow-up task should do. | The handoff, as a suggestion (plan ruling 10) |
 
 - The file has no `id`. It is not a record of a table: the worker reads it and writes the records (plan ruling 49). So `convention.test.ts` takes it in for the rules of names and types, and the assertion that a record has `id` keeps to the tables. A change of a check, level 2.
-- A claim is not an outcome. The verification decides (plan ruling 40).
-- No output file is a valid output. The worker reads it as `blocked` with empty sections.
+- An empty `blocker` is not an outcome. The verification decides (plan ruling 40).
+- No output file is a valid output. The worker reads it as a file with a blocker and empty sections.
 
 ### An example
 
 ```markdown
 ---
 version: 1
-claim: completed
 ---
 
 ## Summary
@@ -165,7 +161,6 @@ The same task, when the agent cannot go on:
 ```markdown
 ---
 version: 1
-claim: blocked
 ---
 
 ## Summary
@@ -188,16 +183,16 @@ The task asks for a public path. `AGENTS.md` says that every path needs a token.
 ### The check, and the errors that go back
 
 - `node --run contract validate-output <file>` checks one output file and prints one error code on each line, with its detail, as `validate` does for a root. Exit 0 when the file passes, 1 when it does not.
-- The worker of slice 3 calls the same function. When the file breaks the schema, it sends these lines back to the agent (R21), by the way that D30 rules.
+- The worker of slice 3 calls the same function. When the file breaks the schema, it sends these lines back to the agent as a message, at most twice (R21, R24). The message travels by the option of layer 2f.
 - The error codes follow the reader of record files of slice 1, for example `error.record.section.missing` with the detail of the column. The exact list is written with the tests.
 
 ## How the agent comes to write it (O2, as recommended)
 
 The worker says it in its prompt first: the path, the form above, and the rule to write the file before the last answer. A client tool that takes the parts and writes the file comes when the numbers show that the agent forgets the file or breaks its form. This is the recommendation of #34. The former recommendation of this plan, an option of `agent prompt` that adds the text to the system prompt, falls away with R21: the agent process no longer reads the file.
 
-## The claim and the hold time (O3, as recommended)
+## The blocker and the hold time (O3, as recommended)
 
-From #34: with the claim `completed`, the worker runs the verification at once and does not wait. The hold time of R4 of slice 5 is for the claim `blocked` and for no output file. R21 adds one step before: the worker checks the file by its schema first, and a file that breaks it goes back to the agent (D30) before any verification. This is work of slice 3. This layer only records it.
+From #34, with the `blocker` section in the place of `claim`: with an empty `blocker`, the worker runs the verification at once and does not wait. The hold time of R4 of slice 5 is for a `blocker` and for no output file. R21 and R24 add one step before: the worker checks the file by its schema first, and a file that breaks it goes back to the agent as a message before any verification. This is work of slice 3. This layer only records it.
 
 ## Tests, written first
 
@@ -206,8 +201,8 @@ From #34: with the claim `completed`, the worker runs the verification at once a
 | # | Case | Expected |
 | - | ---- | -------- |
 | 1 | Happy case: the models file gives the model a price. The prompt names the path of the output file. The fake scripts a `bash` call, a `write` of the output file of the first example, and a final text. | Exit 0. The first line is the session header of pi. The lines hold `tool_execution_start` and `tool_execution_end` for each call, one `turn_end` for each answer with the tokens that the fake sent and the cost from the price, and `agent_settled` with `aborted: false`. `validate-output` accepts the file with exit 0. |
-| 2 | Edge case, no line holds an output before the guard: a `bash` call prints a marker text twice, 0.5 seconds apart | No line has the type `tool_execution_update`. After 2d merged: no line holds a secret that the guard took out. |
-| 3 | Edge case, `validate-output` refuses a file that breaks the schema: an unknown claim, no frontmatter, a missing section, an empty `summary`, the claim `blocked` with an empty `blocker`, an item of `decision` with no door, a wrong `version` | Exit 1, and one error code for each, with the column in its detail. |
+| 2 | Edge case, a command that streams its output: a `bash` call prints a marker text twice, 0.5 seconds apart | The lines hold the `tool_execution_update` of pi with the marker, as pi gives it (R25). The contract passes every event, and this case fails when a filter drops one. |
+| 3 | Edge case, `validate-output` refuses a file that breaks the schema: no frontmatter, a column in the frontmatter that the schema does not know, a missing section, an empty `summary`, an item of `decision` with no door, a wrong `version` | Exit 1, and one error code for each, with the column in its detail. |
 | 4 | Edge case, `validate-output` with no file at the path | Exit 1 with the error code of a missing file. The worker reads the same case as "no output file". |
 | 5 | Edge case, an agent run that does not end normally: the fake answers with an HTTP error, a signal stops the agent run during a `bash` call that sleeps, a frozen container is killed | The HTTP error: exit 1 and `error.agent.prompt.failed` on the standard error. The signal: the last line is `agent_settled` with `aborted: true`, exit 1 and `error.agent.prompt.stopped`. The kill: no `agent_settled`, and `error.container.command.killed`. |
 | 6 | Edge case, a model with no price in the models file | Each `turn_end` holds the tokens and a cost of 0. |
@@ -232,8 +227,9 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 | `contracts/src/command.ts` | The subcommand `validate-output`. |
 | `contracts/src/v1/convention.test.ts` | With O1: the list of record entities gains `output`, and the assertion that a record has `id` keeps to the tables. A change of a check, level 2. |
 | `e2e/agent.test.ts` | The expectations above. |
-| `docs/vocabulary.md` | `output`, `claim` and `output file`, from "New terms" of `5-dogfooding.md`, and `event line`. |
-| `docs/slices/2-agent.md` | The rulings of O1, O2, O3, D23, D25 and D30, and the findings of the DbC run. |
+| `docs/vocabulary.md` | `output` and `output file`, from "New terms" of `5-dogfooding.md`, and `event line`. With O1 as recommended, `claim` does not enter. |
+| `docs/slices/2-agent.md` | The rulings of O1, O2, O3 and D23, and the findings of the DbC run. |
+| `docs/slices/5-dogfooding.md` | With O1 as recommended, the table of "Output of an agent" and O3 lose `claim`, and "New terms" loses it. |
 
 ## Steps
 
@@ -243,15 +239,19 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 4. Write `e2e/agent-output.test.ts` and change the expectations of `e2e/agent.test.ts`. The tests fail.
 5. Commit `contracts/src/v1/output.ts` and the change of `contracts/src/v1/agent.ts` on their own.
 6. Change `agent prompt` and add `validate-output` until every case passes.
-7. With D25 as recommended, merge after 2d, and check that no line holds what the guard of 2d took out. If 2d is not merged yet, wait for it.
+7. If 2d merged first, check that no line but `tool_execution_update` holds what the guard of 2d took out. If 2d did not merge first, the pull request says that 2d must check it.
 8. Report in the shape of rule 8 and open the pull request. Its first line says that it touches a contract.
 
 ## Done when
 
 - `node --run check` passes locally and in GitHub Actions.
-- The human ruled O1, O2, O3, D23, D25 and D30, and approved the contract.
+- The human ruled O1, O2, O3 and D23, and approved the contract.
 - The pull request is merged.
 
 ## Known cost
 
 The event lines follow the version of pi. A release of pi that changes an event changes this contract. The version of pi is exact (R1), so the change comes with a pull request that raises it, and the tests of this layer fail first.
+
+## Known limit
+
+`tool_execution_update` holds the output of a command before the secret guard of 2d runs (T12). The human accepts it (R25). So the file of the events can hold a secret that the model and the session file never saw. The check before a publication of slice 3 (plan ruling 47) is what keeps it from being published. A reader that watches the events while the agent runs, for example the orchestrator, sees it.

@@ -1,6 +1,6 @@
 # Slice 2: agent
 
-Status: planned. Layer 2a is ruled and in build (#42). The plans of 2b to 2e are detailed (#43). Open: D15, D17 to D20, D23, D25, D29 and D30 here, and O1 to O3 of `5-dogfooding.md` for 2e. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
+Status: planned. Layer 2a is ruled and in build (#42). The plans of 2b to 2e are detailed (#43). Open: D17 to D20, D23, D29 and D31 here, and O1 to O3 of `5-dogfooding.md` for 2e. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
 
 ## Result
 
@@ -16,7 +16,8 @@ The plan says that this slice is cut when it starts. Each layer is one verifiabl
 | 2b | Mount rules and explicit variables | `2b-mount-rule.md` | E2E: the run command refuses the home directory, the root directory and any directory that contains them (plan ruling 22), and passes a variable of the environment only when the caller names it (R20). |
 | 2c | Secret guard on `read` | `2c-secret-guard-on-read.md` | E2E: the agent refuses to read a file that holds a secret, and reads a clean file. |
 | 2d | Secret guard on command output | `2d-secret-guard-on-command-output.md` | E2E: the output of a `bash` call that holds a secret reaches neither the model nor the session file. |
-| 2e | Output of an agent | `2e-agent-output.md` | E2E: an agent run prints one JSON line for each event, with the usage of each turn, and ends with its reason. The agent writes an output file with its claim, and the file follows its schema. |
+| 2e | Output of an agent | `2e-agent-output.md` | E2E: an agent run prints the events of pi as JSON lines, with the usage of each turn, and ends with its exit code and error line. The agent writes an output file, and a program checks it by its schema. |
+| 2f | Message to an agent run | `2f-message.md` | E2E: a message on the standard input of `agent run` reaches the agent, during a tool call and after the settle. Added by R24, so that the worker can send the errors of an output file back. |
 
 The order, ruled as R19. Two streams run at the same time (rule 6), in three waves:
 
@@ -25,6 +26,7 @@ The order, ruled as R19. Two streams run at the same time (rule 6), in three wav
 | 1 | 2a | The detailed plans of 2b to 2e |
 | 2 | 2b | 2c |
 | 3 | 2e | 2d |
+| 4 | 2f, as D31 proposes | |
 
 | Layer | Needs |
 | ----- | ----- |
@@ -32,14 +34,15 @@ The order, ruled as R19. Two streams run at the same time (rule 6), in three wav
 | 2c | 2a |
 | 2d | 2c |
 | 2e | 2a, and it starts after 2b |
+| 2f | 2a. D31 proposes that it starts after 2e. |
 
-Each layer has its own E2E test file: `e2e/agent.test.ts` for 2a, `e2e/agent-mount.test.ts` for 2b, `e2e/agent-secret-guard.test.ts` for 2c, `e2e/agent-secret-guard-output.test.ts` for 2d and `e2e/agent-output.test.ts` for 2e. So two streams of one wave never change the same test file. Only 2e changes the file of another layer: the expectations of 2a that read the standard output.
+Each layer has its own E2E test file: `e2e/agent.test.ts` for 2a, `e2e/agent-mount.test.ts` for 2b, `e2e/agent-secret-guard.test.ts` for 2c, `e2e/agent-secret-guard-output.test.ts` for 2d, `e2e/agent-output.test.ts` for 2e and `e2e/agent-message.test.ts` for 2f. So two streams of one wave never change the same test file. Only 2e changes the file of another layer: the expectations of 2a that read the standard output.
 
 ## How a layer is worked
 
 The human ruled one plan file, one session and one pull request for each layer (R6), so that each layer gets a careful review.
 
-1. A session opens the plan file of its layer and details it: the table of cases, the changed files, the steps. Every plan is detailed: 2a first, and 2b to 2e in #43. What a plan can only write once 2a has merged is marked "after 2a".
+1. A session opens the plan file of its layer and details it: the table of cases, the changed files, the steps. Every plan but 2f is detailed: 2a first, and 2b to 2e in #43. 2f is an outline (R24). What a plan can only write once 2a has merged is marked "after 2a".
 2. Before a layer changes the contract of the layer before it, its session runs the `dbc` skill on that contract. The skill asks for it. Layer 2b is the first one: it adds error codes to the contract of 2a. Layer 2e changes that contract too.
 3. The human rules the open decisions of that plan file.
 4. The session builds the layer behind one issue, one branch and one pull request.
@@ -123,7 +126,7 @@ What T12 to T17 showed. In T12 to T16 the fake scripted the calls, and an inline
 | T16 | The usage in the events | `turn_end` holds the assistant message, and its `usage` holds `input`, `output`, `cacheRead`, `cacheWrite`, `totalTokens` and `cost` with `input`, `output`, `cacheRead`, `cacheWrite`, `total` and `totalFromProvider: false`. The cost came from the prices of the models file, as T11 of #34 found in the session file. `agent_settled` holds `aborted`. One run gave `agent_start`, `turn_start`, `message_start`, `message_update`, `message_end`, `tool_execution_start`, `tool_execution_update`, `tool_execution_end`, `turn_end`, `agent_end` and `agent_settled`. A `message_end` of the role `system` holds the whole system prompt. |
 | T17 | A credential from a variable of the environment. The models file pointed the provider `anthropic` at the fake and held no key. The values were made up. | **pi read the variable.** With `ANTHROPIC_API_KEY` set for the agent process and no `auth.json`, the fake received the key in `x-api-key`. **With both, the key of `auth.json` won.** With neither, the prompt failed before any request: `No API key found for anthropic.` **A scripted `bash` call `env` printed the key, and the model received it:** a variable is in the environment of every command, as a mounted file is readable (T5). |
 
-What follows for the plans: T12 answers the question of 2e, and D25 builds on it. T13 and T14 change the plan of 2d: the guard catches its own error and replaces `details` too, and D19 asks whether it covers `edit`. T15 is D18. T17 is the base of R20 and D29.
+What follows for the plans: T12 answers the question of 2e, and R25 accepts what it shows about `tool_execution_update`. T13 and T14 change the plan of 2d: the guard catches its own error and replaces `details` too, and D19 asks whether it covers `edit`. T15 is D18. T17 is the base of R20 and D29.
 
 Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Podman, and I did not verify its version or its container name lookup. Step 1 of 2a proves it before anything else is built.
 
@@ -153,6 +156,9 @@ Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Po
 | R20 | 2b | Ruled by the human on 2026-12-09, on D15 and D16. A credential reaches the container of an agent only when the caller names it: a file by its exact path, as a mount of that one file, or a variable of the environment by its name. `agent run` passes nothing by itself. On the machine of a developer the credential is the `auth.json` of pi. In CI it is a secret in a variable, and the agent reuses the variables that pi reads already, for example `ANTHROPIC_API_KEY` (T17). KanthorD adds no credential format of its own. This rules D16: the exact path of `auth.json` is accepted as a mount. D15 keeps what R20 leaves open, and D29 asks for the option of a variable. The human said "bindings" for these. The term `bindings` of KanthorD is the mandatory resources of a task, so this plan says mount and variable. |
 | R21 | 2e | Ruled by the human on 2026-12-09, on D22 and D28. The agent writes the output file. The check of the file by its schema is the work of the worker or the client, not of the agent. When the file does not match the schema, the worker sends the errors back to the agent, so that the agent knows what to fix and writes the file again. This rules D28: `agent prompt` checks nothing. D30 asks how the errors reach the agent. |
 | R22 | 2e | Ruled by the human on 2026-12-09, on D23. The event lines reuse the events of pi. An event of KanthorD is added only for what pi does not give. Each new event answers a business question and names exactly its reader. No reader, no new event. |
+| R23 | 2b | Ruled by the human on 2026-12-09, on D15, as recommended. A directory source is refused when it is, is inside, or contains one of: `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.config/gcloud`, `~/.config/gh`, `~/.kube`, `~/.docker` and `~/.pi`. A file source named by its exact path is accepted wherever it is. Everything that relates to a credential needs an explicit action to pass into the container. |
+| R24 | 2e, 2f | Ruled by the human on 2026-12-09, on D30, as recommended. The worker sends the errors of an output file back to the agent as a message of plan ruling 55, during the hold time of R4 of slice 5. It sends them back at most twice, and then reads the file as missing. The option of layer 5a that carries a message, the standard input of `agent run` read by `agent prompt`, moves before slice 3 as layer 2f. The message record and the worker part of 5a stay in slice 5. |
+| R25 | 2e | Ruled by the human on 2026-12-09, on D25. The event lines pass every event of pi, `tool_execution_update` included. That event carries the output of a command while it streams, before the secret guard runs (T12). This is accepted as a known limit: the file of the events passes the check before a publication (plan ruling 47) in slice 3, and the guard of 2d still keeps the secret from the model and the session file. So 2e does not wait for 2d. |
 
 What R14 rules:
 
@@ -169,27 +175,25 @@ What follows from the form of a name, read from Podman 5.5.1 on 2026-12-08:
 
 ## Decisions to rule
 
-The open decisions of 2b and 2e, and the new decisions that the detailed plans of 2b to 2e found. The open decisions of 2e keep their ids of `5-dogfooding.md`: O1, O2 and O3. Each one carries a recommendation. The human rules. A layer that finds a new decision adds it here.
+The open decisions of 2b to 2f, and the new decisions that the detailed plans found. The open decisions of 2e keep their ids of `5-dogfooding.md`: O1, O2 and O3. Each one carries a recommendation. The human rules. A layer that finds a new decision adds it here.
 
 | # | Layer | Decision | Recommendation | Door |
 | - | ----- | -------- | -------------- | ---- |
-| D15 | 2b | What R20 leaves open: whether `agent run` refuses a credential directory inside the home directory, and whether a file inside one is accepted when the caller names it by its exact path. Plan ruling 22 names only the home directory and the root directory. | A directory source is refused when it is, is inside, or contains one of: `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.config/gcloud`, `~/.config/gh`, `~/.kube`, `~/.docker` and `~/.pi`. A file source named by its exact path is accepted wherever it is, `~/.pi/agent/auth.json` included: to name one file is the explicit act of R20. The list is in the contract. Plan ruling 22 grows by it. | One-way: a security boundary. Level 1: credentials. |
 | D17 | 2b | New. Whether a mount may cover the agent itself: the directory of the code of the agent in the image, or the state directory of pi. A mount there replaces the code of the agent, and the secret guard with it. Plan ruling 22 does not cover a target. | Refuse a target that is or contains one of them, with `error.container.mount.agent_target`. The paths are read from the image after 2a. | One-way: a security boundary. |
 | D29 | 2b | New, from R20. How `agent run` passes a variable of the environment. 2a passes none. | `--env <name>`, which can repeat, with the name only. Podman reads the value from the environment of `agent run`, so the value is in no command line. A name that is not set, a malformed name and a repeated name are refused with `error.container.env.missing`, `error.container.env.malformed` and `error.container.env.duplicate`. | One-way: a contract. |
 | D18 | 2c, 2d | New. Whether the scanner skips a text with a NUL byte, as `scan.sh` does. R11 keeps the behaviour of `scan.sh`. T15 shows that the skip lets a key reach the model, because the `read` tool of pi sends the text of such a file. | Scan it like any text. This changes the behaviour that R11 keeps, for this one point. The cost is a rare match inside an image or an archive, which refuses its read. | Two-way: a change of the code of the agent. It changes R11, so the human rules it. |
 | D19 | 2d | New. Which results the guard of 2d scans. The outline says the output of every `bash` call. T14 shows that an `edit` puts the lines around its change in `details`, which pi writes to the session file. | Every tool result but `read`, whose guard is 2c. The guard scans the content and every text inside `details`, and on a match replaces the content with the reason and `details` with an empty object. For `bash` alone, `details` must go too: a cut output holds its kept part there (T14). | One-way: a security boundary. A secret in a published session file cannot be taken back. |
 | D20 | 2d | New. How the failure of a scan in `tool_result` is tested. pi passes the output on when the handler throws (T13), so the catch of the guard is the only thing that fails closed. No input of a program makes the scan of a text throw. | One unit test that gives the handler a scanner that throws, and its entry in `checks/e2e-first.json` with that reason. | Two-way. Level 2: a new entry in `checks/e2e-first.json`. |
-| O1 | 2e | The form of the output file (R7 of slice 5). | The table of "Output of an agent" in `5-dogfooding.md`. The schema and two examples are in `2e-agent-output.md`: `version` and `claim` in the frontmatter, the five sections always there, `summary` required, `blocker` required with the claim `blocked`, and each item of `decision` starting with `one-way:` or `two-way:`. The file has no `id`, so `convention.test.ts` keeps its assertion of `id` to the tables. | One-way: a contract. The change of `convention.test.ts` is level 2. |
+| O1 | 2e | The form of the output file (R7 of slice 5). The human asked why the frontmatter holds `claim`: it looks like a status. | The table of "Output of an agent" in `5-dogfooding.md`, with no `claim`. The five sections always appear, and `summary` is required. Whether the agent can go on is the `blocker` section: empty or not. `claim` repeats what `blocker` says, its two values are copied from the status of a task, and a file can hold `completed` with a blocker. The schema and the examples are in `2e-agent-output.md`. The file has no `id`, so `convention.test.ts` keeps its assertion of `id` to the tables. | One-way: a contract. The change of `convention.test.ts` is level 2. |
 | O2 | 2e | How the agent comes to write the output file. | As `5-dogfooding.md` recommends: the worker says it in its prompt first, with the path and the form. A client tool comes when the numbers show that the agent forgets the file or breaks its form. With R21 the agent process no longer reads the file, so it needs no option for the path: the former D22 and D27 fall away. | Two-way: an internal of the agent. |
-| O3 | 2e | The hold time and the claim (R4 of slice 5). | As `5-dogfooding.md` recommends: with the claim `completed`, the worker runs the verification at once and does not wait. The hold time is for the claim `blocked` and for no output file. R21 adds one step before: the worker checks the file by its schema first, and a file that breaks it goes back to the agent (D30) before any verification. Work of slice 3. | One-way: a contract. |
-| D23 | 2e | Under R22: which events of KanthorD this layer adds to the events of pi. | None. The event lines are the events of pi in the form of `pi --mode json`, the session header first, filtered by D25. Each business question of "Output of an agent" has its answer in an event of pi: the table is in `2e-agent-output.md`. The two events of #34 that pi does not give have no reader of their own: the session header is the start, and the worker reads the end from the exit code and the error line. The names of pi stay camelCase: they are names of pi, not of KanthorD. | One-way: a contract. |
-| D25 | 2e | Whether an event line holds the output of a tool call. | Pass every event of pi but `tool_execution_update`. That one carries the output while it streams, before the guard (T12). Every other event holds the output after the guard of 2d (T12), so 2e merges after 2d, with D19 and the catch of T13 in place. | One-way: a contract and a security boundary. |
-| D30 | 2e, 3 | New, from R21. How the errors of the check reach the agent. An agent run of 2a ends when the agent settles. | The worker sends them as a message of plan ruling 55, during the hold time of R4 of slice 5. T8 shows that a message after the settle starts a new turn in the same session. This needs the option of layer 5a, the standard input of `agent run`, before slice 3. So that option moves forward, as a layer 2f after 2e. The worker sends the errors back at most twice, then reads the file as missing. | One-way: a contract, and the order of the layers. |
+| O3 | 2e | The hold time and the claim (R4 of slice 5). | As `5-dogfooding.md` recommends, with the `blocker` section in the place of `claim` (O1): with an empty `blocker`, the worker runs the verification at once and does not wait. The hold time is for a `blocker` and for no output file. R21 and R24 add one step before: the worker checks the file by its schema first, and a file that breaks it goes back to the agent as a message before any verification. Work of slice 3. | One-way: a contract. |
+| D23 | 2e | Under R22: which events of KanthorD this layer adds to the events of pi. | None. The event lines are the events of pi in the form of `pi --mode json`, the session header first, every event included (R25). Each business question of "Output of an agent" has its answer in an event of pi: the table is in `2e-agent-output.md`. The two events of #34 that pi does not give have no reader of their own: the session header is the start, and the worker reads the end from the exit code and the error line. The names of pi stay camelCase: they are names of pi, not of KanthorD. | One-way: a contract. |
+| D31 | 2f | New, from R24. Where layer 2f sits in the order of R19. | 2f needs 2a. Both streams are full in waves 2 and 3, so 2f is wave 4, after 2e in its stream. Slice 3 starts after 2f. | Two-way: an order of work. It extends R19, so the human rules it. |
 
 Ruled or gone, with no decision left:
 
-- **D16** is ruled by R20, and **D28** by R21.
-- **D21** and **D22** are O1 and O2, with the ids of `5-dogfooding.md`.
+- **D15** is ruled by R23, **D16** by R20, **D25** by R25, **D28** by R21 and **D30** by R24.
+- **D21** and **D22** are O1 and O2.
 - **D24** follows from R22: the usage is the `usage` of `turn_end`, with the tokens and the cost (T16).
 - **D26** follows from R22: the last text is the content of the last `message_end` with the role `assistant`.
 - **D27** falls away with O2 and R21: no option for the path of the output file.
@@ -216,7 +220,7 @@ These do not block slice 2.
 - **The mounts that a worker gives.** `docs/slices/1-file-based-contract.md` says under "The root" that the container of an agent gets its input read-only and one writable place for its output, and no directory of a table. `agent run` accepts any list of mounts.
 - **The session file as an evidence.** The worker puts it under `file/` of its execution and writes its link with `fileLinkOf` of `contracts/src/v1/layout.ts`. Under `file/` only a regular file and a directory are accepted, and an evidence links each file once the execution ended (R55 and R73 of slice 1).
 - **What the image carries for a task repository.** The image of R4 holds Node, `git` and `ripgrep`. This repository needs `pnpm` and its dependencies too. Pull request #34 lists it as a need from slice 3.
-- **The check before a publication** (plan ruling 47), for the session file and for every file that becomes an evidence.
+- **The check before a publication** (plan ruling 47), for the session file and for every file that becomes an evidence. The file of the events needs it most: it holds the output of each command before the guard (R25).
 
 ## Open for slice 4
 
@@ -230,4 +234,4 @@ These do not block slice 2.
 These do not block slice 2.
 
 - **The gate inside the container of an agent.** R8 makes the gate need a running Podman, and an agent run is inside a container. So a worker that builds this repository cannot pass the gate inside its agent run as it is. Pull request #34 holds it as M4, with a trial first. No trial ran.
-- **Two options that later layers add to the commands of 2a:** the standard input for a message (layer 5a), and a session file to continue (layer 5b). D30 recommends that the first one moves before slice 3, so that the worker can send the errors of an output file back to the agent (R21).
+- **Two options that later layers add to the commands of 2a:** the standard input for a message (layer 5a), and a session file to continue (layer 5b). R24 moves the first one before slice 3, as layer 2f, so that the worker can send the errors of an output file back to the agent (R21).

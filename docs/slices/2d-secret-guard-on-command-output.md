@@ -16,7 +16,7 @@ The trials of 2026-12-09 add three facts (T12 to T14):
 
 - **The content of a result is not all of it.** A result also has `details`, which pi writes to the session file and never sends to the model. A `bash` output that pi cut holds its kept part a second time in `details.truncation.content`. An `edit` holds a diff and a patch in `details`, with the lines around the change. A guard that replaces the content alone leaves the secret in the session file in both cases (T14).
 - **pi passes the output on when the guard throws.** A `tool_result` handler that throws leaves the result as it was, and it reaches the model, the session file and every event (T13). So the guard catches its own error, and the fail-closed rule is in our code, not in pi.
-- **The change reaches everything after it.** What a `tool_result` handler returns is what `tool_execution_end`, `message_end`, `turn_end`, `agent_end`, the session file and the next request hold (T12). Only `tool_execution_update` comes before, with the output as it streams. That one is for 2e (D25).
+- **The change reaches everything after it.** What a `tool_result` handler returns is what `tool_execution_end`, `message_end`, `turn_end`, `agent_end`, the session file and the next request hold (T12). Only `tool_execution_update` comes before, with the output as it streams. That one is a known limit of the events of 2e (R25).
 
 ## Scope
 
@@ -28,7 +28,7 @@ In scope:
 
 Out of scope:
 
-- The events of 2e. Layer 2e runs at the same time. With D25 as recommended, the event lines of 2e pass the events of pi that hold an output after this guard, and drop `tool_execution_update`. So this guard is what keeps a secret out of the event lines too, and 2e merges after this layer and checks it. If D25 is ruled to strip every output from the events, 2e needs nothing from this layer.
+- The events of 2e. Layer 2e runs at the same time. The event lines of 2e pass every event of pi, and `tool_execution_update` carries the output of a command before this guard runs (R25). That is a known limit, accepted by the human. The other events hold the output after this guard (T12). Neither layer waits for the other.
 - A secret that a command encodes, for example with `base64`. See "Known limit".
 - `contracts/`. No program reads the reason.
 
@@ -86,7 +86,7 @@ So 8 of the 11 cases of `test.sh` are ported as E2E cases, and the failure of a 
 2. Open the issue and the branch `feat/#<issue>-secret-guard-on-command-output` in a worktree under `.dev/`.
 3. Write `e2e/agent-secret-guard-output.test.ts`. The tests fail. With D20, write the unit test too.
 4. Add the `tool_result` handler until every case passes. Touch only `agent/src/extension/` and the test files.
-5. If 2e merged first, check that no event line holds what the guard took out. With D25 as recommended, 2e waits for this layer instead.
+5. If 2e merged first, check that no event line but `tool_execution_update` holds what the guard took out.
 6. Report in the shape of rule 8 and open the pull request.
 
 ## Done when
