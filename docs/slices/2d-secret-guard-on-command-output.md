@@ -1,6 +1,6 @@
 # Slice 2d: secret guard on command output
 
-Status: planned, detailed on 2026-12-09. Not ruled: D18 to D20 of `2-agent.md` are open. Not started. It needs 2c, and it runs in wave 3 next to 2e (R19).
+Status: planned, detailed on 2026-12-09. R33 rules D18. Not ruled: D19 and D20 of `2-agent.md` are open. Not started. It needs 2c, and it runs in wave 3 next to 2e (R19).
 
 `2-agent.md` holds the trials and the rulings of slice 2. R12 rules that this layer is built.
 
@@ -60,7 +60,7 @@ A `bash` output that pi cut is also kept whole in a temporary file, and `details
 | 3 | Edge case, a fixture variable is kept: `E2E_PASSWORD` with a value | `test.sh` line 133 | The output reaches the fake as it is. |
 | 4 | Edge case, a cut output: a command prints 5000 lines and the secret on the last one, and a second command prints the secret on the first line and then 5000 lines. Then the fake scripts a `read` of the file that `details.fullOutputPath` names. | T14, and the cut of pi | The first output is replaced, and the session file holds the value in no place, `details` included. The second output reaches the model without the secret. The `read` of the full output is refused by the guard of 2c. |
 | 5 | Edge case, a tool other than `bash` (D19): an `edit` of a file that holds an AWS key on the line above the change | T14 | The fake receives the reason. The session file holds the value in no place, `details` included. The file on the mount holds the change. |
-| 6 | Edge case, an output with a NUL byte and a secret (D18) | T15 | The reason, when D18 is ruled as recommended. |
+| 6 | Edge case, an output with a NUL byte and a secret (R33) | T15 | The reason. |
 
 What is not ported, and why:
 
@@ -92,7 +92,7 @@ So 8 of the 11 cases of `test.sh` are ported as E2E cases, and the failure of a 
 ## Done when
 
 - `node --run check` passes locally and in GitHub Actions.
-- The human ruled D18 to D20.
+- The human ruled D19 and D20.
 - The pull request is merged.
 
 ## Known limit

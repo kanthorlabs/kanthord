@@ -1,6 +1,6 @@
 # Slice 2: agent
 
-Status: planned. Layer 2a is ruled and in build (#42). The plans of 2b to 2e are detailed (#43). Open: D18 to D20 and D31. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
+Status: planned. Layer 2a is ruled and in build (#42). The plans of 2b to 2e are detailed (#43). Open: D19, D20 and D31. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
 
 ## Result
 
@@ -126,7 +126,7 @@ What T12 to T17 showed. In T12 to T16 the fake scripted the calls, and an inline
 | T16 | The usage in the events | `turn_end` holds the assistant message, and its `usage` holds `input`, `output`, `cacheRead`, `cacheWrite`, `totalTokens` and `cost` with `input`, `output`, `cacheRead`, `cacheWrite`, `total` and `totalFromProvider: false`. The cost came from the prices of the models file, as T11 of #34 found in the session file. `agent_settled` holds `aborted`. One run gave `agent_start`, `turn_start`, `message_start`, `message_update`, `message_end`, `tool_execution_start`, `tool_execution_update`, `tool_execution_end`, `turn_end`, `agent_end` and `agent_settled`. A `message_end` of the role `system` holds the whole system prompt. |
 | T17 | A credential from a variable of the environment. The models file pointed the provider `anthropic` at the fake and held no key. The values were made up. | **pi read the variable.** With `ANTHROPIC_API_KEY` set for the agent process and no `auth.json`, the fake received the key in `x-api-key`. **With both, the key of `auth.json` won.** With neither, the prompt failed before any request: `No API key found for anthropic.` **A scripted `bash` call `env` printed the key, and the model received it:** a variable is in the environment of every command, as a mounted file is readable (T5). |
 
-What follows for the plans: T12 answers the question of 2e, and R25 accepts what it shows about `tool_execution_update`. T13 and T14 change the plan of 2d: the guard catches its own error and replaces `details` too, and D19 asks whether it covers `edit`. T15 is D18. T17 is the base of R20 and R32.
+What follows for the plans: T12 answers the question of 2e, and R25 accepts what it shows about `tool_execution_update`. T13 and T14 change the plan of 2d: the guard catches its own error and replaces `details` too, and D19 asks whether it covers `edit`. T15 is the base of R33. T17 is the base of R20 and R32.
 
 Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Podman, and I did not verify its version or its container name lookup. Step 1 of 2a proves it before anything else is built.
 
@@ -166,6 +166,7 @@ Not proven yet: T3 on GitHub Actions. The runner `ubuntu-latest` should carry Po
 | R30 | 2e | Ruled by the human on 2026-12-09, on D23, as recommended. Layer 2e adds no event of its own. The event lines are the events of pi, unchanged, in the form of `pi --mode json`, with the session header first. The start is that header. The end is the exit code and the error line of 2a, which the worker reads, and the orchestrator reads the error in the execution record. The names of pi stay camelCase: they are names of pi, not of KanthorD, so plan ruling 26 does not apply to them. |
 | R31 | 2b | Ruled by the human on 2026-12-09, on D17. `agent run` refuses a mount whose target is, or contains, a system directory of the agent: the directory of the code of the agent in the image, or the state directory of pi. The error code says so: `error.container.mount.system_agent_target`. The paths are read from the image after 2a. A path that the agent also needs outside these two, for example the directory of Node, is raised then. |
 | R32 | 2b | Ruled by the human on 2026-12-09, on D29, as recommended. `agent run --env <name>` passes one variable of its environment into the container, under the same name. It can repeat, and it takes the name only: Podman reads the value from its own environment, so the value is in no command line. Nothing is passed without it. Three error codes: `error.container.env.malformed`, `error.container.env.missing` and `error.container.env.duplicate`. |
+| R33 | 2c, 2d | Ruled by the human on 2026-12-09, on D18, as recommended. The scanner scans a text with a NUL byte like any other text. `scan.sh` skips it with `grep -I`, and T15 shows that the skip lets a key reach the model. This changes R11 for this one point: the port keeps every other behaviour of `scan.sh`. |
 
 What R14 rules:
 
@@ -186,14 +187,13 @@ The open decisions of 2b to 2f, and the new decisions that the detailed plans fo
 
 | # | Layer | Decision | Recommendation | Door |
 | - | ----- | -------- | -------------- | ---- |
-| D18 | 2c, 2d | New. Whether the scanner skips a text with a NUL byte, as `scan.sh` does. R11 keeps the behaviour of `scan.sh`. T15 shows that the skip lets a key reach the model, because the `read` tool of pi sends the text of such a file. | Scan it like any text. This changes the behaviour that R11 keeps, for this one point. The cost is a rare match inside an image or an archive, which refuses its read. | Two-way: a change of the code of the agent. It changes R11, so the human rules it. |
 | D19 | 2d | New. Which results the guard of 2d scans. The outline says the output of every `bash` call. T14 shows that an `edit` puts the lines around its change in `details`, which pi writes to the session file. | Every tool result but `read`, whose guard is 2c. The guard scans the content and every text inside `details`, and on a match replaces the content with the reason and `details` with an empty object. For `bash` alone, `details` must go too: a cut output holds its kept part there (T14). | One-way: a security boundary. A secret in a published session file cannot be taken back. |
 | D20 | 2d | New. How the failure of a scan in `tool_result` is tested. pi passes the output on when the handler throws (T13), so the catch of the guard is the only thing that fails closed. No input of a program makes the scan of a text throw. | One unit test that gives the handler a scanner that throws, and its entry in `checks/e2e-first.json` with that reason. | Two-way. Level 2: a new entry in `checks/e2e-first.json`. |
 | D31 | 2f | New, from R24. Where layer 2f sits in the order of R19. | 2f needs 2a. Both streams are full in waves 2 and 3, so 2f is wave 4, after 2e in its stream. Slice 3 starts after 2f. | Two-way: an order of work. It extends R19, so the human rules it. |
 
 Ruled or gone, with no decision left:
 
-- **D15** is ruled by R23, **D16** by R20, **D25** by R25, **D28** by R21, **D30** by R24, **O1** by R26, **O2** by R28, **O3** by R29 and **D23** by R30 and **D17** by R31 and **D29** by R32.
+- **D15** is ruled by R23, **D16** by R20, **D25** by R25, **D28** by R21, **D30** by R24, **O1** by R26, **O2** by R28, **O3** by R29 and **D23** by R30 and **D17** by R31 and **D29** by R32 and **D18** by R33.
 - **D21** and **D22** became O1 and O2.
 - **D24** follows from R22: the usage is the `usage` of `turn_end`, with the tokens and the cost (T16).
 - **D26** follows from R22: the last text is the content of the last `message_end` with the role `assistant`.

@@ -1,6 +1,6 @@
 # Slice 2c: secret guard on `read`
 
-Status: planned, detailed on 2026-12-09. Not ruled: D18 of `2-agent.md` is open. Not started. It needs 2a, and it runs in wave 2 next to 2b (R19).
+Status: planned, detailed on 2026-12-09. R33 rules D18. No decision of this layer is open. Not started. It needs 2a, and it runs in wave 2 next to 2b (R19).
 
 `2-agent.md` holds the trials and the rulings of slice 2. R5 and R11 rule this layer.
 
@@ -69,7 +69,7 @@ In the order of `scan.sh`, which is the order of the lines of the reason. The la
 | A placeholder such as `${NAME}`, `$NAME` or `<password>` | Not an exemption: the patterns of kinds 4, 5, 12 and 13 do not take `$`, `<` or `{` where a value starts | lines 35, 36, 43, 44 |
 | A JSON Web Token | Not an exemption: no pattern matches one | none |
 | A file that is not there, not a regular file or not readable | Exit 0, so the read goes on | line 5 |
-| A binary file | `grep -I` skips a file with a NUL byte. See D18 and T15. | line 18 |
+| A binary file | `grep -I` skips a file with a NUL byte. The port does not keep this exemption (R33, T15). | line 18 |
 
 ### The reason
 
@@ -90,7 +90,7 @@ In the order of `scan.sh`, which is the order of the lines of the reason. The la
 - The code follows the other lints: linear branches, no comment, every parameter checked with zod.
 - `secret-scan.ts` takes a text. Reading the file is the work of `secret-guard.ts`.
 - A file that is not there: `pi.ts` throws from `stat`, so pi refuses the call with the message of the error. The port lets the call go on instead, and the `read` tool of pi fails with its own error. The model sees a failed call in both. Level 3.
-- With D18 ruled as recommended: a file with a NUL byte is scanned too. That changes the behaviour that R11 keeps, so the human rules it.
+- A text with a NUL byte is scanned like any other text (R33). This is the one point where the port leaves the behaviour that R11 keeps.
 
 ### Traps of the port
 
@@ -126,7 +126,7 @@ Rules for the test file:
 | 8 | Edge case, the guard fails closed: a directory, a FIFO, a path that is an empty text | `test.sh` line 107, `pi.ts` lines 18 and 28 | Each read is refused with `secret-guard: read blocked because the scan failed.` The FIFO does not hang the agent run. |
 | 9 | Edge case, the guard reads the file that pi reads: the file with a secret named by `@<path>`, by `~/<path>` with the home directory of the container, by a `file://` URL, with a Unicode space in its name, and by a relative path | `pi.ts` lines 22 to 26 | Each read is refused. |
 | 10 | Edge case, a file that is not there | `test.sh` line 109 | The read fails with the error of the `read` tool, not with the reason of the guard. |
-| 11 | Edge case, a file with a NUL byte and a secret (D18) | T15 | Refused, when D18 is ruled as recommended. |
+| 11 | Edge case, a file with a NUL byte and a secret (R33) | T15 | Refused. |
 
 What is not ported, and why:
 
@@ -143,7 +143,6 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 | File | Change |
 | ---- | ------ |
 | `docs/vocabulary.md` | `secret guard`: the extension of the agent that keeps a secret from the model and from the session file. `secret kind`: one of the 13 kinds that the scanner finds. `scanner`: the function that finds the secret kinds in a text. The scanner reports a `match`, never a `finding`: `finding` is a term of DbC already. |
-| `docs/slices/2-agent.md` | The ruling of D18. |
 
 `AGENTS.md`, `contracts/`, `checks/`, `package.json` and the workflows do not change. A marker comment of plan ruling 45 is allowed by the check that exists.
 
@@ -158,7 +157,6 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 ## Done when
 
 - `node --run check` passes locally and in GitHub Actions.
-- The human ruled D18.
 - The pull request is merged.
 
 ## Known cost
