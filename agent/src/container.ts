@@ -1,6 +1,5 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
 	AgentError,
@@ -9,14 +8,22 @@ import {
 	ErrorCode,
 	ExitCode,
 	imageVariable,
-	type Mount,
-	MountMode,
 	MountTarget,
 	type RunInput,
 	type StopInput,
 	stopLimitSecond,
 } from "@kanthord/contracts/src/v1/agent.ts";
+import {
+	type CheckedMount,
+	checkedMountListOf,
+	mountArgumentListOf,
+} from "./mount.ts";
 import { SessionStatus, write } from "./output.ts";
+import {
+	imageNameListOf,
+	requireVariableList,
+	variableArgumentListOf,
+} from "./variable.ts";
 
 interface PodmanResult {
 	status: number | null;
@@ -36,6 +43,10 @@ interface RunState {
 	stopping: Promise<void> | undefined;
 }
 
+interface CreateParams {
+	mountList: CheckedMount[];
+}
+
 interface SystemError {
 	code: string;
 }
@@ -48,7 +59,6 @@ const anonymousPrefix = "kanthord-agent-";
 const killedStatus = 137;
 const takenReason = "already in use";
 const missingReason = "ENOENT";
-const missingModelFileReason = "the models file does not exist";
 
 const exitCodeBySessionStatus = new Map<number | null, ExitCode>([
 	[SessionStatus.settled, ExitCode.settled],
@@ -128,44 +138,24 @@ const requireNetwork = async (network: string | undefined): Promise<void> => {
 	}
 };
 
-const resolveMount = (mount: Mount): Mount => {
-	const source = resolve(mount.source);
-	if (!existsSync(source)) {
-		throw new ContainerError(ErrorCode.mountSourceMissing, {
-			detail: { source: mount.source },
-		});
-	}
-	return { ...mount, source };
-};
-
 const modelOf = (input: RunInput): string =>
 	`${input.model.provider}/${input.model.id}`;
 
-const requireModelFile = (input: RunInput): void => {
-	if (!existsSync(resolve(input.modelFile))) {
-		throw new AgentError(ErrorCode.modelUnknown, {
-			detail: { model: modelOf(input), reason: missingModelFileReason },
-		});
+const requireVariable = async (input: RunInput): Promise<void> => {
+	if (input.variableList.length === 0) {
+		return;
 	}
+	const result = requireAnswer(
+		await podman([
+			"image",
+			"inspect",
+			"--format",
+			"{{json .Config.Env}}",
+			imageName(),
+		]),
+	);
+	requireVariableList(input.variableList, imageNameListOf(result.stdout));
 };
-
-const sessionMountListOf = (input: RunInput): Mount[] => [
-	{
-		source: input.modelFile,
-		target: MountTarget.modelFile,
-		mode: MountMode.readOnly,
-	},
-	{
-		source: input.directory,
-		target: MountTarget.directory,
-		mode: MountMode.readWrite,
-	},
-	{
-		source: input.session,
-		target: MountTarget.session,
-		mode: MountMode.readWrite,
-	},
-];
 
 const sessionArgumentListOf = (input: RunInput): string[] => [
 	"--model",
@@ -180,7 +170,11 @@ const sessionArgumentListOf = (input: RunInput): string[] => [
 	input.prompt,
 ];
 
-const createArgumentListOf = (input: RunInput, name: string): string[] => [
+const createArgumentListOf = (
+	input: RunInput,
+	name: string,
+	params: CreateParams,
+): string[] => [
 	"create",
 	"--rm",
 	"--http-proxy=false",
@@ -191,18 +185,18 @@ const createArgumentListOf = (input: RunInput, name: string): string[] => [
 	"--stop-timeout",
 	String(stopLimitSecond),
 	...(input.network === undefined ? [] : ["--network", input.network]),
-	...[...input.mountList, ...sessionMountListOf(input)]
-		.map(resolveMount)
-		.flatMap((mount) => [
-			"--volume",
-			`${mount.source}:${mount.target}:${mount.mode}`,
-		]),
+	...mountArgumentListOf(params.mountList),
+	...variableArgumentListOf(input.variableList),
 	imageName(),
 	...sessionArgumentListOf(input),
 ];
 
-const create = async (input: RunInput, name: string): Promise<void> => {
-	const result = await podman(createArgumentListOf(input, name));
+const create = async (
+	input: RunInput,
+	name: string,
+	params: CreateParams,
+): Promise<void> => {
+	const result = await podman(createArgumentListOf(input, name, params));
 	if (result.status === 0) {
 		return;
 	}
@@ -296,11 +290,12 @@ export const runAgent = async (input: RunInput): Promise<number> => {
 	process.on("SIGTERM", requestStop);
 	process.on("SIGINT", requestStop);
 	process.on("SIGHUP", requestStop);
+	const mountList = checkedMountListOf(input);
 	await requireImage(imageName());
+	await requireVariable(input);
 	await requireNetwork(input.network);
-	requireModelFile(input);
 	const name = input.name ?? `${anonymousPrefix}${randomUUID()}`;
-	await create(input, name);
+	await create(input, name, { mountList });
 	runState.name = name;
 	if (runState.isStopRequested) {
 		await stopContainer(name);
