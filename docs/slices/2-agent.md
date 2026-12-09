@@ -191,7 +191,7 @@ The open decisions of 2b to 2f, and the new decisions that the detailed plans fo
 
 | # | Layer | Decision | Recommendation | Door |
 | - | ----- | -------- | -------------- | ---- |
-| D20 | 2d | New. How the failure of a scan in `tool_result` is tested. pi passes the output on when the handler throws (T13), so the catch of the guard is the only thing that fails closed. No input of a program makes the scan of a text throw. | One unit test that gives the handler a scanner that throws, and its entry in `checks/e2e-first.json` with that reason. | Two-way. Level 2: a new entry in `checks/e2e-first.json`. |
+| D20 | 2d | New. How the failure paths of the guard of 2d are tested. pi passes the output on when a `tool_result` handler throws (T13), so the catch of the guard is the only thing that fails closed. R34 adds two more: a redaction that throws, and a match that is left after the redaction. No input of a program reaches any of the three: pi cuts an output to 50 KB, and the redaction replaces exactly what the scanner matched. | One unit test file for the handler, with three cases: a scanner that throws, a redaction that throws, and a redaction that leaves a match. Each one expects the reason in the content and no `details`. One entry in `checks/e2e-first.json` with that reason. | Two-way. Level 2: a new entry in `checks/e2e-first.json`. |
 | D31 | 2f | New, from R24. Where layer 2f sits in the order of R19. | 2f needs 2a. Both streams are full in waves 2 and 3, so 2f is wave 4, after 2e in its stream. Slice 3 starts after 2f. | Two-way: an order of work. It extends R19, so the human rules it. |
 
 Ruled or gone, with no decision left:

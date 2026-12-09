@@ -89,7 +89,7 @@ So 8 of the 11 cases of `test.sh` are ported as E2E cases, and the failure of a 
 
 | File | Change |
 | ---- | ------ |
-| `checks/e2e-first.json` | With D20: one entry, the unit test of the failure of a scan, kind `unit`, with the reason that no input of a program makes the scan of a text throw. |
+| `checks/e2e-first.json` | With D20: one entry, the unit test of the three failure paths of the guard (a scan that throws, a redaction that throws, a match left after the redaction), kind `unit`, with the reason that no input of a program makes the scan of a text throw. |
 | `docs/slices/2-agent.md` | The ruling of D20. |
 | `docs/vocabulary.md` | Nothing new: 2c adds the terms. |
 
