@@ -15,6 +15,7 @@ COPY agent/package.json agent/
 COPY contracts/package.json contracts/
 RUN corepack enable \
 	&& pnpm install --frozen-lockfile --prod --ignore-scripts --filter "@kanthord/agent..." \
+	&& pnpm rebuild --recursive --filter "@kanthord/agent..." protobufjs \
 	&& rm -rf /root/.local/share/pnpm /root/.cache
 
 COPY contracts/src contracts/src
