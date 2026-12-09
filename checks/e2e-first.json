@@ -1,5 +1,10 @@
 [
 	{
+		"path": "agent/src/extension/secret-guard.test.ts",
+		"kind": "unit",
+		"reason": "No input of a program reaches the limit of a scan or its abort at a fair cost: with the limit of 10 seconds a file must be about 90 MiB, and that size depends on the machine (R46 of slice 2)."
+	},
+	{
 		"path": "contracts/src/v1/convention.test.ts",
 		"kind": "unit",
 		"reason": "The convention check reads a zod schema in the code. No program takes a schema as its input."
