@@ -23,6 +23,7 @@ import {
 	sessionFileListOf,
 	startAgent,
 	typeListOf,
+	waitFor,
 	waitForEvent,
 	withSandbox,
 } from "./support/agent.ts";
@@ -273,16 +274,33 @@ describe("agent message", { concurrency: agentRunLimit }, () => {
 		);
 	});
 
-	test("edge case: a failed turn of a message ends the agent run while the input is open", async () => {
-		await withSandbox([{ text: "first" }, { status: 400 }], async (sandbox) => {
-			const agentRun = startMessageRun(sandbox);
-			await waitForEvent(agentRun, "agent_settled");
-			await sendInput(agentRun, messageLineOf(firstText));
-			const run = await agentRun.result;
-			assert.equal(run.status, 1, run.stderr);
-			assert.match(errorLineOf(run), /^error\.agent\.prompt\.failed/);
-			assert.equal(requestListOf(sandbox).length, 2);
-			await assertNoContainer(sandbox);
-		});
+	test("edge case: a failed turn ends the agent run while the input is open, for the turn of a message and for a turn with a message in the queue", async () => {
+		await withSandbox(
+			[
+				{ text: "first" },
+				{ status: 400 },
+				{ status: 400, delayMillisecond: holdMillisecond },
+				{ text: "after the failure" },
+			],
+			async (sandbox) => {
+				const agentRun = startMessageRun(sandbox);
+				await waitForEvent(agentRun, "agent_settled");
+				await sendInput(agentRun, messageLineOf(firstText));
+				const run = await agentRun.result;
+				assert.equal(run.status, 1, run.stderr);
+				assert.match(errorLineOf(run), /^error\.agent\.prompt\.failed/);
+				assert.equal(requestListOf(sandbox).length, 2);
+				const queued = startMessageRun(sandbox);
+				await waitFor(() => requestListOf(sandbox).length === 3);
+				await sendInput(queued, messageLineOf(secondText));
+				await waitForEvent(queued, "queue_update");
+				closeInput(queued);
+				const queuedRun = await queued.result;
+				assert.equal(queuedRun.status, 1, queuedRun.stderr);
+				assert.match(errorLineOf(queuedRun), /^error\.agent\.prompt\.failed/);
+				assert.equal(requestListOf(sandbox).length, 3);
+				await assertNoContainer(sandbox);
+			},
+		);
 	});
 });

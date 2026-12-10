@@ -56,6 +56,7 @@ export interface ToolListStep {
 
 export interface ErrorStep {
 	status: number;
+	delayMillisecond?: number;
 }
 
 export type Step = TextStep | ToolStep | ToolListStep | ErrorStep;

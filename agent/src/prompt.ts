@@ -49,12 +49,16 @@ type MessageUpdate = Extract<AgentSessionEvent, MessageUpdateKind>;
 
 type AssistantEvent = MessageUpdate["assistantMessageEvent"];
 
+type SessionMessage = AgentSession["messages"][number];
+
 const containerFile = "/run/.containerenv";
 const offlineVariable = "PI_OFFLINE";
 const toolList = ["read", "bash", "edit", "write", "codemode"];
 const settledReason = "stop";
 const abortedReason = "aborted";
+const errorReason = "error";
 const settledEvent = "agent_settled";
+const messageEndEvent = "message_end";
 const messageOption = {
 	streamingBehavior: "steer",
 	expandPromptTemplates: false,
@@ -191,8 +195,9 @@ const openSession = async (input: SessionInput): Promise<AgentSession> => {
 	return session;
 };
 
-const failureOf = (session: AgentSession): AgentError | undefined => {
-	const last = session.messages.at(-1);
+const failureOf = (
+	last: SessionMessage | undefined,
+): AgentError | undefined => {
 	const reason =
 		last !== undefined && "stopReason" in last ? last.stopReason : undefined;
 	if (reason === abortedReason) {
@@ -213,7 +218,7 @@ const failureOf = (session: AgentSession): AgentError | undefined => {
 };
 
 const requireSettled = (session: AgentSession): void => {
-	const failure = failureOf(session);
+	const failure = failureOf(session.messages.at(-1));
 	if (failure !== undefined) {
 		throw failure;
 	}
@@ -231,12 +236,28 @@ const settle = async (session: AgentSession, prompt: string): Promise<void> => {
 	requireSettled(session);
 };
 
+const failedMessageOf = (
+	event: AgentSessionEvent,
+): SessionMessage | undefined =>
+	event.type === messageEndEvent &&
+	"stopReason" in event.message &&
+	event.message.stopReason === errorReason
+		? event.message
+		: undefined;
+
+const failureOfEvent = (event: AgentSessionEvent): AgentError | undefined => {
+	const failedMessage = failedMessageOf(event);
+	if (failedMessage !== undefined) {
+		return failureOf(failedMessage);
+	}
+	if (event.type === settledEvent) {
+		return failureOf(promptState.session?.messages.at(-1));
+	}
+	return undefined;
+};
+
 const endOnFailure = (event: AgentSessionEvent): void => {
-	const session = promptState.session;
-	const failure =
-		event.type === settledEvent && session !== undefined
-			? failureOf(session)
-			: undefined;
+	const failure = failureOfEvent(event);
 	if (failure !== undefined) {
 		promptState.ending.reject(failure);
 	}
