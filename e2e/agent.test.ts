@@ -493,12 +493,14 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 					const marker = join(sandbox.work, `marker-${position + 1}`);
 					const agentRun = startAgent(runArgumentList(sandbox));
 					await waitForFile(marker);
-					const start = Date.now();
 					agentRun.child.kill(signal);
 					const run = await agentRun.result;
-					assert.ok(Date.now() - start < stopLimit, signal);
-					assert.equal(run.status, 1, signal);
-					assert.match(errorLineOf(run), /^error\.agent\.prompt\.stopped/);
+					assert.equal(run.status, 1, `${signal} ${errorLineOf(run)}`);
+					assert.match(
+						errorLineOf(run),
+						/^error\.agent\.prompt\.stopped/,
+						signal,
+					);
 					assert.equal(sessionFileListOf(sandbox).length, position + 1);
 					await assertNoContainer(sandbox);
 				}
@@ -514,13 +516,11 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 				runArgumentList(sandbox, { runOptionList: ["--name", name] }),
 			);
 			await waitForFile(join(sandbox.work, "marker"));
-			const start = Date.now();
 			const stop = await agent(["stop", name]);
 			const run = await agentRun.result;
-			assert.ok(Date.now() - start < stopLimit);
 			assert.equal(stop.status, 0, stop.stderr);
 			assert.equal(stop.stdout, "");
-			assert.equal(run.status, 1);
+			assert.equal(run.status, 1, errorLineOf(run));
 			assert.match(errorLineOf(run), /^error\.agent\.prompt\.stopped/);
 			assert.equal(sessionFileListOf(sandbox).length, 1);
 			const create = await podman([

@@ -1,6 +1,6 @@
 # Slice 2d: secret guard on command output
 
-Status: planned, detailed on 2026-12-09. R33 to R37 rule it. The review of this plan added R39 to R42, R44 to R47 and R50. No decision of this layer is open. Not started. It needs 2c, and it runs in wave 3 next to 2e (R19).
+Status: planned, detailed on 2026-12-09. R33 to R37 rule it. The review of this plan added R39 to R42, R44 to R47 and R50, and the DbC check of 2c added R76 and R77. No decision of this layer is open. Built, in issue #53. It needs 2c, and it runs in wave 3 next to 2e (R19).
 
 `2-agent.md` holds the trials and the rulings of slice 2. R12 rules that this layer is built.
 
@@ -44,8 +44,8 @@ Out of scope:
 1. It runs on every tool result, `read` included (R34). The guard of 2c still refuses a read before it runs. The guard of 2d checks the text that the read returned, because a file can change between the two (T18, T24).
 2. It gives the scanner of 2c each text of the result: each text part of the content, each string inside `details`, and each string inside `structuredContent` (R39), at any depth. Each one is scanned as a text of its own, so that a line stays a line. The exemptions of a variable and of a value hold, as for a file. The exemptions of a path hold only for `read`, on the real path of its input (R35), so that a fixture that 2c lets through is not taken out here. Any other output has no path.
 3. When the scanner finds a secret in one of these texts, the guard redacts that text (R42): each value that the scanner reports becomes `redacted.secret.<kind>`, and the rest of the text stays (R36, R41). Every other field stays as pi wrote it, and `isError` stays. The model reads the output with a mark in the place of each secret. A redacted `patch` is for reading, not for applying.
-4. After the redaction, the guard scans each text again. When a match is left, or when the redaction throws, the content becomes one text, `error.secret.scan.failed` with its detail, and `details` and `structuredContent` are removed. So a session file never holds a match of the scanner, and a fault of the redaction fails closed.
-5. The scan and the redaction run in the worker thread of 2c, with its limit of 10 seconds (R46). At the limit, and when the session is aborted, the result gets `error.secret.scan.failed` as in step 4.
+4. After the redaction, the guard scans each text again. When a match is left, or when the redaction throws, the content becomes one text, `error.secret.scan.failed` with its detail, `details` becomes the same code and detail, `{"code":"error.secret.scan.failed","detail":{"tool":<name>}}` (R79), `isError` becomes `true` (R80), and `structuredContent` is removed. So a session file never holds a match of the scanner, and a fault of the redaction fails closed.
+5. The scan and the redaction run in the worker thread of 2c, with its limit of 10 seconds of CPU time (R46, R81). At the limit, and when the session is aborted, the result gets `error.secret.scan.failed` as in step 4.
 6. The guard returns each of the three parts that it changed. pi drops `structuredContent` when a handler returns a new content without it (T20).
 7. When the scanner finds nothing, the guard returns nothing, and pi keeps the result.
 
@@ -111,13 +111,13 @@ What is not ported, and why:
 
 So 7 of the 11 cases of `test.sh` are ported as E2E cases, 3 are not ported, and the failure of a scan is a unit test (R37).
 
-The unit test file is the one that 2c creates for the limit of a scan (R46). This layer adds the three paths of R37: a scanner that throws, a redaction that throws, and a match left after the redaction. Each one expects `error.secret.scan.failed` in the content, and no `details` and no `structuredContent` (R42).
+The unit test file is the one that 2c creates for the limit of a scan (R46). This layer adds the three paths of R37: a scanner that throws, a redaction that throws, and a match left after the redaction. It also adds a scan that answers for fewer texts than it got, before and after the redaction, because the guard read a missing answer as a clean text, and the order of the calls that wait for the worker: a call that waits gets its whole limit, a call that waits past its limit without CPU returns and a call that computes past it fails, through a stub worker in `agent/src/extension/scan-worker-stub.ts` that the pool takes in place of the scanner, and a call that stops at its limit or on an abort fails alone. Each one expects `error.secret.scan.failed` in the content, the same code and detail in `details` (R79), `isError: true` (R80), and no `structuredContent`.
 
 ## Changes to level 1 and level 2 files
 
 | File | Change |
 | ---- | ------ |
-| `checks/e2e-first.json` | The entry of `agent/src/extension/secret-guard.test.ts` is the one of 2c (R46). Its reason grows by the three failure paths of this guard (R37): no input of a program reaches them. |
+| `checks/e2e-first.json` | The entry of `agent/src/extension/secret-guard.test.ts` is the one of 2c (R46). Its reason grows by the failure paths of this guard (R37): no input of a program reaches them. |
 | `contracts/src/v1/secret.ts` | The place of the value of a match, the end of a private key, and `redactSecret` (R45). No error code (R42). Its own commit. |
 | `docs/vocabulary.md` | Nothing new: 2c adds the terms. |
 
@@ -149,3 +149,35 @@ The unit test file is the one that 2c creates for the limit of a scan (R46). Thi
 - **What 2c does not find, this layer does not redact.** The limits of the plan of 2c hold here too: a value of letters only behind `NAME: `, a quoted value with a space, a single-quoted string with a backslash, a text in UTF-16.
 - **An output that needs more than 10 seconds** to scan is replaced by `error.secret.scan.failed` (R46). The longest output that pi hands over is 1 MiB, and the slowest text of that size took 0.8 seconds in T27.
 - **The case of two calls in one answer depends on the order of pi** (R44). When a later pi runs a `write` after a `read` of the same answer, case 7 still passes and tests nothing.
+
+## The DbC check of 2c
+
+Step 2 ran the `dbc` skill on the contract of 2c (`contracts/src/v1/secret.ts` and `2c-secret-guard-on-read.md`), on `main` at `1839d7c`, on 2026-12-09. Probes: 55. Held: 51. Broken: 4. Invalid: 0. Clauses: 15. The probes and the findings are under `.dev/dbc/slice-2c/` and `.dev/findings/`. No value is written in them.
+
+| # | Finding | Severity | Door of the fix | Ruling |
+| - | ------- | -------- | --------------- | ------ |
+| F35 | A text that starts with a byte order mark hides a secret of kind 13 on its first line, in both forms. A `.env` file saved as "UTF-8 with BOM" is read with its secret. U+FEFF is neither the start of a line nor a separator of R43. | breach | one-way: the detection finds more | R76 |
+| F36 | One line of 1 MiB of `-----BEGIN ` and `PRIVATE KEY ` again and again, with no closing dashes, takes more than 12 seconds. The label of R40 backtracks with the square of the length. No value leaks: 2c refuses the read, and 2d would give `error.secret.scan.failed`. | breach | two-way: the same matches, in linear time | R77 |
+
+Both fixes are in `contracts/src/v1/secret.ts`, which this layer changes anyway (R45), so they are in the contract commit of this layer, each with a case: F35 in case 2 and F36 in case 4 of `e2e/agent-secret-guard-output.test.ts`.
+
+What held: a value that is not a text is refused, each match with its kind and its line, the order of the kinds, the line counts line feeds only, a NUL byte and an escaped NUL byte end a line for the patterns, a URL of 9 characters between NUL bytes, the label of kind 6 against a certificate and a public key, the depth of 6 of the view, a `\u` escape, the mask of the first fixture variable only, the exact local hosts, the strict `SecretMatch`, the error codes, and the sign and the end of the second form of kind 13.
+
+## What the build found
+
+Each point below changed a test or the code, not a ruling.
+
+- **The session file holds no `structuredContent`.** pi 1.8.0 writes the content and `details` of a tool result, and never `structuredContent`. Only a `codemode` script reads it, as the return value of `tools.bash`. So case 4 checks `structuredContent.output` through a script that returns whether the output holds the mark and whether it holds the value.
+- **pi drops a byte order mark at the start of an output.** Case 2 prints a line first, so that the mark of F35 stands in the middle of the output, where pi keeps it.
+- **`details` cannot be removed, so it holds the code** (R79). pi keeps the old `details` when a handler returns none or `null` (`afterResult.details ?? result.details` in `pi-agent-core`). On `error.secret.scan.failed` the guard returns `details` as `ScanFailedDetail` of the contract: the code and the name of the tool. The content alone is no signal for a worker, because a command can print the same text. pi drops `structuredContent` by itself, because the guard returns a new content without it.
+- **Case 7 needs the file before the answer.** With no file, the `read` ran before the `write` and failed with `ENOENT` in 3 of 3 runs, and the case passed without the guard. As in T18 and T24, the test writes `leak.txt` with a clean text first. Then, without the guard, the `read` returned the key in 3 of 3 runs.
+- **The line of the edit in case 8 is `x = 1`.** In the diff of a case with one marker, `x=1` follows the form of the marker line and is all base64 characters, so the walk of R40 takes it as a body line. A line with spaces is never a body line.
+- **A value is never cut short.** The pattern of kind 13 takes `,` and `;` into its value, so `STRIPE_SECRET=<value>; echo ok` becomes `STRIPE_SECRET=redacted.secret.env_file_secret echo ok`. The redaction extends a value to its end, as the trial code of T22 did, and never shortens what the pattern found, so no part of a value stays. R78 rules it.
+- **A marker line with 24 base64 characters in a row** after a `BEGIN` marker, or before an `END` marker, is taken to the edge of its line, as the trial code of T21 did. It covers a key on one line.
+- **One limit for each call to the worker, on the CPU time it spends** (R81). The guard gives the worker thread all the texts of a result at once: one call to scan, one to redact, and one to scan again. Each call has the limit of 10 seconds of R46, counted as the CPU time of the worker thread from the moment it takes the call, with `worker.cpuUsage()`. A clock counted from the start of the result failed a result that waited behind other results: in the container, 32 results of a slow output of 1 MiB in one answer lost 3 or 4 of them, each of which took 0.4 seconds alone. A clock counted from the moment the worker took the call still failed under load: the read of a line with 1,000,000 AWS keys took 1.5 seconds alone and passed 10 seconds next to busy loops. The guard of 2c keeps a limit of 10 seconds on the clock for reading the file, which is input and output and not a scan.
+- **One worker thread for an agent process, and a queue in front of it.** A new worker thread for each call took about 115 ms of CPU in the container, and the guard now runs on every tool result: case 8 alone started about 235. The guard keeps one worker thread and sends it one call at a time, in the order of the calls. pi runs the calls of one answer at the same time, and a `codemode` script can too, so their results wait in that queue. A call over its limit, or a call whose session is aborted while it runs, ends the thread and fails alone: the next call starts a new thread. A call that is aborted while it waits leaves the queue. Before the queue, one call over its limit ended the thread and failed every call sent to it: 48 results in one answer lost all 48 at the limit, and 8 results sent behind a call over its limit lost all 8. The suite took 7 seconds in the place of 22.
+- **The guard keeps only whether a text holds a match.** The matches of a result stayed in memory until its redaction, and with the queue all the results of an answer are scanned before the first one is redacted. In the container of 1 GiB, 32 results of 1 MiB with many matches peaked at 665 MiB, and at 415 MiB once the guard kept one flag for each text.
+- **At most 8 agent sandboxes at a time.** With a fourth agent suite, the gate ran out of the 4 GiB of the Podman VM: the kernel killed containers, and the tests failed with `error.container.command.killed`. `withSandbox` of `e2e/support/agent.ts` now takes one of 8 slot directories under the temporary directory, across all test processes, and frees it at the end. A slot whose process is dead is taken back. With it the gate passed in 61 seconds, as on `main`. A test waits at most 5 minutes for a slot, and then fails with the processes that hold the slots, in the place of waiting forever. Measured with one gate: 51 sandboxes, the longest wait 34 seconds, the longest hold 24 seconds. With two gates at once: 102 sandboxes, the longest wait 89 seconds.
+- **Step 7, after 2e merged in pull request #54.** In case 1, with the guard, only `tool_execution_update` lines of the standard output of `agent run` hold a line of the key. Cases 1 and 2 assert that no other event line holds a value.
+- **A short answer of the scanner is a failed scan.** The guard read a missing list of matches as a clean text, so a scanner that answered for fewer texts than it got let the output through. The guard now refuses an answer whose length differs from its question, before and after the redaction.
+- **No quadratic walk.** The DbC shapes of 1 MiB, and 15 more shapes for the walk of a key and for the place of a value in the view, each redact in under 2 seconds.
