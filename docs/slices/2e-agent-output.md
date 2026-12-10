@@ -231,8 +231,8 @@ The task asks for a public path. `AGENTS.md` says that every path needs a token.
 
 | Error code | When |
 | ---------- | ---- |
-| `error.output.file.missing` | No file at the path, or the path cannot be opened. The detail holds the reason of the system. |
-| `error.output.file.malformed_pathname` | The pathname is empty, absolute, holds a part that is empty, `.` or `..`, or a NUL character (R92). The check throws it before any open and gives no verdict, and `validate-output` prints nothing on the standard output. |
+| `error.output.file.missing` | No file at the path, or the path cannot be opened. The detail holds the reason of the system. `<directory>` that is a file, or a part of the pathname that is not a directory, gives the reason `ENOTDIR` (R91). |
+| `error.output.file.malformed_pathname` | The pathname is empty, absolute, holds a part that is empty, `.` or `..`, or a NUL character (R92). The check throws it before any open and gives no verdict, and `validate-output` prints nothing on the standard output. `validate-output` refuses an empty argument first: it prints the usage and exits with 2. |
 | `error.output.file.symbolic_link` | A part of the pathname is a symbolic link (R75, R91). |
 | `error.output.file.not_a_file` | The path is not a regular file, for example a directory (R75). |
 | `error.output.file.too_large` | The file is over 1 MiB (R75). |

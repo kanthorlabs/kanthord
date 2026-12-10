@@ -173,5 +173,6 @@ The cases of 2e in `e2e/agent-output.test.ts` change their call only, from `vali
 
 - The function trusts `directory`. A worker that names a directory the agent can change, for example a directory below `/work`, brings F37 back. Slice 3 tests the rule with an E2E test (R88).
 - The open needs `/proc` on Linux, and runs only on macOS and Linux (R91).
+- A directory part needs the read permission on Linux, and the search permission only on macOS. Measured on the built branch: a part with the mode `0111` gives `error.output.file.missing` with the reason `EACCES` on Linux, and is read on macOS. Only the agent can change a mode below `directory`, and it gets a refusal, never a file of the host.
 - The branch of macOS runs only in the gate of the Mac: GitHub Actions runs Linux.
 - A process of the agent that outlives its command can still change the file after the check. With R89 the worker uses the output that it checked, so a later change does not reach the pull request. It does reach the next check, after a message.
