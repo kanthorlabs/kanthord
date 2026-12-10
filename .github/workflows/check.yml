@@ -15,7 +15,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
@@ -26,13 +25,4 @@ jobs:
         run: node checks/branch-name.ts --name "$BRANCH"
         env:
           BRANCH: ${{ github.head_ref }}
-      - if: github.event_name == 'pull_request'
-        run: node checks/commit-message.ts --range "origin/$BASE..HEAD"
-        env:
-          BASE: ${{ github.base_ref }}
-      - if: github.event_name == 'pull_request'
-        run: node checks/commit-gate.ts --range "origin/$BASE..HEAD"
-        env:
-          BASE: ${{ github.base_ref }}
-      - if: github.event_name == 'push'
-        run: node --run check
+      - run: node --run check

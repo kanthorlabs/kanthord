@@ -1,0 +1,30 @@
+name: pull request title
+
+on:
+  pull_request:
+    types:
+      - opened
+      - edited
+      - reopened
+      - synchronize
+
+permissions:
+  contents: read
+
+jobs:
+  title:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          printf '%s\n' "$TITLE" > "$RUNNER_TEMP/title"
+          node checks/commit-message.ts --file "$RUNNER_TEMP/title"
+        env:
+          TITLE: ${{ github.event.pull_request.title }}

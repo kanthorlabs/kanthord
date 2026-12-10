@@ -9,24 +9,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseArgs } from "node:util";
-import { z } from "zod";
 
 interface Snapshot {
 	name: string;
 	tree: string;
 }
-
-const Source = z.union([
-	z.strictObject({ staged: z.literal(true) }),
-	z.strictObject({ range: z.string().min(1) }),
-]);
-
-const source = Source.parse(
-	parseArgs({
-		options: { staged: { type: "boolean" }, range: { type: "string" } },
-	}).values,
-);
 
 const gitTextOf = (argumentList: string[]): string =>
 	execFileSync("git", argumentList, { encoding: "utf8" }).trim();
@@ -37,41 +24,10 @@ const gateEnvironment = Object.fromEntries(
 	Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
 );
 
-const gitLineListOf = (argumentList: string[]): string[] =>
-	gitTextOf(argumentList)
-		.split("\n")
-		.filter((line) => line !== "");
-
-const tipListOf = (range: string): string[] =>
-	gitLineListOf(["rev-parse", range])
-		.filter((revision) => !revision.startsWith("^"))
-		.map((revision) => gitTextOf(["rev-parse", "--short", revision]));
-
-const commitListOf = (range: string): string[] => [
-	...gitLineListOf([
-		"rev-list",
-		"--reverse",
-		"--no-merges",
-		"--abbrev-commit",
-		range,
-	]),
-	...tipListOf(range),
-];
-
-const snapshotOf = (commit: string): Snapshot => ({
-	name: `commit ${commit}`,
-	tree: gitTextOf(["rev-parse", `${commit}^{tree}`]),
-});
-
-const snapshotList: Snapshot[] =
-	"staged" in source
-		? [{ name: "the staged files", tree: gitTextOf(["write-tree"]) }]
-		: commitListOf(source.range)
-				.map(snapshotOf)
-				.filter(
-					(snapshot, index, list) =>
-						list.findIndex((other) => other.tree === snapshot.tree) === index,
-				);
+const staged: Snapshot = {
+	name: "the staged files",
+	tree: gitTextOf(["write-tree"]),
+};
 
 const exportTree = (tree: string, base: string): string => {
 	const directory = join(base, "tree");
@@ -117,11 +73,9 @@ const isGreen = (snapshot: Snapshot): boolean => {
 	}
 };
 
-const failed = snapshotList.find((snapshot) => !isGreen(snapshot));
-
-if (failed !== undefined) {
+if (!isGreen(staged)) {
 	console.error(
-		`The gate fails on ${failed.name}. Every commit passes the gate: commit a test together with the code that makes it pass.`,
+		`The gate fails on ${staged.name}. Every commit passes the gate: commit a test together with the code that makes it pass.`,
 	);
 	process.exitCode = 1;
 }
