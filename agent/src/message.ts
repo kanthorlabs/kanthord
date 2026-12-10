@@ -1,0 +1,92 @@
+import type { Readable } from "node:stream";
+import {
+	AgentError,
+	ErrorCode,
+	MessageLine,
+	messageLineByteLimit,
+} from "@kanthord/contracts/src/v1/agent.ts";
+
+type Send = (text: string) => void;
+
+interface LineReader {
+	partList: Buffer[];
+	size: number;
+	line: number;
+	send: Send;
+}
+
+const lineFeed = 0x0a;
+const decoder = new TextDecoder("utf-8", { fatal: true });
+
+const malformed = (reader: LineReader, cause?: unknown): AgentError =>
+	new AgentError(ErrorCode.messageMalformed, {
+		cause,
+		detail: { line: reader.line },
+	});
+
+const decodedOf = (reader: LineReader, content: Buffer): string => {
+	try {
+		return decoder.decode(content);
+	} catch (cause) {
+		throw malformed(reader, cause);
+	}
+};
+
+const parsedOf = (reader: LineReader, text: string): unknown => {
+	try {
+		return JSON.parse(text);
+	} catch (cause) {
+		throw malformed(reader, cause);
+	}
+};
+
+const takeLine = (reader: LineReader): void => {
+	const content = Buffer.concat(reader.partList);
+	reader.partList = [];
+	reader.size = 0;
+	reader.line += 1;
+	const text = decodedOf(reader, content);
+	if (text.trim() === "") {
+		return;
+	}
+	const result = MessageLine.safeParse(parsedOf(reader, text));
+	if (!result.success) {
+		throw malformed(reader, result.error);
+	}
+	reader.send(result.data.text);
+};
+
+const addPart = (reader: LineReader, part: Buffer): void => {
+	reader.partList.push(part);
+	reader.size += part.length;
+	if (reader.size > messageLineByteLimit) {
+		throw new AgentError(ErrorCode.messageTooLarge, {
+			detail: { line: reader.line + 1, limit: messageLineByteLimit },
+		});
+	}
+};
+
+const takeChunk = (reader: LineReader, chunk: Buffer): void => {
+	let rest = chunk;
+	let end = rest.indexOf(lineFeed);
+	while (end !== -1) {
+		addPart(reader, rest.subarray(0, end));
+		takeLine(reader);
+		rest = rest.subarray(end + 1);
+		end = rest.indexOf(lineFeed);
+	}
+	addPart(reader, rest);
+};
+
+export const readMessage = async (
+	stream: Readable,
+	send: Send,
+): Promise<void> => {
+	const reader: LineReader = { partList: [], size: 0, line: 0, send };
+	for await (const chunk of stream) {
+		takeChunk(reader, Buffer.from(chunk));
+	}
+	if (reader.size > 0) {
+		takeLine(reader);
+	}
+};

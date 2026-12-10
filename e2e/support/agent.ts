@@ -20,9 +20,14 @@ export interface Run {
 	stderr: string;
 }
 
+export interface AgentOutput {
+	stdout: string;
+}
+
 export interface AgentProcess {
 	child: ChildProcess;
 	result: Promise<Run>;
+	output: AgentOutput;
 }
 
 export interface AgentParams {
@@ -142,20 +147,23 @@ const start = (
 	const child = spawn(process.execPath, [file, ...argumentList], {
 		env: { ...process.env, [imageVariable]: testImage, ...params.env },
 	});
-	let stdout = "";
+	const output: AgentOutput = { stdout: "" };
 	let stderr = "";
 	child.stdout.setEncoding("utf8");
 	child.stderr.setEncoding("utf8");
+	child.stdin.on("error", () => undefined);
 	child.stdout.on("data", (chunk: string) => {
-		stdout += chunk;
+		output.stdout += chunk;
 	});
 	child.stderr.on("data", (chunk: string) => {
 		stderr += chunk;
 	});
 	const result = new Promise<Run>((settle) => {
-		child.on("close", (status) => settle({ status, stdout, stderr }));
+		child.on("close", (status) =>
+			settle({ status, stdout: output.stdout, stderr }),
+		);
 	});
-	return { child, result };
+	return { child, result, output };
 };
 
 export const startAgent = (
@@ -528,6 +536,70 @@ export const eventListOf = (stdout: string): Event[] => {
 
 export const typeListOf = (eventList: Event[], type: string): Event[] =>
 	eventList.filter((event) => event.type === type);
+
+const completeEventListOf = (stdout: string): Event[] =>
+	stdout
+		.slice(0, stdout.lastIndexOf("\n") + 1)
+		.split("\n")
+		.filter((line) => line !== "")
+		.map((line) => Event.parse(JSON.parse(line)));
+
+export interface EventParams {
+	count?: number;
+}
+
+export const waitForEvent = (
+	agentProcess: AgentProcess,
+	type: string,
+	params: EventParams = {},
+): Promise<void> =>
+	waitFor(
+		() =>
+			typeListOf(completeEventListOf(agentProcess.output.stdout), type)
+				.length >= (params.count ?? 1),
+	);
+
+export const messageLineOf = (text: string): string =>
+	`${JSON.stringify({ text })}\n`;
+
+export const sendInput = (
+	agentProcess: AgentProcess,
+	input: string | Buffer,
+): Promise<void> =>
+	new Promise((settle) => {
+		agentProcess.child.stdin?.write(input, () => settle());
+	});
+
+export const closeInput = (agentProcess: AgentProcess): void => {
+	agentProcess.child.stdin?.end();
+};
+
+export interface RequestPart {
+	role: string;
+	type: string;
+	text: string;
+	toolUseId: string;
+}
+
+const partListOfMessage = (message: Message): RequestPart[] =>
+	typeof message.content === "string"
+		? [
+				{
+					role: message.role,
+					type: "text",
+					text: message.content,
+					toolUseId: "",
+				},
+			]
+		: message.content.map((block) => ({
+				role: message.role,
+				type: block.type,
+				text: block.text ?? "",
+				toolUseId: block.tool_use_id ?? "",
+			}));
+
+export const partListOf = (request: Request | undefined): RequestPart[] =>
+	(request?.messageList ?? []).flatMap(partListOfMessage);
 
 export const lastTextOf = (eventList: Event[]): string => {
 	const last = typeListOf(eventList, "message_end")

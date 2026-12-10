@@ -12,7 +12,7 @@ export const SessionStatus = {
 export const usage = [
 	"Usage:",
 	"  agent image",
-	"  agent run [--name <name>] [--mount <source>:<target>[:ro|:rw]]... [--env <name>]... [--network <name>] --model <provider>/<model> --models <file> --directory <directory> --session <directory> [--] <prompt>",
+	"  agent run [--name <name>] [--mount <source>:<target>[:ro|:rw]]... [--env <name>]... [--network <name>] [--message] --model <provider>/<model> --models <file> --directory <directory> --session <directory> [--] <prompt>",
 	"  agent stop <name>",
 ].join("\n");
 
