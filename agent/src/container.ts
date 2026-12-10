@@ -1,4 +1,4 @@
-import { execFile, spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { join, resolve } from "node:path";
 import {
@@ -61,6 +61,8 @@ const stderrLimit = 1024 * 1024;
 const memoryLimit = "1g";
 const takenReason = "already in use";
 const missingReason = "ENOENT";
+const messageFlag = "--message";
+const interactiveFlag = "--interactive";
 
 const exitCodeBySessionStatus = new Map<number | null, ExitCode>([
 	[SessionStatus.settled, ExitCode.settled],
@@ -174,6 +176,7 @@ const sessionArgumentListOf = (input: RunInput): string[] => [
 	MountTarget.directory,
 	"--session",
 	MountTarget.session,
+	...(input.message ? [messageFlag] : []),
 	"--",
 	input.prompt,
 ];
@@ -196,6 +199,7 @@ const createArgumentListOf = (
 	memoryLimit,
 	"--memory-swap",
 	memoryLimit,
+	...(input.message ? [interactiveFlag] : []),
 	...(input.network === undefined ? [] : ["--network", input.network]),
 	...mountArgumentListOf(params.mountList),
 	...variableArgumentListOf(input.variableList),
@@ -225,22 +229,37 @@ const stopContainer = async (name: string): Promise<void> => {
 	await podman(["rm", "--force", "--ignore", name]);
 };
 
+const cutInput = (): void => {
+	process.stdin.unpipe();
+	process.stdin.pause();
+};
+
+const passInput = (child: ChildProcess, input: RunInput): void => {
+	if (!input.message || child.stdin === null || runState.isStopRequested) {
+		return;
+	}
+	child.stdin.on("error", () => undefined);
+	process.stdin.pipe(child.stdin);
+};
+
 const requestStop = (): void => {
 	runState.isStopRequested = true;
+	cutInput();
 	if (runState.name !== undefined) {
 		runState.stopping ??= stopContainer(runState.name);
 	}
 };
 
-const attach = (name: string): Promise<Attached> =>
+const attach = (name: string, input: RunInput): Promise<Attached> =>
 	new Promise((settle) => {
 		const child = spawn("podman", ["start", "--attach", name], {
-			stdio: ["ignore", "inherit", "pipe"],
+			stdio: [input.message ? "pipe" : "ignore", "inherit", "pipe"],
 			detached: true,
 		});
+		passInput(child, input);
 		let stderr = "";
-		child.stderr.setEncoding("utf8");
-		child.stderr.on("data", (chunk: string) => {
+		child.stderr?.setEncoding("utf8");
+		child.stderr?.on("data", (chunk: string) => {
 			stderr = tailOf(`${stderr}${chunk}`);
 		});
 		child.on("error", () => settle({ status: null, stderr }));
@@ -316,7 +335,7 @@ export const runAgent = async (input: RunInput): Promise<number> => {
 		await stopContainer(name);
 		throw new AgentError(ErrorCode.promptStopped);
 	}
-	const attached = await attach(name);
+	const attached = await attach(name, input);
 	await runState.stopping;
 	await podman(["rm", "--force", "--ignore", name]);
 	return exitCodeOf(attached, name);

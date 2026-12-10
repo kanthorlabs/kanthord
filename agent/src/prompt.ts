@@ -18,6 +18,7 @@ import {
 } from "@kanthord/contracts/src/v1/agent.ts";
 import { secretGuard } from "./extension/secret-guard.ts";
 import type { SessionInput } from "./input.ts";
+import { readMessage } from "./message.ts";
 import { SessionStatus, writeText } from "./output.ts";
 
 type ContextFileList = Parameters<
@@ -32,6 +33,12 @@ interface PromptState {
 	session: AgentSession | undefined;
 	isStopRequested: boolean;
 	printing: Promise<void>;
+	ending: PromiseWithResolvers<never>;
+}
+
+interface Conversation {
+	session: AgentSession;
+	sendingList: Promise<void>[];
 }
 
 interface MessageUpdateKind {
@@ -42,17 +49,29 @@ type MessageUpdate = Extract<AgentSessionEvent, MessageUpdateKind>;
 
 type AssistantEvent = MessageUpdate["assistantMessageEvent"];
 
+type SessionMessage = AgentSession["messages"][number];
+
 const containerFile = "/run/.containerenv";
 const offlineVariable = "PI_OFFLINE";
 const toolList = ["read", "bash", "edit", "write", "codemode"];
 const settledReason = "stop";
 const abortedReason = "aborted";
+const errorReason = "error";
+const settledEvent = "agent_settled";
+const messageEndEvent = "message_end";
+const messageOption = {
+	streamingBehavior: "steer",
+	expandPromptTemplates: false,
+} as const;
 
 const promptState: PromptState = {
 	session: undefined,
 	isStopRequested: false,
 	printing: Promise.resolve(),
+	ending: Promise.withResolvers(),
 };
+
+promptState.ending.promise.catch(() => undefined);
 
 const print = (value: unknown): void => {
 	const line = JSON.stringify(value);
@@ -99,8 +118,11 @@ const listen = (session: AgentSession): void => {
 	session.agent.subscribe(() => promptState.printing);
 };
 
+const stopped = (): AgentError => new AgentError(ErrorCode.promptStopped);
+
 const requestStop = (): void => {
 	promptState.isStopRequested = true;
+	promptState.ending.reject(stopped());
 	void promptState.session?.abort();
 };
 
@@ -120,8 +142,6 @@ const ownContextFileOf = (
 		(file) => dirname(resolve(file.path)) === directory,
 	),
 });
-
-const stopped = (): AgentError => new AgentError(ErrorCode.promptStopped);
 
 const openSession = async (input: SessionInput): Promise<AgentSession> => {
 	const directory = resolve(input.directory);
@@ -175,29 +195,109 @@ const openSession = async (input: SessionInput): Promise<AgentSession> => {
 	return session;
 };
 
-const settle = async (session: AgentSession, prompt: string): Promise<void> => {
-	if (promptState.isStopRequested) {
-		throw stopped();
-	}
-	await session.prompt(prompt);
-	const last = session.messages.at(-1);
+const failureOf = (
+	last: SessionMessage | undefined,
+): AgentError | undefined => {
 	const reason =
 		last !== undefined && "stopReason" in last ? last.stopReason : undefined;
 	if (reason === abortedReason) {
-		throw stopped();
+		return stopped();
 	}
-	if (reason !== settledReason) {
-		throw new AgentError(ErrorCode.promptFailed, {
-			detail: {
-				reason: reason ?? "",
-				message:
-					last !== undefined && "errorMessage" in last
-						? (last.errorMessage ?? "")
-						: "",
-			},
-		});
+	if (reason === settledReason) {
+		return undefined;
+	}
+	return new AgentError(ErrorCode.promptFailed, {
+		detail: {
+			reason: reason ?? "",
+			message:
+				last !== undefined && "errorMessage" in last
+					? (last.errorMessage ?? "")
+					: "",
+		},
+	});
+};
+
+const requireSettled = (session: AgentSession): void => {
+	const failure = failureOf(session.messages.at(-1));
+	if (failure !== undefined) {
+		throw failure;
 	}
 };
+
+const requireNoStop = (): void => {
+	if (promptState.isStopRequested) {
+		throw stopped();
+	}
+};
+
+const settle = async (session: AgentSession, prompt: string): Promise<void> => {
+	requireNoStop();
+	await session.prompt(prompt);
+	requireSettled(session);
+};
+
+const failedMessageOf = (
+	event: AgentSessionEvent,
+): SessionMessage | undefined =>
+	event.type === messageEndEvent &&
+	"stopReason" in event.message &&
+	event.message.stopReason === errorReason
+		? event.message
+		: undefined;
+
+const failureOfEvent = (event: AgentSessionEvent): AgentError | undefined => {
+	const failedMessage = failedMessageOf(event);
+	if (failedMessage !== undefined) {
+		return failureOf(failedMessage);
+	}
+	if (event.type === settledEvent) {
+		return failureOf(promptState.session?.messages.at(-1));
+	}
+	return undefined;
+};
+
+const endOnFailure = (event: AgentSessionEvent): void => {
+	const failure = failureOfEvent(event);
+	if (failure !== undefined) {
+		promptState.ending.reject(failure);
+	}
+};
+
+const sendMessage = (conversation: Conversation, text: string): void => {
+	if (promptState.isStopRequested) {
+		return;
+	}
+	const sending = conversation.session.prompt(text, messageOption);
+	sending.catch(promptState.ending.reject);
+	conversation.sendingList.push(sending);
+};
+
+const converse = async (
+	session: AgentSession,
+	prompt: string,
+): Promise<void> => {
+	requireNoStop();
+	const conversation: Conversation = { session, sendingList: [] };
+	const reading = readMessage(process.stdin, (text) =>
+		sendMessage(conversation, text),
+	);
+	reading.catch(promptState.ending.reject);
+	session.subscribe(endOnFailure);
+	await Promise.race([
+		promptState.ending.promise,
+		session
+			.prompt(prompt)
+			.then(() => reading)
+			.then(() => Promise.all(conversation.sendingList))
+			.then(() => session.waitForIdle()),
+	]);
+	requireSettled(session);
+};
+
+const talk = (session: AgentSession, input: SessionInput): Promise<void> =>
+	input.message
+		? converse(session, input.prompt)
+		: settle(session, input.prompt);
 
 export const failed = (cause: unknown): AgentError =>
 	cause instanceof AgentError
@@ -216,10 +316,11 @@ export const runPrompt = async (input: SessionInput): Promise<number> => {
 		const session = await openSession(input);
 		promptState.session = session;
 		listen(session);
-		await settle(session, input.prompt);
+		await talk(session, input);
 		session.dispose();
 		return SessionStatus.settled;
 	} catch (cause) {
+		await promptState.session?.abort();
 		promptState.session?.dispose();
 		throw failed(cause);
 	} finally {

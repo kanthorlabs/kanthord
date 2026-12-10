@@ -33,6 +33,8 @@ export const ErrorCode = {
 	modelUnknown: "error.agent.model.unknown",
 	promptFailed: "error.agent.prompt.failed",
 	promptStopped: "error.agent.prompt.stopped",
+	messageMalformed: "error.agent.message.malformed",
+	messageTooLarge: "error.agent.message.too_large",
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -49,6 +51,7 @@ export const defaultImage = "kanthord-agent";
 export const imageVariable = "KANTHORD_AGENT_IMAGE";
 export const stopLimitSecond = 10;
 export const nameMaxLength = 64;
+export const messageLineByteLimit = 1024 * 1024;
 
 export const MountMode = {
 	readOnly: "ro",
@@ -205,6 +208,7 @@ export const RunInput = z.strictObject({
 	modelFile: OptionText,
 	directory: OptionText,
 	session: OptionText,
+	message: z.boolean().default(false),
 	prompt: OptionText,
 });
 
@@ -215,6 +219,18 @@ export const StopInput = z.strictObject({
 });
 
 export type StopInput = z.infer<typeof StopInput>;
+
+export const MessageLine = z.strictObject(
+	{
+		text: z
+			.string({ error: ErrorCode.messageMalformed })
+			.trim()
+			.min(1, { error: ErrorCode.messageMalformed }),
+	},
+	{ error: ErrorCode.messageMalformed },
+);
+
+export type MessageLine = z.infer<typeof MessageLine>;
 
 export const isErrorCode = (text: string): text is ErrorCode =>
 	Object.values<string>(ErrorCode).includes(text);

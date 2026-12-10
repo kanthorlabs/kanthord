@@ -29,6 +29,7 @@ interface ToolListStep {
 
 interface ErrorStep {
 	status: number;
+	delayMillisecond?: number;
 }
 
 type Step = TextStep | ToolStep | ToolListStep | ErrorStep;
@@ -185,7 +186,7 @@ const answer = (body: string, response: ServerResponse): void => {
 		return;
 	}
 	if ("status" in step) {
-		sendError(response, step.status);
+		setTimeout(sendError, step.delayMillisecond ?? 0, response, step.status);
 		return;
 	}
 	stream(step, { response, turn, body });

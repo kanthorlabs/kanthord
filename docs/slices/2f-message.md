@@ -1,6 +1,6 @@
 # Slice 2f: message to an agent run
 
-Status: ruled by the human. Not built. R83 to R87 rule it. R24 adds this layer. It needs 2a and starts after 2e, in wave 4 (R38). Layer 2g follows it, and slice 3 starts after 2g (R88). The DbC run of step 1 is done: F37 and F38 do not block this layer, and R88 fixes both in 2g.
+Status: ruled by the human. Built, in issue #64. R83 to R87 rule it. R24 adds this layer. It needs 2a and starts after 2e, in wave 4 (R38). Layer 2g follows it, and slice 3 starts after 2g (R88). The DbC run of step 1 is done: F37 and F38 do not block this layer, and R88 fixes both in 2g.
 
 `2-agent.md` holds the trials and the rulings of slice 2. The design of a message is in `5-dogfooding.md`, under "Message", with plan ruling 55 and R4 of slice 5.
 

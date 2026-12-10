@@ -16,6 +16,7 @@ const sessionOption = {
 	models: { type: "string" },
 	directory: { type: "string" },
 	session: { type: "string" },
+	message: { type: "boolean" },
 } satisfies ParseArgsOptionsConfig;
 
 const runOption = {
@@ -31,6 +32,7 @@ export const SessionInput = RunInput.pick({
 	modelFile: true,
 	directory: true,
 	session: true,
+	message: true,
 	prompt: true,
 });
 
@@ -97,6 +99,7 @@ export const runInputOf = (argumentList: string[]): RunInput => {
 		modelFile: option.models,
 		directory: option.directory,
 		session: option.session,
+		message: option.message,
 		prompt: positionalList[0],
 	});
 };
@@ -122,6 +125,7 @@ export const sessionInputOf = (argumentList: string[]): SessionInput => {
 		modelFile: option.models,
 		directory: option.directory,
 		session: option.session,
+		message: option.message,
 		prompt: positionalList[0],
 	});
 };
