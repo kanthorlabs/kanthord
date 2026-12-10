@@ -290,7 +290,7 @@ Proposed. Each one becomes a check in the layer that builds it, where code can d
 
 The plan of slice 3 is `3-worker-and-client.md`, in issue #66, ruled by the human on 2026-12-10. A ruling number below is a number of slice 3.
 
-- **The message of layer 5a stays as planned.** Layer 2f built the option `--message` of `agent run`. The guardrails of slice 3 do not use it: the worker sends the work back by one more `run` of the agent (R19, and D1 of slice 3). The message record, the hold time and the two steps at a limit stay in this slice.
+- **The message of layer 5a stays as planned.** Layer 2f built the option `--message` of `agent run`. The guardrails of slice 3 do not use it: the worker sends the work back by one more `run` of the agent (R19). In layer 5a the worker gives a stream of messages to `run`, and writes a message into it while the agent works (R33). The message record, the hold time and the two steps at a limit stay in this slice.
 - **A part of layer 5b is built in layer 3a.** One instance of an agent is one pi session, and each later `run` continues its session file (R2, R19). A resume needs a new instance on the session file of the checkpoint, and layer 5b rules how the instance gets that file.
 - **A checkpoint depends on a repository copy.** The working directory borrows its history from the copy of the client (R15). So a resume mounts the copy at the same path, and the copy never deletes an object. The worker still keeps what it has and copies nothing.
 - **H5 is ruled** as R24: `worker_<ulid>`, and `worker_id` on the execution record.
