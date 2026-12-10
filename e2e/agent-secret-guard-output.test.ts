@@ -7,6 +7,8 @@ import {
 	agent,
 	buildImage,
 	type ContentBlock,
+	eventListOf,
+	type Run,
 	requestListOf,
 	runArgumentList,
 	type Sandbox,
@@ -66,6 +68,7 @@ const envMark = "redacted.secret.env_file_secret";
 const literalMark = "redacted.secret.password_literal";
 const markPrefix = "redacted.secret.";
 const readRefused = "error.secret.read.refused";
+const streamEvent = "tool_execution_update";
 const amazonText = `first\n${amazonLine}\nlast\n`;
 const amazonRedacted = `first\naws_key=${amazonMark}\nlast\n`;
 const lineCount = 5000;
@@ -268,10 +271,17 @@ const stringListOf = (value: unknown): string[] => {
 const countOf = (text: string, value: string): number =>
 	text.split(value).length - 1;
 
-const runAgent = async (sandbox: Sandbox): Promise<void> => {
+const runAgent = async (sandbox: Sandbox): Promise<Run> => {
 	const run = await agent(runArgumentList(sandbox));
 	assert.equal(run.status, 0, run.stderr);
+	return run;
 };
+
+const guardedEventTextOf = (run: Run): string =>
+	eventListOf(run.stdout)
+		.filter((event) => event.type !== streamEvent)
+		.map((event) => JSON.stringify(event))
+		.join("\n");
 
 const editCaseListOf = (caseList: SecretCase[], group: string): EditCase[] =>
 	caseList.map((secretCase, position) => ({
@@ -343,13 +353,15 @@ describe("agent secret guard on command output", {
 					path: "key.txt",
 					text: `before line\n${keyText}\nafter line\n`,
 				});
-				await runAgent(sandbox);
+				const run = await runAgent(sandbox);
 				const [key, clean] = blockListOf(sandbox, idListOf(2));
 				assert.equal(textOfBlock(key), `before line\n${keyMark}\nafter line\n`);
 				assert.equal(textOfBlock(clean), "clean text\n");
 				const session = sessionTextOf(sandbox);
+				const eventText = guardedEventTextOf(run);
 				for (const line of [...keyBodyList, privateKeyHead, privateKeyTail]) {
 					assert.equal(session.includes(line), false, line);
+					assert.equal(eventText.includes(line), false, line);
 				}
 				assert.equal(
 					sessionResultOf(sandbox, "toolu_1").content[0]?.text,
@@ -374,7 +386,7 @@ describe("agent secret guard on command output", {
 					path: "bom.env",
 					text: `\uFEFFSTRIPE_SECRET=${stripeValue}\nOTHER=1\n`,
 				});
-				await runAgent(sandbox);
+				const run = await runAgent(sandbox);
 				const [error, output, failed, bom] = blockListOf(sandbox, idListOf(4));
 				assert.equal(textOfBlock(error), amazonRedacted);
 				assert.equal(textOfBlock(output), amazonRedacted);
@@ -391,6 +403,9 @@ describe("agent secret guard on command output", {
 				assert.equal(session.includes(amazonKey), false);
 				assert.equal(session.includes(stripeValue), false);
 				assert.equal(sessionResultOf(sandbox, "toolu_3").isError, true);
+				const eventText = guardedEventTextOf(run);
+				assert.equal(eventText.includes(amazonKey), false);
+				assert.equal(eventText.includes(stripeValue), false);
 			},
 		);
 	});
