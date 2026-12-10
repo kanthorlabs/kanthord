@@ -561,6 +561,7 @@ const failedResultOf = (event: ToolResultEvent): ToolResultEventResult => ({
 		code: SecretErrorCode.scanFailed,
 		detail: { tool: event.toolName },
 	}),
+	isError: true,
 });
 
 export const guardResult = async (
