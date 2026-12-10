@@ -34,7 +34,7 @@ What held:
 - A lone carriage return and a NUL byte give the codes of the table of 2e.
 - `/dev/zero`, a file with no read permission, a slash after the name of a file and a name of 256 bytes each give a code of `error.output.file`.
 - A hard link to another file of the same directory, a second file and a link next to the output file change nothing. A hard link can only join two files of one mount, which the agent sees already, and Podman refuses one across mounts (measured for R88).
-- `validate-output` with a path that starts with `-`, or with two paths, prints the usage.
+- `validate-output` with a path that starts with `-`, or with two paths, prints the usage. This held for the form `<file>` of 2e. Since 2g the command takes two arguments: an argument that starts with `-`, or a third argument, prints the usage.
 
 ## Scope
 
