@@ -13,6 +13,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { toLine } from "@kanthord/contracts/src/text.ts";
 import {
+	ScanFailedDetail,
 	SecretError,
 	ErrorCode as SecretErrorCode,
 	SecretKind,
@@ -556,7 +557,10 @@ const failedResultOf = (event: ToolResultEvent): ToolResultEventResult => ({
 			),
 		},
 	],
-	details: {},
+	details: ScanFailedDetail.parse({
+		code: SecretErrorCode.scanFailed,
+		detail: { tool: event.toolName },
+	}),
 });
 
 export const guardResult = async (
