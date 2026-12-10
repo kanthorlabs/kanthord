@@ -1,6 +1,6 @@
 # Slice 3: worker and client
 
-Status: planned. Ruled by the human on 2026-12-10, in the session of issue #66, as R1 to R38. One decision is open: see D4. Not started. It starts after layer 2g of slice 2 (R88 of slice 2). The walk started against `main` at `fbee31a`. This plan is read against `main` at `d530646`, and against pull request #69 at `ca88e00`, on 2026-12-10.
+Status: planned. Ruled by the human on 2026-12-10, in the session of issue #66, as R1 to R39. No decision is open. Not started. It starts after layer 2g of slice 2 (R88 of slice 2). The walk started against `main` at `fbee31a`. This plan is read against `main` at `d530646`, and against pull request #69 at `ca88e00`, on 2026-12-10.
 
 ## Result
 
@@ -37,7 +37,7 @@ export interface Platform extends Runnable<string, CommandOutput> {
 
 export interface Mission {
 	acquire(selector: Selector): Promise<Assignment | undefined>;
-	heartbeat(executionId: string): Promise<TaskStatus>;
+	heartbeat(executionId: string): Promise<Heartbeat>;
 	addEvidence(input: EvidenceInput): Promise<void>;
 	release(input: ReleaseInput): Promise<Outcome>;
 }
@@ -46,6 +46,7 @@ export interface Mission {
 - `start` prepares everything for the instance to run. `run` takes the input and gives the expected output. `stop` shuts down gracefully and then cleans up.
 - Four things implement `Runnable`: a platform, an agent, a worker as `Runnable<void, Outcome | undefined>`, and the client as `Runnable<void, void>`. One `stop()` goes down from the client to each worker, its agent and its platform.
 - One `run` of a platform runs one command. One `run` of an agent is one prompt and one settle, or, with a stream of messages, one prompt and its messages until the stream ends (R33). One `run` of a worker is one task: it returns nothing when `acquire` gave nothing.
+- `Heartbeat` holds the status of the task and the messages that waited for the execution (R35, R38).
 - A worker gets its platform from a factory. The factory holds the platforms of `client.json` in a fixed order and starts the first one that can start (R27, R28).
 
 ### The parameters
@@ -107,6 +108,23 @@ The coder worker, with `FileMission` and `ContainerPlatform`. The number in brac
 11. **Release (3b).** The worker calls `stop` of the platform, and then `release` with the platform and the error, if there is one. `FileMission` sets `ended_at`, computes the outcome, and moves the task to `completed` or `blocked` under the lock. When it finds the task `paused`, it follows R64 of slice 1: it makes no move, but for an execution that ended as `completed`, which wins.
 
 A stop (3d): a signal to the client, a pause of the task and the limit of time all call the one `stop()` path. `ContainerAgent.stop()` sends `SIGTERM` to the session entry from inside the container, so that pi aborts the session (plan ruling 52). `ContainerPlatform.stop()` then stops and removes the container. The worker calls `release` with `error.agent.prompt.stopped`. After a pause the task stays `paused` (R64 of slice 1), and the giver moves it back to `available`.
+
+A message (3g): `client message <task> <text>` adds the message to `runtime.json` of the task. The next heartbeat takes it out and gives it to the worker, which writes it as one line into the stream of the `run` that is in flight, and keeps it as an evidence. The worker closes the stream when the agent settles, and `release` removes a message that is left (R33 to R39).
+
+```json
+{
+	"version": 1,
+	"status": 2,
+	"message": [
+		{
+			"id": "message_01KC4Z8Q3T7M2N5P6R8S9V0W1X",
+			"execution_id": "execution_01KC4Z7A9B2C3D4E5F6G7H8J9K",
+			"text": "use the v2 endpoint",
+			"created_at": 1765360800
+		}
+	]
+}
+```
 
 ## The configuration
 
@@ -237,7 +255,7 @@ Ruled by the human on 2026-12-10, in the session of issue #66. A ruling of any l
 | R20 | 3b | A write of the status of a task is made under a lock: a lock directory in the record directory of the task, around the read of the status, `moveStatus` and the write by a rename (T35). It is a step of the client and the worker, and no new command. The recommendation held a command `contract move` for the giver, and the human refused it. A lock whose holder died is taken over when it is older than a constant of the list of R17. Accepted: a giver who edits `runtime.json` by hand goes around the lock, as today. |
 | R21 | 3b | A principle. 1. The input is file-based. 2. So an interface says how the client talks to the KanthorD server or to the file-based tasks. 3. When the server serves tasks, the client switches to it easily. The file-based form stays for a test, for an evaluation and for a light run with no server. |
 | R22 | 3b | The interface of R21 is named `Mission`. It acts as the client SDK of KanthorD. The contract comes first. The client and the worker build the SDK that works on the file-based tasks now, `FileMission`. When the KanthorD server is built, it gets its server implementation and a second SDK that works with the server. The vocabulary gains the term `mission`, and its entry says that a mission is the SDK and not a task. |
-| R23 | 3b, 3d | `Mission` has four operations. `acquire(selector)` gives the next task that matches, with its execution, or nothing. `heartbeat(executionId)` gives the status of the task. `addEvidence(input)` adds one evidence. `release(input)` ends the execution and gives its outcome: it moves the task to `completed` or `blocked`, and it does not give the task back to `available`. A task that it finds `paused` follows R64 of slice 1. `FileMission` is the only code of the client that reads or writes a root. Layer 3b builds `acquire`, `addEvidence` and `release`, and layer 3d adds `heartbeat`. The human chose the names `acquire` and `release` over `take` and `end`. The other choice was operations that mirror the files. Level 2: a contract. |
+| R23 | 3b, 3d | `Mission` has four operations. `acquire(selector)` gives the next task that matches, with its execution, or nothing. `heartbeat(executionId)` gives the status of the task, and since R35 the new messages with it. `addEvidence(input)` adds one evidence. `release(input)` ends the execution and gives its outcome: it moves the task to `completed` or `blocked`, and it does not give the task back to `available`. A task that it finds `paused` follows R64 of slice 1. `FileMission` is the only code of the client that reads or writes a root. Layer 3b builds `acquire`, `addEvidence` and `release`, and layer 3d adds `heartbeat`. The human chose the names `acquire` and `release` over `take` and `end`. The other choice was operations that mirror the files. Level 2: a contract. |
 | R24 | 3b | The execution record gains `worker_id`, in the form `worker_<ulid>` (plan ruling 27), required. `FileMission` is created for one worker, and `acquire` writes the id of that worker. A worker keeps its id in the directory of the client, so a restart does not change it. The root gets no `worker/` table for now, and `validate` checks the form of the id only. It was H5 of slice 5. One-way: a stored data format. |
 | R25 | 3b | Slice 3 adds no variant to the execution record. Layer 4a adds it, in the form that its measurement needs. Since R11 the platform kind is one more part of a variant. |
 | R26 | 3b | `addEvidence` redacts a text that becomes an evidence, with `redactSecret` of `contracts/src/v1/secret.ts`, before it writes it. The redaction runs once, and no scan runs after it. A secret that the redaction left is a bug: a human finds it and reports it, and the fix goes into `redactSecret`. The rule is part of the contract of `Mission.addEvidence`. It covers the file of an evidence, the `content` of an evidence record and the error text that `release` writes. The original file stays in the directory of the client. The recommendation was one scan after the redaction that keeps the text out on a match, as the guard of 2d does, and the human refused it. Accepted: a bug of the redaction that the tests miss writes a secret into the root with no error. Noted: plan ruling 47 asks that code checks what is published. In slice 3 nothing under `file/` leaves the machine. The layer that first sends a file off the machine rules its own check. One-way: a security boundary. |
@@ -253,14 +271,11 @@ Ruled by the human on 2026-12-10, in the session of issue #66. A ruling of any l
 | R36 | 3d, 3f, 3g | Ruled on D2, as recommended. Layer 3d gains `client pause <task>`, and its `heartbeat` gives an object from the start. Layer 3f says how `client stop` works: the client keeps its process id in its directory, and the command sends the signal and waits until the process is gone. A new layer 3g, "Message to a task", needs 3d and builds the message in the root, the worker side and `client message`. Layer 5a of slice 5 keeps the refusal of a message to an evaluation and the two steps at a limit. Layer 5c keeps the skill, and its scripts call the three commands. Two-way: the order of the layers. |
 | R37 | 3g | The human names the place of a message: `runtime.json` of its task, and no record of its own. It changes R35 at that point. The pause is the status in the same file, as since slice 1. So the worker finds everything that the giver sends to a running task in one file: the heartbeat reads that file already ("The root" of slice 1), every write of it is under the lock of R20, and R11 of slice 5 puts the answer of the giver there for the same reason. `client stop` aims at no task, and stays a signal to the client process. It changes R60 of slice 1: `runtime.json` gains a key, in a contract commit of layer 3g. What the key holds is open: see D3. One-way: a stored data format. |
 | R38 | 3g | Ruled on D3, as recommended. The key of R37 holds only the messages that wait. `client message` adds one under the lock, with the id of the execution that runs. The heartbeat that gives a message to the worker removes it in the same write. The worker keeps each message that it received as an evidence of its execution, which `addEvidence` redacts (R26): that is the trace. `release` removes each message of its execution that is left, so that a later execution never receives an old one. So the mark of R35 is: the message left the file and is an evidence. This changes one sentence of slice 1: a heartbeat writes `runtime.json` when it takes a message, and only then. Refused: a key that keeps every message with a mark. One-way: a stored data format. |
+| R39 | 3g | Ruled on D4, as recommended. The key of R37 is `message`, a list, with a singular name as `verification` has. It is optional, and a writer leaves it out when no message waits, so that a file with no message is the file of today. Each message holds `id` in the form `message_<ulid>`, `execution_id`, `text`, trimmed and not empty, and `created_at`, an epoch integer as `started_at` is. `validate` refuses a message whose `execution_id` names no execution of its task, or one that ended, and an unknown key in a message. A pause adds no key: it is `status` with the value `-2`, as since slice 1. The example is under "One execution". The plan of layer 3g settles the limit of the size of a text. One-way: a stored data format. |
 
 ## Decisions to rule
 
-D1 is ruled by R33, D2 by R36 and D3 by R38.
-
-| # | Decision | Recommendation | Door |
-| - | -------- | -------------- | ---- |
-| D4 | The form of the key of R37 in `runtime.json`. | The key is `message`, a list, with a singular name as `verification` has. It is optional, and a writer leaves it out when no message waits, so that a file with no message is the file of today. Each message holds `id` in the form `message_<ulid>`, `execution_id`, `text` and `created_at`, an epoch integer as `started_at` is. `validate` refuses a message whose `execution_id` names no execution of its task, or one that ended. A pause adds no key: it is `status` with the value `-2`, as since slice 1. The plan of layer 3g settles the limit of the size of a text. | One-way: a stored data format. |
+None is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R39.
 
 ## What this plan changes in earlier plans
 
@@ -270,6 +285,7 @@ D1 is ruled by R33, D2 by R36 and D3 by R38.
 | Plan ruling 32 | `mounts` and `variables` are exceptions (R6). `--models` is an exception only until layer 3a removes the option (R30). |
 | R24 of slice 2 | The errors of an output file go back by one more `run` (R19, R33). |
 | Plan ruling 55, R29 of slice 2, R4 of slice 5 | The hold time is removed (R34). In the table of verdicts of `2e-agent-output.md`, "It waits for the hold time, and then" falls away for `blocker` and `remaining`. The sentences of `2f-message.md` that name the hold time read "at the settle". |
+| R60 of slice 1, and "The root" of slice 1 | `runtime.json` gains the optional key `message` (R37, R39). A heartbeat writes the file when it takes a message, and only then (R38). Layer 3g changes the contract, in its own commit. |
 | The contract of 2f | `RunInput.message` changes from a flag to the stream of the messages (R33). The option `--message`, the form of a line and the error codes stay. |
 | The contract of 2a | Layer 3a changes it: the session entry is no longer the main process of its container, it continues a session file, `--models` goes and `--base-url` comes, and `RunInput` splits into the parameters of a platform, `AgentParams<T>` and a smaller `RunInput`. |
 | Slice 4, "Needs from earlier slices" | Layer 4a adds the variant itself (R25). The price of a model comes from the list of pi (T37), so R4 of slice 4 reads "a model with no price", with no models file. |
