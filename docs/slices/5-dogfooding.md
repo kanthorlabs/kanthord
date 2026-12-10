@@ -290,12 +290,13 @@ Proposed. Each one becomes a check in the layer that builds it, where code can d
 
 The plan of slice 3 is `3-worker-and-client.md`, in issue #66, ruled by the human on 2026-12-10. A ruling number below is a number of slice 3.
 
-- **The message of layer 5a keeps its record.** Layer 2f built the option `--message` of `agent run`. The guardrails of slice 3 do not use it: the worker sends the work back by one more `run` of the agent (R19). In layer 5a the worker gives a stream of messages to `run`, and writes a message into it while the agent works (R33). The message record and the two steps at a limit stay in this slice.
+- **The message moves to slice 3.** Layer 3g of slice 3 builds it: the message in `runtime.json` of its task, the worker side, and the command `client message <task> <text>` (R33, R35 to R37). The message record that this plan proposes is not built. Layer 5a keeps the refusal of a message to an evaluation and the two steps at a limit. The guardrails of slice 3 use no message: the worker sends the work back by one more `run` of the agent (R19).
+- **The scripts of layer 5c call commands that exist:** `client stop`, `client pause <task>` and `client message <task> <text>` (R35). Layer 5c keeps the rest of the skill.
 - **The hold time is removed** (R34). It changes R4 and O3, and the sentence "The process must stay after the agent settled" under the message: the worker closes the stream when the agent settles, and a message that comes later finds no agent. The human needs to send one more prompt while the agent works and to stop it by a pause, and no conversation. An answer to a `blocker` is the row "The output file holds a blocker, and the giver answered it" of the table of handoffs: a resume of layer 5b. So layer 5a builds no wait and no way to end a wait.
 - **A part of layer 5b is built in layer 3a.** One instance of an agent is one pi session, and each later `run` continues its session file (R2, R19). A resume needs a new instance on the session file of the checkpoint, and layer 5b rules how the instance gets that file.
 - **A checkpoint depends on a repository copy.** The working directory borrows its history from the copy of the client (R15). So a resume mounts the copy at the same path, and the copy never deletes an object. The worker still keeps what it has and copies nothing.
 - **H5 is ruled** as R24: `worker_<ulid>`, and `worker_id` on the execution record.
-- **The orchestrator has no command for a move yet.** Slice 3 adds no command for the giver, and a giver edits `runtime.json` by hand, around the lock of the worker (R20). Layer 5c adds the commands that the skill `orchestrate` runs.
+- **The orchestrator has two commands for a task that runs:** a pause and a message (R35). For every other move a giver still edits `runtime.json` by hand, around the lock of the worker (R20), until layer 5c adds its commands.
 - **The client talks to a root through `Mission`** (R21 to R23). The server of slice 6 gets a second SDK with the same four operations.
 
 ## Ruled so far
