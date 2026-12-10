@@ -1,6 +1,6 @@
 # Slice 3: worker and client
 
-Status: planned. Ruled by the human on 2026-12-10, in the session of issue #66, as R1 to R39. No decision is open. Not started. It starts after layer 2g of slice 2 (R88 of slice 2). The walk started against `main` at `fbee31a`. This plan is read against `main` at `d530646`, and against pull request #69 at `ca88e00`, on 2026-12-10.
+Status: planned. Ruled by the human on 2026-12-10, in the session of issue #66, as R1 to R40. No decision is open. Not started. It starts after layer 2g of slice 2 (R88 of slice 2). The walk started against `main` at `fbee31a`. This plan is read against `main` at `d530646`, and against pull request #69 at `ca88e00`, on 2026-12-10.
 
 ## Result
 
@@ -109,7 +109,7 @@ The coder worker, with `FileMission` and `ContainerPlatform`. The number in brac
 
 A stop (3d): a signal to the client, a pause of the task and the limit of time all call the one `stop()` path. `ContainerAgent.stop()` sends `SIGTERM` to the session entry from inside the container, so that pi aborts the session (plan ruling 52). `ContainerPlatform.stop()` then stops and removes the container. The worker calls `release` with `error.agent.prompt.stopped`. After a pause the task stays `paused` (R64 of slice 1), and the giver moves it back to `available`.
 
-A message (3g): `client message <task> <text>` adds the message to `runtime.json` of the task. The next heartbeat takes it out and gives it to the worker, which writes it as one line into the stream of the `run` that is in flight, and keeps it as an evidence. The worker closes the stream when the agent settles, and `release` removes a message that is left (R33 to R39).
+A message (3g): `client message <task> <text>` adds the message to `runtime.json` of the task. The next heartbeat takes it out and gives it to the worker, which writes it as one line into the stream of the `run` that is in flight, and keeps it as an evidence. The worker closes the stream when the agent settles, and `release` removes a message that is left (R33 to R40). The key `message` is required: when no message waits, it holds an empty list.
 
 ```json
 {
@@ -272,10 +272,11 @@ Ruled by the human on 2026-12-10, in the session of issue #66. A ruling of any l
 | R37 | 3g | The human names the place of a message: `runtime.json` of its task, and no record of its own. It changes R35 at that point. The pause is the status in the same file, as since slice 1. So the worker finds everything that the giver sends to a running task in one file: the heartbeat reads that file already ("The root" of slice 1), every write of it is under the lock of R20, and R11 of slice 5 puts the answer of the giver there for the same reason. `client stop` aims at no task, and stays a signal to the client process. It changes R60 of slice 1: `runtime.json` gains a key, in a contract commit of layer 3g. What the key holds is open: see D3. One-way: a stored data format. |
 | R38 | 3g | Ruled on D3, as recommended. The key of R37 holds only the messages that wait. `client message` adds one under the lock, with the id of the execution that runs. The heartbeat that gives a message to the worker removes it in the same write. The worker keeps each message that it received as an evidence of its execution, which `addEvidence` redacts (R26): that is the trace. `release` removes each message of its execution that is left, so that a later execution never receives an old one. So the mark of R35 is: the message left the file and is an evidence. This changes one sentence of slice 1: a heartbeat writes `runtime.json` when it takes a message, and only then. Refused: a key that keeps every message with a mark. One-way: a stored data format. |
 | R39 | 3g | Ruled on D4, as recommended. The key of R37 is `message`, a list, with a singular name as `verification` has. It is optional, and a writer leaves it out when no message waits, so that a file with no message is the file of today. Each message holds `id` in the form `message_<ulid>`, `execution_id`, `text`, trimmed and not empty, and `created_at`, an epoch integer as `started_at` is. `validate` refuses a message whose `execution_id` names no execution of its task, or one that ended, and an unknown key in a message. A pause adds no key: it is `status` with the value `-2`, as since slice 1. The example is under "One execution". The plan of layer 3g settles the limit of the size of a text. One-way: a stored data format. |
+| R40 | 3g | The human asked that the key is required, and ruled the first of two meanings, as recommended. This changes R39 at one point: the key `message` of `runtime.json` is required, and it holds an empty list when no message waits. `new task` writes `"message": []`, and every writer writes the key. A `runtime.json` without the key is refused, as one without `status` is. The reader fills nothing in: no stored column of the contract has a default, and `verification` of a task is a required list in the same way. The version of the contract stays 1, because no root is published yet. The name stays `message`, in the singular (plan ruling 32). Accepted: every `runtime.json` that was written before layer 3g is refused until it gains the key. In the repository those are the fixtures of the tests, which layer 3g changes. Refused: a reader that takes a missing key for an empty list, which gives two valid forms of one file. One-way: a stored data format. |
 
 ## Decisions to rule
 
-None is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R39.
+None is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R39. R40 changes R39.
 
 ## What this plan changes in earlier plans
 
@@ -285,7 +286,7 @@ None is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R39.
 | Plan ruling 32 | `mounts` and `variables` are exceptions (R6). `--models` is an exception only until layer 3a removes the option (R30). |
 | R24 of slice 2 | The errors of an output file go back by one more `run` (R19, R33). |
 | Plan ruling 55, R29 of slice 2, R4 of slice 5 | The hold time is removed (R34). In the table of verdicts of `2e-agent-output.md`, "It waits for the hold time, and then" falls away for `blocker` and `remaining`. The sentences of `2f-message.md` that name the hold time read "at the settle". |
-| R60 of slice 1, and "The root" of slice 1 | `runtime.json` gains the optional key `message` (R37, R39). A heartbeat writes the file when it takes a message, and only then (R38). Layer 3g changes the contract, in its own commit. |
+| R60 of slice 1, and "The root" of slice 1 | `runtime.json` gains the required key `message`, an empty list when no message waits, and `new task` writes it (R37, R39, R40). A heartbeat writes the file when it takes a message, and only then (R38). Layer 3g changes the contract, in its own commit. |
 | The contract of 2f | `RunInput.message` changes from a flag to the stream of the messages (R33). The option `--message`, the form of a line and the error codes stay. |
 | The contract of 2a | Layer 3a changes it: the session entry is no longer the main process of its container, it continues a session file, `--models` goes and `--base-url` comes, and `RunInput` splits into the parameters of a platform, `AgentParams<T>` and a smaller `RunInput`. |
 | Slice 4, "Needs from earlier slices" | Layer 4a adds the variant itself (R25). The price of a model comes from the list of pi (T37), so R4 of slice 4 reads "a model with no price", with no models file. |
