@@ -49,9 +49,9 @@ In scope:
 Out of scope:
 
 - **The check of the output file inside the agent.** R21: the agent writes the file, and the worker or the client checks it.
-- **Sending the errors back to the agent.** R21 asks for it, and R24 rules how: a message. The worker does it in slice 3, with the option of layer 2f.
+- **Sending the errors back to the agent.** R21 asks for it, and R24 rules how: a message. The worker does it in slice 3. R19 of slice 3 changes how: the worker sends them back by one more `run` of the agent, after the settle.
 - **An option of `agent prompt` for the path of the output file.** With R28, the worker names the path in its prompt, and the agent process needs to know neither the path nor the form. The former D27 falls away.
-- **The hold time** (R29). It is work of the worker, in slice 3. This layer records the ruling.
+- **The hold time** (R29). It is work of the worker, in slice 3. This layer records the ruling. R34 of slice 3 removes the hold time.
 - **The event of a message that was taken.** Layer 5a builds the message. Under R22 it is a new event only when pi gives none and it has a reader.
 - **The session file.** Its format belongs to pi.
 
@@ -161,10 +161,10 @@ What the worker does with each verdict, and the task status that follows. The ta
 | Verdict | What the worker does | Error of the execution | Task status |
 | ------- | -------------------- | ---------------------- | ----------- |
 | `finished` | It runs the verification at once. | none | `completed` when every command passes, `blocked` otherwise |
-| `blocker` | It waits for the hold time, and then hands off by the blocker flow. | `error.output.verdict.blocker` | `blocked` |
-| `remaining` | It waits for the hold time, and then hands off by the flow of remaining work. | `error.output.verdict.remaining` | `blocked` |
-| `incorrect` | It sends the errors back to the agent as a message and asks it to fix the file (R21, R24). This stays between the worker and the agent. | none while it asks | the task stays `executing` |
-| `incorrect`, after the second message | It ends the execution. | `error.output.verdict.incorrect` | `blocked` |
+| `blocker` | It hands off by the blocker flow at once (R34 of slice 3). | `error.output.verdict.blocker` | `blocked` |
+| `remaining` | It hands off by the flow of remaining work at once (R34 of slice 3). | `error.output.verdict.remaining` | `blocked` |
+| `incorrect` | It sends the errors back to the agent by one more `run`, after the settle, and asks it to fix the file (R21, R24, and R19 of slice 3). This stays between the worker and the agent. | none while it asks | the task stays `executing` |
+| `incorrect`, after the second time | It ends the execution. | `error.output.verdict.incorrect` | `blocked` |
 
 - **`incorrect` stays inside** (R27). The worker and the agent settle it between them. It reaches the task only after the last try, as the error of the execution.
 - **The error codes are a contract.** They join `contracts/src/v1/output.ts`, each one with three parts after `error`. The flows of a handoff read them to tell a blocker from remaining work.
@@ -249,7 +249,7 @@ The worker says it in its prompt first: the path, the form above, and the rule t
 
 ## The verdict and the hold time (R29)
 
-From #34, with the verdict of R27 in the place of `claim`: with `finished`, the worker runs the verification at once and does not wait. The hold time of R4 of slice 5 is for `blocker` and `remaining`. `incorrect` gets no hold time: the worker sends the errors back at once (R24). The flows of a handoff, defined later, can narrow it. This is work of slice 3. This layer only records it.
+From #34, with the verdict of R27 in the place of `claim`: with `finished`, the worker runs the verification at once and does not wait. The hold time of R4 of slice 5 is for `blocker` and `remaining`. `incorrect` gets no hold time: the worker sends the errors back at once (R24). The flows of a handoff, defined later, can narrow it. This is work of slice 3. This layer only records it. R34 of slice 3 removes the hold time: `blocker` and `remaining` end the execution at once.
 
 ## Tests, written first
 
