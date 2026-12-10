@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { z } from "zod";
 
 export interface Run {
 	status: number | null;
@@ -27,13 +28,20 @@ export interface AgentParams {
 	env?: NodeJS.ProcessEnv;
 }
 
+export interface StepUsage {
+	input: number;
+	output: number;
+}
+
 export interface TextStep {
 	text: string;
+	usage?: StepUsage;
 }
 
 export interface ToolStep {
 	tool: string;
 	input: Record<string, unknown>;
+	usage?: StepUsage;
 }
 
 export interface ErrorStep {
@@ -59,6 +67,11 @@ export interface RunParams {
 	modelFile?: string;
 	directory?: string;
 	runOptionList?: string[];
+}
+
+export interface Price {
+	input: number;
+	output: number;
 }
 
 export interface ContentBlock {
@@ -87,6 +100,12 @@ interface ToolDeclaration {
 export const repository = resolve(import.meta.dirname, "..", "..");
 export const agentCommand = join(repository, "agent", "src", "command.ts");
 export const sessionEntry = join(repository, "agent", "src", "session.ts");
+export const contractCommand = join(
+	repository,
+	"contracts",
+	"src",
+	"command.ts",
+);
 export const agentLabel = "io.kanthord.agent.name";
 const fakeFile = join(repository, "e2e", "fake", "model-provider.ts");
 export const baseImage =
@@ -134,6 +153,9 @@ export const agent = (
 	params: AgentParams = {},
 ): Promise<Run> => startAgent(argumentList, params).result;
 
+export const runContract = (argumentList: string[]): Promise<Run> =>
+	start(contractCommand, argumentList).result;
+
 export const runSessionEntry = (
 	argumentList: string[],
 	params: AgentParams = {},
@@ -179,17 +201,32 @@ export const buildImage = async (): Promise<Run> => {
 	return run;
 };
 
-const modelFileOf = (fake: string): string =>
+const modelFileOf = (fake: string, price?: Price): string =>
 	JSON.stringify({
 		providers: {
 			fake: {
 				baseUrl: `http://${fake}:${fakePort}`,
 				api: "anthropic-messages",
 				apiKey: "fake-key",
-				models: [{ id: "fake-model", contextWindow: 100_000, maxTokens: 1000 }],
+				models: [
+					{
+						id: "fake-model",
+						contextWindow: 100_000,
+						maxTokens: 1000,
+						...(price === undefined
+							? {}
+							: { cost: { ...price, cacheRead: 0, cacheWrite: 0 } }),
+					},
+				],
 			},
 		},
 	});
+
+export const pricedModelFileOf = (sandbox: Sandbox, price: Price): string => {
+	const path = join(sandbox.config, "priced.json");
+	writeFileSync(path, modelFileOf(sandbox.fake, price));
+	return path;
+};
 
 const startFake = async (sandbox: Sandbox, stepList: Step[]): Promise<void> => {
 	const data = join(sandbox.directory, "fake");
@@ -356,3 +393,70 @@ export const errorLineOf = (run: Run): string =>
 		.split("\n")
 		.filter((line) => line.startsWith("error."))
 		.join("\n");
+
+export const totalTokenKey = "totalTokens";
+
+export const Usage = z.looseObject({
+	input: z.int(),
+	output: z.int(),
+	cacheRead: z.int(),
+	cacheWrite: z.int(),
+	[totalTokenKey]: z.int(),
+	cost: z.looseObject({ total: z.number() }),
+});
+
+const EventContentBlock = z.looseObject({
+	type: z.string(),
+	text: z.string().optional(),
+});
+
+const EventMessage = z.looseObject({
+	role: z.string(),
+	content: z.union([z.string(), z.array(EventContentBlock)]),
+	usage: Usage.optional(),
+	stopReason: z.string().optional(),
+});
+
+export const SessionHeader = z.looseObject({
+	type: z.literal("session"),
+	version: z.int(),
+	id: z.string().min(1),
+	timestamp: z.string().min(1),
+	cwd: z.literal("/work"),
+});
+
+export const Event = z.looseObject({
+	type: z.string(),
+	message: EventMessage.optional(),
+	toolCallId: z.string().optional(),
+	toolName: z.string().optional(),
+	isError: z.boolean().optional(),
+	durationMs: z.number().optional(),
+	aborted: z.boolean().optional(),
+	partialResult: z.unknown().optional(),
+});
+
+export type Event = z.infer<typeof Event>;
+
+export const eventListOf = (stdout: string): Event[] => {
+	if (!stdout.endsWith("\n")) {
+		throw new Error("the last event line does not end with a line feed");
+	}
+	return stdout
+		.slice(0, -1)
+		.split("\n")
+		.map((line) => Event.parse(JSON.parse(line)));
+};
+
+export const typeListOf = (eventList: Event[], type: string): Event[] =>
+	eventList.filter((event) => event.type === type);
+
+export const lastTextOf = (eventList: Event[]): string => {
+	const last = typeListOf(eventList, "message_end")
+		.filter((event) => event.message?.role === "assistant")
+		.at(-1);
+	const content = last?.message?.content ?? [];
+	return typeof content === "string"
+		? content
+		: content.map((block) => block.text ?? "").join("");
+};

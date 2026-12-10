@@ -6,13 +6,20 @@ import {
 } from "node:http";
 import { parseArgs } from "node:util";
 
+interface Usage {
+	input: number;
+	output: number;
+}
+
 interface TextStep {
 	text: string;
+	usage?: Usage;
 }
 
 interface ToolStep {
 	tool: string;
 	input: Record<string, unknown>;
+	usage?: Usage;
 }
 
 interface ErrorStep {
@@ -29,6 +36,7 @@ interface Reply {
 const messagePath = "/v1/messages";
 const defaultPort = "8080";
 const outOfScriptStatus = 400;
+const defaultUsage: Usage = { input: 1, output: 1 };
 
 const option = parseArgs({
 	options: {
@@ -80,6 +88,7 @@ const deltaOf = (step: TextStep | ToolStep): unknown =>
 
 const stream = (step: TextStep | ToolStep, reply: Reply): void => {
 	const { response } = reply;
+	const usage = step.usage ?? defaultUsage;
 	response.writeHead(200, { "content-type": "text/event-stream" });
 	send(response, {
 		type: "message_start",
@@ -91,7 +100,7 @@ const stream = (step: TextStep | ToolStep, reply: Reply): void => {
 			content: [],
 			stop_reason: null,
 			stop_sequence: null,
-			usage: { input_tokens: 1, output_tokens: 0 },
+			usage: { input_tokens: usage.input, output_tokens: 0 },
 		},
 	});
 	send(response, {
@@ -114,7 +123,7 @@ const stream = (step: TextStep | ToolStep, reply: Reply): void => {
 			stop_reason: "tool" in step ? "tool_use" : "end_turn",
 			stop_sequence: null,
 		},
-		usage: { output_tokens: 1 },
+		usage: { output_tokens: usage.output },
 	});
 	send(response, { type: "message_stop" });
 	response.end();

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
 	type AgentSession,
+	type AgentSessionEvent,
 	createAgentSession,
 	createCodemodeExtension,
 	DefaultResourceLoader,
@@ -30,7 +31,16 @@ type ContextFileList = Parameters<
 interface PromptState {
 	session: AgentSession | undefined;
 	isStopRequested: boolean;
+	printing: Promise<void>;
 }
+
+interface MessageUpdateKind {
+	type: "message_update";
+}
+
+type MessageUpdate = Extract<AgentSessionEvent, MessageUpdateKind>;
+
+type AssistantEvent = MessageUpdate["assistantMessageEvent"];
 
 const containerFile = "/run/.containerenv";
 const offlineVariable = "PI_OFFLINE";
@@ -41,6 +51,52 @@ const abortedReason = "aborted";
 const promptState: PromptState = {
 	session: undefined,
 	isStopRequested: false,
+	printing: Promise.resolve(),
+};
+
+const print = (value: unknown): void => {
+	const line = JSON.stringify(value);
+	promptState.printing = promptState.printing.then(() =>
+		writeText(process.stdout, line),
+	);
+};
+
+const toolCallOf = (event: AssistantEvent): Record<string, string> => {
+	const block =
+		event.type === "toolcall_start"
+			? event.partial.content[event.contentIndex]
+			: undefined;
+	return block?.type === "toolCall"
+		? { id: block.id, toolName: block.name }
+		: {};
+};
+
+const jsonAssistantEventOf = (event: AssistantEvent): unknown => {
+	if (!("partial" in event)) {
+		return event;
+	}
+	const { partial: _, ...delta } = event;
+	return { ...delta, ...toolCallOf(event) };
+};
+
+const jsonEventOf = (event: AgentSessionEvent): unknown =>
+	event.type === "message_update"
+		? {
+				type: event.type,
+				usage: "usage" in event.message ? event.message.usage : undefined,
+				assistantMessageEvent: jsonAssistantEventOf(
+					event.assistantMessageEvent,
+				),
+			}
+		: event;
+
+const listen = (session: AgentSession): void => {
+	const header = session.sessionManager.getHeader();
+	if (header !== null) {
+		print(header);
+	}
+	session.subscribe((event) => print(jsonEventOf(event)));
+	session.agent.subscribe(() => promptState.printing);
 };
 
 const requestStop = (): void => {
@@ -119,10 +175,7 @@ const openSession = async (input: SessionInput): Promise<AgentSession> => {
 	return session;
 };
 
-const settle = async (
-	session: AgentSession,
-	prompt: string,
-): Promise<string> => {
+const settle = async (session: AgentSession, prompt: string): Promise<void> => {
 	if (promptState.isStopRequested) {
 		throw stopped();
 	}
@@ -144,7 +197,6 @@ const settle = async (
 			},
 		});
 	}
-	return session.getLastAssistantText() ?? "";
 };
 
 export const failed = (cause: unknown): AgentError =>
@@ -163,12 +215,14 @@ export const runPrompt = async (input: SessionInput): Promise<number> => {
 	try {
 		const session = await openSession(input);
 		promptState.session = session;
-		const text = await settle(session, input.prompt);
+		listen(session);
+		await settle(session, input.prompt);
 		session.dispose();
-		await writeText(process.stdout, text);
 		return SessionStatus.settled;
 	} catch (cause) {
 		promptState.session?.dispose();
 		throw failed(cause);
+	} finally {
+		await promptState.printing;
 	}
 };

@@ -18,7 +18,7 @@ import {
 	checkedMountListOf,
 	mountArgumentListOf,
 } from "./mount.ts";
-import { SessionStatus, write } from "./output.ts";
+import { SessionStatus, writeText } from "./output.ts";
 import {
 	imageNameListOf,
 	requireVariableList,
@@ -253,7 +253,10 @@ const exitCodeOf = async (
 			detail: { reason: lastLineOf(attached.stderr) },
 		});
 	}
-	await write(process.stderr, attached.stderr);
+	const errorLine = lastLineOf(attached.stderr);
+	if (exitCode === ExitCode.error && errorLine !== "") {
+		await writeText(process.stderr, errorLine);
+	}
 	return exitCode;
 };
 
