@@ -1,4 +1,5 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
@@ -107,6 +108,12 @@ export const contractCommand = join(
 	"command.ts",
 );
 export const agentLabel = "io.kanthord.agent.name";
+const imageVariable = "KANTHORD_AGENT_IMAGE";
+const repositoryHashLength = 12;
+const testImage = `kanthord-agent-test-${createHash("sha256")
+	.update(repository)
+	.digest("hex")
+	.slice(0, repositoryHashLength)}`;
 const fakeFile = join(repository, "e2e", "fake", "model-provider.ts");
 export const baseImage =
 	"docker.io/library/node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f";
@@ -125,7 +132,7 @@ const start = (
 	params: AgentParams = {},
 ): AgentProcess => {
 	const child = spawn(process.execPath, [file, ...argumentList], {
-		env: { ...process.env, ...params.env },
+		env: { ...process.env, [imageVariable]: testImage, ...params.env },
 	});
 	let stdout = "";
 	let stderr = "";
