@@ -71,13 +71,27 @@ One message is one line of UTF-8 on the standard input, ended by a line feed. Th
 Proposed for `contracts/src/v1/agent.ts`:
 
 ```ts
+export const ErrorCode = {
+	messageMalformed: "error.agent.message.malformed",
+	messageTooLarge: "error.agent.message.too_large",
+} as const;
+
 export const messageLineByteLimit = 1024 * 1024;
 
-export const MessageLine = z.strictObject({
-	text: z.string().trim().min(1),
-});
+export const MessageLine = z.strictObject(
+	{
+		text: z
+			.string({ error: ErrorCode.messageMalformed })
+			.trim()
+			.min(1, { error: ErrorCode.messageMalformed }),
+	},
+	{ error: ErrorCode.messageMalformed },
+);
 export type MessageLine = z.infer<typeof MessageLine>;
 ```
+
+- **Every check of the schema carries the error code**, as `Name` and `VariableName` do. The two codes join the existing `ErrorCode` of the file. The code on the object covers a value that is not an object and a key other than `text`. The code on the string covers a missing `text` and a text that is not a string. The code on `min(1)` covers a text that is empty after the trim. Measured with zod 4.6.7: an array, a string, `null`, a number, `{}`, `{"text":1}`, `{"text":""}`, `{"text":"  "}` and `{"text":"a","kind":"b"}` each give only `error.agent.message.malformed`.
+- **A line that is not JSON never reaches the schema.** The session entry maps the failure of `JSON.parse` to the same code.
 
 - **JSON, and not the text alone.** The errors of an output file are several lines (R21), and a text alone on one line cannot hold a line feed. A JSON text can.
 - **A strict object.** A key other than `text` is refused. A kind added later is a change of the contract, in its own commit.
