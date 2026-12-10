@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { z } from "zod";
@@ -40,25 +39,15 @@ const isSubject = (text: string): boolean => {
 
 const Subject = z.string().refine(isSubject);
 
-const Source = z.union([
-	z.strictObject({ file: z.string().min(1) }),
-	z.strictObject({ range: z.string().min(1) }),
-]);
+const Source = z.strictObject({ file: z.string().min(1) });
 
 const source = Source.parse(
 	parseArgs({
-		options: { file: { type: "string" }, range: { type: "string" } },
+		options: { file: { type: "string" } },
 	}).values,
 );
 
-const subjectList =
-	"file" in source
-		? [readFileSync(source.file, "utf8").split("\n", 1)[0] ?? ""]
-		: execFileSync("git", ["log", "--no-merges", "--format=%s", source.range], {
-				encoding: "utf8",
-			})
-				.split("\n")
-				.filter((subject) => subject !== "");
+const subjectList = [readFileSync(source.file, "utf8").split("\n", 1)[0] ?? ""];
 
 const refused = subjectList.filter(
 	(subject) => !Subject.safeParse(subject).success,
