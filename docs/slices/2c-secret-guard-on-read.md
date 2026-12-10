@@ -182,9 +182,9 @@ One unit test is planned (R46): `agent/src/extension/secret-guard.test.ts`. It g
 
 1. **After 2a.** Read where `agent prompt` builds its resource loader, and where the shared test setup of 2a is.
 2. Open the issue and the branch `feat/#<issue>-secret-guard-on-read` in a worktree under `.dev/`.
-3. Write `e2e/agent-secret-guard.test.ts` and the unit test of R46. The tests fail.
-4. Commit `contracts/src/v1/secret.ts` on its own.
-5. Write `secret-guard.ts`, then load the extension in `agent prompt`, until every case passes. Touch nothing of the mount checks and of `contracts/src/v1/agent.ts`.
+3. Write `e2e/agent-secret-guard.test.ts` and the unit test of R46. The tests fail. Commit nothing yet.
+4. Write `secret-guard.ts`, then load the extension in `agent prompt`, until every case passes. Touch nothing of the mount checks and of `contracts/src/v1/agent.ts`.
+5. Commit `contracts/src/v1/secret.ts` on its own, then the tests with the code that makes them pass. No commit holds a test that fails.
 6. Report in the shape of rule 8 and open the pull request. Its first line says that it touches a contract.
 
 ## Done when

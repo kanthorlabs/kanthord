@@ -116,7 +116,7 @@ Status: approved by the human. Items under "Rulings" are decided. Items under "P
 
 ## Slices
 
-Each slice is one layer on top of a verified base (`AGENTS.md` rule 10) and one pull request with one verifiable result (rule 6). Each slice writes its E2E test first (rule 12). Each slice carries its own contracts as zod schemas, and the human reviews them (rule 4). A slice is cut finer when it starts.
+Each slice is one layer on top of a verified base (`AGENTS.md` rule 10) and one pull request with one verifiable result (rule 6). Each slice writes its E2E test first (rule 12), and commits it only together with the code that makes it pass: no commit holds a test that fails. Each slice carries its own contracts as zod schemas, and the human reviews them (rule 4). A slice is cut finer when it starts.
 
 | # | Slice | What proves it |
 | - | ----- | -------------- |
