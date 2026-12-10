@@ -279,12 +279,23 @@ Proposed. Each one becomes a check in the layer that builds it, where code can d
 | 2 | The output of an agent: the events, the end and the output file (R7). | Layer 2e of slice 2 (R8, and R16 of slice 2). Its plan file is `docs/slices/2e-agent-output.md`. |
 | 2 | `agent prompt` opens a session file that is there and continues it. | Layer 5b adds the option. It changes the contract of 2a: one session file then holds more than one agent run. |
 | 2a | `agent run` passes its standard input to the container, behind an option. `agent prompt` reads a message from it. | Layer 2f of slice 2 adds it, before slice 3 (R24 of slice 2). The message record and the worker part stay in layer 5a (R2). |
-| 3 | The client runs in the background from a command, and a second command stops it. | Slice 3 has no plan yet. |
-| 3 | A worker has an id that stays the same after a restart of its client, and an execution names its worker (R9). | Slice 3 has no plan yet. Layer 5b adds it, if slice 3 does not. |
-| 3 | The worker writes each event of its agent run to a file under `file/` of its execution, and an evidence links it. | Slice 3 has no plan yet. |
-| 3 | The worker pushes the branch and makes the pull request (R5). Its body comes from the output file. GitHub is an external platform, and `e2e/fake/gh.ts` is its fake today. | Slice 3 has no plan yet. |
-| 3 | The image of an agent can carry what a task repository needs. This repository needs `pnpm` and its dependencies. | Open. See M4. |
+| 3 | The client runs in the background from a command, and a second command stops it. | Layer 3f of slice 3. |
+| 3 | A worker has an id that stays the same after a restart of its client, and an execution names its worker (R9). | Ruled as R24 of slice 3: `worker_<ulid>`, kept in the directory of the client, and `worker_id` on the execution record. Layer 3b builds it. |
+| 3 | The worker writes each event of its agent run to a file under `file/` of its execution, and an evidence links it. | Layer 3b of slice 3, by `addEvidence` of `Mission` (R23 and R26 of slice 3). |
+| 3 | The worker pushes the branch and makes the pull request (R5). Its body comes from the output file. GitHub is an external platform, and `e2e/fake/gh.ts` is its fake today. | Layer 3e of slice 3, to a `file://` remote and the fake (R15 and R31 of slice 3). |
+| 3 | The image of an agent can carry what a task repository needs. This repository needs `pnpm` and its dependencies. | Open. See M4. The verification runs in the container of the agent (R10 of slice 3), so what the agent installs is there for it. |
 | 4 | The measurement, the scenario, the comparison and the limit. | `4-evaluation.md`. |
+
+## What the plan of slice 3 changes
+
+The plan of slice 3 is `3-worker-and-client.md`, in issue #66, ruled by the human on 2026-12-10. A ruling number below is a number of slice 3.
+
+- **The message of layer 5a stays as planned.** Layer 2f built the option `--message` of `agent run`. The guardrails of slice 3 do not use it: the worker sends the work back by one more `run` of the agent (R19, and D1 of slice 3). The message record, the hold time and the two steps at a limit stay in this slice.
+- **A part of layer 5b is built in layer 3a.** One instance of an agent is one pi session, and each later `run` continues its session file (R2, R19). A resume needs a new instance on the session file of the checkpoint, and layer 5b rules how the instance gets that file.
+- **A checkpoint depends on a repository copy.** The working directory borrows its history from the copy of the client (R15). So a resume mounts the copy at the same path, and the copy never deletes an object. The worker still keeps what it has and copies nothing.
+- **H5 is ruled** as R24: `worker_<ulid>`, and `worker_id` on the execution record.
+- **The orchestrator has no command for a move yet.** Slice 3 adds no command for the giver, and a giver edits `runtime.json` by hand, around the lock of the worker (R20). Layer 5c adds the commands that the skill `orchestrate` runs.
+- **The client talks to a root through `Mission`** (R21 to R23). The server of slice 6 gets a second SDK with the same four operations.
 
 ## Ruled so far
 

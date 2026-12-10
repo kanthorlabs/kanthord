@@ -90,6 +90,19 @@ Pull request #34 holds the plan of slice 4 (evaluation) and slice 5 (dogfooding)
 | Plan ruling 53: dogfooding is slice 5, and the server moves to slices 6 to 10 | "Open for slice 4" keeps its number. This plan gains "Open for slice 5". |
 | The rules of dogfooding: a file passes the scanner of 2c before it is published, and no dogfooding starts before 2d | A second use of the scanner, as the plan of 2c says already. |
 
+## What the plan of slice 3 changes
+
+The plan of slice 3 is `3-worker-and-client.md`, in issue #66. The human ruled it on 2026-12-10, as R1 to R32 of slice 3. No layer of slice 2 changes before layer 3a builds on it. A ruling number below is a number of slice 3.
+
+| Ruling of slice 3 | What it does to slice 2 |
+| ----------------- | ----------------------- |
+| R1 and R2: the worker imports the code of the agent, and one instance of an agent is one pi session | The function `runAgent` and the module-level `runState` of `agent/src/container.ts` become classes. The command `agent run` stays, on the same code. |
+| R10 and R12: the worker creates the container, the verification runs in it after the agent, and `ContainerAgent` starts the session entry by `podman exec` | The session entry is no longer the main process of its container. A stop sends `SIGTERM` to the session entry from inside the container (T32 of slice 3). The options, the exit codes and the error codes of `agent run` and `agent stop` stay, but for R30. |
+| R19: the worker sends the work back by one more `run`, and the session entry continues its session file | It changes R24 at one point: the errors of an output file go back by one more `run`, and not by the standard input. The option `--message` of 2f stays as it is built. D1 of slice 3 asks the human to confirm this, because the session argued it with a fact that was out of date. |
+| R30: the property `llm`, with no models file | The option `--models` goes, and the optional `--base-url <url>` comes. The target `/config/models.json` leaves the contract. `error.agent.model.unknown` means that pi does not know the model. Each E2E test drops its models file and gives the address of the fake. |
+| R6: `mounts` and `variables` | `RunInput.mountList` and `RunInput.variableList` are renamed, and plan ruling 32 lists the two exceptions. |
+| R8: `run` of an agent reads the output file and resolves with it | It reads by `checkOutputFile(directory, name)` of layer 2g (R88), with a definition that the worker gives. |
+
 ## Before the build of 2a starts
 
 Nothing blocks it. Every decision is ruled, no quiz gates the start (rule 7), and the install of pi does not wait (R18).
@@ -361,15 +374,15 @@ What held: one error code on each line of `validate-output`, also for a column w
 
 ## Open for slice 3
 
-These do not block slice 2.
+These do not block slice 2. The plan of slice 3 answers each point after its arrow, with a ruling number of slice 3.
 
-- **Where a worker runs.** Plan ruling 16 puts a worker in a container, and `agent run` starts a container from the host. Pull request #30 leaves it to slice 3. The session entry is not a command (R60). If slice 3 rules that a worker calls it from inside a container, it becomes a command again, as an addition to the contract.
-- **The name of an agent run.** An execution id holds `_`, which R14 refuses in a name. The worker makes the name from the id, for example with `-` in the place of `_`.
-- **The mounts that a worker gives.** `docs/slices/1-file-based-contract.md` says under "The root" that the container of an agent gets its input read-only and one writable place for its output, and no directory of a table. `agent run` accepts any list of mounts, next to the three of its options (R60).
-- **The session file as an evidence.** The worker puts it under `file/` of its execution and writes its link with `fileLinkOf` of `contracts/src/v1/layout.ts`. Under `file/` only a regular file and a directory are accepted, and an evidence links each file once the execution ended (R55 and R73 of slice 1).
-- **What the image carries for a task repository.** The image of R4 holds Node, `git` and `ripgrep`. This repository needs `pnpm` and its dependencies too. Pull request #34 lists it as a need from slice 3.
-- **A failed scan of a tool result** (R79). The worker reads `result.details` of each `tool_execution_end`, and reports each one that `ScanFailedDetail` of `contracts/src/v1/secret.ts` accepts. The text of the content is no signal: a command can print it.
-- **The check before a publication** (plan ruling 47), for the session file and for every file that becomes an evidence. The file of the events needs it most: it holds the output of each command before the guard (R25). The check uses the detection of R36 on the text of each file. A JSON-lines file needs no rule of its own: the decoded view of R47 finds a secret inside an escaped string (T27).
+- **Where a worker runs.** Plan ruling 16 puts a worker in a container, and `agent run` starts a container from the host. Pull request #30 leaves it to slice 3. The session entry is not a command (R60). If slice 3 rules that a worker calls it from inside a container, it becomes a command again, as an addition to the contract. → On the host (R9). The worker imports the code of the agent (R1), and the session entry stays no command.
+- **The name of an agent run.** An execution id holds `_`, which R14 refuses in a name. The worker makes the name from the id, for example with `-` in the place of `_`. → As proposed. The plan of layer 3b settles it.
+- **The mounts that a worker gives.** `docs/slices/1-file-based-contract.md` says under "The root" that the container of an agent gets its input read-only and one writable place for its output, and no directory of a table. `agent run` accepts any list of mounts, next to the three of its options (R60). → The working directory, the repository copy read-only, the session directory and the output directory, all given when `ContainerPlatform` is created (R5, R15).
+- **The session file as an evidence.** The worker puts it under `file/` of its execution and writes its link with `fileLinkOf` of `contracts/src/v1/layout.ts`. Under `file/` only a regular file and a directory are accepted, and an evidence links each file once the execution ended (R55 and R73 of slice 1). → Through `addEvidence` of `Mission` (R23).
+- **What the image carries for a task repository.** The image of R4 holds Node, `git` and `ripgrep`. This repository needs `pnpm` and its dependencies too. Pull request #34 lists it as a need from slice 3. → Not ruled. The verification runs in the container of the agent (R10), so what the agent installs is there for it.
+- **A failed scan of a tool result** (R79). The worker reads `result.details` of each `tool_execution_end`, and reports each one that `ScanFailedDetail` of `contracts/src/v1/secret.ts` accepts. The text of the content is no signal: a command can print it. → Left to the plan of layer 3b.
+- **The check before a publication** (plan ruling 47), for the session file and for every file that becomes an evidence. The file of the events needs it most: it holds the output of each command before the guard (R25). The check uses the detection of R36 on the text of each file. A JSON-lines file needs no rule of its own: the decoded view of R47 finds a secret inside an escaped string (T27). → `addEvidence` redacts each text once and runs no scan after it (R26). The layer that first sends a file off the machine rules its own check.
 
 ## Open for slice 4
 

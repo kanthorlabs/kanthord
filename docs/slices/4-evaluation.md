@@ -135,10 +135,19 @@ Ruled as R5. Read from pi 1.8.0 on 2026-12-08. Nothing below was run with a real
 | 2 | The option `--credential` of `agent prompt` (R1). | Layer 4a adds it, with an E2E test in the form of T9: the fake receives the key of the mounted file. |
 | 2 | The agent reports the usage of each turn while it runs. Without it the worker cannot stop an execution at its limit of cost (R3). | Layer 2e of slice 2 builds it, as the event part of the output of an agent (plan ruling 59, and R16 of slice 2). Its plan asks whether the usage holds a cost: see T11. |
 | 2b | The mount rule accepts the authentication file of pi as a file, and for a login the directory that holds it (R5, E7). The plan of 2b asks whether `~/.pi` is refused as a directory. | Ruled in the plan of 2b. The file is accepted by its exact path, read-only or read-write (R20 of slice 2). The login directory of E7 is accepted as a directory of its own outside the listed ones, mounted read-write. `~/.pi` and what is inside it are refused as a directory (R23 of slice 2). |
-| 3 | An execution names its variant: the model, the image of the agent and the kind of the worker. | Slice 3 has no plan yet. |
-| 3 | An execution has a limit of time, and the worker stops its agent at the limit, by the stop of plan ruling 52. The error of the execution names the limit, for example `error.execution.limit.time`. | Slice 3 has no plan yet. |
-| 3 | The session file of an execution is kept with its evidence. | Slice 3 has no plan yet. |
-| 3 | The client holds the credential that pushes and that makes the pull request (R2). | Slice 3 has no plan yet. |
+| 3 | An execution names its variant: the model, the image of the agent and the kind of the worker. | Layer 4a adds the variant to the execution record itself, in the form that its measurement needs (R25 of slice 3). The record names its platform already (R29 of slice 3). |
+| 3 | An execution has a limit of time, and the worker stops its agent at the limit, by the stop of plan ruling 52. The error of the execution names the limit, for example `error.execution.limit.time`. | Layer 3d of slice 3. The plan of that layer settles the number and the error code. |
+| 3 | The session file of an execution is kept with its evidence. | Layer 3b of slice 3: the worker adds it by `addEvidence`, which redacts it once (R26 of slice 3). The original stays in the directory of the client. |
+| 3 | The client holds the credential that pushes and that makes the pull request (R2). | Slice 3 uses no credential and pushes to a `file://` address only (R31 of slice 3). Layer 4a removes that refusal, with the ruling of E8. |
+
+## What the plan of slice 3 changes
+
+The plan of slice 3 is `3-worker-and-client.md`, in issue #66, ruled by the human on 2026-12-10. A ruling number below is a number of slice 3.
+
+- **No models file exists** (R30). pi brings its own list of models and their prices (T37 of slice 3). Where this plan says "the prices of the models file", read "the prices of the list of pi". So R4 refuses a limit of cost for a model that has no price in that list. The three cases of T11 came from a models file, and layer 4a tries a real request with a model that pi knows by itself.
+- **The settings of the model are one property, `llm`** (R30). A key in a variable is named in `llm.variables` (plan ruling 56). The authentication file of R1 and the mount of E7 are still for layer 4a to rule: `ContainerPlatform` gets no variable, and 4a says where the file goes.
+- **A variant gains the platform kind** (R11, R29). With more than one platform in `client.json`, one evaluation can mix two platforms (R28). An evaluation lists one platform, so that its executions can be compared.
+- **The command of an evaluation is the command of the client:** `client run --config <file>` (R27), with a root that holds the scenarios.
 
 ## To rule when this slice starts
 
