@@ -57,6 +57,7 @@ const ignoreFile = join(repository, "agent", "Containerfile.containerignore");
 const labelKey = "io.kanthord.agent.name";
 const anonymousPrefix = "kanthord-agent-";
 const killedStatus = 137;
+const stderrLimit = 1024 * 1024;
 const memoryLimit = "1g";
 const takenReason = "already in use";
 const missingReason = "ENOENT";
@@ -101,6 +102,12 @@ const podman = (argumentList: string[]): Promise<PodmanResult> =>
 
 const lastLineOf = (text: string): string =>
 	text.trim().split("\n").at(-1) ?? "";
+
+const lastLineStartOf = (text: string): number =>
+	text.lastIndexOf("\n", text.trimEnd().length - 1) + 1;
+
+const tailOf = (text: string): string =>
+	text.slice(Math.max(lastLineStartOf(text), text.length - stderrLimit));
 
 const reasonOf = (result: PodmanResult): string =>
 	result.isMissing ? "podman is not on the path" : lastLineOf(result.stderr);
@@ -234,7 +241,7 @@ const attach = (name: string): Promise<Attached> =>
 		let stderr = "";
 		child.stderr.setEncoding("utf8");
 		child.stderr.on("data", (chunk: string) => {
-			stderr += chunk;
+			stderr = tailOf(`${stderr}${chunk}`);
 		});
 		child.on("error", () => settle({ status: null, stderr }));
 		child.on("close", (status) => settle({ status, stderr }));

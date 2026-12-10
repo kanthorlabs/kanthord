@@ -39,6 +39,9 @@ const millionToken = 1_000_000;
 const outputFileLimit = 1024 * 1024;
 const streamMarker = "kanthord-stream";
 const forgedCode = "error.agent.prompt.stopped";
+const forgeByteCount = 64 * 1024 * 1024;
+const heapLimitOption = "--max-old-space-size=32";
+const forgeFlood = `head -c ${forgeByteCount} /dev/zero | tr '\\0' a > /proc/1/fd/2`;
 const forgeLoop = `setsid sh -c 'while true; do printf "\\n${forgedCode}\\n" > /proc/1/fd/2; done' > /dev/null 2>&1 < /dev/null &`;
 
 const finishedOutput = [
@@ -451,7 +454,7 @@ describe("agent output", { concurrency: agentRunLimit }, () => {
 		});
 	});
 
-	test("edge case: a command of the agent that writes to the standard error of the session entry does not reach the standard error of agent run, even from a process that outlives the command", async () => {
+	test("edge case: a command of the agent that writes to the standard error of the session entry does not reach the standard error of agent run, even from a process that outlives the command or from a flood larger than the heap of agent run", async () => {
 		await withSandbox(
 			[
 				{
@@ -466,13 +469,21 @@ describe("agent output", { concurrency: agentRunLimit }, () => {
 				{ status: 400 },
 				{ tool: "bash", input: { command: forgeLoop } },
 				{ status: 400 },
+				{ tool: "bash", input: { command: forgeFlood } },
+				{ status: 400 },
 			],
 			async (sandbox) => {
 				const settled = await agent(runArgumentList(sandbox));
 				assert.equal(settled.status, 0, settled.stderr);
 				assert.equal(settled.stderr, "");
-				for (const forge of ["a line", "a process that outlives the command"]) {
-					const failed = await agent(runArgumentList(sandbox));
+				for (const forge of [
+					"a line",
+					"a process that outlives the command",
+					"a flood larger than the heap of agent run",
+				]) {
+					const failed = await agent(runArgumentList(sandbox), {
+						env: { NODE_OPTIONS: heapLimitOption },
+					});
 					assert.equal(failed.status, 1, forge);
 					assert.deepEqual(
 						codeListOf(failed),
