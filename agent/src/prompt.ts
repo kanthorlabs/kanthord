@@ -19,6 +19,7 @@ import {
 import { secretGuard } from "./extension/secret-guard.ts";
 import type { SessionInput } from "./input.ts";
 import { SessionStatus, writeText } from "./output.ts";
+import { trace } from "./trace.ts";
 
 type ContextFileList = Parameters<
 	NonNullable<
@@ -100,6 +101,7 @@ const listen = (session: AgentSession): void => {
 };
 
 const requestStop = (): void => {
+	trace("session.sigterm");
 	promptState.isStopRequested = true;
 	void promptState.session?.abort();
 };

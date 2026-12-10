@@ -20,6 +20,7 @@ import {
 	SecretMatch,
 } from "@kanthord/contracts/src/v1/secret.ts";
 import { z } from "zod";
+import { trace } from "../trace.ts";
 import { readPathOf } from "./read-path.ts";
 
 export interface ScanParams {
@@ -618,10 +619,15 @@ export const guardResult = async (
 	context: ExtensionContext,
 	params: GuardParams,
 ): Promise<ToolResultEventResult | undefined> => {
+	trace(
+		`session.guard.begin ${event.toolName} aborted=${context.signal?.aborted}`,
+	);
 	try {
 		return await redactedResultOf(event, context, params);
 	} catch {
 		return failedResultOf(event);
+	} finally {
+		trace("session.guard.end");
 	}
 };
 

@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	appendFileSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { before, describe, test } from "node:test";
 import {
@@ -510,14 +516,34 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 		await withSandbox([sleepStepOf("marker")], async (sandbox) => {
 			const name = `kanthord-run-${sandbox.id}`;
 			const created = `kanthord-created-${sandbox.id}`;
+			const tracePath = join(sandbox.directory, "host-trace.log");
 			const agentRun = startAgent(
 				runArgumentList(sandbox, { runOptionList: ["--name", name] }),
+				{ env: { KANTHORD_TRACE: tracePath } },
 			);
 			await waitForFile(join(sandbox.work, "marker"));
 			const start = Date.now();
-			const stop = await agent(["stop", name]);
+			appendFileSync(tracePath, `test.start ${start}\n`);
+			const stop = await agent(["stop", name], {
+				env: { KANTHORD_TRACE: tracePath },
+			});
+			const stopTime = Date.now() - start;
+			appendFileSync(tracePath, `test.stop.returned ${Date.now()}\n`);
 			const run = await agentRun.result;
-			assert.ok(Date.now() - start < stopLimit);
+			const runTime = Date.now() - start;
+			appendFileSync(tracePath, `test.run.returned ${Date.now()}\n`);
+			console.log(
+				`TRACE ${JSON.stringify({ runTime, host: readFileSync(tracePath, "utf8"), session: readFileSync(join(sandbox.work, "session-trace.log"), "utf8") })}`,
+			);
+			assert.ok(
+				runTime < stopLimit,
+				JSON.stringify({
+					stopTime,
+					runTime,
+					stop: { status: stop.status, stderr: stop.stderr },
+					run: { status: run.status, error: errorLineOf(run) },
+				}),
+			);
 			assert.equal(stop.status, 0, stop.stderr);
 			assert.equal(stop.stdout, "");
 			assert.equal(run.status, 1);
