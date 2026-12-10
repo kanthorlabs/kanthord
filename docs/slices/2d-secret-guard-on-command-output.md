@@ -111,13 +111,13 @@ What is not ported, and why:
 
 So 7 of the 11 cases of `test.sh` are ported as E2E cases, 3 are not ported, and the failure of a scan is a unit test (R37).
 
-The unit test file is the one that 2c creates for the limit of a scan (R46). This layer adds the three paths of R37: a scanner that throws, a redaction that throws, and a match left after the redaction. Each one expects `error.secret.scan.failed` in the content, and no `details` and no `structuredContent` (R42).
+The unit test file is the one that 2c creates for the limit of a scan (R46). This layer adds the three paths of R37: a scanner that throws, a redaction that throws, and a match left after the redaction. It also adds a scan that answers for fewer texts than it got, before and after the redaction, because the guard read a missing answer as a clean text. Each one expects `error.secret.scan.failed` in the content, the same code and detail in `details` (R79), `isError: true` (R80), and no `structuredContent`.
 
 ## Changes to level 1 and level 2 files
 
 | File | Change |
 | ---- | ------ |
-| `checks/e2e-first.json` | The entry of `agent/src/extension/secret-guard.test.ts` is the one of 2c (R46). Its reason grows by the three failure paths of this guard (R37): no input of a program reaches them. |
+| `checks/e2e-first.json` | The entry of `agent/src/extension/secret-guard.test.ts` is the one of 2c (R46). Its reason grows by the failure paths of this guard (R37): no input of a program reaches them. |
 | `contracts/src/v1/secret.ts` | The place of the value of a match, the end of a private key, and `redactSecret` (R45). No error code (R42). Its own commit. |
 | `docs/vocabulary.md` | Nothing new: 2c adds the terms. |
 
@@ -177,4 +177,6 @@ Each point below changed a test or the code, not a ruling.
 - **One deadline for a result.** The guard gives the worker thread all the texts of a result at once: one call to scan, one to redact, and one to scan again, under one limit of 10 seconds.
 - **One worker thread for an agent process.** A new worker thread for each call took about 115 ms of CPU in the container, and the guard now runs on every tool result: case 8 alone started about 235. The guard keeps one worker thread, sends each call with an id, and ends the thread at the limit and on an abort, as R46 rules. The next call starts a new one. The suite took 7 seconds in the place of 22.
 - **At most 8 agent sandboxes at a time.** With a fourth agent suite, the gate ran out of the 4 GiB of the Podman VM: the kernel killed containers, and the tests failed with `error.container.command.killed`. `withSandbox` of `e2e/support/agent.ts` now takes one of 8 slot directories under the temporary directory, across all test processes, and frees it at the end. A slot whose process is dead is taken back. With it the gate passed in 61 seconds, as on `main`.
+- **Step 7, after 2e merged in pull request #54.** In case 1, with the guard, only `tool_execution_update` lines of the standard output of `agent run` hold a line of the key. Cases 1 and 2 assert that no other event line holds a value.
+- **A short answer of the scanner is a failed scan.** The guard read a missing list of matches as a clean text, so a scanner that answered for fewer texts than it got let the output through. The guard now refuses an answer whose length differs from its question, before and after the redaction.
 - **No quadratic walk.** The DbC shapes of 1 MiB, and 15 more shapes for the walk of a key and for the place of a value in the view, each redact in under 2 seconds.
