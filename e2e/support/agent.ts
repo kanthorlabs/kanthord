@@ -129,6 +129,7 @@ const waitLimit = 60_000;
 const slotLimit = 8;
 const slotRoot = join(tmpdir(), "kanthord-agent-slot");
 const slotOwnerFile = "pid";
+const slotWaitLimit = 300_000;
 
 export const uniqueId = (): string =>
 	Math.random().toString(36).slice(2, 10).padEnd(8, "0");
@@ -350,15 +351,21 @@ const slotList = Array.from({ length: slotLimit }, (_, position) =>
 
 const takeAgentSlot = async (): Promise<string> => {
 	mkdirSync(slotRoot, { recursive: true });
+	const deadline = Date.now() + slotWaitLimit;
 	let slot = slotList.find(takeSlot);
-	while (slot === undefined) {
+	while (slot === undefined && Date.now() < deadline) {
 		await sleep(waitStep);
 		slot = slotList.find(takeSlot);
+	}
+	if (slot === undefined) {
+		throw new Error(
+			`no agent slot under ${slotRoot} after ${slotWaitLimit} ms, held by the processes ${slotList.map(ownerOf).join(", ")}`,
+		);
 	}
 	return slot;
 };
 
-export const withSandbox = async (
+const useSandbox = async (
 	stepList: Step[],
 	use: (sandbox: Sandbox) => Promise<void>,
 ): Promise<void> => {
@@ -378,13 +385,23 @@ export const withSandbox = async (
 		mkdirSync(path);
 	}
 	writeFileSync(join(sandbox.config, "models.json"), modelFileOf(sandbox.fake));
-	const slot = await takeAgentSlot();
 	try {
 		await podman(["network", "create", "--internal", sandbox.network]);
 		await startFake(sandbox, stepList);
 		await use(sandbox);
 	} finally {
 		await removeSandbox(sandbox);
+	}
+};
+
+export const withSandbox = async (
+	stepList: Step[],
+	use: (sandbox: Sandbox) => Promise<void>,
+): Promise<void> => {
+	const slot = await takeAgentSlot();
+	try {
+		await useSandbox(stepList, use);
+	} finally {
 		rmSync(slot, { recursive: true, force: true });
 	}
 };
