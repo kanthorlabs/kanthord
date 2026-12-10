@@ -1,6 +1,6 @@
 # Slice 2d: secret guard on command output
 
-Status: planned, detailed on 2026-12-09. R33 to R37 rule it. The review of this plan added R39 to R42, R44 to R47 and R50. No decision of this layer is open. Not started. It needs 2c, and it runs in wave 3 next to 2e (R19).
+Status: planned, detailed on 2026-12-09. R33 to R37 rule it. The review of this plan added R39 to R42, R44 to R47 and R50, and the DbC check of 2c added R76 and R77. No decision of this layer is open. Started, in issue #53. It needs 2c, and it runs in wave 3 next to 2e (R19).
 
 `2-agent.md` holds the trials and the rulings of slice 2. R12 rules that this layer is built.
 
@@ -149,3 +149,17 @@ The unit test file is the one that 2c creates for the limit of a scan (R46). Thi
 - **What 2c does not find, this layer does not redact.** The limits of the plan of 2c hold here too: a value of letters only behind `NAME: `, a quoted value with a space, a single-quoted string with a backslash, a text in UTF-16.
 - **An output that needs more than 10 seconds** to scan is replaced by `error.secret.scan.failed` (R46). The longest output that pi hands over is 1 MiB, and the slowest text of that size took 0.8 seconds in T27.
 - **The case of two calls in one answer depends on the order of pi** (R44). When a later pi runs a `write` after a `read` of the same answer, case 7 still passes and tests nothing.
+
+## The DbC check of 2c
+
+Step 2 ran the `dbc` skill on the contract of 2c (`contracts/src/v1/secret.ts` and `2c-secret-guard-on-read.md`), on `main` at `1839d7c`, on 2026-12-09. Probes: 55. Held: 51. Broken: 4. Invalid: 0. Clauses: 15. The probes and the findings are under `.dev/dbc/slice-2c/` and `.dev/findings/`. No value is written in them.
+
+| # | Finding | Severity | Door of the fix | Ruling |
+| - | ------- | -------- | --------------- | ------ |
+| F35 | A text that starts with a byte order mark hides a secret of kind 13 on its first line, in both forms. A `.env` file saved as "UTF-8 with BOM" is read with its secret. U+FEFF is neither the start of a line nor a separator of R43. | breach | one-way: the detection finds more | R76 |
+| F36 | One line of 1 MiB of `-----BEGIN ` and `PRIVATE KEY ` again and again, with no closing dashes, takes more than 12 seconds. The label of R40 backtracks with the square of the length. No value leaks: 2c refuses the read, and 2d would give `error.secret.scan.failed`. | breach | two-way: the same matches, in linear time | R77 |
+
+Both fixes are in `contracts/src/v1/secret.ts`, which this layer changes anyway (R45), so they are in the contract commit of this layer, each with a case: F35 in case 2 and F36 in case 4 of `e2e/agent-secret-guard-output.test.ts`.
+
+What held: a value that is not a text is refused, each match with its kind and its line, the order of the kinds, the line counts line feeds only, a NUL byte and an escaped NUL byte end a line for the patterns, a URL of 9 characters between NUL bytes, the label of kind 6 against a certificate and a public key, the depth of 6 of the view, a `\u` escape, the mask of the first fixture variable only, the exact local hosts, the strict `SecretMatch`, the error codes, and the sign and the end of the second form of kind 13.
+
