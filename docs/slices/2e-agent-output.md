@@ -1,6 +1,6 @@
 # Slice 2e: output of an agent
 
-Status: ruled by the human. Built, in issue #52. R21, R22, R24 to R30, R74 and R75 rule it. It needs 2a, starts after 2b, and runs in wave 3 next to 2d (R19). Layer 2f follows it (R38), and slice 3 starts after 2f.
+Status: ruled by the human. Built, in issue #52. R21, R22, R24 to R30, R74 and R75 rule it. It needs 2a, starts after 2b, and runs in wave 3 next to 2d (R19). Layer 2f follows it (R38), then layer 2g (R88), and slice 3 starts after 2g.
 
 `2-agent.md` holds the trials and the rulings of slice 2. R16 rules that this layer is built.
 
