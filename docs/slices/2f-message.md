@@ -4,7 +4,7 @@ Status: ruled by the human. Not built. R83 to R87 rule it. R24 adds this layer. 
 
 `2-agent.md` holds the trials and the rulings of slice 2. The design of a message is in `5-dogfooding.md`, under "Message", with plan ruling 55 and R4 of slice 5.
 
-`agent prompt` below means the session entry, `agent/src/session.ts` (R60): it is not a command, and `agent run` starts it.
+The session entry is `agent/src/session.ts` (R60): it is not a command, and `agent run` starts it. R24, T8 and plan ruling 55 call it `agent prompt`.
 
 ## Result
 
@@ -114,7 +114,7 @@ The session entry ends when both hold: the standard input is closed, and the age
 | 2 | Edge case, two messages during one tool call | They enter in order, one in each request after the call, and the agent settles once after both (T8). |
 | 3 | Edge case, the end of the input: closed at once, closed during a tool call, and left open after the settle for 3 seconds before it closes | Closed at once and during the call: exit 0 at the settle. Left open: the container still runs after 3 seconds, and the agent run exits with 0 when the input closes. |
 | 4 | Edge case, `agent run` without `--message`, with a message line on an open standard input during a tool call | Exit 0 at the settle. No request holds the text of the line. |
-| 5 | Edge case, a line that breaks the form, during a tool call: not JSON, a JSON array, a key other than `text`, an empty text, a text of spaces, and a line of 64 MiB with no line feed. Then a blank line and a line with a carriage return before its line feed, which are accepted. | Exit 1 with `error.agent.message.malformed` and the number of the line, or `error.agent.message.too_large` for the long line. No detail holds the text of the line. The container is not killed by its memory limit (R72) for the long line. The blank line and the carriage return: exit 0, and the text enters with no carriage return. |
+| 5 | Edge case, a line that breaks the form, during a tool call: not JSON, a JSON array, a key other than `text`, an empty text, a text of spaces, and a line of 1 MiB and one byte with no line feed, with the input left open. Then a blank line and a line with a carriage return before its line feed, which are accepted. | Exit 1 with `error.agent.message.malformed` and the number of the line, or `error.agent.message.too_large` for the long line. No detail holds the text of the line. The long line ends the agent run while the input is still open: the session entry does not wait for a line feed or the end of the input. The blank line and the carriage return: exit 0, and the text enters with no carriage return. |
 | 6 | Edge case, a stop while the agent waits for a message: `agent stop <name>`, and a `SIGTERM` to `agent run`. Then a line on the input. | Exit 1 with `error.agent.prompt.stopped`, as R82 asserts it, and no container left. The line starts no turn. |
 | 7 | Edge case, the model provider fails on the turn of a message, and the input stays open | Exit 1 with `error.agent.prompt.failed`. |
 
@@ -126,7 +126,8 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 | ---- | ------ |
 | `contracts/src/v1/agent.ts` | `RunInput.message`, `MessageLine`, `messageLineByteLimit`, `error.agent.message.malformed` and `error.agent.message.too_large`. Its own commit. |
 | `docs/slices/2a-agent-in-container.md` | The usage line of `agent run`, and the end of the session entry with `--message`. |
-| `docs/slices/2-agent.md` | T31, the DbC run, R83 to R87 and the status of 2f. |
+| `docs/slices/2-agent.md` | The status of 2f. T31, the DbC run and R83 to R88 are recorded in the pull request of this plan. |
+| `docs/slices/2f-message.md` | The status: built, with the issue. |
 | `docs/vocabulary.md` | `message`: a text that a worker sends to an agent run while it runs, one JSON line on the standard input of `agent run --message`. It enters after the current tool call, or as a new turn when the agent settled. Do not say: steering message, follow-up, input. |
 
 The internals, level 3: `agent/src/input.ts`, `agent/src/container.ts`, `agent/src/prompt.ts`, a new `agent/src/message.ts` for the reader of the lines, and the usage text in `agent/src/output.ts`.
