@@ -45,11 +45,15 @@ export interface ToolStep {
 	usage?: StepUsage;
 }
 
+export interface ToolListStep {
+	toolList: ToolStep[];
+}
+
 export interface ErrorStep {
 	status: number;
 }
 
-export type Step = TextStep | ToolStep | ErrorStep;
+export type Step = TextStep | ToolStep | ToolListStep | ErrorStep;
 
 export interface Sandbox {
 	id: string;
@@ -122,6 +126,9 @@ export const stopLimit = 10_000;
 const fakePort = 8080;
 const waitStep = 50;
 const waitLimit = 60_000;
+const slotLimit = 8;
+const slotRoot = join(tmpdir(), "kanthord-agent-slot");
+const slotOwnerFile = "pid";
 
 export const uniqueId = (): string =>
 	Math.random().toString(36).slice(2, 10).padEnd(8, "0");
@@ -306,6 +313,51 @@ const removeSandbox = async (sandbox: Sandbox): Promise<void> => {
 	rmSync(sandbox.directory, { recursive: true, force: true });
 };
 
+const isAlive = (pid: number): boolean => {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+};
+
+const ownerOf = (slot: string): number => {
+	try {
+		return Number(readFileSync(join(slot, slotOwnerFile), "utf8"));
+	} catch {
+		return Number.NaN;
+	}
+};
+
+const takeSlot = (slot: string): boolean => {
+	const owner = ownerOf(slot);
+	if (Number.isInteger(owner) && owner > 0 && !isAlive(owner)) {
+		rmSync(slot, { recursive: true, force: true });
+	}
+	try {
+		mkdirSync(slot);
+	} catch {
+		return false;
+	}
+	writeFileSync(join(slot, slotOwnerFile), String(process.pid));
+	return true;
+};
+
+const slotList = Array.from({ length: slotLimit }, (_, position) =>
+	join(slotRoot, String(position)),
+);
+
+const takeAgentSlot = async (): Promise<string> => {
+	mkdirSync(slotRoot, { recursive: true });
+	let slot = slotList.find(takeSlot);
+	while (slot === undefined) {
+		await sleep(waitStep);
+		slot = slotList.find(takeSlot);
+	}
+	return slot;
+};
+
 export const withSandbox = async (
 	stepList: Step[],
 	use: (sandbox: Sandbox) => Promise<void>,
@@ -326,12 +378,14 @@ export const withSandbox = async (
 		mkdirSync(path);
 	}
 	writeFileSync(join(sandbox.config, "models.json"), modelFileOf(sandbox.fake));
+	const slot = await takeAgentSlot();
 	try {
 		await podman(["network", "create", "--internal", sandbox.network]);
 		await startFake(sandbox, stepList);
 		await use(sandbox);
 	} finally {
 		await removeSandbox(sandbox);
+		rmSync(slot, { recursive: true, force: true });
 	}
 };
 

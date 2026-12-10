@@ -22,21 +22,38 @@ interface ToolStep {
 	usage?: Usage;
 }
 
+interface ToolListStep {
+	toolList: ToolStep[];
+	usage?: Usage;
+}
+
 interface ErrorStep {
 	status: number;
 }
 
-type Step = TextStep | ToolStep | ErrorStep;
+type Step = TextStep | ToolStep | ToolListStep | ErrorStep;
+
+type AnswerStep = TextStep | ToolStep | ToolListStep;
 
 interface Reply {
 	response: ServerResponse;
 	turn: number;
+	body: string;
+}
+
+interface Block {
+	step: TextStep | ToolStep;
+	id: string;
+	index: number;
 }
 
 const messagePath = "/v1/messages";
 const defaultPort = "8080";
 const outOfScriptStatus = 400;
 const defaultUsage: Usage = { input: 1, output: 1 };
+const fullOutputMark = "{{fullOutputPath}}";
+const fullOutputPrefix = "Full output: ";
+const fullOutputEnd = "]";
 
 const option = parseArgs({
 	options: {
@@ -71,24 +88,65 @@ const sendError = (response: ServerResponse, status: number): void => {
 	);
 };
 
-const blockOf = (step: TextStep | ToolStep, reply: Reply): unknown =>
-	"tool" in step
-		? {
-				type: "tool_use",
-				id: `toolu_${reply.turn}`,
-				name: step.tool,
-				input: {},
-			}
+const fullOutputPathOf = (body: string): string => {
+	const at = body.lastIndexOf(fullOutputPrefix);
+	if (at === -1) {
+		return "";
+	}
+	const start = at + fullOutputPrefix.length;
+	return body.slice(start, body.indexOf(fullOutputEnd, start));
+};
+
+const inputOf = (step: ToolStep, reply: Reply): Record<string, unknown> =>
+	Object.fromEntries(
+		Object.entries(step.input).map(([key, value]) => [
+			key,
+			value === fullOutputMark ? fullOutputPathOf(reply.body) : value,
+		]),
+	);
+
+const blockListOf = (step: AnswerStep, reply: Reply): Block[] => {
+	if ("toolList" in step) {
+		return step.toolList.map((item, position) => ({
+			step: item,
+			id: `toolu_${reply.turn}_${position + 1}`,
+			index: position,
+		}));
+	}
+	return [{ step, id: `toolu_${reply.turn}`, index: 0 }];
+};
+
+const startOf = (block: Block): unknown =>
+	"tool" in block.step
+		? { type: "tool_use", id: block.id, name: block.step.tool, input: {} }
 		: { type: "text", text: "" };
 
-const deltaOf = (step: TextStep | ToolStep): unknown =>
-	"tool" in step
-		? { type: "input_json_delta", partial_json: JSON.stringify(step.input) }
-		: { type: "text_delta", text: step.text };
+const deltaOf = (block: Block, reply: Reply): unknown =>
+	"tool" in block.step
+		? {
+				type: "input_json_delta",
+				partial_json: JSON.stringify(inputOf(block.step, reply)),
+			}
+		: { type: "text_delta", text: block.step.text };
 
-const stream = (step: TextStep | ToolStep, reply: Reply): void => {
+const sendBlock = (block: Block, reply: Reply): void => {
+	send(reply.response, {
+		type: "content_block_start",
+		index: block.index,
+		content_block: startOf(block),
+	});
+	send(reply.response, {
+		type: "content_block_delta",
+		index: block.index,
+		delta: deltaOf(block, reply),
+	});
+	send(reply.response, { type: "content_block_stop", index: block.index });
+};
+
+const stream = (step: AnswerStep, reply: Reply): void => {
 	const { response } = reply;
 	const usage = step.usage ?? defaultUsage;
+	const blockList = blockListOf(step, reply);
 	response.writeHead(200, { "content-type": "text/event-stream" });
 	send(response, {
 		type: "message_start",
@@ -103,24 +161,13 @@ const stream = (step: TextStep | ToolStep, reply: Reply): void => {
 			usage: { input_tokens: usage.input, output_tokens: 0 },
 		},
 	});
-	send(response, {
-		type: "content_block_start",
-		index: 0,
-		content_block: blockOf(step, reply),
-	});
-	send(response, {
-		type: "content_block_delta",
-		index: 0,
-		delta: deltaOf(step),
-	});
-	send(response, {
-		type: "content_block_stop",
-		index: 0,
-	});
+	for (const block of blockList) {
+		sendBlock(block, reply);
+	}
 	send(response, {
 		type: "message_delta",
 		delta: {
-			stop_reason: "tool" in step ? "tool_use" : "end_turn",
+			stop_reason: "text" in step ? "end_turn" : "tool_use",
 			stop_sequence: null,
 		},
 		usage: { output_tokens: usage.output },
@@ -141,7 +188,7 @@ const answer = (body: string, response: ServerResponse): void => {
 		sendError(response, step.status);
 		return;
 	}
-	stream(step, { response, turn });
+	stream(step, { response, turn, body });
 };
 
 const handle = (request: IncomingMessage, response: ServerResponse): void => {
