@@ -1640,4 +1640,70 @@ describe("commit", { concurrency: true }, () => {
 			);
 		});
 	});
+
+	test("edge case: runs the gate once for each tree of a range, and on the merge commit at its tip", async () => {
+		await withRepository(async (commit, directory) => {
+			accept(await commit(semantic));
+			accept(await git(directory, ["branch", "main"]));
+			accept(
+				await commit({
+					...semantic,
+					message: "test: add a passing test",
+					fileByPath: { "e2e/extra.test.ts": passingTest },
+				}),
+			);
+			accept(await git(directory, ["checkout", "--quiet", "main"]));
+			accept(
+				await commit({
+					...semantic,
+					branch: "main",
+					message: "test: add another passing test",
+					fileByPath: { "e2e/other.test.ts": passingTest },
+				}),
+			);
+			accept(await git(directory, ["checkout", "--quiet", "-b", "merge"]));
+			accept(
+				await git(directory, [
+					"merge",
+					"--quiet",
+					"--no-ff",
+					"--no-commit",
+					semantic.branch,
+				]),
+			);
+			writeFileByPath(directory, { "e2e/other.test.ts": failingTest });
+			accept(
+				await git(directory, [
+					"commit",
+					"--all",
+					"--no-verify",
+					"--message",
+					"chore: merge a failing test",
+				]),
+			);
+			const tip = await git(directory, ["rev-parse", "--short", "HEAD"]);
+			const [linear, merged] = await Promise.all(
+				[`main~1..${semantic.branch}`, "main..HEAD"].map((each) =>
+					run({
+						directory,
+						command: "node",
+						argumentList: ["checks/commit-gate.ts", "--range", each],
+					}),
+				),
+			);
+			accept(linear);
+			assert.equal(
+				linear.output.split("Running the gate on").length,
+				2,
+				linear.output,
+			);
+			assert.notEqual(merged.status, 0, merged.output);
+			assert.ok(
+				merged.output.includes(
+					`The gate fails on commit ${tip.output.trim()}.`,
+				),
+				merged.output,
+			);
+		});
+	});
 });
