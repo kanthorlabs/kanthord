@@ -39,7 +39,7 @@ The order, ruled as R19. Two streams run at the same time (rule 6), in five wave
 | 2f | 2a, and it starts after 2e (R38) |
 | 2g | 2e, and it starts after 2f (R88) |
 
-Each layer has its own E2E test file: `e2e/agent.test.ts` for 2a, `e2e/agent-mount.test.ts` for 2b, `e2e/agent-secret-guard.test.ts` for 2c, `e2e/agent-secret-guard-output.test.ts` for 2d, `e2e/agent-output.test.ts` for 2e and `e2e/agent-message.test.ts` for 2f and `e2e/agent-output-file.test.ts` for 2g. So two streams of one wave never change the same test file. Only 2e changes the file of another layer: the expectations of 2a that read the standard output. 2g changes the call of `checkOutputFile`, so it can change the cases of 2e that read the output file, and it runs alone in wave 5.
+Each layer has its own E2E test file: `e2e/agent.test.ts` for 2a, `e2e/agent-mount.test.ts` for 2b, `e2e/agent-secret-guard.test.ts` for 2c, `e2e/agent-secret-guard-output.test.ts` for 2d, `e2e/agent-output.test.ts` for 2e, `e2e/agent-message.test.ts` for 2f and `e2e/agent-output-file.test.ts` for 2g. So two streams of one wave never change the same test file. Only 2e changes the file of another layer: the expectations of 2a that read the standard output. 2g changes the call of `checkOutputFile`, so it can change the cases of 2e that read the output file, and it runs alone in wave 5.
 
 ## How a layer is worked
 

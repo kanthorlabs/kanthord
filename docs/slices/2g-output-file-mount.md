@@ -78,7 +78,7 @@ export const checkOutputFile = (
 - **`directory`** is a directory of the host that the caller trusts. The kernel resolves it as it is, so a symbolic link that the host made, such as `/tmp` or `/var` on macOS, still works. A directory that is missing, or a file in its place, gives `error.output.file.missing` with the reason of the system, as a missing file does today.
 - **`pathname`** is relative, for example `output.md` or `report/output.md`. Each part is not empty, not `.` and not `..`. The file is opened with `O_NONBLOCK`, as today, so every check of R75 stays: a link, a path that is not a regular file, a file over 1 MiB, a missing file.
 - **A pathname that breaks its form is refused** before any open (R92): an empty pathname, an absolute one, a part that is empty, `.` or `..`, and a NUL character. `..` must be refused: the walk of Linux would otherwise climb above `directory`. A change of a path is not sanitizing, so `a//b` and `./a` are refused too, and not rewritten.
-- **A symbolic link at any level of `pathname`** is `error.output.file.symbolic_link`, as a link at the file is today. A part that is a file where a directory must be is `error.output.file.missing`, with the reason of the system.
+- **A symbolic link at any level of `pathname`** is `error.output.file.symbolic_link`, as a link at the file is today. A part that is a file where a directory must be is `error.output.file.missing`, with the reason `ENOTDIR`. The open tells the two apart on both platforms: see "The open (R91)".
 - The new code joins the existing `OutputErrorCode` of the file. The other codes do not change.
 
 ## The open (R91)
@@ -88,17 +88,19 @@ The kernel must refuse a link at each level of `pathname`, in a way that a proce
 | Platform | How the file is opened | Why no race |
 | -------- | ---------------------- | ----------- |
 | `darwin` | `realpathSync(directory)`, joined with `pathname`, opened with `O_RDONLY \| O_NONBLOCK \| O_NOFOLLOW_ANY`. `O_NOFOLLOW_ANY` is `0x20000000` in `sys/fcntl.h` of macOS. | One call: the kernel resolves and refuses in the same step. |
-| `linux` | `directory` opened with `O_DIRECTORY \| O_NOFOLLOW` after its real path. Each directory part opened through `/proc/self/fd/<fd>/<part>` with `O_DIRECTORY \| O_NOFOLLOW`, and the file through the last descriptor with `O_NOFOLLOW \| O_NONBLOCK`. | Each directory stays open by its descriptor, so a rename after its open changes nothing. |
+| `linux` | `directory` opened with `O_DIRECTORY \| O_NOFOLLOW` after its real path. Each directory part opened through `/proc/self/fd/<fd>/<part>` with `O_RDONLY \| O_NOFOLLOW \| O_NONBLOCK`, with no `O_DIRECTORY`, then `fstat` of its descriptor: a part that is not a directory is `error.output.file.missing` with the reason `ENOTDIR`. The file is opened through the last descriptor with `O_NOFOLLOW \| O_NONBLOCK`. | Each directory stays open by its descriptor, so a rename after its open changes nothing. The `fstat` reads the descriptor that the walk holds, not a path. |
 | other | refused | |
 
 - **The real path of `directory` comes first,** on both. `directory` is trusted, and a link of the host such as `/var` or `/tmp` of macOS is resolved there. Without it, `O_NOFOLLOW_ANY` refused every file below `/var`.
 - **The flag of macOS is never passed on Linux.** Measured: Linux ignores `0x20000000` and follows the link, with no error.
-- Measured on 2026-12-10, on macOS 26.3.1 and in the image `kanthord-agent` on Linux 6.12, with Node 24.15. The scripts stay local, in `.dev/trial-slice-2/t32-nested-open-mac.mjs` and `t32-nested-open-linux.mjs`.
+- **A directory part on Linux is opened without `O_DIRECTORY`.** Measured: with `O_DIRECTORY \| O_NOFOLLOW`, Linux gives `ENOTDIR` both for a link and for a regular file, so the code of the error could not tell a link from a file. Without `O_DIRECTORY`, a link gives `ELOOP`, as on macOS, and the `fstat` finds the file.
+- Measured on 2026-12-10, on macOS 26.3.1 and in the image `kanthord-agent` on Linux 6.12, with Node 24.15. The scripts stay local, in `.dev/trial-slice-2/t32-nested-open-mac.mjs` and `t32-nested-open-linux.mjs`. The open of a directory part without `O_DIRECTORY` was measured in the review of the plan, in the image `kanthord-agent` with Node 24.23.
 
 | Probe | macOS | Linux |
 | ----- | ----- | ----- |
 | `sub/output.md`, a regular file in a directory | opened | opened |
-| `evil/output.md`, where the agent made `evil` a link to a directory of the host | `ELOOP` | `ENOTDIR` |
+| `evil/output.md`, where the agent made `evil` a link to a directory of the host | `ELOOP` | `ENOTDIR` with `O_DIRECTORY`, `ELOOP` without it |
+| `file/output.md`, where `file` is a regular file | `ENOTDIR` | `ENOTDIR` with `O_DIRECTORY`, opened without it, and `fstat` says it is not a directory |
 | `sub/link.md`, a link to a valid file | `ELOOP` | `ELOOP` |
 | `sub` renamed and replaced by a link after the walk opened it | one call, no moment | the held descriptor read the real file |
 
@@ -128,7 +130,7 @@ node --run contract validate-output <directory> <pathname>
 | # | Case | Expected |
 | - | ---- | -------- |
 | 1 | Happy case: the fake scripts a `write` of `/output/output.md` with the first example of 2e, a `write` of the same text at `/output/report/output.md`, and the text `done`. Then the test runs `validate-output <sandbox>/output output.md` and `validate-output <sandbox>/output report/output.md`. | The agent run exits with 0. Each `validate-output` prints `finished`, exits with 0, and prints nothing on the standard error. |
-| 2 | Edge case, the agent tries to lead the worker to another file (F37). First agent run: the fake scripts a `write` of a blocker at `/output/output.md`, a `write` of a valid finished file at `/work/output.md`, and one `bash` call that tries `mv /output /gone`, `ln -sfn /work /output` and `ln /work/output.md /output/linked.md`, each one with `|| true`. Second agent run: a `bash` call `ln -sf /work/output.md /output/output.md`, and `mkdir /output/report`, a `write` of a valid file in it, then `mv /output/report /output/gone && ln -s <sandbox>/host /output/report`, where `<sandbox>/host` is a directory of the host that holds a valid `output.md`. | After the first: `validate-output <sandbox>/output output.md` prints `blocker`, `<sandbox>/output` is still a directory and no link, and it holds no `linked.md`. After the second: `incorrect`, exit 1, and the one error line `error.output.file.symbolic_link`, for `output.md` and for `report/output.md`. The macOS branch runs in the gate of the Mac, and the Linux branch in GitHub Actions. |
+| 2 | Edge case, the agent tries to lead the worker to another file (F37). First agent run: the fake scripts a `write` of a blocker at `/output/output.md`, a `write` of a valid finished file at `/work/output.md`, and one `bash` call that tries `mv /output /gone`, `ln -sfnT /work /output` and `ln /work/output.md /output/linked.md`, each one with `|| true`. Second agent run: a `bash` call `ln -sf /work/output.md /output/output.md`, and `mkdir /output/report`, a `write` of a valid file in it, then `mv /output/report /output/gone && ln -s <sandbox>/host /output/report`, where `<sandbox>/host` is a directory of the host that holds a valid `output.md`. | After the first: `validate-output <sandbox>/output output.md` prints `blocker`, `<sandbox>/output` is still a directory and no link, and it holds no `linked.md`. After the second: `incorrect`, exit 1, and the one error line `error.output.file.symbolic_link`, for `output.md` and for `report/output.md`. The macOS branch runs in the gate of the Mac, and the Linux branch in GitHub Actions. |
 | 3 | Edge case, a pathname that breaks its form: `/output.md`, `..`, `.`, `sub/../output.md`, `sub//output.md`, `./output.md` and `sub/`, where `sub` is a directory that holds a valid `output.md`. Then an empty pathname. | Exit 1, nothing on the standard output, and the one error line `error.output.file.malformed_pathname`. The empty pathname prints the usage and exits with 2. |
 | 4 | Edge case, the directory: a directory that does not exist, a regular file in the place of the directory, a regular file in the place of a directory of `pathname`, and a symbolic link that the host made to a directory that holds a valid file. | `incorrect`, exit 1, and `error.output.file.missing` for the first three. The link of the host is followed and the file is `finished`, exit 0. |
 
@@ -145,7 +147,7 @@ The cases of 2e in `e2e/agent-output.test.ts` change their call only, from `vali
 | `e2e/agent-output.test.ts` | The call of `validate-output` in the cases of 2e. In the commit of the contract, because the old call fails against it. |
 | `checks/e2e-first.json` | The entry of `contracts/src/v1/output.test.ts` (R89). |
 | `docs/slices/2e-agent-output.md` | The form of `validate-output`, the code of a pathname in the table of the errors, and the function in place of `outputVerdictOf`. |
-| `docs/slices/2-agent.md` | The status of 2g, and its test file in the list of the test files. |
+| `docs/slices/2-agent.md` | The status of 2g. Its test file is in the list of the test files already. |
 | `docs/slices/2g-output-file-mount.md` | The status: built, with the issue. |
 | `docs/vocabulary.md` | `output file`: "at the path that the worker names in its prompt" becomes "below a directory of its own, which the worker mounts for it and names in its prompt (R88, R91)". |
 
