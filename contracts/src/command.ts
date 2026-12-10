@@ -15,6 +15,7 @@ import { DirectoryLayoutError } from "./v1/error.ts";
 import { newId } from "./v1/id.ts";
 import { recordFile, runtimeFile } from "./v1/layout.ts";
 import type { Outcome } from "./v1/outcome.ts";
+import { checkOutputFile, OutputVerdict } from "./v1/output.ts";
 import { writeRecord } from "./v1/record.ts";
 import { writeRuntime } from "./v1/runtime.ts";
 import { TaskStatus, taskDefinition } from "./v1/task.ts";
@@ -26,6 +27,7 @@ const Root = z
 
 const Argument = z.union([
 	z.tuple([z.literal("validate"), Root]),
+	z.tuple([z.literal("validate-output"), Root]),
 	z.tuple([z.literal("new"), z.literal("task"), Root]),
 ]);
 
@@ -46,8 +48,9 @@ const existingNameReason = "EEXIST";
 
 const usage = [
 	"Usage:",
-	"  validate <root>   Check a root against the contract.",
-	"  new task <root>   Add a new task to <root>/task.",
+	"  validate <root>          Check a root against the contract.",
+	"  validate-output <file>   Print the output verdict of an output file.",
+	"  new task <root>          Add a new task to <root>/task.",
 ].join("\n");
 
 const nameOfStatus = (status: TaskStatus): string =>
@@ -80,6 +83,18 @@ const validate = (root: string): number => {
 	]);
 	console.log(["The root follows the contract.", ...lineList].join("\n"));
 	return 0;
+};
+
+const nameOfVerdict = (verdict: OutputVerdict): string =>
+	Object.entries(OutputVerdict).find(([, value]) => value === verdict)?.[0] ??
+	"";
+
+const validateOutput = (file: string): number => {
+	const check = checkOutputFile(file);
+	console.log(nameOfVerdict(check.verdict));
+	return check.verdict === OutputVerdict.incorrect
+		? report(new AggregateError(check.errorList))
+		: 0;
 };
 
 const isSystemError = (error: unknown): error is SystemError =>
@@ -170,11 +185,19 @@ const newTask = (root: string): number => {
 	}
 };
 
+const handle = (argument: Argument): number => {
+	if (argument[0] === "validate") {
+		return validate(argument[1]);
+	}
+	if (argument[0] === "validate-output") {
+		return validateOutput(argument[1]);
+	}
+	return newTask(argument[2]);
+};
+
 const run = (argument: Argument): number => {
 	try {
-		return argument[0] === "validate"
-			? validate(argument[1])
-			: newTask(argument[2]);
+		return handle(argument);
 	} catch (error) {
 		return report(error);
 	}

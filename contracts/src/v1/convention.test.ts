@@ -39,6 +39,7 @@ const moduleList = await Promise.all(
 const definitionList = moduleList
 	.flatMap((module) => Object.values(module))
 	.filter(isColumnFileDefinition);
+const tableList = ["evidence", "execution", "task"];
 const recordDefinitionList = definitionList.filter(
 	(definition) => "sectionList" in definition,
 );
@@ -49,7 +50,7 @@ const runtimeDefinitionList = definitionList.filter(
 test("happy case: every record definition and every runtime definition follows the naming and type rulings", () => {
 	assert.deepEqual(
 		recordDefinitionList.map((definition) => definition.entity).sort(),
-		["evidence", "execution", "task"],
+		["evidence", "execution", "output", "task"],
 	);
 	assert.deepEqual(
 		runtimeDefinitionList.map((definition) => [
@@ -59,7 +60,11 @@ test("happy case: every record definition and every runtime definition follows t
 		[["task", ["status"]]],
 	);
 	for (const definition of recordDefinitionList) {
-		assert.ok(columnListOf(definition).includes("id"), definition.entity);
+		assert.equal(
+			columnListOf(definition).includes("id"),
+			tableList.includes(definition.entity),
+			definition.entity,
+		);
 		assert.ok(!columnListOf(definition).includes("status"), definition.entity);
 	}
 	for (const definition of definitionList) {
