@@ -27,7 +27,7 @@ const Root = z
 
 const Argument = z.union([
 	z.tuple([z.literal("validate"), Root]),
-	z.tuple([z.literal("validate-output"), Root]),
+	z.tuple([z.literal("validate-output"), Root, Root]),
 	z.tuple([z.literal("new"), z.literal("task"), Root]),
 ]);
 
@@ -48,9 +48,9 @@ const existingNameReason = "EEXIST";
 
 const usage = [
 	"Usage:",
-	"  validate <root>          Check a root against the contract.",
-	"  validate-output <file>   Print the output verdict of an output file.",
-	"  new task <root>          Add a new task to <root>/task.",
+	"  validate <root>                          Check a root against the contract.",
+	"  validate-output <directory> <pathname>   Print the output verdict of the output file <pathname> below <directory>.",
+	"  new task <root>                          Add a new task to <root>/task.",
 ].join("\n");
 
 const nameOfStatus = (status: TaskStatus): string =>
@@ -89,8 +89,8 @@ const nameOfVerdict = (verdict: OutputVerdict): string =>
 	Object.entries(OutputVerdict).find(([, value]) => value === verdict)?.[0] ??
 	"";
 
-const validateOutput = (file: string): number => {
-	const check = checkOutputFile(file);
+const validateOutput = (directory: string, pathname: string): number => {
+	const check = checkOutputFile(directory, pathname);
 	console.log(nameOfVerdict(check.verdict));
 	return check.verdict === OutputVerdict.incorrect
 		? report(new AggregateError(check.errorList))
@@ -190,7 +190,7 @@ const handle = (argument: Argument): number => {
 		return validate(argument[1]);
 	}
 	if (argument[0] === "validate-output") {
-		return validateOutput(argument[1]);
+		return validateOutput(argument[1], argument[2]);
 	}
 	return newTask(argument[2]);
 };

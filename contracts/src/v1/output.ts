@@ -1,4 +1,12 @@
-import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
+import {
+	closeSync,
+	constants,
+	fstatSync,
+	openSync,
+	readSync,
+	realpathSync,
+} from "node:fs";
+import { join } from "node:path";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { z } from "zod";
 import { errorListOf, KanthordError } from "../error.ts";
@@ -31,6 +39,7 @@ export const OutputErrorCode = {
 	fileSymbolicLink: "error.output.file.symbolic_link",
 	fileNotAFile: "error.output.file.not_a_file",
 	fileTooLarge: "error.output.file.too_large",
+	fileMalformedPathname: "error.output.file.malformed_pathname",
 	verdictBlocker: "error.output.verdict.blocker",
 	verdictRemaining: "error.output.verdict.remaining",
 	verdictIncorrect: "error.output.verdict.incorrect",
@@ -54,6 +63,7 @@ export class OutputFileError extends KanthordError {}
 export interface OutputCheck {
 	verdict: OutputVerdict;
 	errorList: KanthordError[];
+	output: Output | undefined;
 }
 
 type Node = ReturnType<typeof fromMarkdown>["children"][number];
@@ -70,9 +80,27 @@ interface SystemError {
 	code: string;
 }
 
+interface HeldPart {
+	descriptor: number;
+	name: string;
+}
+
+type OpenOutputFile = (directory: string, partList: string[]) => number;
+
+type OpenPath = (path: string) => number;
+
 const doorSeparator = ":";
 const symbolicLinkReason = "ELOOP";
-const openFlag =
+const notADirectoryReason = "ENOTDIR";
+const pathnameSeparator = "/";
+const nulCharacter = "\0";
+const refusedPartSet = new Set(["", ".", ".."]);
+const darwinNoFollowAny = 0x20000000;
+const darwinOpenFlag =
+	constants.O_RDONLY | constants.O_NONBLOCK | darwinNoFollowAny;
+const linuxDirectoryFlag =
+	constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
+const linuxPartFlag =
 	constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
 const listOf = (text: string): List | undefined => {
@@ -145,33 +173,94 @@ const verdictOfOutput = (output: Output): OutputVerdict => {
 		: OutputVerdict.remaining;
 };
 
-export const outputVerdictOf = (text: string | undefined): OutputVerdict => {
-	if (text === undefined) {
-		return OutputVerdict.incorrect;
-	}
-	try {
-		return verdictOfOutput(readOutput(text));
-	} catch (error) {
-		errorListOf(error);
-		return OutputVerdict.incorrect;
-	}
-};
-
 const isSystemError = (error: unknown): error is SystemError =>
 	error instanceof Error && "code" in error && typeof error.code === "string";
 
-const openOutputFile = (path: string): number => {
+const fileErrorOf = (cause: unknown): OutputFileError => {
+	const reason = isSystemError(cause) ? cause.code : "";
+	return new OutputFileError(
+		reason === symbolicLinkReason
+			? OutputErrorCode.fileSymbolicLink
+			: OutputErrorCode.fileMissing,
+		{ cause, detail: { reason } },
+	);
+};
+
+const openFile = (path: string, flag: number): number => {
 	try {
-		return openSync(path, openFlag);
+		return openSync(path, flag);
 	} catch (cause) {
-		const reason = isSystemError(cause) ? cause.code : "";
-		throw new OutputFileError(
-			reason === symbolicLinkReason
-				? OutputErrorCode.fileSymbolicLink
-				: OutputErrorCode.fileMissing,
-			{ cause, detail: { reason } },
+		throw fileErrorOf(cause);
+	}
+};
+
+const realPathOf = (directory: string): string => {
+	try {
+		return realpathSync(directory);
+	} catch (cause) {
+		throw fileErrorOf(cause);
+	}
+};
+
+const descriptorPathOf = (descriptor: number, part: string): string =>
+	join("/proc/self/fd", String(descriptor), part);
+
+const openLinuxFile = (path: string): number => openFile(path, linuxPartFlag);
+
+const openDirectoryPart = (path: string): number => {
+	const partDescriptor = openLinuxFile(path);
+	if (!fstatSync(partDescriptor).isDirectory()) {
+		closeSync(partDescriptor);
+		throw new OutputFileError(OutputErrorCode.fileMissing, {
+			detail: { reason: notADirectoryReason },
+		});
+	}
+	return partDescriptor;
+};
+
+const openOnDarwin: OpenOutputFile = (directory, partList) =>
+	openFile(join(realPathOf(directory), ...partList), darwinOpenFlag);
+
+const openBelow = (open: OpenPath, part: HeldPart): number => {
+	try {
+		return open(descriptorPathOf(part.descriptor, part.name));
+	} finally {
+		closeSync(part.descriptor);
+	}
+};
+
+const openOnLinux: OpenOutputFile = (directory, partList) => {
+	let descriptor = openFile(realPathOf(directory), linuxDirectoryFlag);
+	for (const name of partList.slice(0, -1)) {
+		descriptor = openBelow(openDirectoryPart, { descriptor, name });
+	}
+	return openBelow(openLinuxFile, { descriptor, name: partList.at(-1) ?? "" });
+};
+
+const openOutputFileByPlatform: ReadonlyMap<string, OpenOutputFile> = new Map([
+	["darwin", openOnDarwin],
+	["linux", openOnLinux],
+]);
+
+const openOutputFileOf = (): OpenOutputFile => {
+	const open = openOutputFileByPlatform.get(process.platform);
+	if (open === undefined) {
+		throw new Error(
+			`the output file is read only on macOS and Linux, not on ${process.platform}`,
 		);
 	}
+	return open;
+};
+
+const partListOf = (pathname: string): string[] => {
+	const partList = pathname.split(pathnameSeparator);
+	if (
+		pathname.includes(nulCharacter) ||
+		partList.some((part) => refusedPartSet.has(part))
+	) {
+		throw new OutputFileError(OutputErrorCode.fileMalformedPathname);
+	}
+	return partList;
 };
 
 const tooLarge = (): OutputFileError =>
@@ -200,23 +289,29 @@ const readDescriptor = (descriptor: number): string => {
 	return buffer.subarray(0, length).toString("utf8");
 };
 
-export const readOutputFile = (path: string): string => {
-	const descriptor = openOutputFile(path);
+const readOutputFile = (descriptor: number): Output => {
 	try {
-		return readDescriptor(descriptor);
+		return readOutput(readDescriptor(descriptor));
 	} finally {
 		closeSync(descriptor);
 	}
 };
 
-export const checkOutputFile = (path: string): OutputCheck => {
+export const checkOutputFile = (
+	directory: string,
+	pathname: string,
+): OutputCheck => {
+	const partList = partListOf(pathname);
+	const open = openOutputFileOf();
 	try {
-		return {
-			verdict: verdictOfOutput(readOutput(readOutputFile(path))),
-			errorList: [],
-		};
+		const output = readOutputFile(open(directory, partList));
+		return { verdict: verdictOfOutput(output), errorList: [], output };
 	} catch (error) {
-		return { verdict: OutputVerdict.incorrect, errorList: errorListOf(error) };
+		return {
+			verdict: OutputVerdict.incorrect,
+			errorList: errorListOf(error),
+			output: undefined,
+		};
 	}
 };
 
