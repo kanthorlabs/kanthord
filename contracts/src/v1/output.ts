@@ -207,13 +207,24 @@ const descriptorPathOf = (descriptor: number, part: string): string =>
 
 const openLinuxFile = (path: string): number => openFile(path, linuxPartFlag);
 
+const directoryErrorOf = (descriptor: number): OutputFileError | undefined => {
+	try {
+		return fstatSync(descriptor).isDirectory()
+			? undefined
+			: new OutputFileError(OutputErrorCode.fileMissing, {
+					detail: { reason: notADirectoryReason },
+				});
+	} catch (cause) {
+		return fileErrorOf(cause);
+	}
+};
+
 const openDirectoryPart = (path: string): number => {
 	const partDescriptor = openLinuxFile(path);
-	if (!fstatSync(partDescriptor).isDirectory()) {
+	const error = directoryErrorOf(partDescriptor);
+	if (error !== undefined) {
 		closeSync(partDescriptor);
-		throw new OutputFileError(OutputErrorCode.fileMissing, {
-			detail: { reason: notADirectoryReason },
-		});
+		throw error;
 	}
 	return partDescriptor;
 };
