@@ -1,6 +1,6 @@
 # Slice 2e: output of an agent
 
-Status: ruled by the human. Built, in issue #52. R21, R22, R24 to R30, R74 and R75 rule it. It needs 2a, starts after 2b, and runs in wave 3 next to 2d (R19). Layer 2f follows it (R38), then layer 2g (R88), and slice 3 starts after 2g.
+Status: ruled by the human. Built, in issue #52. R21, R22, R24 to R30, R74 and R75 rule it. It needs 2a, starts after 2b, and runs in wave 3 next to 2d (R19). Layer 2f follows it (R38), then layer 2g (R88), and slice 3 starts after 2g. Layer 2g changed the reader of the output file and `validate-output`, in issue #72 (R88 to R93).
 
 `2-agent.md` holds the trials and the rulings of slice 2. R16 rules that this layer is built.
 
@@ -146,12 +146,15 @@ export const OutputVerdict = {
 } as const;
 export type OutputVerdict = (typeof OutputVerdict)[keyof typeof OutputVerdict];
 
-export const outputVerdictOf = (text: string | undefined): OutputVerdict => …
+export const checkOutputFile = (
+	directory: string,
+	pathname: string,
+): OutputCheck => …
 ```
 
 - **The values follow the sign of `TaskStatus`** (plan ruling 37): the success side is positive, the error side negative. They are not the numbers of `TaskStatus`: -2 and -3 there are `paused` and `discarded`, which the worker cannot reach.
 - **It is computed, not stored.** A status column comes later, if the flows need one (R26).
-- **It returns the value only.** The error codes of an `incorrect` file come from the reader of the file, which throws them (plan ruling 43).
+- **It is the only door to a verdict** (R93). `checkOutputFile` reads the file once and returns `{ verdict, errorList, output }`: the error codes of an `incorrect` file, and the parsed output for `finished`, `blocker` and `remaining`, so the worker uses the text that it checked (R89). Layer 2g removed `outputVerdictOf`, which took a text.
 - **`blocker` comes before `remaining`.** A file with both is `blocker`, and the text of `remaining` stays in the file for the handoff.
 - **`suggestion` plays no part.** A suggestion is the second kind of handoff of plan ruling 10, and its flow is defined with the others.
 - **It is not named `status`.** `status` is the term of a task (`docs/vocabulary.md`), and `state` is a word not to say for it.
@@ -221,15 +224,16 @@ The task asks for a public path. `AGENTS.md` says that every path needs a token.
 
 ### The check, and the errors that go back
 
-- `node --run contract validate-output <file>` prints the verdict of one output file on the standard output: `finished`, `blocker`, `remaining` or `incorrect`. For `incorrect` it also prints one error code on each line of the standard error, with its detail, as `validate` does for a root, and exits with 1. It exits with 0 for the other three.
-- The path is opened without following a symbolic link (R75). A symbolic link is `error.output.file.symbolic_link`, a path that is not a regular file is `error.output.file.not_a_file`, a file over 1 MiB is `error.output.file.too_large`, and no file is `error.output.file.missing`. The agent writes the file and the worker reads it on the host, so a link would let the agent put a file of the host into the pull request.
+- `node --run contract validate-output <directory> <pathname>` prints the verdict of the output file `<pathname>` below `<directory>` on the standard output: `finished`, `blocker`, `remaining` or `incorrect`. For `incorrect` it also prints one error code on each line of the standard error, with its detail, as `validate` does for a root, and exits with 1. It exits with 0 for the other three.
+- `<directory>` is trusted: the source of a mount that holds only the output (R88). `<pathname>` is relative, and no part of it is empty, `.` or `..` (R91). Its file is opened without following a symbolic link at any level of `<pathname>` (R75, R91). A symbolic link is `error.output.file.symbolic_link`, a path that is not a regular file is `error.output.file.not_a_file`, a file over 1 MiB is `error.output.file.too_large`, and no file is `error.output.file.missing`. The agent writes the file and the worker reads it on the host, so a link would let the agent put a file of the host into the pull request.
 - The worker of slice 3 calls the same function. For `incorrect`, it sends these lines back to the agent as a message, at most twice (R21, R24, R27). The message travels by the option of layer 2f.
 - The error codes follow the reader of record files of slice 1 (`contracts/src/v1/record.ts`), with the scope `output`. The code names the column. The detail holds the column only where the reader puts it there, for example `error.output.column.unknown`. The list, written with the tests:
 
 | Error code | When |
 | ---------- | ---- |
 | `error.output.file.missing` | No file at the path, or the path cannot be opened. The detail holds the reason of the system. |
-| `error.output.file.symbolic_link` | The path is a symbolic link (R75). |
+| `error.output.file.malformed_pathname` | The pathname is empty, absolute, holds a part that is empty, `.` or `..`, or a NUL character (R92). The check throws it before any open and gives no verdict, and `validate-output` prints nothing on the standard output. |
+| `error.output.file.symbolic_link` | A part of the pathname is a symbolic link (R75, R91). |
 | `error.output.file.not_a_file` | The path is not a regular file, for example a directory (R75). |
 | `error.output.file.too_large` | The file is over 1 MiB (R75). |
 | `error.output.file.carriage_return`, `error.output.file.null_character` | The text holds a carriage return that is not part of CRLF, or a NUL byte. |
