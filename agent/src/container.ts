@@ -19,6 +19,7 @@ import {
 	mountArgumentListOf,
 } from "./mount.ts";
 import { SessionStatus, writeText } from "./output.ts";
+import { trace } from "./trace.ts";
 import {
 	imageNameListOf,
 	requireVariableList,
@@ -221,8 +222,11 @@ const create = async (
 };
 
 const stopContainer = async (name: string): Promise<void> => {
+	trace("host.podman-stop.begin");
 	await podman(["stop", "--time", String(stopLimitSecond), name]);
+	trace("host.podman-stop.end");
 	await podman(["rm", "--force", "--ignore", name]);
+	trace("host.podman-rm.end");
 };
 
 const requestStop = (): void => {
@@ -317,12 +321,14 @@ export const runAgent = async (input: RunInput): Promise<number> => {
 		throw new AgentError(ErrorCode.promptStopped);
 	}
 	const attached = await attach(name);
+	trace("run.attach.closed");
 	await runState.stopping;
 	await podman(["rm", "--force", "--ignore", name]);
 	return exitCodeOf(attached, name);
 };
 
 export const stopAgent = async (input: StopInput): Promise<number> => {
+	trace("host.agent-stop.main");
 	const result = await podman([
 		"ps",
 		"--all",
@@ -331,6 +337,7 @@ export const stopAgent = async (input: StopInput): Promise<number> => {
 		"--format",
 		"{{.Names}}",
 	]);
+	trace("host.podman-ps.end");
 	if (result.status !== 0) {
 		throw unavailable(result);
 	}
