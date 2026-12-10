@@ -43,7 +43,7 @@ In scope:
 
 Out of scope:
 
-- **The message record, the orchestrator and the hold time.** Layer 5a and slice 3. The worker closes the input at the end of its hold time (R4 of slice 5, R29).
+- **The message in the root, and the orchestrator.** Layer 3g of slice 3 and layer 5a (R36 of slice 3). The worker closes the input at the settle: R34 of slice 3 removes the hold time of R4 of slice 5 and R29.
 - **A kind of message.** R4 of slice 5 rules one kind. The form leaves room for a key later (R84).
 - **A secret check of a message.** A message comes from the worker, not from a tool, so the secret guard does not see it. It enters the session file and the event lines, which pass the check before a publication of slice 3 (plan ruling 47).
 - **A first prompt from the standard input.** The prompt stays the argument of `agent run`.
@@ -115,7 +115,7 @@ The session entry ends when both hold: the standard input is closed, and the age
 | A stop by a signal or by `agent stop`, while the agent works or while it waits for a message | It aborts the session, stops reading, and ends at once (R13) | 1, `error.agent.prompt.stopped` |
 
 - **Exit 0 means the last turn ended normally,** as in 2a: the last message of the assistant has `stopReason: "stop"`.
-- **The worker ends the wait.** It closes the input at the end of its hold time, or stops the agent run. The hold time belongs to the worker (R4 of slice 5, R29), so `agent run` has no limit of its own (R87).
+- **The worker ends the wait.** It closes the input at the settle, or stops the agent run (R34 of slice 3). The end of the input belongs to the worker, so `agent run` has no limit of its own (R87).
 - **The events do not change** (R22, R30). The worker reads `message_end` with the role `user` to know that a message entered, and `agent_settled` to know that a turn ended. With messages, the event lines hold one `agent_settled` for each run of pi.
 
 ## Tests, written first
