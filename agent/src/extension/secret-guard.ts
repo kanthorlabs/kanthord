@@ -49,6 +49,7 @@ interface Job {
 	task: ScanTask;
 	textList: string[];
 	limit: number;
+	startUsage: Promise<NodeJS.CpuUsage | undefined>;
 	settle: (value: unknown) => void;
 	fail: (cause: unknown) => void;
 }
@@ -77,6 +78,7 @@ type ContentPart = ToolResultEvent["content"][number];
 interface FileParams {
 	path: string;
 	signal: AbortSignal | undefined;
+	readSignal: AbortSignal;
 }
 
 interface SecretItem {
@@ -85,6 +87,8 @@ interface SecretItem {
 }
 
 const scanLimit = 10_000;
+const cpuStep = 50;
+const microsecondPerMillisecond = 1000;
 const sizeLimit = 32 * 1024 * 1024;
 const lineLimit = 5;
 const readTool = "read";
@@ -128,7 +132,7 @@ const Reply = z.strictObject({
 
 const release = (): Job | undefined => {
 	const job = pool.running;
-	clearTimeout(pool.timer);
+	clearInterval(pool.timer);
 	pool.running = undefined;
 	pool.timer = undefined;
 	return job;
@@ -186,6 +190,22 @@ const workerOf = (): Worker => {
 	return worker;
 };
 
+const usedTimeOf = (usage: NodeJS.CpuUsage): number =>
+	(usage.user + usage.system) / microsecondPerMillisecond;
+
+const checkCpu = async (job: Job, worker: Worker): Promise<void> => {
+	const startUsage = await job.startUsage;
+	const usage = await worker.cpuUsage(startUsage).catch(() => undefined);
+	if (
+		pool.running !== job ||
+		usage === undefined ||
+		usedTimeOf(usage) <= job.limit
+	) {
+		return;
+	}
+	cancel(job, new SecretError(SecretErrorCode.scanFailed));
+};
+
 const dispatch = (): void => {
 	if (pool.running !== undefined) {
 		return;
@@ -197,9 +217,10 @@ const dispatch = (): void => {
 	}
 	const worker = workerOf();
 	pool.running = job;
-	pool.timer = setTimeout(
-		() => cancel(job, new SecretError(SecretErrorCode.scanFailed)),
-		job.limit,
+	job.startUsage = worker.cpuUsage().catch(() => undefined);
+	pool.timer = setInterval(
+		() => void checkCpu(job, worker),
+		Math.min(cpuStep, job.limit),
 	);
 	worker.ref();
 	worker.postMessage({ id: job.id, task: job.task, textList: job.textList });
@@ -222,6 +243,7 @@ const runWorker = async (
 			task: input.params.task,
 			textList: input.textList,
 			limit: input.params.limit,
+			startUsage: Promise.resolve(undefined),
 			settle,
 			fail,
 		};
@@ -299,7 +321,7 @@ const textOf = async (
 	for await (const chunk of handle.createReadStream({
 		autoClose: false,
 		end: sizeLimit,
-		signal: params.signal,
+		signal: params.readSignal,
 	})) {
 		chunkList.push(chunk);
 		size += chunk.length;
@@ -361,11 +383,11 @@ const requireCleanFile = async (
 	signal: AbortSignal | undefined,
 ): Promise<void> => {
 	const path = await realpath(file);
-	const deadline = AbortSignal.any([
+	const readSignal = AbortSignal.any([
 		AbortSignal.timeout(scanLimit),
 		...(signal === undefined ? [] : [signal]),
 	]);
-	await scanPath({ path, signal: deadline }).catch((cause: unknown) => {
+	await scanPath({ path, signal, readSignal }).catch((cause: unknown) => {
 		throw failedOf(cause, path);
 	});
 };
