@@ -44,7 +44,7 @@ Ruled as R2, R13, R14 and R51 to R61.
 
 ```
 agent image
-agent run [--name <name>] [--mount <source>:<target>[:ro|:rw]]... [--network <name>] --model <provider>/<model> --models <file> --directory <directory> --session <directory> [--] <prompt>
+agent run [--name <name>] [--mount <source>:<target>[:ro|:rw]]... [--env <name>]... [--network <name>] [--message] --model <provider>/<model> --models <file> --directory <directory> --session <directory> [--] <prompt>
 agent stop <name>
 ```
 
@@ -73,6 +73,7 @@ Rules of `run`:
 - `image` and `run` take the name of the image from `KANTHORD_AGENT_IMAGE`, and use `kanthord-agent` when it is empty or not set (R53).
 - The prompt is the one argument after the options. A prompt that starts with `-` follows `--` (R61). It is one argument of a command, so the system limits its size: 128 KB on Linux.
 - `--name` names the agent run. It is optional. An agent run with no name stops only by a signal.
+- `--message` passes the standard input of `run` to the session entry, one message on each line (R83 to R87, layer 2f). With it, the session entry ends when the input is closed and the agent has settled. Without it, the container has no input, and the session entry ends when the agent settles.
 - A name has 1 to 64 characters (R14). Each one is a letter, a digit, `-` or `.`. The first one is a letter or a digit, because Podman refuses any other start. `_` is refused, so an execution id is not a name as it is. Two agent runs that run at the same time never have the same name.
 - On `SIGTERM`, `SIGINT` or `SIGHUP` it stops its container with a limit of 10 seconds, kills it when it does not stop in that time, and removes it (R61 adds `SIGHUP`). It does not leave this to Podman, which sets no limit (T7). A `SIGKILL` of `run` leaves the container, and `agent stop` removes it when the agent run has a name.
 
