@@ -29,6 +29,8 @@ import {
 	withSandbox,
 } from "./support/agent.ts";
 
+const agentRunLimit = 4;
+
 const usageText = "Usage:";
 const finalText = "I wrote hello.txt.";
 const helloText = "hello from the agent\n";
@@ -48,7 +50,7 @@ const assertNoContainer = async (sandbox: Sandbox): Promise<void> => {
 	assert.deepEqual(await containerListOn(sandbox), []);
 };
 
-describe("agent", { concurrency: true }, () => {
+describe("agent", { concurrency: agentRunLimit }, () => {
 	before(buildImage);
 
 	test("happy case: the agent completes a prompt that calls a tool, in a container", async () => {

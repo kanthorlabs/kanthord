@@ -24,6 +24,8 @@ import {
 	withSandbox,
 } from "./support/agent.ts";
 
+const agentRunLimit = 4;
+
 interface RunInParams {
 	env?: NodeJS.ProcessEnv;
 }
@@ -157,7 +159,7 @@ const anthropicModelFileOf = (sandbox: Sandbox): string => {
 	return file;
 };
 
-describe("agent mount", { concurrency: true }, () => {
+describe("agent mount", { concurrency: agentRunLimit }, () => {
 	before(buildImage);
 
 	test("happy case: a directory inside the home directory is the working directory, read-write", async () => {
