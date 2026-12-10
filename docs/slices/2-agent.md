@@ -1,6 +1,6 @@
 # Slice 2: agent
 
-Status: planned. Layer 2a is built, in issue #42 and pull request #45. Layer 2b is built, in issue #46. Layer 2e is built, in issue #52. Layer 2f is built, in issue #64. The plans of 2b to 2e are detailed (#43), and their review added R39 to R50. The plan of 2f is detailed on 2026-12-10, and its decisions are ruled as R83 to R87. F37 of its DbC run is ruled as R88, which adds layer 2g. No decision is open. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
+Status: planned. Layer 2a is built, in issue #42 and pull request #45. Layer 2b is built, in issue #46. Layer 2e is built, in issue #52. Layer 2f is built, in issue #64. The plans of 2b to 2e are detailed (#43), and their review added R39 to R50. The plan of 2f is detailed on 2026-12-10, and its decisions are ruled as R83 to R87. F37 of its DbC run is ruled as R88, which adds layer 2g. The plan of 2g is detailed on 2026-12-10, in issue #67, and D38 to D41 are open. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
 
 ## Result
 
@@ -18,7 +18,7 @@ The plan says that this slice is cut when it starts. Each layer is one verifiabl
 | 2d | Secret guard on command output | `2d-secret-guard-on-command-output.md` | E2E: the output of a `bash` call that holds a secret reaches neither the model nor the session file. |
 | 2e | Output of an agent | `2e-agent-output.md` | E2E: an agent run prints the events of pi as JSON lines, with the usage of each turn, and ends with its exit code and error line. The agent writes an output file, and a program derives its verdict: `finished`, `blocker`, `remaining` or `incorrect`. |
 | 2f | Message to an agent run | `2f-message.md` | E2E: a message on the standard input of `agent run` reaches the agent, during a tool call and after the settle. Added by R24, so that the worker can send the errors of an output file back. |
-| 2g | The output file on a mount of its own | not written yet | E2E: the output file is read only at the top of a directory that the caller names, and a directory of the path that the agent made a symbolic link no longer leads the worker to a file of the host (F37, R88). Added by R88. |
+| 2g | The output file on a mount of its own | [`2g-output-file-mount.md`](2g-output-file-mount.md), detailed | E2E: the output file is read only at the top of a directory that the caller names, and a directory of the path that the agent made a symbolic link no longer leads the worker to a file of the host (F37, R88). Added by R88. |
 
 The order, ruled as R19. Two streams run at the same time (rule 6), in five waves:
 
@@ -39,13 +39,13 @@ The order, ruled as R19. Two streams run at the same time (rule 6), in five wave
 | 2f | 2a, and it starts after 2e (R38) |
 | 2g | 2e, and it starts after 2f (R88) |
 
-Each layer has its own E2E test file: `e2e/agent.test.ts` for 2a, `e2e/agent-mount.test.ts` for 2b, `e2e/agent-secret-guard.test.ts` for 2c, `e2e/agent-secret-guard-output.test.ts` for 2d, `e2e/agent-output.test.ts` for 2e and `e2e/agent-message.test.ts` for 2f. The plan of 2g names its file when it is written. So two streams of one wave never change the same test file. Only 2e changes the file of another layer: the expectations of 2a that read the standard output. 2g changes the call of `checkOutputFile`, so it can change the cases of 2e that read the output file, and it runs alone in wave 5.
+Each layer has its own E2E test file: `e2e/agent.test.ts` for 2a, `e2e/agent-mount.test.ts` for 2b, `e2e/agent-secret-guard.test.ts` for 2c, `e2e/agent-secret-guard-output.test.ts` for 2d, `e2e/agent-output.test.ts` for 2e and `e2e/agent-message.test.ts` for 2f and `e2e/agent-output-file.test.ts` for 2g. So two streams of one wave never change the same test file. Only 2e changes the file of another layer: the expectations of 2a that read the standard output. 2g changes the call of `checkOutputFile`, so it can change the cases of 2e that read the output file, and it runs alone in wave 5.
 
 ## How a layer is worked
 
 The human ruled one plan file, one session and one pull request for each layer (R6), so that each layer gets a careful review.
 
-1. A session opens the plan file of its layer and details it: the table of cases, the changed files, the steps. Every plan but 2g is detailed: 2a first, 2b to 2e in #43, and 2f in its own session, with T31 and D33 to D37, ruled as R83 to R87. 2f was an outline first (R24). 2g has no plan file yet: R88 adds it, and its session writes it. What a plan can only write once 2a has merged is marked "after 2a".
+1. A session opens the plan file of its layer and details it: the table of cases, the changed files, the steps. Every plan is detailed: 2a first, 2b to 2e in #43, 2f in its own session, with T31 and D33 to D37, ruled as R83 to R87, and 2g in its own session, with D38 to D41. 2f was an outline first (R24). R88 added 2g. What a plan can only write once 2a has merged is marked "after 2a".
 2. Before a layer changes the contract of the layer before it, its session runs the `dbc` skill on that contract. The skill asks for it. Layer 2b is the first one: it adds error codes to the contract of 2a. Layer 2e changes that contract too. Layer 2d changes the contract of 2c, the detection of a secret (R45).
 3. The human rules the open decisions of that plan file.
 4. The session builds the layer behind one issue, one branch and one pull request. It commits a test only together with the code that makes it pass, a fix of a review included. No commit holds a test that fails.
@@ -279,7 +279,16 @@ What follows from the form of a name, read from Podman 5.5.1 on 2026-12-08:
 
 ## Decisions to rule
 
-None is open. The session of 2f opened D33 to D37 on 2026-12-10, and the human ruled them as recommended, as R83 to R87.
+The plan of 2g opened four on 2026-12-10. Each one is written in full, with its recommendation, in `2g-output-file-mount.md`.
+
+| # | Decision | Recommendation | Door |
+| - | -------- | -------------- | ---- |
+| D38 | The form of `validate-output` | `validate-output <directory> <name>`, the same form as `checkOutputFile` | one-way |
+| D39 | A name that is not one part: empty, `.`, `..`, or with `/` or a NUL character | The function throws `error.output.file.malformed_name` and returns no verdict: the name is a mistake of the worker, not of the agent | one-way |
+| D40 | F39: the worker uses a text that it did not check | `checkOutputFile` returns the parsed output next to the verdict, and a unit test covers it, with an entry in `checks/e2e-first.json` | two-way |
+| D41 | F38: two doors to a verdict | Remove `outputVerdictOf`, and stop exporting `readOutputFile` | two-way |
+
+The session of 2f opened D33 to D37 on 2026-12-10, and the human ruled them as recommended, as R83 to R87.
 
 The human ruled every decision of the detailed plans of 2b to 2e as R20 to R38, and the review of those plans added R39 to R50. The session of 2b added R62 to R69, and the review of pull request #48 added R70 and R73. The review of pull request #49 added R71 and R72. The DbC check of step 1 of 2e added R74 and R75. O1, O2 and O3 of `5-dogfooding.md` were the open decisions of 2e, and R26, R28 and R29 rule them. A layer that finds a new decision adds it here.
 
@@ -336,6 +345,14 @@ Step 1 of 2f ran the `dbc` skill on `main` at `fbee31a`, on 2026-12-10, because 
 | - | ------- | -------- | ------ |
 | F37 | `checkOutputFile` follows a symbolic link in a directory of the path: `O_NOFOLLOW` covers the last part only. A path `out/output.md`, where the agent made `out` a link to a directory of the host, was read as `finished`. Read from the code and not probed: a path at the top of a mount, such as `/work/output.md`, has no directory that the agent can replace. | breach of R75 | R88: form 2, in layer 2g |
 | F38 | `outputVerdictOf` of a text over 1 MiB gives `finished`, where `checkOutputFile` of the same file gives `incorrect`. Nothing calls `outputVerdictOf`. | gap | none needed: two-way, it joins layer 2g (R88) |
+
+A second round in the plan of 2g, on `main` at `d530646`, on 2026-12-10, took the ways that the first left out: `pair`, `moment`, `example` and `unlisted`. Probes: 44. Held: 41. Broken: 3. Invalid: 0. Clauses: 12. F37 and F38 broke as before, and one finding is new:
+
+| # | Finding | Severity | Ruling |
+| - | ------- | -------- | ------ |
+| F39 | The text that the worker checks is not the text that it uses. `checkOutputFile` returns the verdict and the errors only, so the worker reads the file again for the pull request. A file checked as `finished`, then written again with a blocker, was read the second time as `blocker`. | gap | D40 |
+
+The rest of what the second round held is in `2g-output-file-mount.md`.
 
 What held: one error code on each line of `validate-output`, also for a column whose name holds a line feed, U+2028 or a carriage return, and for `__proto__` and `constructor`. A link as the file itself, and a named pipe. A byte order mark and CRLF on both doors. Each form of a Markdown list in `decision`. Not probed: the ways `pair`, `moment`, `example` and `unlisted` of the output file. Neither finding blocks 2f, and R88 fixes both in layer 2g: 2f sends the lines of `validate-output` back, and does not change how the file is read.
 
