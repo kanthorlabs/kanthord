@@ -11,6 +11,13 @@ export const ErrorCode = {
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
+export const ScanFailedDetail = z.strictObject({
+	code: z.literal(ErrorCode.scanFailed),
+	detail: z.strictObject({ tool: z.string().min(1) }),
+});
+
+export type ScanFailedDetail = z.infer<typeof ScanFailedDetail>;
+
 export const SecretKind = {
 	awsAccessKeyId: "aws_access_key_id",
 	awsSecretAccessKey: "aws_secret_access_key",
