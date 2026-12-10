@@ -29,27 +29,55 @@ export const SecretKind = {
 
 export type SecretKind = (typeof SecretKind)[keyof typeof SecretKind];
 
-export const SecretMatch = z.strictObject({
-	kind: z.enum(SecretKind),
-	line: z.int().positive(),
-});
+interface Place {
+	start: number;
+	end: number;
+}
+
+export const redactedPrefix = "redacted.secret.";
+
+export const redactedMarkOf = (kind: SecretKind): string =>
+	`${redactedPrefix}${z.enum(SecretKind).parse(kind)}`;
+
+const isOrdered = (place: Place): boolean => place.start < place.end;
+
+export const SecretMatch = z
+	.strictObject({
+		kind: z.enum(SecretKind),
+		line: z.int().positive(),
+		start: z.int().nonnegative(),
+		end: z.int().positive(),
+	})
+	.refine(isOrdered, {
+		message: "The value of a match starts before it ends.",
+		path: ["end"],
+	});
 
 export type SecretMatch = z.infer<typeof SecretMatch>;
-
-interface Detector {
-	kind: SecretKind;
-	indexListOf: (part: string) => number[];
-}
 
 interface Pattern {
 	regex: RegExp;
 	isKept: (match: RegExpExecArray) => boolean;
+	placeOf: (match: RegExpExecArray) => Place;
+}
+
+interface Detector {
+	kind: SecretKind;
+	isExtended: boolean;
+	placeListOf: (part: string) => Place[];
 }
 
 interface Found {
 	kind: SecretKind;
 	order: number;
-	index: number;
+	start: number;
+	end: number;
+	lineStart: number;
+}
+
+interface PartParams {
+	offset: number;
+	lineStart: number;
 }
 
 interface Walk {
@@ -72,24 +100,125 @@ interface Escape {
 	size: number;
 }
 
-interface Segment {
+interface Run {
 	viewStart: number;
+	viewEnd: number;
 	originStart: number;
-	isCopy: boolean;
+	originEnd: number;
 }
 
-interface View {
+interface Decoded {
 	text: string;
-	segmentList: Segment[];
+	runList: Run[];
+}
+
+interface View extends Decoded {
 	viewStartList: number[];
+}
+
+interface Builder {
+	partList: string[];
+	runList: Run[];
+	viewAt: number;
+}
+
+interface Cursor {
+	begin: number;
+	end: number;
+}
+
+interface OpenParams {
+	open: string;
+	at: number;
+	from: number;
+}
+
+interface CopyParams extends Place {
+	text: string;
+}
+
+interface DecodedParams {
+	decoded: Decoded;
+	originStart: number;
+}
+
+interface ExtendParams {
+	detector: Detector;
+	place: Place;
+}
+
+interface RunParams {
+	at: number;
+	set: string;
+}
+
+interface StepParams {
+	at: number;
+	token: Token;
+}
+
+interface KeyText {
+	text: string;
+	lineList: Line[];
+	lineStartList: number[];
+}
+
+interface MarkerParams {
+	marker: Marker;
+	limit: number;
+}
+
+interface Marker extends Place {
+	isBegin: boolean;
+	lineIndex: number;
+}
+
+interface Line extends Place {
+	text: string;
+}
+
+interface Form {
+	prefixList: Token[];
+	suffixList: Token[];
+	size: number;
+}
+
+type TokenType = "word" | "space" | "sign" | "literal";
+
+interface Token {
+	type: TokenType;
+	character: string;
+}
+
+type Payload = "body" | "header";
+
+interface FormParams {
+	form: Form;
+	payload: Payload;
+}
+
+interface WalkParams extends FormParams {
+	lineList: Line[];
+	from: number;
+	step: number;
+	bound: number;
+	isTargetNamed: boolean;
+}
+
+interface Pairing {
+	open: number;
+	covered: number;
 }
 
 const whitespace = " \t\n\v\f\r";
 const lineFeed = "\n";
 const nul = "\0";
 const quote = '"';
+const singleQuote = "'";
 const backslash = "\\";
+const valueStopSign = `${whitespace}"'\`,;`;
 const shortestMatch = 9;
+const secretAccessKeySize = 40;
 const maskSign = "<";
 const depthLimit = 6;
 const unitLimit = 3;
@@ -113,6 +242,20 @@ const nameCharacter = `${letter}${digit}_`;
 const schemeCharacter = `${letter}${digit}+.-`;
 const userExcluded = `/${whitespace}:@"'`;
 const passwordExcluded = `/${whitespace}@"'$<`;
+const keyFence = "-----";
+const keyBegin = `${keyFence}BEGIN `;
+const keyEnd = `${keyFence}END `;
+const keyLabel = "PRIVATE KEY";
+const keyLabelCharacter = `ABCDEFGHIJKLMNOPQRSTUVWXYZ${digit} `;
+const base64Character = `${letter}${digit}+/=`;
+const strongRun = 40;
+const markerRun = 24;
+const formLineLimit = 512;
+const gapLimit = 3;
+const diffSignList = [" ", "+", "-"];
+const formSignList = [":", "-"];
+const headerSeparator = ": ";
+const headerNameCharacter = `${letter}${digit}-`;
 const kindOrder: SecretKind[] = Object.values(SecretKind);
 
 const simpleEscape = new Map([
@@ -126,31 +269,27 @@ const simpleEscape = new Map([
 	["t", "\t"],
 ]);
 
-// allow-regex: the value of the first fixture variable of a line, which `scan.sh` line 11 masks, after a separator of R43
+// allow-regex: the value of the first fixture variable of a line, which `scan.sh` line 11 masks, after a separator of R43 or a byte order mark of R76
 const fixtureVariable =
-	/(?<=^|[ \t\n\v\f\r:|>+\-"'`])(?:E2E_|TEST_|DEBUG_)[A-Za-z0-9_]*(?:=|:[ \t\n\v\f\r]+)(?<value>"[^"]*"|'[^']*'|[^ \t\n\v\f\r]*)/d;
+	/(?<=^|[ \t\n\v\f\r:|>+\-"'`\uFEFF])(?:E2E_|TEST_|DEBUG_)[A-Za-z0-9_]*(?:=|:[ \t\n\v\f\r]+)(?<value>"[^"]*"|'[^']*'|[^ \t\n\v\f\r]*)/d;
 
 // allow-regex: kind 1 of `scan.sh` line 32
 const accessKeyIdPattern = /\b(?:AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{16}\b/g;
 
-// allow-regex: kind 2 of `scan.sh` line 33
+// allow-regex: kind 2 of `scan.sh` line 33, with its value as a group
 const secretAccessKeyPattern =
-	/aws_?secret_?(?:access_?)?key["']?[ \t\n\v\f\r]*[:=][ \t\n\v\f\r]*["']?[A-Za-z0-9/+=]{40}/gi;
+	/aws_?secret_?(?:access_?)?key["']?[ \t\n\v\f\r]*[:=][ \t\n\v\f\r]*["']?(?<value>[A-Za-z0-9/+=]{40})/dgi;
 
-// allow-regex: kind 3 of `scan.sh` line 34
+// allow-regex: kind 3 of `scan.sh` line 34, with its value as a group
 const sessionTokenPattern =
-	/aws_?session_?token["']?[ \t\n\v\f\r]*[:=][ \t\n\v\f\r]*["']?[A-Za-z0-9/+=]{100,}/gi;
+	/aws_?session_?token["']?[ \t\n\v\f\r]*[:=][ \t\n\v\f\r]*["']?(?<value>[A-Za-z0-9/+=]{100,})/dgi;
 
 // allow-regex: the user, the password and the host of kind 4 of `scan.sh` line 35, read from a fixed place after `://` (R46)
 const urlTail =
-	/[^/ \t\n\v\f\r:@"']+:(?<password>[^/ \t\n\v\f\r@"'$<]+)@[^/ \t\n\v\f\r:?#"'),]+/y;
+	/[^/ \t\n\v\f\r:@"']+:(?<password>[^/ \t\n\v\f\r@"'$<]+)@[^/ \t\n\v\f\r:?#"'),]+/dy;
 
 // allow-regex: the host of kind 5 of `scan.sh` line 36, read from a fixed place at `@tcp(` or `@unix(` (R46)
 const dsnTail = /@(?:tcp|unix)\([^): \t\n\v\f\r]+/y;
-
-// allow-regex: kind 6, a marker line of a private key with a label of R40
-const privateKeyPattern =
-	/-----(?:BEGIN|END) [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----/g;
 
 // allow-regex: kind 7 of `scan.sh` line 38
 const githubTokenPattern =
@@ -171,15 +310,15 @@ const anthropicOrOpenaiApiKeyPattern =
 
 // allow-regex: kind 12 of `scan.sh` line 43
 const passwordLiteralPattern =
-	/(?:password|passwd|secret|api_?key|access_?token|auth_?token)["']?[ \t\n\v\f\r]*[:=][ \t\n\v\f\r]*["'](?<value>[^"' \t\n\v\f\r$<{][^"' \t\n\v\f\r]{7,})["']/gi;
+	/(?:password|passwd|secret|api_?key|access_?token|auth_?token)["']?[ \t\n\v\f\r]*[:=][ \t\n\v\f\r]*["'](?<value>[^"' \t\n\v\f\r$<{][^"' \t\n\v\f\r]{7,})["']/dgi;
 
-// allow-regex: kind 13 of `scan.sh` line 44, after a separator of R43
+// allow-regex: kind 13 of `scan.sh` line 44, after a separator of R43 or a byte order mark of R76
 const envFileSecretPattern =
-	/(?<=^|[ \t\n\v\f\r:|>+\-"'`])[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|PRIVATE_KEY)=["']?(?<value>[^ \t\n\v\f\r$"'{<]{8,})/g;
+	/(?<=^|[ \t\n\v\f\r:|>+\-"'`\uFEFF])[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|PRIVATE_KEY)=["']?(?<value>[^ \t\n\v\f\r$"'{<]{8,})/dg;
 
-// allow-regex: the second form of kind 13, `NAME : value` and `NAME = value` of R43
+// allow-regex: the second form of kind 13, `NAME : value` and `NAME = value` of R43, after a byte order mark of R76 too
 const spacedEnvFileSecretPattern =
-	/(?<=^|[ \t\n\v\f\r:|>+\-"'`])[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|PRIVATE_KEY)(?:[ \t\n\v\f\r]*:[ \t\n\v\f\r]+|[ \t\n\v\f\r]+=[ \t\n\v\f\r]*|=[ \t\n\v\f\r]+)(?<quote>["']?)(?<value>[^ \t\n\v\f\r"'$<{][^ \t\n\v\f\r"']{7,})\k<quote>[ \t\n\v\f\r]*(?:(?:#|\/\/).*)?$/gs;
+	/(?<=^|[ \t\n\v\f\r:|>+\-"'`\uFEFF])[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|PRIVATE_KEY)(?:[ \t\n\v\f\r]*:[ \t\n\v\f\r]+|[ \t\n\v\f\r]+=[ \t\n\v\f\r]*|=[ \t\n\v\f\r]+)(?<quote>["']?)(?<value>[^ \t\n\v\f\r"'$<{][^ \t\n\v\f\r"']{7,})\k<quote>[ \t\n\v\f\r]*(?:(?:#|\/\/).*)?$/dgs;
 
 const isFixture = (value: string): boolean =>
 	fixturePrefixList.some((prefix) => value.startsWith(prefix));
@@ -191,6 +330,24 @@ const isAny = (): boolean => true;
 
 const isFixtureDropped = (match: RegExpExecArray): boolean =>
 	!isFixture(valueOfMatch(match));
+
+const wholePlaceOf = (match: RegExpExecArray): Place => ({
+	start: match.index,
+	end: match.index + match[0].length,
+});
+
+const valuePlaceOf = (match: RegExpExecArray): Place => {
+	const [start, end] = match.indices?.groups?.value ?? [
+		match.index,
+		match.index + match[0].length,
+	];
+	return { start, end };
+};
+
+const secretAccessKeyPlaceOf = (match: RegExpExecArray): Place => ({
+	start: match.index + match[0].length - secretAccessKeySize,
+	end: match.index + match[0].length,
+});
 
 const isWord = (value: string): boolean => isEvery(value, `${letter}_`);
 
@@ -273,13 +430,8 @@ const isSpacedKept = (match: RegExpExecArray): boolean => {
 	return !isFixture(value) && (isQuoted || !isCode(value));
 };
 
-const indexListOf = (part: string, pattern: Pattern): number[] =>
-	[...part.matchAll(pattern.regex)]
-		.filter(pattern.isKept)
-		.map((match) => match.index);
-
-const regexIndexListOf = (part: string, regex: RegExp): number[] =>
-	indexListOf(part, { regex, isKept: isAny });
+const placeListOf = (part: string, pattern: Pattern): Place[] =>
+	[...part.matchAll(pattern.regex)].filter(pattern.isKept).map(pattern.placeOf);
 
 const isPrivateHost = (host: string): boolean => {
 	const partList = host.slice(privateHostPrefix.length).split(decimalPoint);
@@ -330,9 +482,14 @@ const schemeStartOf = (walk: Walk, at: number): number => {
 	return start;
 };
 
-const urlIndexListOf = (line: string): number[] => {
+const passwordPlaceOf = (tail: RegExpExecArray): Place => {
+	const [start, end] = tail.indices?.groups?.password ?? [0, 0];
+	return { start, end };
+};
+
+const urlPlaceListOf = (line: string): Place[] => {
 	const walk: Walk = { line, lastEnd: 0 };
-	const indexList: number[] = [];
+	const placeList: Place[] = [];
 	let at = line.indexOf(urlMark);
 	while (at !== -1) {
 		const start = schemeStartOf(walk, at);
@@ -343,14 +500,14 @@ const urlIndexListOf = (line: string): number[] => {
 			tail !== null &&
 			isDsnKept(line.slice(start, end), tail.groups?.password ?? "")
 		) {
-			indexList.push(start);
+			placeList.push(passwordPlaceOf(tail));
 		}
 		if (tail !== null) {
 			walk.lastEnd = end;
 		}
 		at = line.indexOf(urlMark, Math.max(at + 1, walk.lastEnd));
 	}
-	return indexList;
+	return placeList;
 };
 
 const dsnAnchorOf = (line: string, from: number): number => {
@@ -392,9 +549,9 @@ const dsnColonOf = (walk: Walk, at: number): number => {
 	return -1;
 };
 
-const dsnIndexListOf = (line: string): number[] => {
+const dsnPlaceListOf = (line: string): Place[] => {
 	const walk: Walk = { line, lastEnd: 0 };
-	const indexList: number[] = [];
+	const placeList: Place[] = [];
 	let at = dsnAnchorOf(line, 0);
 	while (at !== -1) {
 		const colon = dsnColonOf(walk, at);
@@ -406,74 +563,174 @@ const dsnIndexListOf = (line: string): number[] => {
 			tail !== null &&
 			isDsnKept(line.slice(start, end), line.slice(colon + 1, at))
 		) {
-			indexList.push(start);
+			placeList.push({ start: colon + 1, end: at });
 		}
 		if (tail !== null) {
 			walk.lastEnd = end;
 		}
 		at = dsnAnchorOf(line, Math.max(at + 1, walk.lastEnd));
 	}
-	return indexList;
+	return placeList;
+};
+
+const nextOpenOf = (part: string, params: OpenParams): number =>
+	params.at !== -1 && params.at < params.from
+		? part.indexOf(params.open, params.from)
+		: params.at;
+
+const labelEndOf = (part: string, from: number): number => {
+	let end = from;
+	while (end < part.length && keyLabelCharacter.includes(part.charAt(end))) {
+		end += 1;
+	}
+	return end;
+};
+
+const markerPlaceListOf = (part: string): Place[] => {
+	const placeList: Place[] = [];
+	const cursor: Cursor = {
+		begin: part.indexOf(keyBegin),
+		end: part.indexOf(keyEnd),
+	};
+	let from = 0;
+	while (cursor.begin !== -1 || cursor.end !== -1) {
+		const isBegin =
+			cursor.begin !== -1 && (cursor.end === -1 || cursor.begin < cursor.end);
+		const start = isBegin ? cursor.begin : cursor.end;
+		const labelStart = start + (isBegin ? keyBegin : keyEnd).length;
+		const labelEnd = labelEndOf(part, labelStart);
+		const isMarker =
+			part.startsWith(keyFence, labelEnd) &&
+			part.slice(labelStart, labelEnd).includes(keyLabel);
+		if (isMarker) {
+			placeList.push({ start, end: labelEnd + keyFence.length });
+		}
+		from = isMarker ? labelEnd + keyFence.length : start + 1;
+		cursor.begin = nextOpenOf(part, { open: keyBegin, at: cursor.begin, from });
+		cursor.end = nextOpenOf(part, { open: keyEnd, at: cursor.end, from });
+	}
+	return placeList;
 };
 
 const detectorList: Detector[] = [
 	{
 		kind: SecretKind.awsAccessKeyId,
-		indexListOf: (part) => regexIndexListOf(part, accessKeyIdPattern),
+		isExtended: true,
+		placeListOf: (part) =>
+			placeListOf(part, {
+				regex: accessKeyIdPattern,
+				isKept: isAny,
+				placeOf: wholePlaceOf,
+			}),
 	},
 	{
 		kind: SecretKind.awsSecretAccessKey,
-		indexListOf: (part) => regexIndexListOf(part, secretAccessKeyPattern),
+		isExtended: true,
+		placeListOf: (part) =>
+			placeListOf(part, {
+				regex: secretAccessKeyPattern,
+				isKept: isAny,
+				placeOf: secretAccessKeyPlaceOf,
+			}),
 	},
 	{
 		kind: SecretKind.awsSessionToken,
-		indexListOf: (part) => regexIndexListOf(part, sessionTokenPattern),
+		isExtended: true,
+		placeListOf: (part) =>
+			placeListOf(part, {
+				regex: sessionTokenPattern,
+				isKept: isAny,
+				placeOf: valuePlaceOf,
+			}),
 	},
-	{ kind: SecretKind.urlPassword, indexListOf: urlIndexListOf },
-	{ kind: SecretKind.goMysqlDsnPassword, indexListOf: dsnIndexListOf },
+	{
+		kind: SecretKind.urlPassword,
+		isExtended: false,
+		placeListOf: urlPlaceListOf,
+	},
+	{
+		kind: SecretKind.goMysqlDsnPassword,
+		isExtended: false,
+		placeListOf: dsnPlaceListOf,
+	},
 	{
 		kind: SecretKind.privateKey,
-		indexListOf: (part) => regexIndexListOf(part, privateKeyPattern),
+		isExtended: false,
+		placeListOf: markerPlaceListOf,
 	},
 	{
 		kind: SecretKind.githubToken,
-		indexListOf: (part) => regexIndexListOf(part, githubTokenPattern),
+		isExtended: true,
+		placeListOf: (part) =>
+			placeListOf(part, {
+				regex: githubTokenPattern,
+				isKept: isAny,
+				placeOf: wholePlaceOf,
+			}),
 	},
 	{
 		kind: SecretKind.slackToken,
-		indexListOf: (part) => regexIndexListOf(part, slackTokenPattern),
+		isExtended: true,
+		placeListOf: (part) =>
+			placeListOf(part, {
+				regex: slackTokenPattern,
+				isKept: isAny,
+				placeOf: wholePlaceOf,
+			}),
 	},
 	{
 		kind: SecretKind.stripeLiveKey,
-		indexListOf: (part) => regexIndexListOf(part, stripeLiveKeyPattern),
+		isExtended: true,
+		placeListOf: (part) =>
+			placeListOf(part, {
+				regex: stripeLiveKeyPattern,
+				isKept: isAny,
+				placeOf: wholePlaceOf,
+			}),
 	},
 	{
 		kind: SecretKind.googleApiKey,
-		indexListOf: (part) => regexIndexListOf(part, googleApiKeyPattern),
+		isExtended: true,
+		placeListOf: (part) =>
+			placeListOf(part, {
+				regex: googleApiKeyPattern,
+				isKept: isAny,
+				placeOf: wholePlaceOf,
+			}),
 	},
 	{
 		kind: SecretKind.anthropicOrOpenaiApiKey,
-		indexListOf: (part) =>
-			regexIndexListOf(part, anthropicOrOpenaiApiKeyPattern),
+		isExtended: true,
+		placeListOf: (part) =>
+			placeListOf(part, {
+				regex: anthropicOrOpenaiApiKeyPattern,
+				isKept: isAny,
+				placeOf: wholePlaceOf,
+			}),
 	},
 	{
 		kind: SecretKind.passwordLiteral,
-		indexListOf: (part) =>
-			indexListOf(part, {
+		isExtended: true,
+		placeListOf: (part) =>
+			placeListOf(part, {
 				regex: passwordLiteralPattern,
 				isKept: isFixtureDropped,
+				placeOf: valuePlaceOf,
 			}),
 	},
 	{
 		kind: SecretKind.envFileSecret,
-		indexListOf: (part) => [
-			...indexListOf(part, {
+		isExtended: true,
+		placeListOf: (part) => [
+			...placeListOf(part, {
 				regex: envFileSecretPattern,
 				isKept: isFixtureDropped,
+				placeOf: valuePlaceOf,
 			}),
-			...indexListOf(part, {
+			...placeListOf(part, {
 				regex: spacedEnvFileSecretPattern,
 				isKept: isSpacedKept,
+				placeOf: valuePlaceOf,
 			}),
 		],
 	},
@@ -488,22 +745,61 @@ const maskOf = (part: string): string => {
 	return `${part.slice(0, start)}${maskSign.repeat(end - start)}${part.slice(end)}`;
 };
 
-const partFoundListOf = (part: string): Found[] => {
+const valueEndOf = (part: string, place: Place): number => {
+	const open = part.charAt(place.start - 1);
+	if (open === quote || open === singleQuote) {
+		const close = part.indexOf(open, place.start);
+		return close === -1 ? part.length : Math.max(close, place.end);
+	}
+	let end = place.end;
+	while (end < part.length && !valueStopSign.includes(part.charAt(end))) {
+		end += 1;
+	}
+	return end;
+};
+
+const extendedOf = (part: string, params: ExtendParams): Place =>
+	params.detector.isExtended
+		? { start: params.place.start, end: valueEndOf(part, params.place) }
+		: params.place;
+
+const isMark = (part: string, place: Place): boolean =>
+	part.startsWith(redactedPrefix, place.start);
+
+const partFoundListOf = (part: string, params: PartParams): Found[] => {
 	const masked = maskOf(part);
 	return detectorList.flatMap((detector) =>
-		detector.indexListOf(masked).map((index) => ({
-			kind: detector.kind,
-			order: kindOrder.indexOf(detector.kind),
-			index,
-		})),
+		detector
+			.placeListOf(masked)
+			.map((place) => extendedOf(part, { detector, place }))
+			.filter((place) => !isMark(part, place))
+			.map((place) => ({
+				kind: detector.kind,
+				order: kindOrder.indexOf(detector.kind),
+				start: params.offset + place.start,
+				end: params.offset + place.end,
+				lineStart: params.lineStart,
+			})),
 	);
 };
 
-const lineFoundListOf = (line: string): Found[] =>
-	line
-		.split(nul)
-		.filter((part) => part.length >= shortestMatch)
-		.flatMap(partFoundListOf);
+const appendAll = (target: Found[], source: Found[]): void => {
+	for (const found of source) {
+		target.push(found);
+	}
+};
+
+const lineFoundListOf = (line: string, lineStart: number): Found[] => {
+	const foundList: Found[] = [];
+	let offset = lineStart;
+	for (const part of line.split(nul)) {
+		if (part.length >= shortestMatch) {
+			appendAll(foundList, partFoundListOf(part, { offset, lineStart }));
+		}
+		offset += part.length + 1;
+	}
+	return foundList;
+};
 
 const closeOf = (text: string, open: number): Close => {
 	let at = open + 1;
@@ -546,67 +842,69 @@ const escapeAt = (content: string, slash: number): Escape => {
 		: { character: simple, size: 2 };
 };
 
-const decode = (content: string): string => {
-	const partList: string[] = [];
+const isCopy = (run: Run): boolean =>
+	run.viewEnd - run.viewStart === run.originEnd - run.originStart;
+
+const pushCopy = (builder: Builder, params: CopyParams): void => {
+	if (params.end <= params.start) {
+		return;
+	}
+	const size = params.end - params.start;
+	builder.partList.push(params.text.slice(params.start, params.end));
+	builder.runList.push({
+		viewStart: builder.viewAt,
+		viewEnd: builder.viewAt + size,
+		originStart: params.start,
+		originEnd: params.end,
+	});
+	builder.viewAt += size;
+};
+
+const pushDecoded = (builder: Builder, params: DecodedParams): void => {
+	builder.partList.push(params.decoded.text);
+	for (const run of params.decoded.runList) {
+		builder.runList.push({
+			viewStart: builder.viewAt + run.viewStart,
+			viewEnd: builder.viewAt + run.viewEnd,
+			originStart: params.originStart + run.originStart,
+			originEnd: params.originStart + run.originEnd,
+		});
+	}
+	builder.viewAt += params.decoded.text.length;
+};
+
+const newBuilder = (): Builder => ({ partList: [], runList: [], viewAt: 0 });
+
+const decodedOf = (builder: Builder): Decoded => ({
+	text: builder.partList.join(""),
+	runList: builder.runList,
+});
+
+const decode = (content: string): Decoded => {
+	const builder = newBuilder();
 	let at = 0;
 	let slash = content.indexOf(backslash);
 	while (slash !== -1) {
 		const step = escapeAt(content, slash);
-		partList.push(content.slice(at, slash), step.character);
+		pushCopy(builder, { text: content, start: at, end: slash });
+		pushDecoded(builder, {
+			decoded: {
+				text: step.character,
+				runList: [
+					{ viewStart: 0, viewEnd: 1, originStart: 0, originEnd: step.size },
+				],
+			},
+			originStart: slash,
+		});
 		at = slash + step.size;
 		slash = content.indexOf(backslash, at);
 	}
-	partList.push(content.slice(at));
-	return partList.join("");
+	pushCopy(builder, { text: content, start: at, end: content.length });
+	return decodedOf(builder);
 };
 
-const decodeDeep = (content: string, depth: number): string => {
-	const decoded = decode(content);
-	return depth >= depthLimit ? decoded : decodeLiteral(decoded, depth + 1);
-};
-
-const decodeLiteral = (text: string, depth: number): string => {
-	const partList: string[] = [];
-	let at = 0;
-	for (const literal of literalListOf(text)) {
-		partList.push(
-			text.slice(at, literal.open + 1),
-			decodeDeep(text.slice(literal.open + 1, literal.close), depth),
-		);
-		at = literal.close;
-	}
-	partList.push(text.slice(at));
-	return partList.join("");
-};
-
-const viewOf = (text: string): View => {
-	const partList: string[] = [];
-	const segmentList: Segment[] = [];
-	let at = 0;
-	let viewAt = 0;
-	for (const literal of literalListOf(text)) {
-		const copy = text.slice(at, literal.open + 1);
-		const decoded = decodeDeep(text.slice(literal.open + 1, literal.close), 1);
-		segmentList.push(
-			{ viewStart: viewAt, originStart: at, isCopy: true },
-			{
-				viewStart: viewAt + copy.length,
-				originStart: literal.open + 1,
-				isCopy: false,
-			},
-		);
-		partList.push(copy, decoded);
-		viewAt += copy.length + decoded.length;
-		at = literal.close;
-	}
-	segmentList.push({ viewStart: viewAt, originStart: at, isCopy: true });
-	partList.push(text.slice(at));
-	return {
-		text: partList.join(""),
-		segmentList,
-		viewStartList: segmentList.map((segment) => segment.viewStart),
-	};
-};
+const startListOf = (runList: Run[]): number[] =>
+	runList.map((run) => run.viewStart);
 
 const lastAtOrBefore = (sortedList: number[], value: number): number => {
 	let low = 0;
@@ -620,15 +918,435 @@ const lastAtOrBefore = (sortedList: number[], value: number): number => {
 	return low - 1;
 };
 
-const originOf = (view: View, position: number): number => {
-	const segment =
-		view.segmentList[lastAtOrBefore(view.viewStartList, position)];
-	if (segment === undefined) {
-		return position;
+const spanAt = (view: View, position: number): Place => {
+	const run = view.runList[lastAtOrBefore(view.viewStartList, position)];
+	if (run === undefined) {
+		return { start: position, end: position + 1 };
 	}
-	return segment.isCopy
-		? segment.originStart + position - segment.viewStart
-		: segment.originStart;
+	if (!isCopy(run)) {
+		return { start: run.originStart, end: run.originEnd };
+	}
+	const at = run.originStart + position - run.viewStart;
+	return { start: at, end: at + 1 };
+};
+
+const splitCopy = (inner: Run, outer: View): Run[] => {
+	const runList: Run[] = [];
+	let index = Math.max(
+		lastAtOrBefore(outer.viewStartList, inner.originStart),
+		0,
+	);
+	let run = outer.runList[index];
+	while (run !== undefined && run.viewStart < inner.originEnd) {
+		const from = Math.max(inner.originStart, run.viewStart);
+		const to = Math.min(inner.originEnd, run.viewEnd);
+		const viewStart = inner.viewStart + from - inner.originStart;
+		const originStart = isCopy(run)
+			? run.originStart + from - run.viewStart
+			: run.originStart;
+		const originEnd = isCopy(run)
+			? run.originStart + to - run.viewStart
+			: run.originEnd;
+		if (to > from) {
+			runList.push({
+				viewStart,
+				viewEnd: viewStart + to - from,
+				originStart,
+				originEnd,
+			});
+		}
+		index += 1;
+		run = outer.runList[index];
+	}
+	return runList;
+};
+
+const composedOf = (inner: Run, outer: View): Run[] =>
+	isCopy(inner)
+		? splitCopy(inner, outer)
+		: [
+				{
+					viewStart: inner.viewStart,
+					viewEnd: inner.viewEnd,
+					originStart: spanAt(outer, inner.originStart).start,
+					originEnd: spanAt(outer, inner.originEnd - 1).end,
+				},
+			];
+
+const compose = (inner: Decoded, outer: Decoded): Decoded => {
+	const outerView = { ...outer, viewStartList: startListOf(outer.runList) };
+	return {
+		text: inner.text,
+		runList: inner.runList.flatMap((run) => composedOf(run, outerView)),
+	};
+};
+
+const deepDecode = (content: string, depth: number): Decoded => {
+	const decoded = decode(content);
+	return depth >= depthLimit
+		? decoded
+		: compose(literalDecoded(decoded.text, depth + 1), decoded);
+};
+
+const literalDecoded = (text: string, depth: number): Decoded => {
+	const builder = newBuilder();
+	let at = 0;
+	for (const literal of literalListOf(text)) {
+		pushCopy(builder, { text, start: at, end: literal.open + 1 });
+		pushDecoded(builder, {
+			decoded: deepDecode(text.slice(literal.open + 1, literal.close), depth),
+			originStart: literal.open + 1,
+		});
+		at = literal.close;
+	}
+	pushCopy(builder, { text, start: at, end: text.length });
+	return decodedOf(builder);
+};
+
+const viewOf = (text: string): View => {
+	const decoded = literalDecoded(text, 1);
+	return { ...decoded, viewStartList: startListOf(decoded.runList) };
+};
+
+const originStartOf = (view: View, position: number): number =>
+	position >= view.text.length
+		? (view.runList.at(-1)?.originEnd ?? 0)
+		: spanAt(view, position).start;
+
+const lineListOf = (text: string): Line[] => {
+	const lineList: Line[] = [];
+	let start = 0;
+	for (const line of text.split(lineFeed)) {
+		lineList.push({ start, end: start + line.length, text: line });
+		start += line.length + 1;
+	}
+	return lineList;
+};
+
+const hasRun = (text: string, size: number): boolean => {
+	let run = 0;
+	for (const character of text) {
+		run = base64Character.includes(character) ? run + 1 : 0;
+		if (run >= size) {
+			return true;
+		}
+	}
+	return false;
+};
+
+const isStrong = (line: Line | undefined): boolean =>
+	line !== undefined && hasRun(line.text, strongRun);
+
+const tokenTypeOf = (character: string): TokenType => {
+	if (nameCharacter.includes(character)) {
+		return "word";
+	}
+	if (whitespace.includes(character)) {
+		return "space";
+	}
+	return formSignList.includes(character) ? "sign" : "literal";
+};
+
+const tokenListOf = (text: string): Token[] => {
+	const tokenList: Token[] = [];
+	for (const character of text) {
+		const type = tokenTypeOf(character);
+		const last = tokenList.at(-1);
+		const isRun = (type === "word" || type === "space") && last?.type === type;
+		if (!isRun) {
+			tokenList.push({ type, character });
+		}
+	}
+	return tokenList;
+};
+
+const formOf = (line: Line, marker: Marker): Form => {
+	const prefix = line.text.slice(0, marker.start - line.start);
+	const bare = diffSignList.includes(prefix.charAt(0))
+		? prefix.slice(1)
+		: prefix;
+	const prefixList = tokenListOf(bare);
+	const suffixList = tokenListOf(line.text.slice(marker.end - line.start));
+	return {
+		prefixList,
+		suffixList,
+		size: [...prefixList, ...suffixList].filter(
+			(token) => token.type !== "space",
+		).length,
+	};
+};
+
+const runEndOf = (text: string, params: RunParams): number => {
+	let at = params.at;
+	while (at < text.length && params.set.includes(text.charAt(at))) {
+		at += 1;
+	}
+	return at;
+};
+
+const runStartOf = (text: string, params: RunParams): number => {
+	let at = params.at;
+	while (at > 0 && params.set.includes(text.charAt(at - 1))) {
+		at -= 1;
+	}
+	return at;
+};
+
+const isSameSign = (character: string, token: Token): boolean =>
+	token.type === "sign"
+		? formSignList.includes(character)
+		: character === token.character;
+
+const forwardOf = (text: string, params: StepParams): number => {
+	const { at, token } = params;
+	if (at < 0) {
+		return -1;
+	}
+	if (token.type === "space") {
+		return runEndOf(text, { at, set: whitespace });
+	}
+	if (token.type === "word") {
+		const end = runEndOf(text, { at, set: nameCharacter });
+		return end > at ? end : -1;
+	}
+	return at < text.length && isSameSign(text.charAt(at), token) ? at + 1 : -1;
+};
+
+const backwardOf = (text: string, params: StepParams): number => {
+	const { at, token } = params;
+	if (at < 0) {
+		return -1;
+	}
+	if (token.type === "space") {
+		return runStartOf(text, { at, set: whitespace });
+	}
+	if (token.type === "word") {
+		const start = runStartOf(text, { at, set: nameCharacter });
+		return start < at ? start : -1;
+	}
+	return at > 0 && isSameSign(text.charAt(at - 1), token) ? at - 1 : -1;
+};
+
+const isHeaderText = (text: string): boolean => {
+	const nameEnd = runEndOf(text, { at: 1, set: headerNameCharacter });
+	return (
+		text === "" ||
+		(isLetter(text.charAt(0)) && text.startsWith(headerSeparator, nameEnd))
+	);
+};
+
+const isPayload = (text: string, payload: Payload): boolean =>
+	payload === "header"
+		? isHeaderText(text)
+		: text !== "" && isEvery(text, base64Character);
+
+const middleOf = (text: string, form: Form): string | undefined => {
+	if (text.length < form.size) {
+		return undefined;
+	}
+	const head = form.prefixList.reduce(
+		(at, token) => forwardOf(text, { at, token }),
+		runEndOf(text, { at: 0, set: whitespace }),
+	);
+	const tail = form.suffixList.reduceRight(
+		(at, token) => backwardOf(text, { at, token }),
+		runStartOf(text, { at: text.length, set: whitespace }),
+	);
+	return head === -1 || tail === -1 || head > tail
+		? undefined
+		: text.slice(head, tail);
+};
+
+const isFormLine = (text: string, params: FormParams): boolean => {
+	const bare = diffSignList.includes(text.charAt(0)) ? text.slice(1) : text;
+	return [text, bare].some((candidate) => {
+		const middle = middleOf(candidate, params.form);
+		return middle !== undefined && isPayload(middle, params.payload);
+	});
+};
+
+const isTaken = (line: Line, params: FormParams): boolean =>
+	(params.payload === "body" && isStrong(line)) ||
+	(line.text.length <= formLineLimit && isFormLine(line.text, params));
+
+const isInside = (index: number, params: WalkParams): boolean =>
+	params.step > 0 ? index < params.bound : index > params.bound;
+
+const isTarget = (line: Line | undefined, params: WalkParams): boolean =>
+	line !== undefined &&
+	(isStrong(line) ||
+		(isTaken(line, params) &&
+			(!params.isTargetNamed || line.text.includes(headerSeparator))));
+
+const jumpOf = (index: number, params: WalkParams): number =>
+	Array.from({ length: gapLimit }, (_, position) => position + 1).find(
+		(offset) =>
+			isInside(index + params.step * offset, params) &&
+			isTarget(params.lineList[index + params.step * offset], params),
+	) ?? 0;
+
+const walkOf = (params: WalkParams): number => {
+	let index = params.from;
+	let last = params.from - params.step;
+	while (isInside(index, params)) {
+		const line = params.lineList[index];
+		const isLineTaken = line !== undefined && isTaken(line, params);
+		last = isLineTaken ? index : last;
+		const jump = isLineTaken ? 1 : jumpOf(index, params);
+		if (jump === 0) {
+			return last;
+		}
+		index += params.step * jump;
+	}
+	return last;
+};
+
+const lineAt = (keyText: KeyText, index: number): Line =>
+	keyText.lineList[index] ?? { start: 0, end: 0, text: "" };
+
+const beginPlaceOf = (keyText: KeyText, params: MarkerParams): Place => {
+	const { marker, limit } = params;
+	const line = lineAt(keyText, marker.lineIndex);
+	const tail = keyText.text.slice(marker.end, Math.min(line.end, limit));
+	const lineEnd = hasRun(tail, markerRun)
+		? Math.min(line.end, limit)
+		: marker.end;
+	const bound = lastAtOrBefore(keyText.lineStartList, limit - 1) + 1;
+	const first = marker.lineIndex + 1;
+	if (first >= bound) {
+		return { start: marker.start, end: lineEnd };
+	}
+	const form = formOf(line, marker);
+	const lastHeader = walkOf({
+		lineList: keyText.lineList,
+		form,
+		payload: "header",
+		from: first,
+		step: 1,
+		bound,
+		isTargetNamed: true,
+	});
+	const bodyStart = Math.max(first, lastHeader + 1);
+	const lastBody = Math.max(
+		walkOf({
+			lineList: keyText.lineList,
+			form,
+			payload: "body",
+			from: bodyStart,
+			step: 1,
+			bound,
+			isTargetNamed: false,
+		}),
+		lastHeader,
+	);
+	return {
+		start: marker.start,
+		end:
+			lastBody >= bodyStart
+				? Math.min(lineAt(keyText, lastBody).end, limit)
+				: lineEnd,
+	};
+};
+
+const firstLineAfter = (keyText: KeyText, position: number): number => {
+	const index = Math.max(lastAtOrBefore(keyText.lineStartList, position), 0);
+	return lineAt(keyText, index).end > position ? index : index + 1;
+};
+
+const endPlaceOf = (keyText: KeyText, params: MarkerParams): Place => {
+	const { marker, limit } = params;
+	const line = lineAt(keyText, marker.lineIndex);
+	const head = keyText.text.slice(Math.max(line.start, limit), marker.start);
+	const lineStart = hasRun(head, markerRun)
+		? Math.max(line.start, limit)
+		: marker.start;
+	const bound = firstLineAfter(keyText, limit) - 1;
+	if (marker.lineIndex - 1 <= bound) {
+		return { start: lineStart, end: marker.end };
+	}
+	const firstBody = walkOf({
+		lineList: keyText.lineList,
+		form: formOf(line, marker),
+		payload: "body",
+		from: marker.lineIndex - 1,
+		step: -1,
+		bound,
+		isTargetNamed: false,
+	});
+	return {
+		start:
+			firstBody <= marker.lineIndex - 1
+				? Math.max(lineAt(keyText, firstBody).start, limit)
+				: lineStart,
+		end: marker.end,
+	};
+};
+
+const keyTextOf = (text: string): KeyText => {
+	const lineList = lineListOf(text);
+	return {
+		text,
+		lineList,
+		lineStartList: lineList.map((line) => line.start),
+	};
+};
+
+const markerOf = (found: Found, keyText: KeyText): Marker => ({
+	start: found.start,
+	end: found.end,
+	isBegin: keyText.text.startsWith(keyBegin, found.start),
+	lineIndex: lastAtOrBefore(keyText.lineStartList, found.start),
+});
+
+const keyPlaceListOf = (text: string, foundList: Found[]): Place[] => {
+	const keyText = keyTextOf(text);
+	const markerList = foundList.map((found) => markerOf(found, keyText));
+	const placeList: Place[] = [...markerList];
+	const pairing: Pairing = { open: -1, covered: 0 };
+	for (const [position, marker] of markerList.entries()) {
+		const open = markerList[pairing.open];
+		if (marker.isBegin && open !== undefined) {
+			placeList[pairing.open] = beginPlaceOf(keyText, {
+				marker: open,
+				limit: marker.start,
+			});
+		}
+		if (marker.isBegin) {
+			pairing.open = position;
+			continue;
+		}
+		if (open !== undefined) {
+			placeList[pairing.open] = { start: open.start, end: marker.end };
+		}
+		placeList[position] =
+			open === undefined
+				? endPlaceOf(keyText, { marker, limit: pairing.covered })
+				: { start: open.start, end: marker.end };
+		pairing.open = -1;
+		pairing.covered = marker.end;
+	}
+	const last = markerList[pairing.open];
+	if (last !== undefined) {
+		placeList[pairing.open] = beginPlaceOf(keyText, {
+			marker: last,
+			limit: text.length,
+		});
+	}
+	return placeList;
+};
+
+const withKeyPlace = (text: string, foundList: Found[]): Found[] => {
+	const keyList = foundList
+		.filter((found) => found.kind === SecretKind.privateKey)
+		.toSorted((left, right) => left.start - right.start);
+	if (keyList.length === 0) {
+		return foundList;
+	}
+	const placeList = keyPlaceListOf(text, keyList);
+	const keyPlace = new Map(
+		keyList.map((found, position) => [found, placeList[position] ?? found]),
+	);
+	return foundList.map((found) => ({ ...found, ...keyPlace.get(found) }));
 };
 
 const lineFeedListOf = (text: string): number[] => {
@@ -641,24 +1359,70 @@ const lineFeedListOf = (text: string): number[] => {
 	return lineFeedList;
 };
 
-const byOrder = (left: Found & SecretMatch, right: Found & SecretMatch) =>
-	left.order - right.order || left.line - right.line;
+const viewFoundListOf = (view: View): Found[] => {
+	const foundList: Found[] = [];
+	let viewAt = 0;
+	for (const line of view.text.split(lineFeed)) {
+		appendAll(foundList, lineFoundListOf(line, viewAt));
+		viewAt += line.length + 1;
+	}
+	return withKeyPlace(view.text, foundList);
+};
+
+const byOrder = (left: SecretMatch, right: SecretMatch): number =>
+	kindOrder.indexOf(left.kind) - kindOrder.indexOf(right.kind) ||
+	left.line - right.line ||
+	left.start - right.start;
 
 export const secretMatchListOf = (text: string): SecretMatch[] => {
 	const input = z.string().parse(text);
 	const view = viewOf(input);
 	const lineFeedList = lineFeedListOf(input);
-	const lineList: (Found & SecretMatch)[][] = [];
-	let viewAt = 0;
-	for (const line of view.text.split(lineFeed)) {
-		const number = lastAtOrBefore(lineFeedList, originOf(view, viewAt) - 1) + 2;
-		lineList.push(
-			lineFoundListOf(line).map((found) => ({ ...found, line: number })),
-		);
-		viewAt += line.length + 1;
+	return viewFoundListOf(view)
+		.map((found) =>
+			SecretMatch.parse({
+				kind: found.kind,
+				line:
+					lastAtOrBefore(
+						lineFeedList,
+						originStartOf(view, found.lineStart) - 1,
+					) + 2,
+				start: spanAt(view, found.start).start,
+				end: spanAt(view, found.end - 1).end,
+			}),
+		)
+		.sort(byOrder);
+};
+
+const byStart = (left: SecretMatch, right: SecretMatch): number =>
+	left.start - right.start ||
+	kindOrder.indexOf(left.kind) - kindOrder.indexOf(right.kind);
+
+const mergedOf = (matchList: SecretMatch[]): SecretMatch[] => {
+	const mergedList: SecretMatch[] = [];
+	for (const match of matchList.toSorted(byStart)) {
+		const last = mergedList.at(-1);
+		if (last !== undefined && match.start < last.end) {
+			last.end = Math.max(last.end, match.end);
+			last.kind =
+				kindOrder.indexOf(match.kind) < kindOrder.indexOf(last.kind)
+					? match.kind
+					: last.kind;
+			continue;
+		}
+		mergedList.push({ ...match });
 	}
-	return lineList
-		.flat()
-		.toSorted(byOrder)
-		.map((found) => SecretMatch.parse({ kind: found.kind, line: found.line }));
+	return mergedList;
+};
+
+export const redactSecret = (text: string): string => {
+	const input = z.string().parse(text);
+	const partList: string[] = [];
+	let at = 0;
+	for (const match of mergedOf(secretMatchListOf(input))) {
+		partList.push(input.slice(at, match.start), redactedMarkOf(match.kind));
+		at = match.end;
+	}
+	partList.push(input.slice(at));
+	return partList.join("");
 };
