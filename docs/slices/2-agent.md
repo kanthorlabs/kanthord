@@ -92,7 +92,7 @@ Pull request #34 holds the plan of slice 4 (evaluation) and slice 5 (dogfooding)
 
 ## What the plan of slice 3 changes
 
-The plan of slice 3 is `3-worker-and-client.md`, in issue #66. The human ruled it on 2026-12-10, as R1 to R33 of slice 3. No layer of slice 2 changes before layer 3a builds on it. A ruling number below is a number of slice 3.
+The plan of slice 3 is `3-worker-and-client.md`, in issue #66. The human ruled it on 2026-12-10, as R1 to R34 of slice 3. No layer of slice 2 changes before layer 3a builds on it. A ruling number below is a number of slice 3.
 
 | Ruling of slice 3 | What it does to slice 2 |
 | ----------------- | ----------------------- |
@@ -100,6 +100,7 @@ The plan of slice 3 is `3-worker-and-client.md`, in issue #66. The human ruled i
 | R10 and R12: the worker creates the container, the verification runs in it after the agent, and `ContainerAgent` starts the session entry by `podman exec` | The session entry is no longer the main process of its container. A stop sends `SIGTERM` to the session entry from inside the container (T32 of slice 3). The options, the exit codes and the error codes of `agent run` and `agent stop` stay, but for R30. |
 | R19: the worker sends the work back by one more `run`, and the session entry continues its session file | It changes R24 at one point: the errors of an output file go back by one more `run`, and not by the standard input. The option `--message` of 2f stays as it is built. |
 | R33: a message is input of the `run` that is in flight | `RunInput.message` changes from a flag to the stream of the messages. `agent run --message` passes its standard input as that stream. The session entry of 2f, the form of a line and R83 to R87 stay. |
+| R34: the hold time is removed | It changes R29: with `blocker` or `remaining`, the worker ends the execution at once, with the error code of the verdict, and it waits for no message. R24 and R87 name the hold time: the worker sends the errors of an output file back at once (R19), and it closes the input at the settle. |
 | R30: the property `llm`, with no models file | The option `--models` goes, and the optional `--base-url <url>` comes. The target `/config/models.json` leaves the contract. `error.agent.model.unknown` means that pi does not know the model. Each E2E test drops its models file and gives the address of the fake. |
 | R6: `mounts` and `variables` | `RunInput.mountList` and `RunInput.variableList` are renamed, and plan ruling 32 lists the two exceptions. |
 | R8: `run` of an agent reads the output file and resolves with it | It reads by `checkOutputFile(directory, name)` of layer 2g (R88), with a definition that the worker gives. |
