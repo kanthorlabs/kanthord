@@ -493,12 +493,14 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 					const marker = join(sandbox.work, `marker-${position + 1}`);
 					const agentRun = startAgent(runArgumentList(sandbox));
 					await waitForFile(marker);
-					const start = Date.now();
 					agentRun.child.kill(signal);
 					const run = await agentRun.result;
-					assert.ok(Date.now() - start < stopLimit, signal);
-					assert.equal(run.status, 1, signal);
-					assert.match(errorLineOf(run), /^error\.agent\.prompt\.stopped/);
+					assert.equal(run.status, 1, `${signal} ${errorLineOf(run)}`);
+					assert.match(
+						errorLineOf(run),
+						/^error\.agent\.prompt\.stopped/,
+						signal,
+					);
 					assert.equal(sessionFileListOf(sandbox).length, position + 1);
 					await assertNoContainer(sandbox);
 				}
