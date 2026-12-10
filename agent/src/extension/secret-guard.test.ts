@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { availableParallelism } from "node:os";
 import { describe, test } from "node:test";
-import { Worker } from "node:worker_threads";
 import type {
 	ExtensionContext,
 	ToolResultEvent,
@@ -13,7 +11,13 @@ import {
 	SecretKind,
 	secretMatchListOf,
 } from "@kanthord/contracts/src/v1/secret.ts";
-import { guardResult, type OutputScanner, scanSecret } from "./secret-guard.ts";
+import {
+	guardResult,
+	type OutputScanner,
+	scanPoolOf,
+	scanSecret,
+	scanSecretList,
+} from "./secret-guard.ts";
 
 interface FailureCase {
 	name: string;
@@ -29,9 +33,9 @@ const amazonMatchList = [
 	{ kind: SecretKind.awsAccessKeyId, line: 1, start: 8, end: 28 },
 ];
 
-const hogPerCore = 10;
-const cpuMargin = 3;
-const hogCode = "for (;;) {}";
+const stubWorker = new URL("./scan-worker-stub.ts", import.meta.url);
+const stubTime = 300;
+const stubLimit = 100;
 
 const slowTimeOf = (): number => {
 	const start = process.threadCpuUsage();
@@ -142,25 +146,17 @@ describe("secret scan", () => {
 		assert.ok((await slow).length > 0);
 	});
 
-	test("edge case: a scan that waits for the CPU behind busy threads keeps its limit, because the limit counts its CPU time", async () => {
-		const slowTime = slowTimeOf();
-		const hogList = Array.from(
-			{ length: availableParallelism() * hogPerCore },
-			() => new Worker(hogCode, { eval: true }),
+	test("edge case: the limit counts the CPU time of the worker, so a scan that waits past its limit returns and a scan that computes past its limit fails", async () => {
+		const pool = scanPoolOf(stubWorker);
+		await scanSecretList(["wait:1"], { limit: scanLimit, pool });
+		assert.deepEqual(
+			await scanSecretList([`wait:${stubTime}`], { limit: stubLimit, pool }),
+			[[]],
 		);
-		try {
-			const start = performance.now();
-			const matchList = await scanSecret(slowText, {
-				limit: Math.round(slowTime * cpuMargin),
-			});
-			assert.ok(matchList.length > 0);
-			assert.ok(
-				performance.now() - start > slowTime * cpuMargin,
-				"the busy threads slow the scan past its limit on the clock",
-			);
-		} finally {
-			await Promise.all(hogList.map((hog) => hog.terminate()));
-		}
+		await assert.rejects(
+			scanSecretList([`busy:${stubTime}`], { limit: stubLimit, pool }),
+			failure,
+		);
 	});
 
 	test("edge case: a scan that stops at its limit, on an abort while it runs or on an abort while it waits fails alone", async () => {
