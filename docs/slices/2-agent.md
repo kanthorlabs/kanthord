@@ -1,6 +1,6 @@
 # Slice 2: agent
 
-Status: planned. Layer 2a is built, in issue #42 and pull request #45. Layer 2b is built, in issue #46. Layer 2e is built, in issue #52. The plans of 2b to 2e are detailed (#43), and their review added R39 to R50. No decision is open. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
+Status: planned. Layer 2a is built, in issue #42 and pull request #45. Layer 2b is built, in issue #46. Layer 2e is built, in issue #52. The plans of 2b to 2e are detailed (#43), and their review added R39 to R50. The plan of 2f is detailed on 2026-12-10, and its decisions are ruled as R83 to R87. F37 of its DbC run is ruled as R88, which adds layer 2g. No decision is open. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
 
 ## Result
 
@@ -18,8 +18,9 @@ The plan says that this slice is cut when it starts. Each layer is one verifiabl
 | 2d | Secret guard on command output | `2d-secret-guard-on-command-output.md` | E2E: the output of a `bash` call that holds a secret reaches neither the model nor the session file. |
 | 2e | Output of an agent | `2e-agent-output.md` | E2E: an agent run prints the events of pi as JSON lines, with the usage of each turn, and ends with its exit code and error line. The agent writes an output file, and a program derives its verdict: `finished`, `blocker`, `remaining` or `incorrect`. |
 | 2f | Message to an agent run | `2f-message.md` | E2E: a message on the standard input of `agent run` reaches the agent, during a tool call and after the settle. Added by R24, so that the worker can send the errors of an output file back. |
+| 2g | The output file on a mount of its own | not written yet | E2E: the output file is read only at the top of a directory that the caller names, and a directory of the path that the agent made a symbolic link no longer leads the worker to a file of the host (F37, R88). Added by R88. |
 
-The order, ruled as R19. Two streams run at the same time (rule 6), in four waves:
+The order, ruled as R19. Two streams run at the same time (rule 6), in five waves:
 
 | Wave | Stream 1 | Stream 2 |
 | ---- | -------- | -------- |
@@ -27,6 +28,7 @@ The order, ruled as R19. Two streams run at the same time (rule 6), in four wave
 | 2 | 2b | 2c |
 | 3 | 2e | 2d |
 | 4 | 2f | |
+| 5 | 2g | |
 
 | Layer | Needs |
 | ----- | ----- |
@@ -35,6 +37,7 @@ The order, ruled as R19. Two streams run at the same time (rule 6), in four wave
 | 2d | 2c |
 | 2e | 2a, and it starts after 2b |
 | 2f | 2a, and it starts after 2e (R38) |
+| 2g | 2e, and it starts after 2f (R88) |
 
 Each layer has its own E2E test file: `e2e/agent.test.ts` for 2a, `e2e/agent-mount.test.ts` for 2b, `e2e/agent-secret-guard.test.ts` for 2c, `e2e/agent-secret-guard-output.test.ts` for 2d, `e2e/agent-output.test.ts` for 2e and `e2e/agent-message.test.ts` for 2f. So two streams of one wave never change the same test file. Only 2e changes the file of another layer: the expectations of 2a that read the standard output.
 
@@ -42,7 +45,7 @@ Each layer has its own E2E test file: `e2e/agent.test.ts` for 2a, `e2e/agent-mou
 
 The human ruled one plan file, one session and one pull request for each layer (R6), so that each layer gets a careful review.
 
-1. A session opens the plan file of its layer and details it: the table of cases, the changed files, the steps. Every plan but 2f is detailed: 2a first, and 2b to 2e in #43. 2f is an outline (R24). What a plan can only write once 2a has merged is marked "after 2a".
+1. A session opens the plan file of its layer and details it: the table of cases, the changed files, the steps. Every plan but 2f is detailed: 2a first, and 2b to 2e in #43. 2f was an outline (R24), and its own session detailed it, with T31 and D33 to D37, ruled as R83 to R87. What a plan can only write once 2a has merged is marked "after 2a".
 2. Before a layer changes the contract of the layer before it, its session runs the `dbc` skill on that contract. The skill asks for it. Layer 2b is the first one: it adds error codes to the contract of 2a. Layer 2e changes that contract too. Layer 2d changes the contract of 2c, the detection of a secret (R45).
 3. The human rules the open decisions of that plan file.
 4. The session builds the layer behind one issue, one branch and one pull request. It commits a test only together with the code that makes it pass, a fix of a review included. No commit holds a test that fails.
@@ -146,6 +149,17 @@ What T20 to T30 showed. They ran on 2026-12-09, in the review of pull request #4
 | T29 | What a variable of `--env` does. One agent run in the image of pull request #45 for each of 26 variables, against a fake. | **14 changed nothing, 3 made the run fail, and 9 changed the agent or its commands while the run ended with 0.** `NODE_OPTIONS` with `--require` ran a file of the working directory inside the agent process. `HOME` and `PI_CODING_AGENT_DIR` moved the state directory of pi, the second one into the working directory. The others were `PATH`, `BASH_ENV`, `LD_PRELOAD`, `NODE_V8_COVERAGE`, `NODE_DEBUG` and `NODE_EXTRA_CA_CERTS`. The rule of R49 refuses the 9, and none of the 43 names of a credential or of a provider setting in the documents of pi 1.8.0. Base of R49. |
 | T30 | A NUL byte between two records, as `/proc/self/environ` and `env -0` write it. The 70 inputs in three such forms, and pi in the container with 5 values in its environment. | **With the text read as one line, 26 of 108 refused inputs were not found and 16 of 102 allowed inputs were found by mistake. With a NUL byte as the end of a line, 0 and 0.** Read as one line, the mask of a fixture variable took the rest of the text, and so did a mark. In pi, 3 of the 5 values were left, and then 0, with every other variable kept. Of 1500 real files with a NUL byte, none was refused before or after. Base of R50. |
 
+What T31 showed. It ran on 2026-12-10, in the session that detailed 2f. Parts A and D ran Podman 5.5.2 on the Mac with the base image of R4. Parts B and C ran pi 1.8.0 outside a container, with the fake on the loopback, as T12 to T19 did. The scripts are `msg-*.ts` and `msg-run.sh` in `.dev/trial-slice-2/`.
+
+| # | Trial | Result |
+| - | ----- | ------ |
+| T31 | A message to an agent run, through `podman create` and `podman start --attach` as `agent run` starts a container, and through `prompt(text, { streamingBehavior: "steer" })` of pi. | See the list below. |
+
+- **A: the input of the container.** Created with `--interactive`, the container read two lines and then an end of file, and ended with 0. Created without it, the container read no line, also with `podman start --attach --interactive`. Created with it and started without `--interactive`, the line still arrived.
+- **B: when a message enters.** Two messages during a `bash` call that slept 3 seconds waited in `queue_update`, and entered one after the other after the call, one in each request, with one `agent_settled` after both, as in T8. A message during an answer with no tool call entered the request after that answer, before the settle. A message after the settle started a new run of pi with `agent_start`. Two lines in the same moment after the settle entered one request together. A message one millisecond after the first prompt waited for the first answer. Each one gave `message_start` and `message_end` with the role `user`.
+- **C: a failure and a stop.** An HTTP error on the turn of a message gave `stopReason: "error"` and `agent_settled`, and pi took the next line as a new turn. An abort while pi was idle changed nothing: a line after it started a new turn. An abort during the turn of a message gave `agent_settled` with `aborted: true`.
+- **D: the input inside the container.** A second process of the container read `/proc/1/fd/0` and took two lines before process 1 read them, as F34 found for the output.
+
 T3 and T7 on GitHub Actions, proven by step 1 of 2a on 2026-12-09 (issue #42, run 48212221349). The runner `ubuntu-latest` is Ubuntu 26.04.1 with Podman 5.7.0, rootless, with netavark. It needs no set-up step. A second container reached the fake by its container name, also on a network made with `--internal`, where `https://pi.dev` was not reachable. A process with a `SIGTERM` handler stopped in under 2 seconds. A process with no handler, and a frozen container, were killed after 10.1 to 10.4 seconds with exit code 137. The pull of the base image took 3.9 seconds cold, and the build with `git`, `ripgrep` and `ca-certificates` 6.4 seconds cold.
 
 ## Ruled so far
@@ -234,7 +248,12 @@ T3 and T7 on GitHub Actions, proven by step 1 of 2a on 2026-12-09 (issue #42, ru
 | R80 | 2d | Ruled by the human on 2026-12-09, in the review of pull request #56, as recommended. A failed scan of a tool result sets `isError: true`. A redacted result keeps the `isError` of its tool. The reason: the output is lost, so the call failed for the model, for `tool_execution_end` and for a `codemode` script. With `isError: false`, pi gives a script the text `error.secret.scan.failed {"tool":"bash"}` as the output of the call, and throws only when `isError` is `true`. `details.code` (R79) tells a failed scan from a failed command. One-way: the form of a tool result that the worker of slice 3 and the orchestrator read. |
 | R81 | 2c, 2d | Ruled by the human on 2026-12-10, in the review of pull request #56, as recommended. The limit of 10 seconds of R46 counts the CPU time that the worker thread spends on a call, read with `worker.cpuUsage()` of Node 24, and not the time on the clock. The reason: the limit bounds the work of a scan, and the time on the clock also counts the load of the machine. Measured in the container: the read of a line with 1,000,000 AWS keys takes 1.3 seconds on `main` and 1.5 seconds on this branch, and 4.3 to 5.6 seconds next to 4 busy loops. With two suites and the busy loops, it passed 10 seconds and failed with `error.secret.scan.failed` in 2 of 2 runs, and CI on `main` failed the same way. Accepted: under load, a call can take longer than 10 seconds on the clock. An abort of the session still ends it at once. Two-way: an internal, the measure of the limit. |
 | R82 | 2a | Ruled by the human on 2026-12-10, in the review of pull request #56, as recommended. The E2E tests "the stop command stops a named agent run" and "a signal to the run command stops the agent run within the limit" assert how the agent run ended, and not the time on the clock: `agent stop` exits with 0, and the run exits with 1 and `error.agent.prompt.stopped`. The human extended this ruling to the second test, to prevent the same failure. A session that does not stop is killed by podman after `stopLimitSecond` and ends with `error.container.command.killed`, so these assertions hold the intent. The reason: the time on the clock measured the start of processes on the CI runner. Measured in 8 CI runs of the throwaway pull request #58: the session stopped 10 to 26 ms after SIGTERM, and the whole stop took 1.0 to 10.9 seconds. In the run that failed, the start of the `agent stop` process took 6.9 seconds and podman 3.6 seconds. Accepted: the tests no longer catch a stop that is slow and still graceful. Two-way: one assertion in each of two tests. |
-
+| R83 | 2f | Ruled by the human on 2026-12-10, on D33, as recommended. `agent run --message`, with no value, passes the standard input of `agent run` to the session entry: the container is created with `--interactive`. Without it the container has no input (T31), and the agent run ends at the settle, as in 2a: no message reaches it. One-way: a contract. |
+| R84 | 2f | Ruled by the human on 2026-12-10, on D34, as recommended. A message is one line of UTF-8, one JSON object `{"text":"<text>"}`, strict, with the text trimmed and not empty: `MessageLine` of `contracts/src/v1/agent.ts`. A blank line is skipped, and a carriage return before the line feed is removed (plan ruling 48). A kind joins later as a key, in a contract commit. One-way: a contract. |
+| R85 | 2f | Ruled by the human on 2026-12-10, on D35, as recommended. A line that breaks the form ends the agent run with `error.agent.message.malformed` and `{"line":<n>}`, counted from 1. A line over 1 MiB ends it with `error.agent.message.too_large` and `{"line":<n>,"limit":1048576}`, and the session entry stops reading the line at the limit. The detail holds no text of the line (R70). One-way: two error codes. |
+| R86 | 2f | Ruled by the human on 2026-12-10, on D36, as recommended. A turn that fails, the first one or the turn of a message, ends the agent run at once with `error.agent.prompt.failed`, also with the input still open. A retry belongs to the worker. One-way: what exit code 1 promises. |
+| R87 | 2f | Ruled by the human on 2026-12-10, on D37, as recommended. With `--message`, the agent run ends when the input is closed and the agent has settled. The worker closes the input at the end of its hold time, or stops the agent run (R13). `agent run` has no limit of time of its own. Two-way: an option of a limit can join later. |
+| R88 | 2g | Ruled by the human on 2026-12-10, on finding F37, as recommended, form 2. `checkOutputFile` takes a directory and a name: `checkOutputFile(directory, name)`. `name` is one part, with no `/`, and is opened with `O_NOFOLLOW`. `directory` is a directory of the host that the worker trusts: the source of a mount of the agent run that holds only the output, so that the agent can change no part of the path but `name`. Measured: in a container, the directory of a mount cannot be moved, removed or replaced by a link, and a hard link from another mount fails as a link across devices. Refused: form 1, a walk of every part of one path with `lstat` before the open, because it must still be told where the mount starts, and a process of the agent that outlives its command can swap a directory between the walk and the open. The rule that `directory` is the source of a mount stays with the worker, and slice 3 tests it. A layer of its own, 2g, after 2f and before slice 3. F38 joins it. One-way: a contract of 2e and a security boundary. |
 The rulings of 2a from 2026-12-09 had the numbers R19 to R27 in pull request #45 at first, and then R38 to R48. Pull request #44 took R19 to R50 when it merged, so they are R51 to R61 now, and a number stays unique.
 
 What follows from R60, decided in pull request #45 and approved with it:
@@ -259,10 +278,13 @@ What follows from the form of a name, read from Podman 5.5.1 on 2026-12-08:
 
 ## Decisions to rule
 
-None is open. The human ruled every decision of the detailed plans of 2b to 2e as R20 to R38, and the review of those plans added R39 to R50. The session of 2b added R62 to R69, and the review of pull request #48 added R70 and R73. The review of pull request #49 added R71 and R72. The DbC check of step 1 of 2e added R74 and R75. O1, O2 and O3 of `5-dogfooding.md` were the open decisions of 2e, and R26, R28 and R29 rule them. The outline of 2f lists what its session rules when it starts. A layer that finds a new decision adds it here.
+None is open. The session of 2f opened D33 to D37 on 2026-12-10, and the human ruled them as recommended, as R83 to R87.
+
+The human ruled every decision of the detailed plans of 2b to 2e as R20 to R38, and the review of those plans added R39 to R50. The session of 2b added R62 to R69, and the review of pull request #48 added R70 and R73. The review of pull request #49 added R71 and R72. The DbC check of step 1 of 2e added R74 and R75. O1, O2 and O3 of `5-dogfooding.md` were the open decisions of 2e, and R26, R28 and R29 rule them. A layer that finds a new decision adds it here.
 
 Ruled or gone, with no decision left:
 
+- **D33** is ruled by R83, **D34** by R84, **D35** by R85, **D36** by R86 and **D37** by R87.
 - **D15** is ruled by R23, **D16** by R20, **D25** by R25, **D28** by R21, **D30** by R24, **O1** by R26, **O2** by R28, **O3** by R29 and **D23** by R30 and **D17** by R31 and **D29** by R32 and **D18** by R33, **D19** by R34 and **D32** by R35 and **D20** by R37 and **D31** by R38.
 - **D21** and **D22** became O1 and O2.
 - **D24** follows from R22: the usage is the `usage` of `turn_end`, with the tokens and the cost (T16).
@@ -301,6 +323,20 @@ Step 1 of 2e ran the 28 clauses again on `main` at `1839d7c`, on 2026-12-09, and
 | F34 | A command of the agent wrote a line to `/proc/1/fd/1` and `/proc/1/fd/2`. The line reached the standard output of `agent run`, came before the true error line, and followed an exit with 0. | breach | R74 |
 
 Layer 2e fixes the standard error, with a case of `e2e/agent-output.test.ts`, and records the standard output as a known limit.
+
+## The DbC check before 2f
+
+Step 1 of 2f ran the `dbc` skill on `main` at `fbee31a`, on 2026-12-10, because 2f changes the contract of 2a.
+
+- **The contract of 2a and 2b, and the output of 2e** (`.dev/dbc/slice-2a/probe.ts`). The 31 clauses held: Probes: 76. Held: 76. Broken: 0. Invalid: 0. Before `agent image` rebuilt it, the image `kanthord-agent` of the machine was older than 2e, and 3 probes that read the event lines broke. One new clause, on what 2f changes: without the option of 2f, `agent run` ends at the settle whatever its standard input holds, and no line reaches the model. It held with the input closed, left open, and holding a message line during a tool call. Probes: 79. Held: 79. Broken: 0. Invalid: 0. Clauses: 32.
+- **The output file of 2e**, never checked before (`.dev/dbc/slice-2e/probe.ts`). Probes: 21. Held: 19. Broken: 2. Invalid: 0. Clauses: 4.
+
+| # | Finding | Severity | Ruling |
+| - | ------- | -------- | ------ |
+| F37 | `checkOutputFile` follows a symbolic link in a directory of the path: `O_NOFOLLOW` covers the last part only. A path `out/output.md`, where the agent made `out` a link to a directory of the host, was read as `finished`. Read from the code and not probed: a path at the top of a mount, such as `/work/output.md`, has no directory that the agent can replace. | breach of R75 | R88: form 2, in layer 2g |
+| F38 | `outputVerdictOf` of a text over 1 MiB gives `finished`, where `checkOutputFile` of the same file gives `incorrect`. Nothing calls `outputVerdictOf`. | gap | none needed: two-way, it joins layer 2g (R88) |
+
+What held: one error code on each line of `validate-output`, also for a column whose name holds a line feed, U+2028 or a carriage return, and for `__proto__` and `constructor`. A link as the file itself, and a named pipe. A byte order mark and CRLF on both doors. Each form of a Markdown list in `decision`. Not probed: the ways `pair`, `moment`, `example` and `unlisted` of the output file. Neither finding blocks 2f, and R88 fixes both in layer 2g: 2f sends the lines of `validate-output` back, and does not change how the file is read.
 
 ## Open for the pull request of 2a
 
