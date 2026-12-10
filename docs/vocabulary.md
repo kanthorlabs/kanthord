@@ -60,6 +60,11 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | secret guard | The extension of the agent that keeps a secret from the model and from the session file. It refuses a `read` of a file that holds a secret. | secret hook |
 | secret kind | One of the 13 kinds of secret that the scanner finds, named by its code, for example `aws_access_key_id`. | secret type |
 | scanner | The function of the contract that finds the secret kinds in a text, `secretMatchListOf`. It reports a match: the kind and the line, never the value. Say `match`, not `finding`, which is a term of DbC. | detector |
+| output | What an agent produces for its worker: the event lines, the end and the output file. | result |
+| event line | One JSON line on the standard output of an agent run: one event of pi, unchanged, in the form of `pi --mode json`. The session header of pi is the first one. | log line |
+| output file | The Markdown file that the agent writes before it settles, at the path that the worker names in its prompt. It has the form of a record file: `summary`, `decision`, `remaining`, `blocker` and `suggestion`. It is not a record. | report, claim |
+| output verdict | The value that the worker derives from an output file, by a fixed order: `incorrect`, `blocker`, `remaining`, else `finished`. It is computed, never stored. Say `verdict`, not `status`, which is the term of a task. | output status |
+| finished | The output verdict of an output file that is valid and has no `blocker` and no `remaining`. The agent says that it ended its work. The verification still decides the outcome. | ready, done |
 
 ## Data
 

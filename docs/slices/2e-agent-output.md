@@ -1,8 +1,10 @@
 # Slice 2e: output of an agent
 
-Status: planned, detailed on 2026-12-09. R21, R22 and R24 to R30 rule it. No decision of this layer is open. Not started. It needs 2a, starts after 2b, and runs in wave 3 next to 2d (R19). Layer 2f follows it (R38), and slice 3 starts after 2f.
+Status: ruled by the human. Built, in issue #52. R21, R22, R24 to R30, R74 and R75 rule it. It needs 2a, starts after 2b, and runs in wave 3 next to 2d (R19). Layer 2f follows it (R38), and slice 3 starts after 2f.
 
 `2-agent.md` holds the trials and the rulings of slice 2. R16 rules that this layer is built.
+
+This plan was written before R60. `agent prompt` is now the session entry, `agent/src/session.ts`: it is not a command, and `agent run` starts it. Each `agent prompt` below means the session entry.
 
 ## Source
 
@@ -80,6 +82,7 @@ R22: the event lines reuse the events of pi. A new event is added only for what 
 
 - The exit code stays as 2a defines it: 0, 1 or 2.
 - An error still writes its line to the standard error: the code and its detail.
+- The error line is the only line on the standard error of `agent run`, and an exit with 0 prints nothing there (R74). The session entry writes a line feed before its error line, and `agent run` prints only the last line of the standard error of the container. A command of the agent can write to the standard error of the session entry (F34), and no command runs after the session entry ends.
 - A stop by a signal ends the lines with `agent_settled` and `aborted: true`, and the error line says `error.agent.prompt.stopped`. A container that was killed ends the lines where it was killed, and `run` reports `error.container.command.killed`.
 - The last text of the agent is the content of the last `message_end` with the role `assistant`. The former D26 falls away.
 
@@ -219,8 +222,26 @@ The task asks for a public path. `AGENTS.md` says that every path needs a token.
 ### The check, and the errors that go back
 
 - `node --run contract validate-output <file>` prints the verdict of one output file on the standard output: `finished`, `blocker`, `remaining` or `incorrect`. For `incorrect` it also prints one error code on each line of the standard error, with its detail, as `validate` does for a root, and exits with 1. It exits with 0 for the other three.
+- The path is opened without following a symbolic link (R75). A symbolic link is `error.output.file.symbolic_link`, a path that is not a regular file is `error.output.file.not_a_file`, a file over 1 MiB is `error.output.file.too_large`, and no file is `error.output.file.missing`. The agent writes the file and the worker reads it on the host, so a link would let the agent put a file of the host into the pull request.
 - The worker of slice 3 calls the same function. For `incorrect`, it sends these lines back to the agent as a message, at most twice (R21, R24, R27). The message travels by the option of layer 2f.
-- The error codes follow the reader of record files of slice 1, for example a code of the form `<scope>.<name>.missing_section` for a section that is not there (`contracts/src/v1/record.ts`). The exact list is written with the tests.
+- The error codes follow the reader of record files of slice 1 (`contracts/src/v1/record.ts`), with the scope `output`. The code names the column. The detail holds the column only where the reader puts it there, for example `error.output.column.unknown`. The list, written with the tests:
+
+| Error code | When |
+| ---------- | ---- |
+| `error.output.file.missing` | No file at the path, or the path cannot be opened. The detail holds the reason of the system. |
+| `error.output.file.symbolic_link` | The path is a symbolic link (R75). |
+| `error.output.file.not_a_file` | The path is not a regular file, for example a directory (R75). |
+| `error.output.file.too_large` | The file is over 1 MiB (R75). |
+| `error.output.file.carriage_return`, `error.output.file.null_character` | The text holds a carriage return that is not part of CRLF, or a NUL byte. |
+| `error.output.frontmatter.missing`, `error.output.frontmatter.malformed` | No frontmatter, or one that is not a YAML map. |
+| `error.output.version.unsupported` | `version` is not `1`. |
+| `error.output.column.unknown` | A column in the frontmatter that the schema does not know, for example `claim`. |
+| `error.output.<section>.not_a_key` | A section is written in the frontmatter. |
+| `error.output.<section>.missing_section`, `error.output.<section>.duplicated_section`, `error.output.section.unknown`, `error.output.section.out_of_order`, `error.output.section.malformed_heading`, `error.output.body.text_before_section` | The sections break the form of a record file. |
+| `error.output.summary.empty` | `summary` is empty. |
+| `error.output.decision.not_a_list` | `decision` holds anything but one Markdown list. |
+| `error.output.decision.missing_door` | An item of `decision` does not start with `one-way:` or `two-way:` followed by a text. |
+| `error.output.verdict.blocker`, `error.output.verdict.remaining`, `error.output.verdict.incorrect` | The error of an execution that the worker ends by the verdict (R27). `validate-output` never prints them. |
 
 ## How the agent comes to write it (R28)
 
@@ -239,19 +260,27 @@ From #34, with the verdict of R27 in the place of `claim`: with `finished`, the 
 | 1 | Happy case: the models file gives the model a price. The prompt names the path of the output file. The fake scripts a `bash` call, a `write` of the output file of the first example, and a final text. | Exit 0. The first line is the session header of pi. The lines hold `tool_execution_start` and `tool_execution_end` for each call, one `turn_end` for each answer with the tokens that the fake sent and the cost from the price, and `agent_settled` with `aborted: false`. `validate-output` prints `finished` and exits with 0. |
 | 2 | Edge case, a command that streams its output: a `bash` call prints a marker text twice, 0.5 seconds apart | The lines hold the `tool_execution_update` of pi with the marker, as pi gives it (R25). The contract passes every event, and this case fails when a filter drops one. The test splits the output into lines on a line feed only: a JSON text can hold U+2028 and U+2029, and a reader that splits on them cuts a line in two (`docs/rpc.md` of pi). |
 | 3 | Edge case, `validate-output` refuses a file that breaks the schema: no frontmatter, a column in the frontmatter that the schema does not know, a missing section, an empty `summary`, an item of `decision` with no door, a wrong `version` | `incorrect` and exit 1, and one error code for each, with the column in its detail. |
-| 4 | Edge case, `validate-output` with no file at the path | `incorrect` and exit 1, with the error code of a missing file. |
+| 4 | Edge case, `validate-output` with no file at the path, and a path that it must not read (R75): a symbolic link to a valid output file, a directory, a file over 1 MiB | `incorrect` and exit 1, with the error code of each: `missing`, `symbolic_link`, `not_a_file` and `too_large`. A file of exactly 1 MiB is read. |
 | 5 | Edge case, an agent run that does not end normally: the fake answers with an HTTP error, a signal stops the agent run during a `bash` call that sleeps, a frozen container is killed | The HTTP error: exit 1 and `error.agent.prompt.failed` on the standard error. The signal: the last line is `agent_settled` with `aborted: true`, exit 1 and `error.agent.prompt.stopped`. The kill: no `agent_settled`, and `error.container.command.killed`. |
 | 6 | Edge case, a model with no price in the models file | Each `turn_end` holds the tokens and a cost of 0. |
 | 7 | Edge case, each verdict that is not `finished` (R27): a file with a blocker, a file with remaining work, a file with both, and a file with a suggestion only | `validate-output` exits with 0 each time and prints `blocker`, `remaining`, `blocker` and `finished`. |
+| 8 | Edge case, a command of the agent writes a line with an error code to `/proc/1/fd/2`, the standard error of the session entry (R74, F34): once before the text `done`, and once without a line feed before an HTTP error | After `done`: exit 0 and nothing on the standard error. After the HTTP error: exit 1, and the standard error is exactly one line, `error.agent.prompt.failed` with its detail. |
 
-Case 5 shares the setup of cases 8 to 10 of 2a. The stop stays tested in `e2e/agent.test.ts`. This file only asserts on the lines.
+The suite runs one agent run at a time. With more, the Podman VM of 4 GiB on the Mac ran out of memory next to the other agent suites, and its OOM killer ended containers of other tests. Case 5 shares the setup of cases 8 to 10 of 2a. The stop stays tested in `e2e/agent.test.ts`. This file only asserts on the lines.
 
 ### What changes in `e2e/agent.test.ts`
 
-Each change below is a level 2 decision, because it changes an expectation in `e2e/` (rule 5). The pull request lists each one. The exact list is written after 2a, from the test that merged.
+Each change below is a level 2 decision, because it changes an expectation in `e2e/` (rule 5). The pull request lists each one. Written after 2a, from the test on `main` at `1839d7c`.
 
-- Case 1: the standard output held the last text. It holds the event lines, and the last `message_end` of the role `assistant` holds the text.
-- Cases 4, 8, 9 and 10: the standard error is the same. The standard output holds event lines.
+- Case 1, the happy case: the standard output held the last text. It holds the event lines, and the last `message_end` of the role `assistant` holds the text.
+- The case of R72, the memory limit: the same change as case 1.
+- Case 4, a failed agent run: the standard output was empty for each failure. For the HTTP error it holds the event lines, the session header first. For the three failures of the models file it stays empty: no session opens.
+- Cases 8, 9 and 10 assert nothing on the standard output, so they do not change.
+
+`e2e/agent-mount.test.ts` of 2b read the standard output too. Each change is a level 2 decision of the same kind:
+
+- Its happy case, `assertAccepted`, and the case of a credential from a variable: the standard output was `done`. The last `message_end` of the role `assistant` holds `done`.
+- `assertRefused` keeps an empty standard output: no container starts.
 
 No unit test and no integration test is planned, so `checks/e2e-first.json` gains no entry.
 
@@ -260,22 +289,23 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 | File | Change |
 | ---- | ------ |
 | `contracts/src/v1/output.ts` | New: the output file, the output verdict and its three error codes, and the events of pi that the contract relies on. Its own commit. |
-| `contracts/src/v1/agent.ts` | The standard output of `prompt` and `run`. |
+| `contracts/src/v1/agent.ts` | No change. The standard output of `run` is the event lines that `contracts/src/v1/output.ts` lists, and the standard error keeps its one error line (R74). |
 | `contracts/src/command.ts` | The subcommand `validate-output`. |
 | `contracts/src/v1/convention.test.ts` | With R26: the list of record entities gains `output`, and the assertion that a record has `id` keeps to the tables. A change of a check, level 2. |
-| `e2e/agent.test.ts` | The expectations above. |
+| `e2e/agent.test.ts`, `e2e/agent-mount.test.ts` | The expectations above. |
 | `docs/vocabulary.md` | `output` and `output file`, from "New terms" of `5-dogfooding.md`, `event line`, `output verdict` and `finished` (R27). `claim` does not enter (R26). |
-| `docs/slices/2-agent.md` | The findings of the DbC run. |
+| `docs/slices/2-agent.md` | The findings of the DbC run, R74 and R75. |
+| `docs/slices/2a-agent-in-container.md` | The output of exit code 0 is the event lines of 2e. |
 
 ## Steps
 
-1. **After 2a and 2b.** Run the `dbc` skill on the contract of 2a and 2b, because this layer changes it. Raise any clause that is broken (rule 2).
-2. **After 2a.** Write the exact list of the 2a cases whose expectation changes.
+1. **After 2a and 2b.** Run the `dbc` skill on the contract of 2a and 2b, because this layer changes it. Raise any clause that is broken (rule 2). → Done: F34, ruled as R74. The plan of this layer gained R75 at the same time.
+2. **After 2a.** Write the exact list of the 2a cases whose expectation changes. → Done, above.
 3. Open the issue and the branch `feat/#<issue>-agent-output` in a worktree under `.dev/`.
 4. Write `e2e/agent-output.test.ts` and change the expectations of `e2e/agent.test.ts`. The tests fail.
 5. Commit `contracts/src/v1/output.ts` and the change of `contracts/src/v1/agent.ts` on their own.
 6. Change `agent prompt` and add `validate-output` until every case passes.
-7. If 2d merged first, check that no line but `tool_execution_update` holds what the guard of 2d took out. If 2d did not merge first, the pull request says that 2d must check it.
+7. If 2d merged first, check that no line but `tool_execution_update` holds what the guard of 2d took out. If 2d did not merge first, the pull request says that 2d must check it. → 2d did not merge first: the pull request of 2d checks it.
 8. Report in the shape of rule 8 and open the pull request. Its first line says that it touches a contract.
 
 ## Done when
@@ -289,5 +319,7 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 The event lines follow the version of pi. A release of pi that changes an event changes this contract. The version of pi is exact (R1), so the change comes with a pull request that raises it, and the tests of this layer fail first.
 
 ## Known limit
+
+A command of the agent can add an event line or break one, because it runs as root next to the session entry and can write to `/proc/1/fd/1` (F34). The human accepts it (R74). The event lines are what the agent process reports. A limit of cost that holds against the agent counts the usage outside the container, at a proxy of the model provider, in slice 4 or later.
 
 `tool_execution_update` holds the output of a command before the secret guard of 2d runs (T12). The human accepts it (R25). So the file of the events can hold a secret that the model and the session file never saw. The check before a publication of slice 3 (plan ruling 47) is what keeps it from being published. A reader that watches the events while the agent runs, for example the orchestrator, sees it.
