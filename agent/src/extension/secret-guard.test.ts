@@ -27,6 +27,11 @@ const failedContent = [
 	{ type: "text", text: `${ErrorCode.scanFailed} {"tool":"bash"}` },
 ];
 
+const failedDetail = {
+	code: ErrorCode.scanFailed,
+	detail: { tool: "bash" },
+};
+
 const context = {
 	cwd: "/work",
 	signal: undefined,
@@ -114,7 +119,7 @@ describe("secret guard on a tool result", () => {
 			});
 			assert.deepEqual(
 				result,
-				{ content: failedContent, details: {} },
+				{ content: failedContent, details: failedDetail },
 				item.name,
 			);
 		}
