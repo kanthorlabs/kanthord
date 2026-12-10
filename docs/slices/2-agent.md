@@ -1,6 +1,6 @@
 # Slice 2: agent
 
-Status: planned. Layer 2a is built, in issue #42 and pull request #45. Layer 2b is built, in issue #46. Layer 2e is built, in issue #52. Layer 2f is built, in issue #64. The plans of 2b to 2e are detailed (#43), and their review added R39 to R50. The plan of 2f is detailed on 2026-12-10, and its decisions are ruled as R83 to R87. F37 of its DbC run is ruled as R88, which adds layer 2g. The plan of 2g is detailed on 2026-12-10, in issue #67, and D38 to D41 are open. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
+Status: planned. Layer 2a is built, in issue #42 and pull request #45. Layer 2b is built, in issue #46. Layer 2e is built, in issue #52. Layer 2f is built, in issue #64. The plans of 2b to 2e are detailed (#43), and their review added R39 to R50. The plan of 2f is detailed on 2026-12-10, and its decisions are ruled as R83 to R87. F37 of its DbC run is ruled as R88, which adds layer 2g. The plan of 2g is detailed on 2026-12-10, in issue #67, D40 is ruled as R89, D38 as R90, the nested `pathname` as R91, and D39 and D41 are open. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
 
 ## Result
 
@@ -18,7 +18,7 @@ The plan says that this slice is cut when it starts. Each layer is one verifiabl
 | 2d | Secret guard on command output | `2d-secret-guard-on-command-output.md` | E2E: the output of a `bash` call that holds a secret reaches neither the model nor the session file. |
 | 2e | Output of an agent | `2e-agent-output.md` | E2E: an agent run prints the events of pi as JSON lines, with the usage of each turn, and ends with its exit code and error line. The agent writes an output file, and a program derives its verdict: `finished`, `blocker`, `remaining` or `incorrect`. |
 | 2f | Message to an agent run | `2f-message.md` | E2E: a message on the standard input of `agent run` reaches the agent, during a tool call and after the settle. Added by R24, so that the worker can send the errors of an output file back. |
-| 2g | The output file on a mount of its own | [`2g-output-file-mount.md`](2g-output-file-mount.md), detailed | E2E: the output file is read only at the top of a directory that the caller names, and a directory of the path that the agent made a symbolic link no longer leads the worker to a file of the host (F37, R88). Added by R88. |
+| 2g | The output file on a mount of its own | [`2g-output-file-mount.md`](2g-output-file-mount.md), detailed | E2E: the output file is read only below a directory that the caller names, with no symbolic link at any level, so a directory of the path that the agent made a symbolic link no longer leads the worker to a file of the host (F37, R88, R91). Added by R88. |
 
 The order, ruled as R19. Two streams run at the same time (rule 6), in five waves:
 
@@ -254,6 +254,9 @@ T3 and T7 on GitHub Actions, proven by step 1 of 2a on 2026-12-09 (issue #42, ru
 | R86 | 2f | Ruled by the human on 2026-12-10, on D36, as recommended. A turn that fails, the first one or the turn of a message, ends the agent run at once with `error.agent.prompt.failed`, also with the input still open. A retry belongs to the worker. One-way: what exit code 1 promises. |
 | R87 | 2f | Ruled by the human on 2026-12-10, on D37, as recommended. With `--message`, the agent run ends when the input is closed and the agent has settled. The worker closes the input at the end of its hold time, or stops the agent run (R13). `agent run` has no limit of time of its own. Two-way: an option of a limit can join later. |
 | R88 | 2g | Ruled by the human on 2026-12-10, on finding F37, as recommended, form 2. `checkOutputFile` takes a directory and a name: `checkOutputFile(directory, name)`. `name` is one part, with no `/`, and is opened with `O_NOFOLLOW`. `directory` is a directory of the host that the worker trusts: the source of a mount of the agent run that holds only the output, so that the agent can change no part of the path but `name`. Measured: in a container, the directory of a mount cannot be moved, removed or replaced by a link, and a hard link from another mount fails as a link across devices. Refused: form 1, a walk of every part of one path with `lstat` before the open, because it must still be told where the mount starts, and a process of the agent that outlives its command can swap a directory between the walk and the open. The rule that `directory` is the source of a mount stays with the worker, and slice 3 tests it. A layer of its own, 2g, after 2f and before slice 3. This changes R38: slice 3 starts after 2g. F38 joins it. One-way: a contract of 2e and a security boundary. |
+| R89 | 2g | Ruled by the human on 2026-12-10, on D40 and finding F39, as recommended. `checkOutputFile` returns the parsed output next to the verdict and the errors: `{ verdict, errorList, output }`, with `output` set for `finished`, `blocker` and `remaining`, and `undefined` for `incorrect`. The worker reads the output file once and makes the pull request from that result, so a later change of the file by the agent, or by a process that outlives its command, does not reach the pull request. A unit test `contracts/src/v1/output.test.ts` covers the field, with an entry in `checks/e2e-first.json`, because no program reads it before the worker of slice 3. Refused: to return the text, which the worker would parse again; and to ask the agent for a commit message by a message, which adds a turn and a second text that the agent controls, read after the check. Who commits, and who writes the commit message, is for the plan of slice 3. Two-way: a field that no program reads yet. |
+| R90 | 2g | Ruled by the human on 2026-12-10, on D38, as recommended. `validate-output` takes two arguments, `<directory> <name>`, the same form as `checkOutputFile`, so the caller names where its trust ends and the command refuses a name that is not one part. Refused: keep `<file>` and split it at the last `/`, which trusts every directory of the path without saying so and brings F37 back in the command. One-way: the input of a command is a contract. Only the E2E tests call it today. |
+| R91 | 2g | Ruled by the human on 2026-12-10, in the plan of 2g, as recommended. This changes R88 and R90. The second argument is `pathname`, not `name`, and it can name a file in a nested directory: `checkOutputFile(directory, pathname)` and `validate-output <directory> <pathname>`. `pathname` is relative, and each part is not empty, not `.` and not `..`. No part may be a symbolic link. On macOS the function takes the real path of `directory` and opens the joined path with `O_NOFOLLOW_ANY` (`0x20000000` of `sys/fcntl.h`, which Node does not export), so the kernel refuses a link at any level in one call. On Linux it opens `directory`, and then each part through `/proc/self/fd/<fd>/<part>` with `O_NOFOLLOW`, so it holds each directory open while it walks. Another platform is refused. Measured on 2026-12-10, on macOS 26.3.1 and in the image `kanthord-agent` on Linux 6.12, with Node 24.15: a link that the agent made as a directory or as the file was refused on both, a directory renamed and replaced by a link after the walk opened it was still read through the held descriptor, and the flag of macOS passed on Linux is ignored without an error. Without the real path, `O_NOFOLLOW_ANY` refused every file below `/var` of macOS, which is a link of the host. The refusal of form 1 in R88 stays: a walk with `lstat` that holds no descriptor still has the race. Refused: keep one part, with the nesting in `directory` only. One-way: a security boundary and a contract. |
 
 The rulings of 2a from 2026-12-09 had the numbers R19 to R27 in pull request #45 at first, and then R38 to R48. Pull request #44 took R19 to R50 when it merged, so they are R51 to R61 now, and a number stays unique.
 
@@ -279,13 +282,11 @@ What follows from the form of a name, read from Podman 5.5.1 on 2026-12-08:
 
 ## Decisions to rule
 
-The plan of 2g opened four on 2026-12-10. Each one is written in full, with its recommendation, in `2g-output-file-mount.md`.
+The plan of 2g opened four on 2026-12-10, and the human ruled D40 as R89 and D38 as R90. R91 changes R88 and R90: the file can sit in a nested directory. Each one is written in full, with its recommendation, in `2g-output-file-mount.md`.
 
 | # | Decision | Recommendation | Door |
 | - | -------- | -------------- | ---- |
-| D38 | The form of `validate-output` | `validate-output <directory> <name>`, the same form as `checkOutputFile` | one-way |
-| D39 | A name that is not one part: empty, `.`, `..`, or with `/` or a NUL character | The function throws `error.output.file.malformed_name` and returns no verdict: the name is a mistake of the worker, not of the agent | one-way |
-| D40 | F39: the worker uses a text that it did not check | `checkOutputFile` returns the parsed output next to the verdict, and a unit test covers it, with an entry in `checks/e2e-first.json` | two-way |
+| D39 | A `pathname` that breaks its form: empty, absolute, a part that is empty, `.` or `..`, or a NUL character | The function throws `error.output.file.malformed_pathname` and returns no verdict: the pathname is a mistake of the worker, not of the agent | one-way |
 | D41 | F38: two doors to a verdict | Remove `outputVerdictOf`, and stop exporting `readOutputFile` | two-way |
 
 The session of 2f opened D33 to D37 on 2026-12-10, and the human ruled them as recommended, as R83 to R87.
@@ -294,6 +295,7 @@ The human ruled every decision of the detailed plans of 2b to 2e as R20 to R38, 
 
 Ruled or gone, with no decision left:
 
+- **D40** is ruled by R89, and **D38** by R90.
 - **D33** is ruled by R83, **D34** by R84, **D35** by R85, **D36** by R86 and **D37** by R87.
 - **D15** is ruled by R23, **D16** by R20, **D25** by R25, **D28** by R21, **D30** by R24, **O1** by R26, **O2** by R28, **O3** by R29 and **D23** by R30 and **D17** by R31 and **D29** by R32 and **D18** by R33, **D19** by R34 and **D32** by R35 and **D20** by R37 and **D31** by R38.
 - **D21** and **D22** became O1 and O2.
@@ -350,7 +352,7 @@ A second round in the plan of 2g, on `main` at `d530646`, on 2026-12-10, took th
 
 | # | Finding | Severity | Ruling |
 | - | ------- | -------- | ------ |
-| F39 | The text that the worker checks is not the text that it uses. `checkOutputFile` returns the verdict and the errors only, so the worker reads the file again for the pull request. A file checked as `finished`, then written again with a blocker, was read the second time as `blocker`. | gap | D40 |
+| F39 | The text that the worker checks is not the text that it uses. `checkOutputFile` returns the verdict and the errors only, so the worker reads the file again for the pull request. A file checked as `finished`, then written again with a blocker, was read the second time as `blocker`. | gap | R89 |
 
 The rest of what the second round held is in `2g-output-file-mount.md`.
 
