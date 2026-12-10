@@ -446,6 +446,9 @@ const redactedTextListOf = async (
 ): Promise<string[] | undefined> => {
 	const limit: ScanParams = { limit: params.limit, signal: params.signal };
 	const matchListList = await params.scanner.scan(textList, limit);
+	if (matchListList.length !== textList.length) {
+		throw new SecretError(SecretErrorCode.scanFailed);
+	}
 	const dirtyList = textList.filter(
 		(_, position) => (matchListList[position] ?? []).length > 0,
 	);
@@ -456,6 +459,7 @@ const redactedTextListOf = async (
 	const leftList = await params.scanner.scan(redactedList, limit);
 	if (
 		redactedList.length !== dirtyList.length ||
+		leftList.length !== redactedList.length ||
 		leftList.some((matchList) => matchList.length > 0)
 	) {
 		throw new SecretError(SecretErrorCode.scanFailed);
