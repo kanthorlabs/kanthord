@@ -9,9 +9,11 @@ import {
 	buildImage,
 	containerListOn,
 	errorLineOf,
+	eventListOf,
 	fakeModel,
 	hasContainer,
 	isRunning,
+	lastTextOf,
 	podman,
 	repository,
 	requestListOf,
@@ -28,6 +30,8 @@ import {
 	waitForFile,
 	withSandbox,
 } from "./support/agent.ts";
+
+const agentRunLimit = 4;
 
 const usageText = "Usage:";
 const finalText = "I wrote hello.txt.";
@@ -48,7 +52,7 @@ const assertNoContainer = async (sandbox: Sandbox): Promise<void> => {
 	assert.deepEqual(await containerListOn(sandbox), []);
 };
 
-describe("agent", { concurrency: true }, () => {
+describe("agent", { concurrency: agentRunLimit }, () => {
 	before(buildImage);
 
 	test("happy case: the agent completes a prompt that calls a tool, in a container", async () => {
@@ -62,7 +66,7 @@ describe("agent", { concurrency: true }, () => {
 					runArgumentList(sandbox, { prompt: "Write hello.txt." }),
 				);
 				assert.equal(run.status, 0, run.stderr);
-				assert.equal(run.stdout.trim(), finalText);
+				assert.equal(lastTextOf(eventListOf(run.stdout)), finalText);
 				assert.equal(
 					readFileSync(join(sandbox.work, "hello.txt"), "utf8"),
 					helloText,
@@ -200,7 +204,7 @@ describe("agent", { concurrency: true }, () => {
 			async (sandbox) => {
 				const run = await agent(runArgumentList(sandbox));
 				assert.equal(run.status, 0, run.stderr);
-				assert.equal(run.stdout.trim(), finalText);
+				assert.equal(lastTextOf(eventListOf(run.stdout)), finalText);
 				const last = requestListOf(sandbox).at(-1);
 				const [limit, allocate, alive] = [1, 2, 3].map((position) =>
 					JSON.stringify(toolResultOf(last, `toolu_${position}`) ?? null),
@@ -295,25 +299,32 @@ describe("agent", { concurrency: true }, () => {
 		await withSandbox([{ status: 400 }], async (sandbox) => {
 			writeFileSync(join(sandbox.config, "malformed.json"), "{");
 			const caseList = [
-				{ params: {}, code: "error.agent.prompt.failed" },
+				{ params: {}, code: "error.agent.prompt.failed", isOpened: true },
 				{
 					params: { model: "fake/unknown-model" },
 					code: "error.agent.model.unknown",
+					isOpened: false,
 				},
 				{
 					params: { modelFile: join(sandbox.config, "missing.json") },
 					code: "error.agent.model.unknown",
+					isOpened: false,
 				},
 				{
 					params: { modelFile: join(sandbox.config, "malformed.json") },
 					code: "error.agent.model.unknown",
+					isOpened: false,
 				},
 			];
 			for (const item of caseList) {
 				const run = await agent(runArgumentList(sandbox, item.params));
 				assert.equal(run.status, 1, JSON.stringify(item));
 				assert.match(errorLineOf(run), new RegExp(`^${item.code}`));
-				assert.equal(run.stdout, "");
+				assert.equal(
+					run.stdout === "" ? "" : eventListOf(run.stdout)[0]?.type,
+					item.isOpened ? "session" : "",
+					item.code,
+				);
 			}
 			await assertNoContainer(sandbox);
 		});

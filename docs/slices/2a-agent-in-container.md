@@ -102,8 +102,8 @@ Output and exit codes, the same as `contract`:
 
 | Exit code | Meaning | Output |
 | --------- | ------- | ------ |
-| 0 | The agent settled, and its last message ended normally | stdout: the last text of the agent |
-| 1 | An error | stderr: one line with the error code and its detail |
+| 0 | The agent settled, and its last message ended normally | stdout: the last text of the agent. Since layer 2e, the event lines of pi (`2e-agent-output.md`) |
+| 1 | An error | stderr: one line with the error code and its detail. Since R74 it is the only line, and exit code 0 prints nothing on stderr |
 | 2 | A usage error | stderr: the usage text |
 
 `run` exits with 1 and a `container` error code when the container did not start or was killed.

@@ -15,6 +15,8 @@ import {
 	buildImage,
 	containerListOn,
 	errorLineOf,
+	eventListOf,
+	lastTextOf,
 	type Run,
 	requestListOf,
 	runArgumentList,
@@ -23,6 +25,8 @@ import {
 	toolResultOf,
 	withSandbox,
 } from "./support/agent.ts";
+
+const agentRunLimit = 4;
 
 interface RunInParams {
 	env?: NodeJS.ProcessEnv;
@@ -118,7 +122,7 @@ const assertAccepted = async (
 	for (const optionList of optionListList) {
 		const run = await runIn(sandbox, optionList);
 		assert.equal(run.status, 0, `${JSON.stringify(optionList)}\n${run.stderr}`);
-		assert.equal(run.stdout.trim(), "done");
+		assert.equal(lastTextOf(eventListOf(run.stdout)), "done");
 	}
 	assert.deepEqual(await containerListOn(sandbox), []);
 };
@@ -157,7 +161,7 @@ const anthropicModelFileOf = (sandbox: Sandbox): string => {
 	return file;
 };
 
-describe("agent mount", { concurrency: true }, () => {
+describe("agent mount", { concurrency: agentRunLimit }, () => {
 	before(buildImage);
 
 	test("happy case: a directory inside the home directory is the working directory, read-write", async () => {
@@ -170,7 +174,7 @@ describe("agent mount", { concurrency: true }, () => {
 				const project = directoryOf(join(homeOf(sandbox), "project"));
 				const run = await runIn(sandbox, ["--directory", project]);
 				assert.equal(run.status, 0, run.stderr);
-				assert.equal(run.stdout.trim(), "done");
+				assert.equal(lastTextOf(eventListOf(run.stdout)), "done");
 				assert.equal(
 					readFileSync(join(project, "hello.txt"), "utf8"),
 					helloText,
@@ -412,7 +416,7 @@ describe("agent mount", { concurrency: true }, () => {
 				{ env },
 			);
 			assert.equal(named.status, 0, named.stderr);
-			assert.equal(named.stdout.trim(), "done");
+			assert.equal(lastTextOf(eventListOf(named.stdout)), "done");
 			assert.equal(requestListOf(sandbox).length, 1);
 			for (const run of [unnamed, named]) {
 				assert.equal(`${run.stdout}${run.stderr}`.includes(madeUpKey), false);
