@@ -41,6 +41,7 @@ interface Attempt {
 	branch: string;
 	message: string;
 	fileByPath: FileByPath;
+	unstagedFileByPath?: FileByPath;
 	reason: RegExp;
 }
 
@@ -118,6 +119,12 @@ const listOf = (entryList: Entry[]): string =>
 
 const cleanSource = "export const answer = 42;\n";
 const passingTest = testSourceOf(...caseOf("test", happyTitle));
+const failingTest = testSourceOf(
+	'test("happy case: one is two", () => {',
+	"\tassert.equal(1, 2);",
+	"});",
+);
+const stagedReason = /The gate fails on the staged files/;
 const sumParams = "export interface SumParams {\n\textra: number;\n}\n";
 const marker = "// allow-regex: the standard defines this pattern";
 const hasDigit =
@@ -262,7 +269,7 @@ const git = (directory: string, argumentList: string[]): Promise<Run> =>
 	run({ directory, command: "git", argumentList });
 
 const withRepository = <Result>(
-	use: (commit: Commit) => Promise<Result>,
+	use: (commit: Commit, directory: string) => Promise<Result>,
 ): Promise<Result> =>
 	withProject({ ".gitignore": "node_modules\n" }, async (directory) => {
 		accept(await git(directory, ["init", "--quiet"]));
@@ -282,8 +289,9 @@ const withRepository = <Result>(
 			const head = `refs/heads/${attempt.branch}`;
 			await git(directory, ["symbolic-ref", "HEAD", head]);
 			await git(directory, ["add", "--all"]);
+			writeFileByPath(directory, attempt.unstagedFileByPath ?? {});
 			return git(directory, ["commit", "--message", attempt.message]);
-		});
+		}, directory);
 	});
 
 const blockListOf = (output: string): string[] =>
@@ -360,13 +368,7 @@ describe("gate", { concurrency: true }, () => {
 	test("edge case: refuses a type error and a failing test", async () => {
 		const [mistyped, failing] = await Promise.all([
 			gate({ "src/extra.ts": 'export const extra: number = "one";\n' }),
-			gate({
-				"e2e/extra.test.ts": testSourceOf(
-					'test("happy case: one is two", () => {',
-					"\tassert.equal(1, 2);",
-					"});",
-				),
-			}),
+			gate({ "e2e/extra.test.ts": failingTest }),
 		]);
 		refuse(mistyped, /error TS2322/);
 		refuse(failing, /fail 1/);
@@ -1570,6 +1572,72 @@ describe("commit", { concurrency: true }, () => {
 			for (const attempt of attemptList) {
 				refuse(await commit(attempt), attempt.reason);
 			}
+		});
+	});
+
+	test("edge case: judges the staged files and not the working files", async () => {
+		await withRepository(async (commit) => {
+			refuse(
+				await commit({
+					...semantic,
+					fileByPath: { "e2e/extra.test.ts": failingTest },
+					unstagedFileByPath: { "e2e/extra.test.ts": passingTest },
+				}),
+				stagedReason,
+			);
+			accept(
+				await commit({
+					...semantic,
+					fileByPath: { "e2e/extra.test.ts": passingTest },
+					unstagedFileByPath: { "e2e/extra.test.ts": failingTest },
+				}),
+			);
+		});
+	});
+
+	test("edge case: refuses a range that holds a commit that fails the gate, also one made with --no-verify", async () => {
+		await withRepository(async (commit, directory) => {
+			accept(await commit(semantic));
+			accept(
+				await commit({
+					...semantic,
+					message: "test: add a passing test",
+					fileByPath: { "e2e/extra.test.ts": passingTest },
+				}),
+			);
+			writeFileByPath(directory, { "e2e/extra.test.ts": failingTest });
+			accept(
+				await git(directory, [
+					"commit",
+					"--all",
+					"--no-verify",
+					"--message",
+					"test: add a failing test",
+				]),
+			);
+			const red = await git(directory, ["rev-parse", "--short", "HEAD"]);
+			accept(
+				await commit({
+					...semantic,
+					message: "feat: make the test pass",
+					fileByPath: { "e2e/extra.test.ts": passingTest },
+				}),
+			);
+			const [green, range] = await Promise.all(
+				["HEAD~3..HEAD~2", "HEAD~3..HEAD"].map((each) =>
+					run({
+						directory,
+						command: "node",
+						argumentList: ["checks/commit-gate.ts", "--range", each],
+					}),
+				),
+			);
+			accept(green);
+			assert.notEqual(range.status, 0, range.output);
+			assert.ok(
+				range.output.includes(`The gate fails on commit ${red.output.trim()}.`),
+				range.output,
+			);
 		});
 	});
 });

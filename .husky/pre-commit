@@ -1,2 +1,2 @@
 node checks/branch-name.ts
-node --run check
+node checks/commit-gate.ts --staged

@@ -30,4 +30,8 @@ jobs:
         run: node checks/commit-message.ts --range "origin/$BASE..HEAD"
         env:
           BASE: ${{ github.base_ref }}
+      - if: github.event_name == 'pull_request'
+        run: node checks/commit-gate.ts --range "origin/$BASE..HEAD"
+        env:
+          BASE: ${{ github.base_ref }}
       - run: node --run check

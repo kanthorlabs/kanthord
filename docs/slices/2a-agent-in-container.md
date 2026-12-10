@@ -211,9 +211,9 @@ Ruled as R1.
 ## Steps
 
 1. Open the issue and the branch. Prove T3 and T7 on GitHub Actions with the fake alone: two containers, one private network, one stop. Measure what the gate costs in time, cold and warm. If the runner cannot do it, stop and raise it (rule 2).
-2. Write `e2e/fake/model-provider.ts` and `e2e/agent.test.ts`. The tests fail.
-3. Commit the contract in `contracts/src/v1/agent.ts` on its own.
-4. Add the package, the container build file and the commands until all cases pass.
+2. Write `e2e/fake/model-provider.ts` and `e2e/agent.test.ts`. The tests fail. Commit nothing yet.
+3. Add the package, the container build file and the commands until all cases pass.
+4. Commit the contract in `contracts/src/v1/agent.ts` on its own, then the tests with the code that makes them pass. No commit holds a test that fails.
 5. Report in the shape of rule 8 and open the pull request.
 
 ## Done when

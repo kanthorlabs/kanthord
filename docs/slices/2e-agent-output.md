@@ -302,9 +302,9 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 1. **After 2a and 2b.** Run the `dbc` skill on the contract of 2a and 2b, because this layer changes it. Raise any clause that is broken (rule 2). → Done: F34, ruled as R74. The plan of this layer gained R75 at the same time.
 2. **After 2a.** Write the exact list of the 2a cases whose expectation changes. → Done, above.
 3. Open the issue and the branch `feat/#<issue>-agent-output` in a worktree under `.dev/`.
-4. Write `e2e/agent-output.test.ts` and change the expectations of `e2e/agent.test.ts`. The tests fail.
-5. Commit `contracts/src/v1/output.ts` and the change of `contracts/src/v1/agent.ts` on their own.
-6. Change `agent prompt` and add `validate-output` until every case passes.
+4. Write `e2e/agent-output.test.ts` and change the expectations of `e2e/agent.test.ts`. The tests fail. Commit nothing yet.
+5. Change `agent prompt` and add `validate-output` until every case passes.
+6. Commit `contracts/src/v1/output.ts` and the change of `contracts/src/v1/agent.ts` on their own, then the tests with the code that makes them pass. No commit holds a test that fails.
 7. If 2d merged first, check that no line but `tool_execution_update` holds what the guard of 2d took out. If 2d did not merge first, the pull request says that 2d must check it. → 2d did not merge first: the pull request of 2d checks it.
 8. Report in the shape of rule 8 and open the pull request. Its first line says that it touches a contract.
 

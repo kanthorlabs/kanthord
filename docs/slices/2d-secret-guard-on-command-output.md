@@ -128,9 +128,9 @@ The unit test file is the one that 2c creates for the limit of a scan (R46). Thi
 1. Check that 2c is merged.
 2. Run the `dbc` skill on the contract of 2c (`contracts/src/v1/secret.ts`), because this layer changes it (R45). Write each finding into this plan. Raise a clause that is broken (rule 2).
 3. Open the issue and the branch `feat/#<issue>-secret-guard-on-command-output` in a worktree under `.dev/`.
-4. Write `e2e/agent-secret-guard-output.test.ts` and the three paths of `agent/src/extension/secret-guard.test.ts`. The tests fail.
-5. Commit the change of `contracts/src/v1/secret.ts` on its own: the place of the value, the end of a key and `redactSecret`.
-6. Add the `tool_result` handler until every case passes. Touch only `agent/src/extension/`, that contract file and the test files.
+4. Write `e2e/agent-secret-guard-output.test.ts` and the three paths of `agent/src/extension/secret-guard.test.ts`. The tests fail. Commit nothing yet.
+5. Add the `tool_result` handler until every case passes. Touch only `agent/src/extension/`, that contract file and the test files.
+6. Commit the change of `contracts/src/v1/secret.ts` on its own: the place of the value, the end of a key and `redactSecret`. Then commit the tests with the code that makes them pass. No commit holds a test that fails.
 7. If 2e merged first, check that no event line but `tool_execution_update` holds what the guard took out.
 8. Report in the shape of rule 8 and open the pull request. Its first line says that it touches a contract.
 

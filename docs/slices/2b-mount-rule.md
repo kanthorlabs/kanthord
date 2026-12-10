@@ -134,9 +134,9 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 1. **After 2a.** Run the `dbc` skill on the contract of 2a (`contracts/src/v1/agent.ts`), because this layer changes it. Write each finding into this plan. Raise a clause that is broken (rule 2).
 2. **After 2a.** Read the paths of the agent in the image of 2a, and write them into rule 7 and into R31. Read the names that the image sets, and check that the rule of R49 reads the same ones.
 3. Open the issue and the branch `feat/#<issue>-mount-rule` in a worktree under `.dev/`.
-4. Write `e2e/agent-mount.test.ts`. The tests fail.
-5. Commit the error codes in `contracts/src/v1/agent.ts` on their own.
-6. Change the checks of `--mount` and add `--env` in `agent run` until every case passes. Touch nothing else of `agent/`.
+4. Write `e2e/agent-mount.test.ts`. The tests fail. Commit nothing yet.
+5. Change the checks of `--mount` and add `--env` in `agent run` until every case passes. Touch nothing else of `agent/`.
+6. Commit the error codes in `contracts/src/v1/agent.ts` on their own, then the tests with the code that makes them pass. No commit holds a test that fails.
 7. Report in the shape of rule 8 and open the pull request. Its first line says that it touches a contract.
 
 ## Done when
