@@ -119,7 +119,7 @@ describe("secret guard on a tool result", () => {
 			});
 			assert.deepEqual(
 				result,
-				{ content: failedContent, details: failedDetail },
+				{ content: failedContent, details: failedDetail, isError: true },
 				item.name,
 			);
 		}
