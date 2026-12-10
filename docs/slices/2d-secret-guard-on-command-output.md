@@ -1,6 +1,6 @@
 # Slice 2d: secret guard on command output
 
-Status: planned, detailed on 2026-12-09. R33 to R37 rule it. The review of this plan added R39 to R42, R44 to R47 and R50, and the DbC check of 2c added R76 and R77. No decision of this layer is open. Started, in issue #53. It needs 2c, and it runs in wave 3 next to 2e (R19).
+Status: planned, detailed on 2026-12-09. R33 to R37 rule it. The review of this plan added R39 to R42, R44 to R47 and R50, and the DbC check of 2c added R76 and R77. No decision of this layer is open. Built, in issue #53. It needs 2c, and it runs in wave 3 next to 2e (R19).
 
 `2-agent.md` holds the trials and the rulings of slice 2. R12 rules that this layer is built.
 
@@ -163,3 +163,18 @@ Both fixes are in `contracts/src/v1/secret.ts`, which this layer changes anyway 
 
 What held: a value that is not a text is refused, each match with its kind and its line, the order of the kinds, the line counts line feeds only, a NUL byte and an escaped NUL byte end a line for the patterns, a URL of 9 characters between NUL bytes, the label of kind 6 against a certificate and a public key, the depth of 6 of the view, a `\u` escape, the mask of the first fixture variable only, the exact local hosts, the strict `SecretMatch`, the error codes, and the sign and the end of the second form of kind 13.
 
+## What the build found
+
+Each point below changed a test or the code, not a ruling.
+
+- **The session file holds no `structuredContent`.** pi 1.8.0 writes the content and `details` of a tool result, and never `structuredContent`. Only a `codemode` script reads it, as the return value of `tools.bash`. So case 4 checks `structuredContent.output` through a script that returns whether the output holds the mark and whether it holds the value.
+- **pi drops a byte order mark at the start of an output.** Case 2 prints a line first, so that the mark of F35 stands in the middle of the output, where pi keeps it.
+- **"Removed" `details` is an empty object.** pi keeps the old `details` when a handler returns none (`afterResult.details ?? result.details` in `pi-agent-core`). On `error.secret.scan.failed` the guard returns `details: {}`, as T14 did. pi drops `structuredContent` by itself, because the guard returns a new content without it.
+- **Case 7 needs the file before the answer.** With no file, the `read` ran before the `write` and failed with `ENOENT` in 3 of 3 runs, and the case passed without the guard. As in T18 and T24, the test writes `leak.txt` with a clean text first. Then, without the guard, the `read` returned the key in 3 of 3 runs.
+- **The line of the edit in case 8 is `x = 1`.** In the diff of a case with one marker, `x=1` follows the form of the marker line and is all base64 characters, so the walk of R40 takes it as a body line. A line with spaces is never a body line.
+- **A value is never cut short.** The pattern of kind 13 takes `,` and `;` into its value, so `STRIPE_SECRET=<value>; echo ok` becomes `STRIPE_SECRET=redacted.secret.env_file_secret echo ok`. The redaction extends a value to its end, as the trial code of T22 did, and never shortens what the pattern found, so no part of a value stays.
+- **A marker line with 24 base64 characters in a row** after a `BEGIN` marker, or before an `END` marker, is taken to the edge of its line, as the trial code of T21 did. It covers a key on one line.
+- **One deadline for a result.** The guard gives the worker thread all the texts of a result at once: one call to scan, one to redact, and one to scan again, under one limit of 10 seconds.
+- **One worker thread for an agent process.** A new worker thread for each call took about 115 ms of CPU in the container, and the guard now runs on every tool result: case 8 alone started about 235. The guard keeps one worker thread, sends each call with an id, and ends the thread at the limit and on an abort, as R46 rules. The next call starts a new one. The suite took 7 seconds in the place of 22.
+- **At most 8 agent sandboxes at a time.** With a fourth agent suite, the gate ran out of the 4 GiB of the Podman VM: the kernel killed containers, and the tests failed with `error.container.command.killed`. `withSandbox` of `e2e/support/agent.ts` now takes one of 8 slot directories under the temporary directory, across all test processes, and frees it at the end. A slot whose process is dead is taken back. With it the gate passed in 61 seconds, as on `main`.
+- **No quadratic walk.** The DbC shapes of 1 MiB, and 15 more shapes for the walk of a key and for the place of a value in the view, each redact in under 2 seconds.
