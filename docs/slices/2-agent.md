@@ -1,6 +1,6 @@
 # Slice 2: agent
 
-Status: planned. Layer 2a is built, in issue #42 and pull request #45. Layer 2b is built, in issue #46. Layer 2e is built, in issue #52. Layer 2f is built, in issue #64. The plans of 2b to 2e are detailed (#43), and their review added R39 to R50. The plan of 2f is detailed on 2026-12-10, and its decisions are ruled as R83 to R87. F37 of its DbC run is ruled as R88, which adds layer 2g. The plan of 2g is detailed on 2026-12-10, in issue #67, D40 is ruled as R89, D38 as R90, the nested `pathname` as R91, D39 as R92 and D41 as R93. No decision is open. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
+Status: planned. Layer 2a is built, in issue #42 and pull request #45. Layer 2b is built, in issue #46. Layer 2e is built, in issue #52. Layer 2f is built, in issue #64. Layer 2g is built, in issue #72. The plans of 2b to 2e are detailed (#43), and their review added R39 to R50. The plan of 2f is detailed on 2026-12-10, and its decisions are ruled as R83 to R87. F37 of its DbC run is ruled as R88, which adds layer 2g. The plan of 2g is detailed on 2026-12-10, in issue #67, D40 is ruled as R89, D38 as R90, the nested `pathname` as R91, D39 as R92 and D41 as R93. No decision is open. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
 
 ## Result
 

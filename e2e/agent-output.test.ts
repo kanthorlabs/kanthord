@@ -114,9 +114,9 @@ const withDirectory = async (
 };
 
 const validateText = async (directory: string, text: string): Promise<Run> => {
-	const file = join(directory, `output-${Math.random()}.md`);
-	writeFileSync(file, text);
-	return runContract(["validate-output", file]);
+	const name = `output-${Math.random()}.md`;
+	writeFileSync(join(directory, name), text);
+	return runContract(["validate-output", directory, name]);
 };
 
 const outputOf = (sectionByName: Record<string, string>): string =>
@@ -210,7 +210,8 @@ describe("agent output", { concurrency: agentRunLimit }, () => {
 				assert.equal(lastTextOf(eventList), finalText);
 				const check = await runContract([
 					"validate-output",
-					join(sandbox.work, "output.md"),
+					sandbox.work,
+					"output.md",
 				]);
 				assert.equal(check.status, 0, check.stderr);
 				assert.equal(check.stdout, "finished\n");
@@ -348,7 +349,8 @@ describe("agent output", { concurrency: agentRunLimit }, () => {
 			for (const item of caseList) {
 				const run = await runContract([
 					"validate-output",
-					join(directory, item.name),
+					directory,
+					item.name,
 				]);
 				assert.equal(run.status, 1, item.name);
 				assert.equal(run.stdout, "incorrect\n", item.name);
@@ -356,7 +358,8 @@ describe("agent output", { concurrency: agentRunLimit }, () => {
 			}
 			const limit = await runContract([
 				"validate-output",
-				join(directory, "limit.md"),
+				directory,
+				"limit.md",
 			]);
 			assert.equal(limit.status, 0, limit.stderr);
 			assert.equal(limit.stdout, "finished\n");
