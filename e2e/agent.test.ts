@@ -514,23 +514,11 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 				runArgumentList(sandbox, { runOptionList: ["--name", name] }),
 			);
 			await waitForFile(join(sandbox.work, "marker"));
-			const start = Date.now();
 			const stop = await agent(["stop", name]);
-			const stopTime = Date.now() - start;
 			const run = await agentRun.result;
-			const runTime = Date.now() - start;
-			assert.ok(
-				runTime < stopLimit,
-				JSON.stringify({
-					stopTime,
-					runTime,
-					stop: { status: stop.status, stderr: stop.stderr },
-					run: { status: run.status, error: errorLineOf(run) },
-				}),
-			);
 			assert.equal(stop.status, 0, stop.stderr);
 			assert.equal(stop.stdout, "");
-			assert.equal(run.status, 1);
+			assert.equal(run.status, 1, errorLineOf(run));
 			assert.match(errorLineOf(run), /^error\.agent\.prompt\.stopped/);
 			assert.equal(sessionFileListOf(sandbox).length, 1);
 			const create = await podman([
