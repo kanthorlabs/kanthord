@@ -25,6 +25,7 @@ import { readPathOf } from "./read-path.ts";
 export interface ScanParams {
 	limit: number;
 	signal?: AbortSignal;
+	pool?: ScanPool;
 }
 
 export interface OutputScanner {
@@ -45,6 +46,7 @@ interface TaskParams extends ScanParams {
 }
 
 interface Job {
+	pool: ScanPool;
 	id: number;
 	task: ScanTask;
 	textList: string[];
@@ -54,12 +56,18 @@ interface Job {
 	fail: (cause: unknown) => void;
 }
 
-interface Pool {
+export interface ScanPool {
+	url: URL;
 	worker: Worker | undefined;
 	running: Job | undefined;
 	timer: NodeJS.Timeout | undefined;
 	queue: Job[];
 	nextId: number;
+}
+
+interface Bound {
+	pool: ScanPool;
+	worker: Worker;
 }
 
 interface TextCursor {
@@ -93,13 +101,17 @@ const sizeLimit = 32 * 1024 * 1024;
 const lineLimit = 5;
 const readTool = "read";
 const scanWorker = new URL("./secret-scan.ts", import.meta.url);
-const pool: Pool = {
+
+export const scanPoolOf = (url: URL): ScanPool => ({
+	url,
 	worker: undefined,
 	running: undefined,
 	timer: undefined,
 	queue: [],
 	nextId: 0,
-};
+});
+
+const workerPool = scanPoolOf(scanWorker);
 const exemptDirectorySet = new Set([
 	"e2e",
 	"test",
@@ -130,7 +142,7 @@ const Reply = z.strictObject({
 	result: z.unknown(),
 });
 
-const release = (): Job | undefined => {
+const release = (pool: ScanPool): Job | undefined => {
 	const job = pool.running;
 	clearInterval(pool.timer);
 	pool.running = undefined;
@@ -138,19 +150,21 @@ const release = (): Job | undefined => {
 	return job;
 };
 
-const fault = (worker: Worker, cause: unknown): void => {
+const fault = (bound: Bound, cause: unknown): void => {
+	const { pool, worker } = bound;
 	if (pool.worker !== worker) {
 		return;
 	}
 	pool.worker = undefined;
 	void worker.terminate();
-	release()?.fail(cause);
-	dispatch();
+	release(pool)?.fail(cause);
+	dispatch(pool);
 };
 
 const cancel = (job: Job, cause: unknown): void => {
+	const { pool } = job;
 	if (pool.running === job && pool.worker !== undefined) {
-		fault(pool.worker, cause);
+		fault({ pool, worker: pool.worker }, cause);
 		return;
 	}
 	const at = pool.queue.indexOf(job);
@@ -161,7 +175,8 @@ const cancel = (job: Job, cause: unknown): void => {
 	job.fail(cause);
 };
 
-const receive = (worker: Worker, message: unknown): void => {
+const receive = (bound: Bound, message: unknown): void => {
+	const { pool, worker } = bound;
 	const reply = Reply.safeParse(message);
 	const job = pool.running;
 	if (
@@ -170,22 +185,23 @@ const receive = (worker: Worker, message: unknown): void => {
 		job !== undefined &&
 		reply.data.id === job.id
 	) {
-		release();
+		release(pool);
 		job.settle(reply.data.result);
-		dispatch();
+		dispatch(pool);
 		return;
 	}
-	fault(worker, reply.error);
+	fault(bound, reply.error);
 };
 
-const workerOf = (): Worker => {
+const workerOf = (pool: ScanPool): Worker => {
 	if (pool.worker !== undefined) {
 		return pool.worker;
 	}
-	const worker = new Worker(scanWorker);
-	worker.on("message", (message) => receive(worker, message));
-	worker.on("error", (cause) => fault(worker, cause));
-	worker.on("exit", (code) => fault(worker, code));
+	const worker = new Worker(pool.url);
+	const bound: Bound = { pool, worker };
+	worker.on("message", (message) => receive(bound, message));
+	worker.on("error", (cause) => fault(bound, cause));
+	worker.on("exit", (code) => fault(bound, code));
 	pool.worker = worker;
 	return worker;
 };
@@ -197,7 +213,7 @@ const checkCpu = async (job: Job, worker: Worker): Promise<void> => {
 	const startUsage = await job.startUsage;
 	const usage = await worker.cpuUsage(startUsage).catch(() => undefined);
 	if (
-		pool.running !== job ||
+		job.pool.running !== job ||
 		usage === undefined ||
 		usedTimeOf(usage) <= job.limit
 	) {
@@ -206,7 +222,7 @@ const checkCpu = async (job: Job, worker: Worker): Promise<void> => {
 	cancel(job, new SecretError(SecretErrorCode.scanFailed));
 };
 
-const dispatch = (): void => {
+const dispatch = (pool: ScanPool): void => {
 	if (pool.running !== undefined) {
 		return;
 	}
@@ -215,7 +231,7 @@ const dispatch = (): void => {
 		pool.worker?.unref();
 		return;
 	}
-	const worker = workerOf();
+	const worker = workerOf(pool);
 	pool.running = job;
 	job.startUsage = worker.cpuUsage().catch(() => undefined);
 	pool.timer = setInterval(
@@ -230,7 +246,11 @@ const runWorker = async (
 	textList: string[],
 	params: TaskParams,
 ): Promise<unknown> => {
-	const input = ScanInput.parse({ textList, params });
+	const pool = params.pool ?? workerPool;
+	const input = ScanInput.parse({
+		textList,
+		params: { task: params.task, limit: params.limit, signal: params.signal },
+	});
 	const signal = input.params.signal ?? new AbortController().signal;
 	if (signal.aborted) {
 		throw new SecretError(SecretErrorCode.scanFailed);
@@ -239,6 +259,7 @@ const runWorker = async (
 	const done = new AbortController();
 	const reply = new Promise((settle, fail) => {
 		const job: Job = {
+			pool,
 			id: pool.nextId,
 			task: input.params.task,
 			textList: input.textList,
@@ -253,7 +274,7 @@ const runWorker = async (
 		});
 		pool.queue.push(job);
 	});
-	dispatch();
+	dispatch(pool);
 	try {
 		return await reply;
 	} catch (cause) {
