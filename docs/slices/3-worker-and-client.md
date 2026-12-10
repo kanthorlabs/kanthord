@@ -64,7 +64,7 @@ Ruled as R4 and R5. A parameter is of one of two kinds. The first kind is given 
 | The system prompt of KanthorD | `AgentParams<T>` | Not built. `agent/src/prompt.ts` appends nothing. |
 | `prompt` | `RunInput` | `RunInput.prompt` |
 | `message`, the optional stream of the messages of this `run` | `RunInput` | `RunInput.message` is a flag, and `agent run` pipes its own standard input |
-| `output`, the name of the output file of this `run` | `RunInput` | New |
+| `output`, the pathname of the output file of this `run`, below the output directory (R91 of slice 2) | `RunInput` | New |
 | `llm`: `model`, `variables` and the optional `base_url` | `RunInput` | `RunInput.model`, `RunInput.variableList` and the models file |
 | The thinking level | `RunInput`, in `llm` | Not built. `agent/src/prompt.ts` fixes it to `"off"`. |
 
@@ -82,7 +82,7 @@ Ruled as R33 and R34. An agent takes its work in one of two ways, and three plac
 | Place | One shot | With messages |
 | ----- | -------- | ----------- |
 | The command `agent run`, on the host | No `--message`. It is the way of a person. The command does not read its standard input, and the agent has no input. It creates a new platform and a new session each time: it never joins a container or a session that exists, and a name that is taken is refused with `error.container.name.taken`. It ends at the settle. What comes back: each event as one JSON line on the standard output, the exit code, one error line on a failure, the session file, and the output file when the prompt named one. | `--message`. The standard input of the command is the stream. The command ends when the input is closed and the agent has settled (R87 of slice 2). The same things come back. It stays for the E2E tests only (R41): a person sends a message by `client message`. |
-| The worker of a client | Every `run` of slice 3. The worker calls `run` with no stream and receives the output `T`. When a guardrail fails, it calls `run` again after the settle, and the agent continues the same session (R19). It keeps the events in a file, and the file becomes an evidence. | Not in slice 3. In layer 5a the worker gives a stream to `run`, and writes each message for its agent into it while the agent works. It closes the stream when the agent settles, and it waits for no message (R34). |
+| The worker of a client | Every `run` of the layers 3a to 3f. The worker calls `run` with no stream and receives the output `T`. When a guardrail fails, it calls `run` again after the settle, and the agent continues the same session (R19). It keeps the events in a file, and the file becomes an evidence. | From layer 3g on (R36). The worker gives a stream to `run`, and writes each message that its heartbeat took into it while the agent works. It closes the stream when the agent settles, and it waits for no message (R34). |
 | A call of `Agent<T>.run`, on any platform | `RunInput.message` is absent. The promise resolves at the settle with `T`, or with nothing when the agent has no definition of an output. It throws an error with its error codes on a failure. One more `run` on the same instance, after the settle, continues the same session file (R2). | `RunInput.message` is a stream. The agent passes each line to its session. The promise resolves when the stream ended and the agent has settled, with the `T` that is read once, at that end. A turn that fails ends the `run` at once (R86 of slice 2). |
 
 - The command and the worker both end in the third row: each one creates a platform and an agent, and calls `run`.
@@ -99,7 +99,7 @@ The coder worker, with `FileMission` and `ContainerPlatform`. The number in brac
 2. **Refuse (3b).** The worker refuses a repository binding whose protocol is not `file://` (R31). It then calls `release` with the error, and the agent never starts.
 3. **Fetch (3b).** The worker fetches into the repository copy of the client, under the lock of that copy.
 4. **Platform (3b).** The worker asks the factory for a platform. `ContainerPlatform` checks its mounts, its image and its network, and creates and starts the container. The repository copy is mounted read-only, and the working directory is a `git clone --shared` of it.
-5. **Agent (3b).** The worker asks the platform for its agent and calls `run` with the prompt, the name of the output file and `llm`. `ContainerAgent` starts the session entry in the container by `podman exec`, with the variables of `llm`. `run` reads the output file and resolves with it.
+5. **Agent (3b).** The worker asks the platform for its agent and calls `run` with the prompt, the pathname of the output file and `llm`. `ContainerAgent` starts the session entry in the container by `podman exec`, with the variables of `llm`. `run` reads the output file and resolves with it.
 6. **Output file (3c).** When the output file is missing or breaks its form, `run` throws its error codes. The worker sends them back by one more `run` on the same agent, at most twice (R24 and R27 of slice 2), and then ends the execution with `error.output.verdict.incorrect`. The verdicts `blocker` and `remaining` end the execution at once with their error codes (R34).
 7. **State check (3c).** The worker checks in the platform that the Git state is clean. When it is not, it calls `run` again with the list of the files, at most `STATE_CHECK_LIMIT_GIT` times, and then ends the execution with `error.execution.directory.uncommitted`.
 8. **Verification (3b).** The worker runs each command of the task by `run` of the platform, in the same container. It calls `addEvidence` for each one.
@@ -120,7 +120,7 @@ A message (3g): `client message <task> <text>` adds the message to `runtime.json
 			"id": "message_01KC4Z8Q3T7M2N5P6R8S9V0W1X",
 			"execution_id": "execution_01KC4Z7A9B2C3D4E5F6G7H8J9K",
 			"text": "use the v2 endpoint",
-			"created_at": 1765360800
+			"created_at": 1765398568
 		}
 	]
 }
