@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { availableParallelism } from "node:os";
 import { describe, test } from "node:test";
+import { Worker } from "node:worker_threads";
 import type {
 	ExtensionContext,
 	ToolResultEvent,
@@ -27,10 +29,15 @@ const amazonMatchList = [
 	{ kind: SecretKind.awsAccessKeyId, line: 1, start: 8, end: 28 },
 ];
 
-const slowTimeOf = async (): Promise<number> => {
-	const start = performance.now();
-	await scanSecret(slowText, { limit: 10_000 });
-	return performance.now() - start;
+const hogPerCore = 10;
+const cpuMargin = 3;
+const hogCode = "for (;;) {}";
+
+const slowTimeOf = (): number => {
+	const start = process.threadCpuUsage();
+	secretMatchListOf(slowText);
+	const used = process.threadCpuUsage(start);
+	return (used.user + used.system) / 1000;
 };
 
 const quarterOf = (time: number): number => Math.max(1, Math.round(time / 4));
@@ -128,15 +135,36 @@ describe("secret scan", () => {
 	});
 
 	test("edge case: a scan that waits behind another scan gets its whole limit", async () => {
-		const slowTime = await slowTimeOf();
+		const slowTime = slowTimeOf();
 		const slow = scanSecret(slowText, { limit: scanLimit });
 		const waiting = scanSecret(amazonText, { limit: quarterOf(slowTime) });
 		assert.deepEqual(await waiting, amazonMatchList);
 		assert.ok((await slow).length > 0);
 	});
 
+	test("edge case: a scan that waits for the CPU behind busy threads keeps its limit, because the limit counts its CPU time", async () => {
+		const slowTime = slowTimeOf();
+		const hogList = Array.from(
+			{ length: availableParallelism() * hogPerCore },
+			() => new Worker(hogCode, { eval: true }),
+		);
+		try {
+			const start = performance.now();
+			const matchList = await scanSecret(slowText, {
+				limit: Math.round(slowTime * cpuMargin),
+			});
+			assert.ok(matchList.length > 0);
+			assert.ok(
+				performance.now() - start > slowTime * cpuMargin,
+				"the busy threads slow the scan past its limit on the clock",
+			);
+		} finally {
+			await Promise.all(hogList.map((hog) => hog.terminate()));
+		}
+	});
+
 	test("edge case: a scan that stops at its limit, on an abort while it runs or on an abort while it waits fails alone", async () => {
-		const slowTime = await slowTimeOf();
+		const slowTime = slowTimeOf();
 		const overLimit = scanSecret(slowText, { limit: quarterOf(slowTime) });
 		const behindLimit = scanSecret(amazonText, { limit: scanLimit });
 		await assert.rejects(overLimit, failure);

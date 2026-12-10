@@ -2,7 +2,7 @@
 	{
 		"path": "agent/src/extension/secret-guard.test.ts",
 		"kind": "unit",
-		"reason": "No input of a program reaches the limit of a scan or its abort at a fair cost: with the limit of 10 seconds a file must be about 90 MiB, and that size depends on the machine (R46 of slice 2). No input of a program makes the guard on a tool result meet a scanner that throws, a redaction that throws, a match left after the redaction or a scan that answers for fewer texts than it got (R37 of slice 2) Nor does it decide which scan the worker thread runs first, so no input shows that a scan waiting behind another one keeps its own limit, and that a scan stopped at its limit or by an abort fails alone."
+		"reason": "No input of a program reaches the limit of a scan or its abort at a fair cost: with the limit of 10 seconds a file must be about 90 MiB, and that size depends on the machine (R46 of slice 2). No input of a program makes the guard on a tool result meet a scanner that throws, a redaction that throws, a match left after the redaction or a scan that answers for fewer texts than it got (R37 of slice 2) Nor does it decide which scan the worker thread runs first, so no input shows that a scan waiting behind another one keeps its own limit, that the limit counts the CPU time of the worker and not the time on the clock, and that a scan stopped at its limit or by an abort fails alone."
 	},
 	{
 		"path": "contracts/src/v1/convention.test.ts",
