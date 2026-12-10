@@ -44,18 +44,20 @@ interface TaskParams extends ScanParams {
 	task: ScanTask;
 }
 
-interface Pending {
+interface Job {
+	id: number;
+	task: ScanTask;
+	textList: string[];
+	limit: number;
 	settle: (value: unknown) => void;
 	fail: (cause: unknown) => void;
 }
 
-interface Channel {
-	worker: Worker;
-	pendingMap: Map<number, Pending>;
-}
-
 interface Pool {
-	channel: Channel | undefined;
+	worker: Worker | undefined;
+	running: Job | undefined;
+	timer: NodeJS.Timeout | undefined;
+	queue: Job[];
 	nextId: number;
 }
 
@@ -87,7 +89,13 @@ const sizeLimit = 32 * 1024 * 1024;
 const lineLimit = 5;
 const readTool = "read";
 const scanWorker = new URL("./secret-scan.ts", import.meta.url);
-const pool: Pool = { channel: undefined, nextId: 0 };
+const pool: Pool = {
+	worker: undefined,
+	running: undefined,
+	timer: undefined,
+	queue: [],
+	nextId: 0,
+};
 const exemptDirectorySet = new Set([
 	"e2e",
 	"test",
@@ -118,46 +126,83 @@ const Reply = z.strictObject({
 	result: z.unknown(),
 });
 
-const retire = (channel: Channel, cause: unknown): void => {
-	if (pool.channel === channel) {
-		pool.channel = undefined;
-	}
-	for (const pending of channel.pendingMap.values()) {
-		pending.fail(cause);
-	}
-	channel.pendingMap.clear();
-	void channel.worker.terminate();
+const release = (): Job | undefined => {
+	const job = pool.running;
+	clearTimeout(pool.timer);
+	pool.running = undefined;
+	pool.timer = undefined;
+	return job;
 };
 
-const settle = (channel: Channel, message: unknown): void => {
-	const reply = Reply.safeParse(message);
-	const pending = reply.success
-		? channel.pendingMap.get(reply.data.id)
-		: undefined;
-	if (!reply.success || pending === undefined) {
-		retire(channel, reply.error);
+const fault = (worker: Worker, cause: unknown): void => {
+	if (pool.worker !== worker) {
 		return;
 	}
-	channel.pendingMap.delete(reply.data.id);
-	pending.settle(reply.data.result);
-	if (channel.pendingMap.size === 0) {
-		channel.worker.unref();
-	}
+	pool.worker = undefined;
+	void worker.terminate();
+	release()?.fail(cause);
+	dispatch();
 };
 
-const channelOf = (): Channel => {
-	if (pool.channel !== undefined) {
-		return pool.channel;
+const cancel = (job: Job, cause: unknown): void => {
+	if (pool.running === job && pool.worker !== undefined) {
+		fault(pool.worker, cause);
+		return;
 	}
-	const channel: Channel = {
-		worker: new Worker(scanWorker),
-		pendingMap: new Map(),
-	};
-	channel.worker.on("message", (message) => settle(channel, message));
-	channel.worker.on("error", (cause) => retire(channel, cause));
-	channel.worker.on("exit", (code) => retire(channel, code));
-	pool.channel = channel;
-	return channel;
+	const at = pool.queue.indexOf(job);
+	if (at === -1) {
+		return;
+	}
+	pool.queue.splice(at, 1);
+	job.fail(cause);
+};
+
+const receive = (worker: Worker, message: unknown): void => {
+	const reply = Reply.safeParse(message);
+	const job = pool.running;
+	if (
+		pool.worker === worker &&
+		reply.success &&
+		job !== undefined &&
+		reply.data.id === job.id
+	) {
+		release();
+		job.settle(reply.data.result);
+		dispatch();
+		return;
+	}
+	fault(worker, reply.error);
+};
+
+const workerOf = (): Worker => {
+	if (pool.worker !== undefined) {
+		return pool.worker;
+	}
+	const worker = new Worker(scanWorker);
+	worker.on("message", (message) => receive(worker, message));
+	worker.on("error", (cause) => fault(worker, cause));
+	worker.on("exit", (code) => fault(worker, code));
+	pool.worker = worker;
+	return worker;
+};
+
+const dispatch = (): void => {
+	if (pool.running !== undefined) {
+		return;
+	}
+	const job = pool.queue.shift();
+	if (job === undefined) {
+		pool.worker?.unref();
+		return;
+	}
+	const worker = workerOf();
+	pool.running = job;
+	pool.timer = setTimeout(
+		() => cancel(job, new SecretError(SecretErrorCode.scanFailed)),
+		job.limit,
+	);
+	worker.ref();
+	worker.postMessage({ id: job.id, task: job.task, textList: job.textList });
 };
 
 const runWorker = async (
@@ -165,38 +210,34 @@ const runWorker = async (
 	params: TaskParams,
 ): Promise<unknown> => {
 	const input = ScanInput.parse({ textList, params });
-	const signal = AbortSignal.any([
-		AbortSignal.timeout(input.params.limit),
-		...(input.params.signal === undefined ? [] : [input.params.signal]),
-	]);
+	const signal = input.params.signal ?? new AbortController().signal;
 	if (signal.aborted) {
 		throw new SecretError(SecretErrorCode.scanFailed);
 	}
-	const channel = channelOf();
 	pool.nextId += 1;
-	const id = pool.nextId;
-	const reply = new Promise((resolve, reject) => {
-		channel.pendingMap.set(id, { settle: resolve, fail: reject });
+	const done = new AbortController();
+	const reply = new Promise((settle, fail) => {
+		const job: Job = {
+			id: pool.nextId,
+			task: input.params.task,
+			textList: input.textList,
+			limit: input.params.limit,
+			settle,
+			fail,
+		};
+		signal.addEventListener("abort", () => cancel(job, signal.reason), {
+			once: true,
+			signal: done.signal,
+		});
+		pool.queue.push(job);
 	});
-	signal.addEventListener(
-		"abort",
-		() => {
-			if (channel.pendingMap.has(id)) {
-				retire(channel, signal.reason);
-			}
-		},
-		{ once: true },
-	);
-	channel.worker.ref();
-	channel.worker.postMessage({
-		id,
-		task: input.params.task,
-		textList: input.textList,
-	});
+	dispatch();
 	try {
 		return await reply;
 	} catch (cause) {
 		throw new SecretError(SecretErrorCode.scanFailed, { cause });
+	} finally {
+		done.abort();
 	}
 };
 
@@ -440,35 +481,43 @@ const isExemptRead = async (
 		: realpath(file).then(isExempt, () => false);
 };
 
+const dirtyFlagListOf = async (
+	textList: string[],
+	params: RedactParams,
+): Promise<boolean[]> => {
+	const matchListList = await params.scanner.scan(textList, {
+		limit: params.limit,
+		signal: params.signal,
+	});
+	if (matchListList.length !== textList.length) {
+		throw new SecretError(SecretErrorCode.scanFailed);
+	}
+	return matchListList.map((matchList) => matchList.length > 0);
+};
+
 const redactedTextListOf = async (
 	textList: string[],
 	params: RedactParams,
 ): Promise<string[] | undefined> => {
-	const limit: ScanParams = { limit: params.limit, signal: params.signal };
-	const matchListList = await params.scanner.scan(textList, limit);
-	if (matchListList.length !== textList.length) {
-		throw new SecretError(SecretErrorCode.scanFailed);
-	}
-	const dirtyList = textList.filter(
-		(_, position) => (matchListList[position] ?? []).length > 0,
-	);
+	const dirtyFlagList = await dirtyFlagListOf(textList, params);
+	const dirtyList = textList.filter((_, position) => dirtyFlagList[position]);
 	if (dirtyList.length === 0) {
 		return undefined;
 	}
-	const redactedList = await params.scanner.redact(dirtyList, limit);
-	const leftList = await params.scanner.scan(redactedList, limit);
+	const redactedList = await params.scanner.redact(dirtyList, {
+		limit: params.limit,
+		signal: params.signal,
+	});
+	const leftFlagList = await dirtyFlagListOf(redactedList, params);
 	if (
 		redactedList.length !== dirtyList.length ||
-		leftList.length !== redactedList.length ||
-		leftList.some((matchList) => matchList.length > 0)
+		leftFlagList.some((isDirty) => isDirty)
 	) {
 		throw new SecretError(SecretErrorCode.scanFailed);
 	}
 	const cursor: TextCursor = { textList: redactedList, at: 0 };
 	return textList.map((text, position) =>
-		(matchListList[position] ?? []).length > 0
-			? String(replacedOf(text, cursor))
-			: text,
+		dirtyFlagList[position] === true ? String(replacedOf(text, cursor)) : text,
 	);
 };
 
@@ -536,14 +585,10 @@ const redactedResultOf = async (
 		...before.detailList,
 		...before.structuredList,
 	];
-	const deadline = AbortSignal.any([
-		AbortSignal.timeout(scanLimit),
-		...(context.signal === undefined ? [] : [context.signal]),
-	]);
 	const redactedList = await redactedTextListOf(textList, {
 		...params,
 		limit: scanLimit,
-		signal: deadline,
+		signal: context.signal,
 	});
 	return redactedList === undefined
 		? undefined
