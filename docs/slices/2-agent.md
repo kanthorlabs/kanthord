@@ -1,6 +1,6 @@
 # Slice 2: agent
 
-Status: planned. Layer 2a is built, in issue #42 and pull request #45. Layer 2b is built, in issue #46. Layer 2e is built, in issue #52. Layer 2f is built, in issue #64. The plans of 2b to 2e are detailed (#43), and their review added R39 to R50. The plan of 2f is detailed on 2026-12-10, and its decisions are ruled as R83 to R87. F37 of its DbC run is ruled as R88, which adds layer 2g. The plan of 2g is detailed on 2026-12-10, in issue #67, D40 is ruled as R89, D38 as R90, the nested `pathname` as R91, and D39 and D41 are open. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
+Status: planned. Layer 2a is built, in issue #42 and pull request #45. Layer 2b is built, in issue #46. Layer 2e is built, in issue #52. Layer 2f is built, in issue #64. The plans of 2b to 2e are detailed (#43), and their review added R39 to R50. The plan of 2f is detailed on 2026-12-10, and its decisions are ruled as R83 to R87. F37 of its DbC run is ruled as R88, which adds layer 2g. The plan of 2g is detailed on 2026-12-10, in issue #67, D40 is ruled as R89, D38 as R90, the nested `pathname` as R91, D39 as R92 and D41 as R93. No decision is open. Read against `main` at `c20db87`, and against pull request #34 at `a8782fd`, on 2026-12-08. The plans of 2b to 2e were detailed against `main` at `b366470`, after #34 merged, on 2026-12-09.
 
 ## Result
 
@@ -257,6 +257,8 @@ T3 and T7 on GitHub Actions, proven by step 1 of 2a on 2026-12-09 (issue #42, ru
 | R89 | 2g | Ruled by the human on 2026-12-10, on D40 and finding F39, as recommended. `checkOutputFile` returns the parsed output next to the verdict and the errors: `{ verdict, errorList, output }`, with `output` set for `finished`, `blocker` and `remaining`, and `undefined` for `incorrect`. The worker reads the output file once and makes the pull request from that result, so a later change of the file by the agent, or by a process that outlives its command, does not reach the pull request. A unit test `contracts/src/v1/output.test.ts` covers the field, with an entry in `checks/e2e-first.json`, because no program reads it before the worker of slice 3. Refused: to return the text, which the worker would parse again; and to ask the agent for a commit message by a message, which adds a turn and a second text that the agent controls, read after the check. Who commits, and who writes the commit message, is for the plan of slice 3. Two-way: a field that no program reads yet. |
 | R90 | 2g | Ruled by the human on 2026-12-10, on D38, as recommended. `validate-output` takes two arguments, `<directory> <name>`, the same form as `checkOutputFile`, so the caller names where its trust ends and the command refuses a name that is not one part. Refused: keep `<file>` and split it at the last `/`, which trusts every directory of the path without saying so and brings F37 back in the command. One-way: the input of a command is a contract. Only the E2E tests call it today. |
 | R91 | 2g | Ruled by the human on 2026-12-10, in the plan of 2g, as recommended. This changes R88 and R90. The second argument is `pathname`, not `name`, and it can name a file in a nested directory: `checkOutputFile(directory, pathname)` and `validate-output <directory> <pathname>`. `pathname` is relative, and each part is not empty, not `.` and not `..`. No part may be a symbolic link. On macOS the function takes the real path of `directory` and opens the joined path with `O_NOFOLLOW_ANY` (`0x20000000` of `sys/fcntl.h`, which Node does not export), so the kernel refuses a link at any level in one call. On Linux it opens `directory`, and then each part through `/proc/self/fd/<fd>/<part>` with `O_NOFOLLOW`, so it holds each directory open while it walks. Another platform is refused. Measured on 2026-12-10, on macOS 26.3.1 and in the image `kanthord-agent` on Linux 6.12, with Node 24.15: a link that the agent made as a directory or as the file was refused on both, a directory renamed and replaced by a link after the walk opened it was still read through the held descriptor, and the flag of macOS passed on Linux is ignored without an error. Without the real path, `O_NOFOLLOW_ANY` refused every file below `/var` of macOS, which is a link of the host. The refusal of form 1 in R88 stays: a walk with `lstat` that holds no descriptor still has the race. Refused: keep one part, with the nesting in `directory` only. One-way: a security boundary and a contract. |
+| R92 | 2g | Ruled by the human on 2026-12-10, on D39, as recommended. A `pathname` that breaks its form makes `checkOutputFile` throw `error.output.file.malformed_pathname`, with no detail, before any open, and it returns no verdict: an empty pathname, an absolute one, a part that is empty, `.` or `..`, and a NUL character. `./output.md`, `sub//output.md` and `sub/` are refused, and not rewritten. The worker names the pathname, so a wrong one is a mistake of the worker, and it never goes back to the agent as a message. `validate-output` prints the error line, nothing on the standard output, and exits with 1. Refused: the verdict `incorrect` with the code in the list, which the worker would send to the agent; and a rewrite of `./` and `//` before the check. One-way: a new error code, and what the function promises to its caller. |
+| R93 | 2g | Ruled by the human on 2026-12-10, on D41 and finding F38, as recommended. `outputVerdictOf` is removed, and `readOutputFile` is no longer exported. With R89, `checkOutputFile` is the only door to a verdict: one read, one limit, one order of the verdict. Nothing calls either function. A later program that holds only a text gets a function of its own, by its own ruling. Refused: give `outputVerdictOf` the limit of 1 MiB, which keeps two doors whose rules must agree for ever. Two-way: no caller. |
 
 The rulings of 2a from 2026-12-09 had the numbers R19 to R27 in pull request #45 at first, and then R38 to R48. Pull request #44 took R19 to R50 when it merged, so they are R51 to R61 now, and a number stays unique.
 
@@ -282,12 +284,7 @@ What follows from the form of a name, read from Podman 5.5.1 on 2026-12-08:
 
 ## Decisions to rule
 
-The plan of 2g opened four on 2026-12-10, and the human ruled D40 as R89 and D38 as R90. R91 changes R88 and R90: the file can sit in a nested directory. Each one is written in full, with its recommendation, in `2g-output-file-mount.md`.
-
-| # | Decision | Recommendation | Door |
-| - | -------- | -------------- | ---- |
-| D39 | A `pathname` that breaks its form: empty, absolute, a part that is empty, `.` or `..`, or a NUL character | The function throws `error.output.file.malformed_pathname` and returns no verdict: the pathname is a mistake of the worker, not of the agent | one-way |
-| D41 | F38: two doors to a verdict | Remove `outputVerdictOf`, and stop exporting `readOutputFile` | two-way |
+None is open. The plan of 2g opened D38 to D41 on 2026-12-10, and the human ruled them as recommended: D40 as R89, D38 as R90, D39 as R92 and D41 as R93. R91 changes R88 and R90, so that the output file can sit in a nested directory. Each one is written in full in `2g-output-file-mount.md`.
 
 The session of 2f opened D33 to D37 on 2026-12-10, and the human ruled them as recommended, as R83 to R87.
 
@@ -295,7 +292,7 @@ The human ruled every decision of the detailed plans of 2b to 2e as R20 to R38, 
 
 Ruled or gone, with no decision left:
 
-- **D40** is ruled by R89, and **D38** by R90.
+- **D40** is ruled by R89, **D38** by R90, **D39** by R92, and **D41** by R93.
 - **D33** is ruled by R83, **D34** by R84, **D35** by R85, **D36** by R86 and **D37** by R87.
 - **D15** is ruled by R23, **D16** by R20, **D25** by R25, **D28** by R21, **D30** by R24, **O1** by R26, **O2** by R28, **O3** by R29 and **D23** by R30 and **D17** by R31 and **D29** by R32 and **D18** by R33, **D19** by R34 and **D32** by R35 and **D20** by R37 and **D31** by R38.
 - **D21** and **D22** became O1 and O2.
@@ -346,7 +343,7 @@ Step 1 of 2f ran the `dbc` skill on `main` at `fbee31a`, on 2026-12-10, because 
 | # | Finding | Severity | Ruling |
 | - | ------- | -------- | ------ |
 | F37 | `checkOutputFile` follows a symbolic link in a directory of the path: `O_NOFOLLOW` covers the last part only. A path `out/output.md`, where the agent made `out` a link to a directory of the host, was read as `finished`. Read from the code and not probed: a path at the top of a mount, such as `/work/output.md`, has no directory that the agent can replace. | breach of R75 | R88: form 2, in layer 2g |
-| F38 | `outputVerdictOf` of a text over 1 MiB gives `finished`, where `checkOutputFile` of the same file gives `incorrect`. Nothing calls `outputVerdictOf`. | gap | none needed: two-way, it joins layer 2g (R88) |
+| F38 | `outputVerdictOf` of a text over 1 MiB gives `finished`, where `checkOutputFile` of the same file gives `incorrect`. Nothing calls `outputVerdictOf`. | gap | R93, in layer 2g (R88) |
 
 A second round in the plan of 2g, on `main` at `d530646`, on 2026-12-10, took the ways that the first left out: `pair`, `moment`, `example` and `unlisted`. Probes: 44. Held: 41. Broken: 3. Invalid: 0. Clauses: 12. F37 and F38 broke as before, and one finding is new:
 

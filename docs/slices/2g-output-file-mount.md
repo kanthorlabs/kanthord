@@ -1,6 +1,6 @@
 # Slice 2g: the output file on a mount of its own
 
-Status: planned. D40 is ruled as R89, D38 as R90, the nested `pathname` as R91, and D39 and D41 are open. R88 adds this layer, on finding F37 of the DbC run of 2f, and F38 joins it. It needs 2e and starts after 2f, which is built. Slice 3 starts after 2g (R88). The DbC run of step 1 is done: it found F39, which joins this layer by R89.
+Status: planned. D40 is ruled as R89, D38 as R90, the nested `pathname` as R91, D39 as R92 and D41 as R93. No decision is open. R88 adds this layer, on finding F37 of the DbC run of 2f, and F38 joins it. It needs 2e and starts after 2f, which is built. Slice 3 starts after 2g (R88). The DbC run of step 1 is done: it found F39, which joins this layer by R89.
 
 `2-agent.md` holds the trials and the rulings of slice 2. The output file and `validate-output` are in `2e-agent-output.md`.
 
@@ -23,7 +23,7 @@ Step 1 ran the `dbc` skill on the output file of 2e a second time, on `main` at 
 | # | Finding | Severity | Ruling |
 | - | ------- | -------- | ------ |
 | F37 | A symbolic link in a directory of the path is followed. Still broken, no fix has merged. | breach of R75 | R88 |
-| F38 | `outputVerdictOf` of a text over 1 MiB gives `finished`, where `checkOutputFile` of the same file gives `incorrect`. Still broken. | gap | D41 |
+| F38 | `outputVerdictOf` of a text over 1 MiB gives `finished`, where `checkOutputFile` of the same file gives `incorrect`. Still broken. | gap | R93 |
 | F39 | The text that the worker checks is not the text that it uses. `checkOutputFile` returns the verdict and the errors only, so the worker must read the file again for `summary` and `decision`. A probe checked a file as `finished`, wrote a blocker in its place as a process of the agent can during the hold time (R29), and read the text again: `finished/blocker`. | gap | R89 |
 
 What held:
@@ -40,7 +40,7 @@ What held:
 
 In scope:
 
-- `contracts/src/v1/output.ts`: `checkOutputFile(directory, pathname)`, the open with no link at any level, the error code of a pathname that breaks its form, and the output in the result. `outputVerdictOf` goes, and `readOutputFile` is no longer exported (D41). Its own commit, with `contracts/src/command.ts`.
+- `contracts/src/v1/output.ts`: `checkOutputFile(directory, pathname)`, the open with no link at any level, the error code of a pathname that breaks its form, and the output in the result. `outputVerdictOf` goes, and `readOutputFile` is no longer exported (R93). Its own commit, with `contracts/src/command.ts`.
 - `contracts/src/command.ts`: `validate-output <directory> <pathname>` (R90, R91).
 - `e2e/agent-output-file.test.ts`, the test file of this layer.
 - `e2e/agent-output.test.ts`: the cases of 2e that call `validate-output` take the new form. No expectation changes.
@@ -77,7 +77,7 @@ export const checkOutputFile = (
 
 - **`directory`** is a directory of the host that the caller trusts. The kernel resolves it as it is, so a symbolic link that the host made, such as `/tmp` or `/var` on macOS, still works. A directory that is missing, or a file in its place, gives `error.output.file.missing` with the reason of the system, as a missing file does today.
 - **`pathname`** is relative, for example `output.md` or `report/output.md`. Each part is not empty, not `.` and not `..`. The file is opened with `O_NONBLOCK`, as today, so every check of R75 stays: a link, a path that is not a regular file, a file over 1 MiB, a missing file.
-- **A pathname that breaks its form is refused** before any open (D39): an empty pathname, an absolute one, a part that is empty, `.` or `..`, and a NUL character. `..` must be refused: the walk of Linux would otherwise climb above `directory`. A change of a path is not sanitizing, so `a//b` and `./a` are refused too, and not rewritten.
+- **A pathname that breaks its form is refused** before any open (R92): an empty pathname, an absolute one, a part that is empty, `.` or `..`, and a NUL character. `..` must be refused: the walk of Linux would otherwise climb above `directory`. A change of a path is not sanitizing, so `a//b` and `./a` are refused too, and not rewritten.
 - **A symbolic link at any level of `pathname`** is `error.output.file.symbolic_link`, as a link at the file is today. A part that is a file where a directory must be is `error.output.file.missing`, with the reason of the system.
 - The new code joins the existing `OutputErrorCode` of the file. The other codes do not change.
 
@@ -112,14 +112,14 @@ node --run contract validate-output <directory> <pathname>
 - An argument that is empty or starts with `-` prints the usage, as today for the path.
 - The usage line: `validate-output <directory> <pathname>   Print the output verdict of the output file <pathname> below <directory>.`
 
-## Decisions to rule
+## Decisions, all ruled
 
 | # | Decision | Recommendation | Door |
 | - | -------- | -------------- | ---- |
 | D38 | The form of `validate-output` | **Ruled as R90, as recommended, and R91 names the second argument `<pathname>`.** **Two arguments, `<directory> <name>`,** the same form as the function, so the usage says what the caller trusts. Refused: keep `<file>` and split it into its directory and its name. It keeps the command as it is, but a person who passes `/work/out/output.md` then trusts `out` without knowing it, and the command and the function no longer say the same thing. | one-way: the input of a command is a contract. Nothing outside this repository calls it yet. |
-| D39 | What a pathname that breaks its form gives | **The function throws `error.output.file.malformed_pathname`, with no detail, and returns no verdict.** The pathname comes from the worker, not from the agent: a wrong pathname is a mistake of the caller, and the worker must not send it back to the agent as a message (R21). `validate-output` prints the error line with nothing on the standard output, and exits with 1. Refused: the verdict `incorrect` with the code in the list, which the worker would send to the agent. | one-way: a new error code, and what the function promises to its caller. |
+| D39 | What a pathname that breaks its form gives | **Ruled as R92, as recommended.** **The function throws `error.output.file.malformed_pathname`, with no detail, and returns no verdict.** The pathname comes from the worker, not from the agent: a wrong pathname is a mistake of the caller, and the worker must not send it back to the agent as a message (R21). `validate-output` prints the error line with nothing on the standard output, and exits with 1. Refused: the verdict `incorrect` with the code in the list, which the worker would send to the agent. | one-way: a new error code, and what the function promises to its caller. |
 | D40 | F39: how the worker gets the text that it checked | **Ruled as R89, as recommended.** **`checkOutputFile` returns `output`,** the parsed `Output`, next to the verdict and the errors. It is set for `finished`, `blocker` and `remaining`, and `undefined` for `incorrect`. The worker reads the file once and makes the pull request from that result: it needs `summary` and each decision with its door (2e, the table of the output file). Refused: return the text, which the worker would parse a second time. Refused in the ruling: ask the agent for a commit message by a message. It adds a turn and a second text that the agent controls, read after the check. Who commits is for slice 3. No E2E test can see the field before the worker of slice 3, so a unit test `contracts/src/v1/output.test.ts` covers it, with an entry in `checks/e2e-first.json`. | two-way: a field added to a result that no program reads yet. The entry of `checks/e2e-first.json` is level 2. |
-| D41 | F38: the second door to a verdict | **Remove `outputVerdictOf`, and stop exporting `readOutputFile`.** With R89, `checkOutputFile` is the only door: one read, one limit, one verdict. Nothing calls either function. Refused: give `outputVerdictOf` the limit of 1 MiB, which keeps two doors whose rules must agree for ever. | two-way: no caller. |
+| D41 | F38: the second door to a verdict | **Ruled as R93, as recommended.** **Remove `outputVerdictOf`, and stop exporting `readOutputFile`.** With R89, `checkOutputFile` is the only door: one read, one limit, one verdict. Nothing calls either function. Refused: give `outputVerdictOf` the limit of 1 MiB, which keeps two doors whose rules must agree for ever. | two-way: no caller. |
 
 ## Tests, written first
 
@@ -152,7 +152,7 @@ The cases of 2e in `e2e/agent-output.test.ts` change their call only, from `vali
 ## Steps
 
 1. Run the `dbc` skill on the output file of 2e. → Done on `main` at `d530646`, on 2026-12-10: F39, and the 21 old probes as before.
-2. The human rules D38 to D41. → D40 is ruled as R89, D38 as R90, and R91 allows a nested `pathname`.
+2. The human rules D38 to D41. → D40 is ruled as R89, D38 as R90, R91 allows a nested `pathname`, D39 is ruled as R92, and D41 as R93.
 3. Open the issue and the branch `feat/#<issue>-output-file-mount` in a worktree under `.dev/`.
 4. Write `e2e/agent-output-file.test.ts` and `contracts/src/v1/output.test.ts`. The tests fail. Commit nothing yet.
 5. Change the contract and the command until every case passes.
