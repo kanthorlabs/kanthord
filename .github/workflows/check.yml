@@ -34,4 +34,5 @@ jobs:
         run: node checks/commit-gate.ts --range "origin/$BASE..HEAD"
         env:
           BASE: ${{ github.base_ref }}
-      - run: node --run check
+      - if: github.event_name == 'push'
+        run: node --run check

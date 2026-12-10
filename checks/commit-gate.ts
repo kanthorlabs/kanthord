@@ -37,18 +37,41 @@ const gateEnvironment = Object.fromEntries(
 	Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
 );
 
-const commitListOf = (range: string): string[] =>
-	gitTextOf(["rev-list", "--reverse", "--no-merges", "--abbrev-commit", range])
+const gitLineListOf = (argumentList: string[]): string[] =>
+	gitTextOf(argumentList)
 		.split("\n")
-		.filter((commit) => commit !== "");
+		.filter((line) => line !== "");
+
+const tipListOf = (range: string): string[] =>
+	gitLineListOf(["rev-parse", range])
+		.filter((revision) => !revision.startsWith("^"))
+		.map((revision) => gitTextOf(["rev-parse", "--short", revision]));
+
+const commitListOf = (range: string): string[] => [
+	...gitLineListOf([
+		"rev-list",
+		"--reverse",
+		"--no-merges",
+		"--abbrev-commit",
+		range,
+	]),
+	...tipListOf(range),
+];
+
+const snapshotOf = (commit: string): Snapshot => ({
+	name: `commit ${commit}`,
+	tree: gitTextOf(["rev-parse", `${commit}^{tree}`]),
+});
 
 const snapshotList: Snapshot[] =
 	"staged" in source
 		? [{ name: "the staged files", tree: gitTextOf(["write-tree"]) }]
-		: commitListOf(source.range).map((commit) => ({
-				name: `commit ${commit}`,
-				tree: `${commit}^{tree}`,
-			}));
+		: commitListOf(source.range)
+				.map(snapshotOf)
+				.filter(
+					(snapshot, index, list) =>
+						list.findIndex((other) => other.tree === snapshot.tree) === index,
+				);
 
 const exportTree = (tree: string, base: string): string => {
 	const directory = join(base, "tree");
