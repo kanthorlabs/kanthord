@@ -22,6 +22,18 @@ const amazonText = `aws_key=AKIA${"IOSFODNN7EXAMPLE"}\n`;
 const keptMark = "#kept";
 const redactedText = "aws_key=redacted.secret.aws_access_key_id\n";
 const longText = "QUJDRA==\n".repeat(2_000_000);
+const slowText = "a:b@tcp(".repeat(512 * 1024);
+const amazonMatchList = [
+	{ kind: SecretKind.awsAccessKeyId, line: 1, start: 8, end: 28 },
+];
+
+const slowTimeOf = async (): Promise<number> => {
+	const start = performance.now();
+	await scanSecret(slowText, { limit: 10_000 });
+	return performance.now() - start;
+};
+
+const quarterOf = (time: number): number => Math.max(1, Math.round(time / 4));
 const scanLimit = 10_000;
 const failure = { name: SecretError.name, message: ErrorCode.scanFailed };
 const failedContent = [
@@ -113,6 +125,42 @@ describe("secret scan", () => {
 			scanSecret(amazonText, { limit: scanLimit, signal: AbortSignal.abort() }),
 			failure,
 		);
+	});
+
+	test("edge case: a scan that waits behind another scan gets its whole limit", async () => {
+		const slowTime = await slowTimeOf();
+		const slow = scanSecret(slowText, { limit: scanLimit });
+		const waiting = scanSecret(amazonText, { limit: quarterOf(slowTime) });
+		assert.deepEqual(await waiting, amazonMatchList);
+		assert.ok((await slow).length > 0);
+	});
+
+	test("edge case: a scan that stops at its limit, on an abort while it runs or on an abort while it waits fails alone", async () => {
+		const slowTime = await slowTimeOf();
+		const overLimit = scanSecret(slowText, { limit: quarterOf(slowTime) });
+		const behindLimit = scanSecret(amazonText, { limit: scanLimit });
+		await assert.rejects(overLimit, failure);
+		assert.deepEqual(await behindLimit, amazonMatchList, "at the limit");
+
+		const running = new AbortController();
+		const aborted = scanSecret(slowText, {
+			limit: scanLimit,
+			signal: running.signal,
+		});
+		const behindAbort = scanSecret(amazonText, { limit: scanLimit });
+		running.abort();
+		await assert.rejects(aborted, failure);
+		assert.deepEqual(await behindAbort, amazonMatchList, "on an abort");
+
+		const waiting = new AbortController();
+		const ahead = scanSecret(slowText, { limit: scanLimit });
+		const abortedWaiting = scanSecret(amazonText, {
+			limit: scanLimit,
+			signal: waiting.signal,
+		});
+		waiting.abort();
+		await assert.rejects(abortedWaiting, failure);
+		assert.ok((await ahead).length > 0, "ahead of an abort");
 	});
 });
 
