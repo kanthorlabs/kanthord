@@ -516,8 +516,18 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 			await waitForFile(join(sandbox.work, "marker"));
 			const start = Date.now();
 			const stop = await agent(["stop", name]);
+			const stopTime = Date.now() - start;
 			const run = await agentRun.result;
-			assert.ok(Date.now() - start < stopLimit);
+			const runTime = Date.now() - start;
+			assert.ok(
+				runTime < stopLimit,
+				JSON.stringify({
+					stopTime,
+					runTime,
+					stop: { status: stop.status, stderr: stop.stderr },
+					run: { status: run.status, error: errorLineOf(run) },
+				}),
+			);
 			assert.equal(stop.status, 0, stop.stderr);
 			assert.equal(stop.stdout, "");
 			assert.equal(run.status, 1);
