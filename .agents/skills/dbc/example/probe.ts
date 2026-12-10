@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { readDirectory } from "../../../../contracts/src/v1/directory.ts";
 import { matchSelector } from "../../../../contracts/src/v1/label.ts";
@@ -53,9 +54,13 @@ const positionProbeList: Probe[] = ["main", "feature/x", "a..b", "x.lock"].map(
 	}),
 );
 
-const endLineOf = (file: string): string => {
-	const line = "ended_at: 1765095240000\n";
-	return file.includes("X4") ? line : "ended_at: 1765098600000\n";
+const endLinePrefix = "ended_at: ";
+
+const endLineOf = (record: string): string => {
+	const line = readFileSync(record, "utf8")
+		.split("\n")
+		.find((each) => each.startsWith(endLinePrefix));
+	return line === undefined ? endLinePrefix : `${line}\n`;
 };
 
 const readWithTwoRunning = (): unknown => {
@@ -65,10 +70,8 @@ const readWithTwoRunning = (): unknown => {
 		"execution_",
 	);
 	for (const recordDirectory of recordDirectoryList) {
-		replaceIn(join(recordDirectory, "record.md"), {
-			from: endLineOf(recordDirectory),
-			to: "",
-		});
+		const record = join(recordDirectory, "record.md");
+		replaceIn(record, { from: endLineOf(record), to: "" });
 	}
 	return readDirectory(directory);
 };
