@@ -20,6 +20,11 @@
 		"reason": "The only program that computes an outcome is `validate`, and it selects the evidence of each execution first. No program gives the function the evidence of another execution or the execution of another task."
 	},
 	{
+		"path": "contracts/src/v1/output.test.ts",
+		"kind": "unit",
+		"reason": "No program reads the output that a check returns before the worker of slice 3, and no argument of a command can hold a NUL character."
+	},
+	{
 		"path": "contracts/src/v1/record.test.ts",
 		"kind": "unit",
 		"reason": "The only program that writes a record is `new task`, and it writes fixed values. No program shows the class of an error."
