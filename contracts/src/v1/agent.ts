@@ -61,7 +61,6 @@ export const MountMode = {
 export type MountMode = (typeof MountMode)[keyof typeof MountMode];
 
 export const MountTarget = {
-	modelFile: "/config/models.json",
 	directory: "/work",
 	session: "/session",
 } as const;
@@ -91,7 +90,6 @@ export const systemAgentTargetList = [
 	"/proc",
 	"/dev",
 	"/sys",
-	MountTarget.modelFile,
 	MountTarget.directory,
 	MountTarget.session,
 ] as const;
@@ -382,21 +380,6 @@ export const ContainerPlatformParams = z.strictObject({
 });
 
 export type ContainerPlatformParams = z.infer<typeof ContainerPlatformParams>;
-
-export const RunInput = z.strictObject({
-	name: Name.optional(),
-	mountList: z.array(MountText),
-	variableList: z.array(z.string().trim()),
-	network: OptionText.optional(),
-	model: ModelReference.transform(modelPartOf),
-	modelFile: OptionText,
-	directory: OptionText,
-	session: OptionText,
-	message: z.boolean().default(false),
-	prompt: OptionText,
-});
-
-export type RunInput = z.infer<typeof RunInput>;
 
 export const StopInput = z.strictObject({
 	name: Name,
