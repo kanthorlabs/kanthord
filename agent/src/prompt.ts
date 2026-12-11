@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
@@ -21,7 +21,6 @@ import { secretGuard } from "./extension/secret-guard.ts";
 import type { SessionInput } from "./input.ts";
 import { readMessage } from "./message.ts";
 import { SessionStatus, writeText } from "./output.ts";
-import { isInContainer } from "./process.ts";
 
 type ContextFileList = Parameters<
 	NonNullable<
@@ -53,6 +52,7 @@ type AssistantEvent = MessageUpdate["assistantMessageEvent"];
 
 type SessionMessage = AgentSession["messages"][number];
 
+const containerFile = "/run/.containerenv";
 const offlineVariable = "PI_OFFLINE";
 const toolList = ["read", "bash", "edit", "write", "codemode"];
 const settledReason = "stop";
@@ -128,7 +128,7 @@ const requestStop = (): void => {
 };
 
 const requireContainer = (): void => {
-	if (!isInContainer()) {
+	if (!existsSync(containerFile)) {
 		throw new AgentError(ErrorCode.containerRequired);
 	}
 };

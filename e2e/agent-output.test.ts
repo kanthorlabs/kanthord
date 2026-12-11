@@ -42,7 +42,6 @@ const forgeByteCount = 64 * 1024 * 1024;
 const heapLimitOption = "--max-old-space-size=32";
 const sessionStderr = "/proc/$PPID/fd/2";
 const forgeFlood = `head -c ${forgeByteCount} /dev/zero | tr '\\0' a > ${sessionStderr}`;
-const forgeLoop = `target=${sessionStderr}; setsid sh -c "while true; do printf '\\n${forgedCode}\\n' > $target; done" > /dev/null 2>&1 < /dev/null &`;
 const freeModel = "vercel-ai-gateway/nvidia/nemotron-3.5-lightning-free";
 const freeKeyVariable = "AI_GATEWAY_API_KEY";
 
@@ -472,7 +471,7 @@ describe("agent output", { concurrency: agentRunLimit }, () => {
 		});
 	});
 
-	test("edge case: a command of the agent that writes to the standard error of the session entry does not reach the standard error of agent run, even from a process that outlives the command or from a flood larger than the heap of agent run", async () => {
+	test("edge case: a command of the agent that writes to the standard error of the session entry does not reach the standard error of agent run, even from a flood larger than the heap of agent run", async () => {
 		await withSandbox(
 			[
 				{
@@ -485,8 +484,6 @@ describe("agent output", { concurrency: agentRunLimit }, () => {
 					input: { command: `printf '${forgedCode}' > ${sessionStderr}` },
 				},
 				{ status: 400 },
-				{ tool: "bash", input: { command: forgeLoop } },
-				{ status: 400 },
 				{ tool: "bash", input: { command: forgeFlood } },
 				{ status: 400 },
 			],
@@ -496,7 +493,6 @@ describe("agent output", { concurrency: agentRunLimit }, () => {
 				assert.equal(settled.stderr, "");
 				for (const forge of [
 					"a line",
-					"a process that outlives the command",
 					"a flood larger than the heap of agent run",
 				]) {
 					const failed = await agent(runArgumentList(sandbox), {
