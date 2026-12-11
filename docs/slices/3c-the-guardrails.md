@@ -287,7 +287,7 @@ Level 3 or two-way. Listed for the report.
 7. Commit the contract on its own, green: `git` of `client.json`, `ContainerPlatformParams.git` and the four error codes. → Done.
 8. Build the loop, the send-back, the state check, the identity and the session file of an instance until every case passes. Commit the tests with the code that makes them pass. → Done.
 9. Run `.dev/dbc/slice-3c/probe.ts` again. The probe of F68 changes to the line that the worker writes, and must hold. The clause of `agent run` must still hold. → Done: 39 of 39 held.
-10. Run the client cases on `homelab` (R45). GitHub Actions is the gate on Linux.
+10. Run the client cases on `homelab` (R45). GitHub Actions is the gate on Linux. → GitHub Actions passed. `homelab` did not answer.
 11. Report in the shape of rule 8 and open the pull request. Its first line says that it touches a contract.
 
 ## Done when
@@ -313,6 +313,7 @@ Level 3 or two-way. Listed for the report.
 - **Case 17** commits a `.gitignore` with `gen/` and `node_modules/`: a path that no rule ignores is left.
 - **Case 14** runs the five settings in five tasks of one client run, and finds the send-back of each by the heading of its task in the request log of the fake.
 - **DbC.** `.dev/dbc/slice-3c/probe.ts` ran again on the build, 39 of 39 held. The probe of F68 takes the line that the worker writes, `errorLineOf` of `client/src/worker/prompt.ts`, so F68 is fixed. The control probe of R98 expected the name that pi gives a session file, and now expects `<uuid>.jsonl`, by R92.
+- **Linux.** The cases of `e2e/client.test.ts` pass in GitHub Actions on `ubuntu-latest`, in the run of pull request #96. `homelab` answered once on 2026-12-11 and then stopped answering, so they did not run on its rootless Podman.
 
 ## Notes for layer 3e
 
