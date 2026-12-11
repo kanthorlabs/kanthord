@@ -1,6 +1,6 @@
 # Slice 2a: agent in a container
 
-Status: ruled by the human. Built, in issue #42.
+Status: ruled by the human. Built, in issue #42. Layer 3a of slice 3 moved the command onto `ContainerPlatform` and `ContainerAgent`, and removed the models file, in issue #84: the text below says so where it changed (R30, R46 to R56 of slice 3).
 
 `2-agent.md` holds the trials (T1 to T7), and the rulings (R1 to R18 and R51 to R61) that this plan names.
 
@@ -44,42 +44,44 @@ Ruled as R2, R13, R14 and R51 to R61.
 
 ```
 agent image
-agent run [--name <name>] [--mount <source>:<target>[:ro|:rw]]... [--env <name>]... [--network <name>] [--message] --model <provider>/<model> --models <file> --directory <directory> --session <directory> [--] <prompt>
+agent run [--name <name>] [--mount <source>:<target>[:ro|:rw]]... [--env <name>]... [--network <name>] [--message] [--base-url <url>] --model <provider>/<model> --directory <directory> --session <directory> [--] <prompt>
 agent stop <name>
 ```
 
 | Command | Where it runs | What it does |
 | ------- | ------------- | ------------ |
 | `image` | host | Builds the image `kanthord-agent` from `agent/Containerfile`. Podman prints its build output on stderr. |
-| `run` | host | Starts one container of the image with the mounts that its options name, starts the session entry inside it with the prompt, and removes the container when the entry ends. |
+| `run` | host | Starts one container of the image with the mounts that its options name, starts the session entry inside it with the prompt, and removes the container when the entry ends. Since 3a it creates a `ContainerPlatform`, asks it for its agent, calls `run` once, and stops both. |
 | `stop` | host | Stops the agent run of that name, from any process. |
 
-One public command starts an agent run (R60). The program that runs the pi session inside the container is the session entry, `agent/src/session.ts`, the entry point of the image. It is not a command of `agent` and no part of the contract: `run` writes its arguments. It starts one pi session, sends the prompt, waits until the agent settles, and prints the last text of the agent.
+One public command starts an agent run (R60). The program that runs the pi session inside the container is the session entry, `agent/src/session.ts`, the entry point of the image. It is not a command of `agent` and no part of the contract: `run` writes its arguments. Since 3a the main process of the container is `sleep infinity` under `--init`, and `ContainerAgent` starts the session entry by `podman exec` (R10 and R12 of slice 3). It starts one pi session, sends the prompt, waits until the agent settles, and prints the last text of the agent.
 
 Every command removes whitespace at both ends of an option value before it checks the value (plan ruling 48).
 
 Rules of `run`:
 
-- `--models` is a file of the host in the `models.json` format of pi. The name is plural, as an exception that the human named (R17). It defines the providers, the models and how the key of a provider resolves. `run` mounts it read-only at `/config/models.json`.
+- `--model` names a model that the installed pi knows, with its provider (R30 of slice 3). `--models` and the models file went with layer 3a: pi knows its models and their prices.
+- `--base-url` is optional, a web URL with no credential (R51 of slice 3). The session entry applies it to the provider of `--model`. A value that breaks the form is the usage text, exit 2.
 - `--directory` is a directory of the host, the working directory of the agent. `run` mounts it read-write at `/work`.
 - `--session` is a directory of the host where pi writes the session file, one file for each agent run. `run` mounts it read-write at `/session`. The format of that file belongs to pi.
-- The three targets are part of the contract, because a prompt names a path as the agent sees it.
-- A working directory or a session directory that does not exist is `error.container.mount.source_missing`. A models file that does not exist is `error.agent.model.unknown`, as before R60.
-- Beyond these three it mounts nothing by default. `--mount` can repeat.
+- The two targets are part of the contract, because a prompt names a path as the agent sees it.
+- A working directory or a session directory that does not exist is `error.container.mount.source_missing`.
+- Beyond these two it mounts nothing by default. `--mount` can repeat.
+- Since 3a the rules of form are the schemas `ContainerPlatformParams` and `RunInput` of the contract, which a caller of the code meets too (F40 of slice 3): a mount target, a name of a variable and a name of a network. They run before a container is created. The rules that read the machine run in `ContainerPlatform.start()`, and the rules of a variable that read the environment or the image run in `ContainerAgent.run()`, after the container is created and before the session entry starts. A call that breaks a rule of form and a rule of the machine gets the code of the rule of form.
 - `<source>` is a file or a directory of the host that exists. `<target>` is an absolute path in the container. A mount is read-only unless it ends with `:rw`. The modes are `ro` and `rw`, as in the option `--volume` of Podman, and `ro` is the default, so `:ro` may be written out (R55). Any other mode is an unknown mode.
 - A `--mount` on one of the three targets is refused by Podman, as a failure of R54. A rule of its own is for layer 2b.
-- `--network` joins a Podman network that exists, and refuses one that does not (R51). Without it the container uses the default network of Podman.
+- `--network` joins a Podman network that exists, and refuses one that does not (R51). A name that breaks the form of a name of Podman, a letter or a digit first and then letters, digits, `-`, `_` and `.`, is refused the same way, `error.container.network.unknown` (F40 of slice 3). Without it the container uses the default network of Podman.
 - It passes no environment variable of the host into the container, also no proxy variable. Podman passes the proxy variables of its own environment by default, and `run` turns that off (R61).
 - `image` and `run` take the name of the image from `KANTHORD_AGENT_IMAGE`, and use `kanthord-agent` when it is empty or not set (R53).
 - The prompt is the one argument after the options. A prompt that starts with `-` follows `--` (R61). It is one argument of a command, so the system limits its size: 128 KB on Linux.
 - `--name` names the agent run. It is optional. An agent run with no name stops only by a signal.
 - `--message` passes the standard input of `run` to the session entry, one message on each line (R83 to R87, layer 2f). With it, the session entry ends when the input is closed and the agent has settled. Without it, the container has no input, and the session entry ends when the agent settles.
 - A name has 1 to 64 characters (R14). Each one is a letter, a digit, `-` or `.`. The first one is a letter or a digit, because Podman refuses any other start. `_` is refused, so an execution id is not a name as it is. Two agent runs that run at the same time never have the same name.
-- On `SIGTERM`, `SIGINT` or `SIGHUP` it stops its container with a limit of 10 seconds, kills it when it does not stop in that time, and removes it (R61 adds `SIGHUP`). It does not leave this to Podman, which sets no limit (T7). A `SIGKILL` of `run` leaves the container, and `agent stop` removes it when the agent run has a name.
+- On `SIGTERM`, `SIGINT` or `SIGHUP` it stops its container with a limit of 10 seconds, kills it when it does not stop in that time, and removes it (R61 adds `SIGHUP`). It does not leave this to Podman, which sets no limit (T7). A `SIGKILL` of `run` leaves the container, and `agent stop` removes it when the agent run has a name. Since 3a, `run` calls `stop()` of the agent and then of the platform: the agent runs a small program of the image by `podman exec`, which sends `SIGTERM` to the session entry, waits up to the limit, and then sends `SIGKILL` (T42 of slice 3). `podman stop` alone never runs the handler of the session entry (T39 of slice 3). Since the main process waits forever, a container that a `SIGKILL` of `run` leaves stays until `agent stop` or `podman rm`.
 
 Rules of `stop`:
 
-- It stops the container of that name with a limit of 10 seconds, kills it when it does not stop in that time, and removes it.
+- It stops the container of that name with a limit of 10 seconds, kills it when it does not stop in that time, and removes it. Since 3a it first ends the session entry by the program of the image that `ContainerAgent.stop()` runs, and then stops and removes the container.
 - It stops only a container that `agent run` started. Any other name is unknown, also the name of another container of the host.
 - It finds the container of an agent run in any state, also one that is created and not started yet (R61).
 - It prints nothing and exits with 0 when the container is gone, whether it stopped in the limit or was killed. The `run` process says which one happened.
@@ -87,12 +89,13 @@ Rules of `stop`:
 Rules of the session entry:
 
 - It refuses to start outside a container, so that code enforces plan ruling 16. It checks the file `/run/.containerenv`, which Podman creates in every container. A variable does not open it (R61).
-- It takes the paths of the three targets from `run`. The models file can be on a read-only mount.
+- It takes the paths of the two targets from `run`. Since 3a it opens the models of pi with no models file, and applies `--base-url` to the provider of the model with `registerProvider` of pi (T41 of slice 3).
 - The state of pi (`auth.json` and its lock) stays in a directory of the container and goes away with it (T4).
 - The agent loads what R3 allows and nothing else. It makes no start-up call to `pi.dev`.
-- It handles `SIGTERM` and `SIGINT` itself. It is the first process of its container, and Linux ignores a signal there when the program has no handler (T7). It aborts the session, waits until the session is idle, and ends with an error line.
+- It handles `SIGTERM` and `SIGINT` itself. Before 3a it was the first process of its container, where Linux ignores a signal when the program has no handler (T7). It aborts the session, waits until the session is idle, and ends with an error line.
+- Before 3a, as the first process, it killed every other process of its container before its error line (R74). Since 3a it ends no process: a process that the agent left runs during the verification (R10 of slice 3), and a process that outlives its command can write a line after the error line (R57 of slice 3).
 - A stop that arrives after the agent settled changes nothing.
-- It ends with a status of its own: 0 when the agent settled, and 65 after one error line. `run` turns them into the exit codes below. Any other status of the container means that the entry did not run to its end, and `run` exits with `error.container.engine.unavailable` and the last line that Podman printed (R61).
+- It ends with a status of its own: 0 when the agent settled, and 65 after one error line. `run` turns them into the exit codes below. Any other status of the container means that the entry did not run to its end, and `run` exits with `error.container.engine.unavailable` and the last line that Podman printed (R61). Since 3a it is the status of the exec: 137 is `error.container.command.killed`, and any other status after a stop that `run` asked for is `error.agent.prompt.stopped`.
 
 What a stop leaves:
 
@@ -104,7 +107,7 @@ Output and exit codes, the same as `contract`:
 | Exit code | Meaning | Output |
 | --------- | ------- | ------ |
 | 0 | The agent settled, and its last message ended normally | stdout: the last text of the agent. Since layer 2e, the event lines of pi (`2e-agent-output.md`) |
-| 1 | An error | stderr: one line with the error code and its detail. Since R74 it is the only line, and exit code 0 prints nothing on stderr |
+| 1 | An error | stderr: one line with the error code and its detail. Since R74 it is the only line, and exit code 0 prints nothing on stderr. Since R57 of slice 3 a process that the agent left can forge it, by a write after the true line |
 | 2 | A usage error | stderr: the usage text |
 
 `run` exits with 1 and a `container` error code when the container did not start or was killed.
@@ -115,13 +118,13 @@ Output and exit codes, the same as `contract`:
 | `error.container.image.missing` | The image is not built, or its build failed | R2, R54 |
 | `error.container.mount.malformed` | A mount has no target, a target that is not absolute, or an unknown mode | R2 |
 | `error.container.mount.source_missing` | The source of a mount does not exist, also the directory of `--directory` or of `--session` | R2, R60 |
-| `error.container.network.unknown` | The network of `--network` does not exist | R51 |
+| `error.container.network.unknown` | The network of `--network` does not exist, or its name breaks the form of a name of Podman | R51, F40 of slice 3 |
 | `error.container.name.malformed` | A name breaks the form of a name | R14 |
 | `error.container.name.taken` | An agent run with that name runs already, or another container of the host has that name | R14, R52 |
 | `error.container.name.unknown` | `stop` finds no running agent run with that name | R14 |
-| `error.container.command.killed` | The container did not stop in the limit and was killed | R14 |
+| `error.container.command.killed` | The session entry was killed: by the stop after the limit of 10 seconds, by the memory limit of its container, or by a process of its container | R14, R50 of slice 3 |
 | `error.agent.container.required` | The session entry runs outside a container | R2, R61 |
-| `error.agent.model.unknown` | The models file does not define the model, is missing, or pi cannot parse it | R2, R54 |
+| `error.agent.model.unknown` | The installed pi does not know the model. Before 3a: the models file does not define the model, is missing, or pi cannot parse it | R2, R54, R30 of slice 3 |
 | `error.agent.prompt.failed` | The last message of the agent ended with an error or was cut at the token limit, or the session failed for another reason | R2, R54 |
 | `error.agent.prompt.stopped` | A signal stopped the prompt before the agent settled | R14 |
 
@@ -135,7 +138,7 @@ Ruled as R4.
 
 - The base is `node:24-bookworm-slim`, pinned by digest, plus `git`, `ripgrep` and `ca-certificates`.
 - The build installs the dependencies of the package `agent` from the lock file, without install scripts, then runs the one script that R59 allows, `protobufjs` 7.6.6, and then copies the sources. A change of a source file therefore does not install again.
-- Node runs the TypeScript files directly, as everywhere in the repository. The entry point of the image is the session entry.
+- Node runs the TypeScript files directly, as everywhere in the repository. The entry point of the image is the session entry. `ContainerPlatform` overrides it with `sleep infinity` under `--init` (3a).
 - The agent runs as root inside the container, under rootless Podman.
 
 ## The fake model provider
@@ -145,7 +148,7 @@ Ruled as R10.
 - One file in `e2e/fake/`, with built-in modules only, next to `e2e/fake/gh.ts`. It is an HTTP server for `POST /v1/messages` that streams events as the Anthropic Messages API does.
 - It follows a script: a JSON file with one step for each request. A step is a text, a tool call with its input, or an HTTP error.
 - It writes every request that it receives to a file. A test asserts on that file: the prompt, the system prompt, each tool result.
-- The test starts it in its own container, from the same base image, on a private network that the test creates and removes. The models file of the test points the provider at the name of that container.
+- The test starts it in its own container, from the same base image, on a private network that the test creates and removes. Since 3a the test points the provider of a model that pi knows at the name of that container with `--base-url`, and passes a made-up key by `--env` (R30 of slice 3).
 
 ## The gate
 
@@ -176,6 +179,8 @@ Ruled as R7 and R8.
 | 11 | Edge case, a refused name: a name of 65 characters, a name with `_`, a name that starts with `-`, a name that starts with `.`, a name that a running agent run has, `stop` with a name that no agent run has, `stop` with the name of the container of the fake | Exit 1 with the error code of each. The first agent run and the fake still run. |
 | 12 | Edge case, `codemode` (R57, R58): the fake scripts a `codemode` call whose script writes `code.txt` with `tools.write`, reads it back with `tools.read`, and asks `models` for the decision models that the session can run | Exit 0. `code.txt` is in the working directory. The fake was offered exactly `read`, `bash`, `edit`, `write` and `codemode`. The result of the script holds the text of the file, `models` is an object, and the list of decision models is empty, because the fake defines none. |
 | 13 | Edge case, a prompt that starts with `-` (R61): the prompt follows `--` | Exit 0. The fake received the prompt. |
+
+Layer 3a changed cases 2, 4, 5, 6, 10 and 12, and added a case: `3a-platform-and-agent.md`, "Tests, written first".
 
 Pull request #32 asked for one test for each way of the stop: cases 8 and 9. Case 12 was added with R57. Cases 10 and 11 are there because every error code of a contract needs a test that fails when the code diverges (rule 4). Case 13 and the additions to cases 2, 3, 5, 6, 7, 8 and 9 came with the review of pull request #45 (R60, R61).
 

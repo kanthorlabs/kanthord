@@ -5,26 +5,54 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { KanthordError } from "../error.ts";
 import {
+	type CoderOutput,
 	checkOutputFile,
-	type Output,
 	OutputErrorCode,
 	OutputVerdict,
-	outputDefinition,
 } from "./output.ts";
-import { writeRecord } from "./record.ts";
 
-interface OutputCase {
-	output: Output;
-	verdict: OutputVerdict;
+interface CoderOutputFile {
+	summary: string;
+	decision: string | null;
+	remaining: string | null;
+	blocker: string | null;
+	suggestion: string | null;
 }
 
-const finished: Output = {
+interface OutputCase {
+	file: CoderOutputFile;
+	output: CoderOutput;
+}
+
+const finished: CoderOutputFile = {
 	summary: "Added GET /health.",
 	decision: "- one-way: `/health` is a public path.",
 	remaining: null,
 	blocker: null,
 	suggestion: "- Add `/health` to the check of the deployment.",
 };
+
+const headingByColumn: Record<keyof CoderOutputFile, string> = {
+	summary: "Summary",
+	decision: "Decision",
+	remaining: "Remaining",
+	blocker: "Blocker",
+	suggestion: "Suggestion",
+};
+
+const fileOf = (file: CoderOutputFile): string =>
+	[
+		"---",
+		"version: 1",
+		"---",
+		"",
+		...Object.entries(headingByColumn).flatMap(([column, heading]) => {
+			const content = file[column as keyof CoderOutputFile];
+			return content === null
+				? [`## ${heading}`, ""]
+				: [`## ${heading}`, "", content, ""];
+		}),
+	].join("\n");
 
 const withDirectory = (use: (directory: string) => void): void => {
 	const directory = mkdtempSync(join(tmpdir(), "kanthord-output-check-"));
@@ -35,27 +63,26 @@ const withDirectory = (use: (directory: string) => void): void => {
 	}
 };
 
-test("happy case: a check returns the output that it read, next to its verdict", () => {
+test("happy case: a check returns the output that it read, with the verdict that the schema computed", () => {
 	withDirectory((directory) => {
+		const blocker = { ...finished, blocker: "A ruling on the public path." };
+		const remaining = { ...finished, remaining: "- The test of the handler." };
 		const caseList: OutputCase[] = [
-			{ output: finished, verdict: OutputVerdict.finished },
 			{
-				output: { ...finished, blocker: "A ruling on the public path." },
-				verdict: OutputVerdict.blocker,
+				file: finished,
+				output: { ...finished, verdict: OutputVerdict.finished },
 			},
+			{ file: blocker, output: { ...blocker, verdict: OutputVerdict.blocker } },
 			{
-				output: { ...finished, remaining: "- The test of the handler." },
-				verdict: OutputVerdict.remaining,
+				file: remaining,
+				output: { ...remaining, verdict: OutputVerdict.remaining },
 			},
 		];
 		for (const item of caseList) {
-			writeFileSync(
-				join(directory, "output.md"),
-				writeRecord(outputDefinition, item.output),
-			);
+			writeFileSync(join(directory, "output.md"), fileOf(item.file));
 			assert.deepEqual(checkOutputFile(directory, "output.md"), {
-				verdict: item.verdict,
-				errorList: [],
+				verdict: item.output.verdict,
+				errors: [],
 				output: item.output,
 			});
 		}
@@ -69,7 +96,7 @@ test("edge case: a check of an incorrect output file returns no output", () => {
 		assert.equal(check.verdict, OutputVerdict.incorrect);
 		assert.equal(check.output, undefined);
 		assert.deepEqual(
-			check.errorList.map((error) => error.code),
+			check.errors.map((error) => error.code),
 			["error.output.frontmatter.missing"],
 		);
 	});

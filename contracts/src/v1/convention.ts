@@ -104,7 +104,7 @@ const errorListOf = (column: Column): KanthordError[] =>
 
 const nodeOf = (schema: z.ZodType): Node => {
 	try {
-		return z.toJSONSchema(schema);
+		return z.toJSONSchema(schema, { io: "input" });
 	} catch (cause) {
 		throw new ConventionError("error.convention.schema.unrepresentable", {
 			cause,

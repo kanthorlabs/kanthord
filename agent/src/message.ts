@@ -11,11 +11,13 @@ type Send = (text: string) => void;
 interface LineReader {
 	partList: Buffer[];
 	size: number;
+	lastByte: number | undefined;
 	line: number;
 	send: Send;
 }
 
 const lineFeed = 0x0a;
+const carriageReturn = 0x0d;
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
 const malformed = (reader: LineReader, cause?: unknown): AgentError =>
@@ -44,6 +46,7 @@ const takeLine = (reader: LineReader): void => {
 	const content = Buffer.concat(reader.partList);
 	reader.partList = [];
 	reader.size = 0;
+	reader.lastByte = undefined;
 	reader.line += 1;
 	const text = decodedOf(reader, content);
 	if (text.trim() === "") {
@@ -56,10 +59,14 @@ const takeLine = (reader: LineReader): void => {
 	reader.send(result.data.text);
 };
 
+const contentSizeOf = (reader: LineReader): number =>
+	reader.lastByte === carriageReturn ? reader.size - 1 : reader.size;
+
 const addPart = (reader: LineReader, part: Buffer): void => {
 	reader.partList.push(part);
 	reader.size += part.length;
-	if (reader.size > messageLineByteLimit) {
+	reader.lastByte = part.at(-1) ?? reader.lastByte;
+	if (contentSizeOf(reader) > messageLineByteLimit) {
 		throw new AgentError(ErrorCode.messageTooLarge, {
 			detail: { line: reader.line + 1, limit: messageLineByteLimit },
 		});
@@ -82,7 +89,13 @@ export const readMessage = async (
 	stream: Readable,
 	send: Send,
 ): Promise<void> => {
-	const reader: LineReader = { partList: [], size: 0, line: 0, send };
+	const reader: LineReader = {
+		partList: [],
+		size: 0,
+		lastByte: undefined,
+		line: 0,
+		send,
+	};
 	for await (const chunk of stream) {
 		takeChunk(reader, Buffer.from(chunk));
 	}

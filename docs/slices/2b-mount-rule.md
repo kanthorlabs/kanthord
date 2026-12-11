@@ -58,7 +58,7 @@ The order of the checks decides which code a call gets when it breaks two rules.
 ## Rules of `--env`, new in this layer (R32)
 
 - `agent run --env <name>` passes one variable of the environment of `agent run` into the container, under the same name. It can repeat. Nothing is passed without it, as in 2a.
-- The usage is `agent run [--name <name>] [--mount <source>:<target>[:ro|:rw]]... [--env <name>]... [--network <name>] --model <provider>/<model> --models <file> --directory <directory> --session <directory> [--] <prompt>`.
+- The usage is `agent run [--name <name>] [--mount <source>:<target>[:ro|:rw]]... [--env <name>]... [--network <name>] --model <provider>/<model> --models <file> --directory <directory> --session <directory> [--] <prompt>`. This is the form of 2b, before 2f added `--message` and 3a replaced `--models` with `--base-url` (F42 of slice 3). The form of today is in `2a-agent-in-container.md`.
 - The option takes the name only. `agent run` gives Podman `--env <name>`, which reads the value from its own environment, so the value is in no command line and in no output.
 - A name has the form of a variable of the shell: a letter or `_` first, then letters, digits and `_`. Plan ruling 48 applies first.
 - A name that is not set in the environment of `agent run` is refused. An empty value is accepted.
@@ -90,7 +90,7 @@ The names are part of the contract, so the human approves them with the pull req
 | `error.container.env.duplicate` | A name of `--env` repeats |
 | `error.container.env.reserved` | A name of `--env` is reserved (R49, R66) |
 
-The detail of the error names the source or the target as the caller gave it, and the real path. Neither is a secret. The detail of a variable never holds a value (R70). For `env.malformed` and `env.missing` it holds no text of the option, only its place: `{"option":"env","position":<n>}`, where `<n>` counts the options `--env` from 1. A value given in the place of a name reaches one of these two codes: a key with `-` is malformed, and a token such as `ghp_…` has the form of a name and is not set. For `env.duplicate` and `env.reserved` it holds the name, which is set in the environment of `agent run` or is a reserved word. Exit code 1, and no container starts, as for the mount errors of 2a.
+The detail of the error names the source or the target as the caller gave it, and the real path. Neither is a secret. The detail of a variable never holds a value (R70). For `env.malformed` and `env.missing` it holds no text of the option, only its place: `{"option":"env","position":<n>}`, where `<n>` counts the options `--env` from 1. A value given in the place of a name reaches one of these two codes: a key with `-` is malformed, and a token such as `ghp_…` has the form of a name and is not set. For `env.duplicate` and `env.reserved` it holds the name, which is set in the environment of `agent run` or is a reserved word. Exit code 1, and no container starts, as for the mount errors of 2a. Since 3a, `env.missing` and a name that the image sets are checked by `ContainerAgent.run()`, which reads the environment and the image after the platform created the container: the container is removed before `agent run` ends, and the session entry never starts.
 
 ## Tests, written first
 

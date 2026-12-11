@@ -75,14 +75,9 @@ export interface Sandbox {
 export interface RunParams {
 	prompt?: string;
 	model?: string;
-	modelFile?: string;
+	variables?: string[];
 	directory?: string;
 	runOptionList?: string[];
-}
-
-export interface Price {
-	input: number;
-	output: number;
 }
 
 export interface ContentBlock {
@@ -127,7 +122,10 @@ const testImage = `kanthord-agent-test-${createHash("sha256")
 const fakeFile = join(repository, "e2e", "fake", "model-provider.ts");
 export const baseImage =
 	"docker.io/library/node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f";
-export const fakeModel = "fake/fake-model";
+export const fakeModel = "anthropic/claude-sonnet-4-6";
+export const keyVariable = "ANTHROPIC_API_KEY";
+const madeUpKey = "kanthord-made-up-key";
+export const sessionEntryPath = "/kanthord/agent/src/session.ts";
 export const stopLimit = 10_000;
 const fakePort = 8080;
 const waitStep = 50;
@@ -146,7 +144,12 @@ const start = (
 	params: AgentParams = {},
 ): AgentProcess => {
 	const child = spawn(process.execPath, [file, ...argumentList], {
-		env: { ...process.env, [imageVariable]: testImage, ...params.env },
+		env: {
+			...process.env,
+			[imageVariable]: testImage,
+			[keyVariable]: madeUpKey,
+			...params.env,
+		},
 	});
 	const output: AgentOutput = { stdout: "" };
 	let stderr = "";
@@ -223,33 +226,6 @@ export const buildImage = async (): Promise<Run> => {
 		);
 	}
 	return run;
-};
-
-const modelFileOf = (fake: string, price?: Price): string =>
-	JSON.stringify({
-		providers: {
-			fake: {
-				baseUrl: `http://${fake}:${fakePort}`,
-				api: "anthropic-messages",
-				apiKey: "fake-key",
-				models: [
-					{
-						id: "fake-model",
-						contextWindow: 100_000,
-						maxTokens: 1000,
-						...(price === undefined
-							? {}
-							: { cost: { ...price, cacheRead: 0, cacheWrite: 0 } }),
-					},
-				],
-			},
-		},
-	});
-
-export const pricedModelFileOf = (sandbox: Sandbox, price: Price): string => {
-	const path = join(sandbox.config, "priced.json");
-	writeFileSync(path, modelFileOf(sandbox.fake, price));
-	return path;
 };
 
 const startFake = async (sandbox: Sandbox, stepList: Step[]): Promise<void> => {
@@ -393,7 +369,6 @@ const useSandbox = async (
 	for (const path of [sandbox.config, sandbox.work, sandbox.session]) {
 		mkdirSync(path);
 	}
-	writeFileSync(join(sandbox.config, "models.json"), modelFileOf(sandbox.fake));
 	try {
 		await podman(["network", "create", "--internal", sandbox.network]);
 		await startFake(sandbox, stepList);
@@ -415,6 +390,33 @@ export const withSandbox = async (
 	}
 };
 
+export const baseUrlOf = (sandbox: Sandbox): string =>
+	`http://${sandbox.fake}:${fakePort}`;
+
+export const sessionEntryIdOf = async (name: string): Promise<string> => {
+	const run = await podman(["top", name, "pid", "args"]);
+	const line = run.stdout
+		.split("\n")
+		.find((item) => item.includes(sessionEntryPath));
+	const id = line?.trim().split(" ")[0] ?? "";
+	if (id === "") {
+		throw new Error(`no session entry in ${name}\n${run.stdout}`);
+	}
+	return id;
+};
+
+export const signalSessionEntry = async (
+	name: string,
+	signal: string,
+): Promise<Run> =>
+	podman([
+		"exec",
+		name,
+		"sh",
+		"-c",
+		`kill -${signal} ${await sessionEntryIdOf(name)}`,
+	]);
+
 export const runArgumentList = (
 	sandbox: Sandbox,
 	params: RunParams = {},
@@ -424,13 +426,14 @@ export const runArgumentList = (
 	sandbox.network,
 	"--model",
 	params.model ?? fakeModel,
-	"--models",
-	params.modelFile ?? join(sandbox.config, "models.json"),
+	"--base-url",
+	baseUrlOf(sandbox),
 	"--directory",
 	params.directory ?? sandbox.work,
 	"--session",
 	sandbox.session,
 	...(params.runOptionList ?? []),
+	...(params.variables ?? [keyVariable]).flatMap((name) => ["--env", name]),
 	params.prompt ?? "Do the task.",
 ];
 

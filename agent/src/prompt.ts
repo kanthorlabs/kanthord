@@ -14,6 +14,7 @@ import {
 import {
 	AgentError,
 	ErrorCode,
+	modelPartOf,
 	stateDirectoryPrefix,
 } from "@kanthord/contracts/src/v1/agent.ts";
 import { secretGuard } from "./extension/secret-guard.ts";
@@ -146,16 +147,20 @@ const ownContextFileOf = (
 const openSession = async (input: SessionInput): Promise<AgentSession> => {
 	const directory = resolve(input.directory);
 	const state = mkdtempSync(join(tmpdir(), stateDirectoryPrefix));
+	const part = modelPartOf(input.model);
 	const modelRuntime = await ModelRuntime.create({
 		authPath: join(state, "auth.json"),
-		modelsPath: resolve(input.modelFile),
+		modelsPath: null,
 		allowModelNetwork: false,
 	});
-	const model = modelRuntime.getModel(input.model.provider, input.model.id);
+	if (input.baseUrl !== undefined) {
+		modelRuntime.registerProvider(part.provider, { baseUrl: input.baseUrl });
+	}
+	const model = modelRuntime.getModel(part.provider, part.id);
 	if (model === undefined) {
 		throw new AgentError(ErrorCode.modelUnknown, {
 			detail: {
-				model: `${input.model.provider}/${input.model.id}`,
+				model: input.model,
 				reason: modelRuntime.getError() ?? "",
 			},
 		});

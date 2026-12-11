@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { before, describe, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
 	agent,
 	agentLabel,
@@ -22,6 +23,7 @@ import {
 	type Sandbox,
 	type Step,
 	sessionFileListOf,
+	signalSessionEntry,
 	startAgent,
 	stopLimit,
 	systemTextOf,
@@ -37,11 +39,21 @@ const usageText = "Usage:";
 const finalText = "I wrote hello.txt.";
 const helloText = "hello from the agent\n";
 const hostValue = "kanthord-host-value";
+const probeText = "kanthord-probe\n";
 const dashPrompt = "-fix the test";
 const memoryText = JSON.stringify("1073741824\n0").slice(1, -1);
 const allocatedText = "allocated";
 const aliveText = "alive";
 const allocateCommand = `node -e 'const list = []; for (let count = 0; count < 24; count += 1) { list.push(Buffer.alloc(64 * 2 ** 20, 1)); } console.log("${allocatedText}")'`;
+
+const mountMalformedCode = "error.container.mount.malformed";
+const mountMalformedLine = `${mountMalformedCode} {"option":"mount"}`;
+const floodStepCount = 4;
+const closedOutputLimit = 60_000;
+const floodStep: Step = {
+	tool: "bash",
+	input: { command: "head -c 40000 /dev/zero | tr '\\0' a" },
+};
 
 const sleepStepOf = (marker: string): Step => ({
 	tool: "bash",
@@ -118,7 +130,7 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 				const output = JSON.stringify(result);
 				assert.match(output, /from codemode/);
 				assert.match(output, /\\"models\\":\s*\\"object\\"/);
-				assert.match(output, /\\"available\\":\s*\[\]/);
+				assert.match(output, /\\"available\\":\s*\[/);
 			},
 		);
 	});
@@ -131,15 +143,11 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 				{ tool: "read", input: { path: hostFile } },
 				{
 					tool: "write",
-					input: { path: "/plain/models.json", content: "changed" },
+					input: { path: "/plain/probe.txt", content: "changed" },
 				},
 				{
 					tool: "write",
-					input: { path: "/explicit/models.json", content: "changed" },
-				},
-				{
-					tool: "write",
-					input: { path: "/config/models.json", content: "changed" },
+					input: { path: "/explicit/probe.txt", content: "changed" },
 				},
 				{
 					tool: "bash",
@@ -148,8 +156,8 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 				{ text: "done" },
 			],
 			async (sandbox) => {
-				const modelFile = join(sandbox.config, "models.json");
-				const modelText = readFileSync(modelFile, "utf8");
+				const probeFile = join(sandbox.config, "probe.txt");
+				writeFileSync(probeFile, probeText);
 				const run = await agent(
 					runArgumentList(sandbox, {
 						runOptionList: [
@@ -169,14 +177,13 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 					},
 				);
 				assert.equal(run.status, 0, run.stderr);
-				const [, second, third, fourth, fifth] = requestListOf(sandbox);
+				const [, second, third, fourth] = requestListOf(sandbox);
 				const readResult = toolResultOf(second, "toolu_1");
 				assert.equal(readResult?.is_error, true);
 				assert.doesNotMatch(JSON.stringify(readResult), /packageManager/);
 				assert.equal(toolResultOf(third, "toolu_2")?.is_error, true);
 				assert.equal(toolResultOf(fourth, "toolu_3")?.is_error, true);
-				assert.equal(toolResultOf(fifth, "toolu_4")?.is_error, true);
-				assert.equal(readFileSync(modelFile, "utf8"), modelText);
+				assert.equal(readFileSync(probeFile, "utf8"), probeText);
 				assert.equal(readFileSync(hostFile, "utf8"), host);
 				assert.doesNotMatch(
 					readFileSync(join(sandbox.work, "env.txt"), "utf8"),
@@ -297,21 +304,10 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 
 	test("edge case: a failed agent run exits with the error code of its failure", async () => {
 		await withSandbox([{ status: 400 }], async (sandbox) => {
-			writeFileSync(join(sandbox.config, "malformed.json"), "{");
 			const caseList = [
 				{ params: {}, code: "error.agent.prompt.failed", isOpened: true },
 				{
-					params: { model: "fake/unknown-model" },
-					code: "error.agent.model.unknown",
-					isOpened: false,
-				},
-				{
-					params: { modelFile: join(sandbox.config, "missing.json") },
-					code: "error.agent.model.unknown",
-					isOpened: false,
-				},
-				{
-					params: { modelFile: join(sandbox.config, "malformed.json") },
+					params: { model: "anthropic/kanthord-unknown-model" },
 					code: "error.agent.model.unknown",
 					isOpened: false,
 				},
@@ -331,14 +327,7 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 	});
 
 	test("edge case: a usage error exits with 2 and the usage text", async () => {
-		const optionList = [
-			"--models",
-			"/config/models.json",
-			"--directory",
-			"/work",
-			"--session",
-			"/session",
-		];
+		const optionList = ["--directory", "/work", "--session", "/session"];
 		const caseList = [
 			[],
 			["unknown"],
@@ -351,6 +340,26 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 			["run", ...optionList, "Do the task."],
 			["run", "--model", "fake", ...optionList, "Do the task."],
 			["run", "--model", fakeModel, "--unknown", "Do the task."],
+			[
+				"run",
+				"--model",
+				fakeModel,
+				"--models",
+				"/config/models.json",
+				...optionList,
+				"Do the task.",
+			],
+			...["fake:8080", "ftp://fake:8080", "http://user:password@fake:8080"].map(
+				(baseUrl) => [
+					"run",
+					"--model",
+					fakeModel,
+					"--base-url",
+					baseUrl,
+					...optionList,
+					"Do the task.",
+				],
+			),
 			["stop"],
 			["stop", "one", "two"],
 			["image", "extra"],
@@ -381,23 +390,27 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 			const caseList = [
 				{
 					option: ["--mount", source],
-					code: "error.container.mount.malformed",
+					code: mountMalformedCode,
 				},
 				{
 					option: ["--mount", `${source}:`],
-					code: "error.container.mount.malformed",
+					code: mountMalformedCode,
 				},
 				{
 					option: ["--mount", `${source}:config`],
-					code: "error.container.mount.malformed",
+					code: mountMalformedCode,
 				},
 				{
 					option: ["--mount", `${source}:/plain:xx`],
-					code: "error.container.mount.malformed",
+					code: mountMalformedCode,
 				},
 				{
 					option: ["--mount", `${source}:/plain:rw:rw`],
-					code: "error.container.mount.malformed",
+					code: mountMalformedCode,
+				},
+				{
+					option: ["--mount", ":/plain"],
+					code: mountMalformedCode,
 				},
 				{
 					option: ["--mount", `${join(source, "missing")}:/plain`],
@@ -416,6 +429,14 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 					code: "error.container.network.unknown",
 				},
 				{
+					option: ["--network", "bad/name"],
+					code: "error.container.network.unknown",
+				},
+				{
+					option: ["--network=--privileged"],
+					code: "error.container.network.unknown",
+				},
+				{
 					option: ["--mount", `${source}:/root/.profile`],
 					code: "error.container.engine.unavailable",
 				},
@@ -429,6 +450,9 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 				);
 				assert.equal(run.status, 1, JSON.stringify(item));
 				assert.match(errorLineOf(run), new RegExp(`^${item.code}`));
+				if (item.code === mountMalformedCode) {
+					assert.equal(errorLineOf(run), mountMalformedLine);
+				}
 				assert.equal(await hasContainer(name), false);
 			}
 			assert.deepEqual(requestListOf(sandbox), []);
@@ -462,8 +486,6 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 				[
 					"--model",
 					fakeModel,
-					"--models",
-					join(sandbox.config, "models.json"),
 					"--directory",
 					sandbox.work,
 					"--session",
@@ -548,7 +570,7 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 				runArgumentList(sandbox, { runOptionList: ["--name", name] }),
 			);
 			await waitForFile(join(sandbox.work, "marker"));
-			const freeze = await podman(["kill", "--signal", "STOP", name]);
+			const freeze = await signalSessionEntry(name, "STOP");
 			assert.equal(freeze.status, 0, freeze.stderr);
 			const start = Date.now();
 			const stop = await agent(["stop", name]);
@@ -634,5 +656,43 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 			assert.equal(again.status, 1);
 			assert.match(errorLineOf(again), /^error\.container\.name\.unknown/);
 		});
+	});
+
+	test("edge case: an agent run whose standard output closes early still settles, and leaves no container", async () => {
+		await withSandbox(
+			[
+				...Array.from({ length: floodStepCount }, () => floodStep),
+				{ text: "done" },
+			],
+			async (sandbox) => {
+				const agentRun = startAgent(runArgumentList(sandbox));
+				agentRun.child.stdout?.destroy();
+				const run = await Promise.race([
+					agentRun.result,
+					sleep(closedOutputLimit, undefined, { ref: false }),
+				]);
+				agentRun.child.kill("SIGKILL");
+				assert.ok(run !== undefined, "the agent run did not end");
+				assert.equal(run.status, 0, run.stderr);
+				assert.equal(requestListOf(sandbox).length, floodStepCount + 1);
+				await assertNoContainer(sandbox);
+			},
+		);
+	});
+
+	test("edge case: a command of the agent that kills the session entry ends the agent run as killed, and leaves no container", async () => {
+		await withSandbox(
+			[
+				{ tool: "bash", input: { command: "kill -KILL $PPID" } },
+				{ text: "never" },
+			],
+			async (sandbox) => {
+				const run = await agent(runArgumentList(sandbox));
+				assert.equal(run.status, 1, run.stderr);
+				assert.match(errorLineOf(run), /^error\.container\.command\.killed/);
+				assert.equal(requestListOf(sandbox).length, 1);
+				await assertNoContainer(sandbox);
+			},
+		);
 	});
 });

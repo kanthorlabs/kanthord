@@ -52,6 +52,9 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | credential directory | A directory of the host that holds credentials, from the list of R23 of slice 2, for example `~/.ssh`. `agent run` refuses it as a source. | |
 | agent run | One start of the agent in a container, until it ends. It can have a name, and a signal or `agent stop` ends it. `run` alone is not a term: say `agent run` for this, and `execution` for an attempt at a task. | |
 | model provider | The external platform that serves a model through its API, for example Anthropic. | LLM provider, vendor |
+| llm | Everything of the model that one run of an agent needs: `model`, `variables` and the optional `base_url`. One schema, `Llm`, checks it in `client.json` and in `RunInput` (R30 and R52 of slice 3). | model config, model provider |
+| platform | The place that we control where an agent runs and where its worker runs the verification, behind the interface `Platform`. `ContainerPlatform` is the first kind: one container whose main process waits. An external platform is a system that we do not control. A platform is real in an E2E test, unless it is also an external platform (R13 of slice 3). | workplace, environment |
+| working directory | The directory where the agent works: `--directory` of `agent run` and `directory` of `ContainerPlatformParams`, at `/work` in its container (R7 of slice 3). | workspace |
 | fake | A program in `e2e/fake/` that takes the place of an external platform in an E2E test. | mock, stub |
 | prompt | The text that the agent receives as the user message of one session. | query, instruction |
 | message | A text that a worker sends to an agent run while it runs, one JSON line on the standard input of `agent run --message`. It enters after the current tool call, or as a new turn when the agent settled. | steering message, follow-up, input |

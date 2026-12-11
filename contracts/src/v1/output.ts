@@ -60,10 +60,27 @@ export const outputFileByteLimit = 1024 * 1024;
 
 export class OutputFileError extends KanthordError {}
 
-export interface OutputCheck {
+export type ReadVerdict = Exclude<
+	OutputVerdict,
+	typeof OutputVerdict.incorrect
+>;
+
+export interface Output {
+	readonly verdict: ReadVerdict;
+}
+
+export interface OutputDefinition<T extends Output>
+	extends RecordDefinition<T> {}
+
+export interface OutputCheck<T extends Output> {
 	verdict: OutputVerdict;
-	errorList: KanthordError[];
-	output: Output | undefined;
+	errors: KanthordError[];
+	output: T | undefined;
+}
+
+export interface OutputSource<T extends Output> {
+	read(location: string): Promise<T>;
+	check(location: string): Promise<OutputCheck<T>>;
 }
 
 type Node = ReturnType<typeof fromMarkdown>["children"][number];
@@ -146,32 +163,46 @@ export const decisionListOf = (text: string): Decision[] =>
 		(item) => decisionOf(text, item) ?? [],
 	);
 
-export const Output = z.strictObject({
+const CoderOutputFile = z.strictObject({
 	summary: SectionText,
 	decision: DecisionList.nullable(),
 	remaining: SectionText.nullable(),
 	blocker: SectionText.nullable(),
 	suggestion: SectionText.nullable(),
 });
-export type Output = z.infer<typeof Output>;
+type CoderOutputFile = z.infer<typeof CoderOutputFile>;
 
-export const outputDefinition: RecordDefinition<Output> = {
-	entity: "output",
-	schema: Output,
-	sectionList: ["summary", "decision", "remaining", "blocker", "suggestion"],
-};
+export interface CoderOutput extends CoderOutputFile, Output {}
 
-export const readOutput = (text: string): Output =>
-	readRecord(outputDefinition, text);
-
-const verdictOfOutput = (output: Output): OutputVerdict => {
-	if (output.blocker !== null) {
+const verdictOf = (file: CoderOutputFile): ReadVerdict => {
+	if (file.blocker !== null) {
 		return OutputVerdict.blocker;
 	}
-	return output.remaining === null
+	return file.remaining === null
 		? OutputVerdict.finished
 		: OutputVerdict.remaining;
 };
+
+export const CoderOutput = CoderOutputFile.transform(
+	(file): CoderOutput => ({ ...file, verdict: verdictOf(file) }),
+);
+
+export const coderOutputDefinition: OutputDefinition<CoderOutput> = {
+	entity: "output",
+	schema: CoderOutput,
+	sectionList: ["summary", "decision", "remaining", "blocker", "suggestion"],
+};
+
+export const readCoderOutput = (text: string): CoderOutput =>
+	readRecord(coderOutputDefinition, text);
+
+const isPathname = (pathname: string): boolean =>
+	!pathname.includes(nulCharacter) &&
+	pathname.split(pathnameSeparator).every((part) => !refusedPartSet.has(part));
+
+export const Pathname = z
+	.string()
+	.refine(isPathname, { error: OutputErrorCode.fileMalformedPathname });
 
 const isSystemError = (error: unknown): error is SystemError =>
 	error instanceof Error && "code" in error && typeof error.code === "string";
@@ -264,14 +295,10 @@ const openOutputFileOf = (): OpenOutputFile => {
 };
 
 const partListOf = (pathname: string): string[] => {
-	const partList = pathname.split(pathnameSeparator);
-	if (
-		pathname.includes(nulCharacter) ||
-		partList.some((part) => refusedPartSet.has(part))
-	) {
+	if (!isPathname(pathname)) {
 		throw new OutputFileError(OutputErrorCode.fileMalformedPathname);
 	}
-	return partList;
+	return pathname.split(pathnameSeparator);
 };
 
 const tooLarge = (): OutputFileError =>
@@ -300,9 +327,9 @@ const readDescriptor = (descriptor: number): string => {
 	return buffer.subarray(0, length).toString("utf8");
 };
 
-const readOutputFile = (descriptor: number): Output => {
+const readOutputFile = (descriptor: number): CoderOutput => {
 	try {
-		return readOutput(readDescriptor(descriptor));
+		return readCoderOutput(readDescriptor(descriptor));
 	} finally {
 		closeSync(descriptor);
 	}
@@ -311,16 +338,16 @@ const readOutputFile = (descriptor: number): Output => {
 export const checkOutputFile = (
 	directory: string,
 	pathname: string,
-): OutputCheck => {
+): OutputCheck<CoderOutput> => {
 	const partList = partListOf(pathname);
 	const open = openOutputFileOf();
 	try {
 		const output = readOutputFile(open(directory, partList));
-		return { verdict: verdictOfOutput(output), errorList: [], output };
+		return { verdict: output.verdict, errors: [], output };
 	} catch (error) {
 		return {
 			verdict: OutputVerdict.incorrect,
-			errorList: errorListOf(error),
+			errors: errorListOf(error),
 			output: undefined,
 		};
 	}

@@ -1,6 +1,6 @@
 import { posix } from "node:path";
 import { z } from "zod";
-import { KanthordError } from "../error.ts";
+import { type ErrorDetail, KanthordError } from "../error.ts";
 import { digit, isEvery, letter } from "../text.ts";
 
 export class ContainerError extends KanthordError {}
@@ -61,7 +61,6 @@ export const MountMode = {
 export type MountMode = (typeof MountMode)[keyof typeof MountMode];
 
 export const MountTarget = {
-	modelFile: "/config/models.json",
 	directory: "/work",
 	session: "/session",
 } as const;
@@ -91,7 +90,6 @@ export const systemAgentTargetList = [
 	"/proc",
 	"/dev",
 	"/sys",
-	MountTarget.modelFile,
 	MountTarget.directory,
 	MountTarget.session,
 ] as const;
@@ -119,6 +117,9 @@ export const reservedVariablePrefixList = [
 ] as const;
 
 const mountSeparator = ":";
+const separator = "/";
+const mountOption = "mount";
+const variableOption = "env";
 const modelSeparator = "/";
 const alphanumeric = `${letter}${digit}`;
 
@@ -143,76 +144,238 @@ export const Name = z
 
 export type Name = z.infer<typeof Name>;
 
-export interface Mount {
+const mountModeList = [MountMode.readOnly, MountMode.readWrite] as const;
+
+const malformedMount = {
+	error: ErrorCode.mountMalformed,
+	params: { detail: { option: mountOption } },
+};
+
+const isText = (text: string): boolean => text !== "";
+
+const isMountMode = (value: unknown): value is MountMode =>
+	mountModeList.some((mode) => mode === value);
+
+export const Mount = z.strictObject({
+	source: z.string().trim().refine(isText, malformedMount),
+	target: z.string().trim().refine(posix.isAbsolute, malformedMount),
+	mode: z.custom<MountMode>(isMountMode, malformedMount),
+});
+
+export type Mount = z.infer<typeof Mount>;
+
+interface MountField {
 	source: string;
 	target: string;
-	mode: MountMode;
+	mode: string;
 }
 
-const modeOf = (text: string | undefined): MountMode | undefined => {
-	if (text === undefined) {
-		return MountMode.readOnly;
-	}
-	return Object.values(MountMode).find((mode) => mode === text);
-};
+const mountPartLimit = 3;
 
-const mountOf = (text: string): Mount | undefined => {
-	const [source = "", target = "", modeText, ...rest] =
+const isMountText = (text: string): boolean =>
+	text.split(mountSeparator).length <= mountPartLimit;
+
+const mountFieldOf = (text: string): MountField => {
+	const [source = "", target = "", mode = MountMode.readOnly] =
 		text.split(mountSeparator);
-	const mode = modeOf(modeText);
-	const isMount =
-		source !== "" &&
-		posix.isAbsolute(target) &&
-		mode !== undefined &&
-		rest.length === 0;
-	return isMount ? { source, target, mode } : undefined;
+	return { source, target, mode: mode.trim() };
 };
 
-export const Mount = z
+export const MountText = z
 	.string()
 	.trim()
-	.transform((text, context) => {
-		const mount = mountOf(text);
-		if (mount === undefined) {
-			context.addIssue({ code: "custom", message: ErrorCode.mountMalformed });
-			return z.NEVER;
+	.refine(isMountText, malformedMount)
+	.transform(mountFieldOf)
+	.pipe(Mount);
+
+const partListOf = (path: string): string[] =>
+	path.split(separator).filter((part) => part !== "");
+
+export const mountTargetOf = (text: string): string => {
+	const partList: string[] = [];
+	for (const part of partListOf(text)) {
+		if (part === "..") {
+			partList.pop();
 		}
-		return mount;
-	});
+		if (part !== "." && part !== "..") {
+			partList.push(part);
+		}
+		const link = imageLinkByPath.get(`${separator}${partList.join(separator)}`);
+		if (link !== undefined) {
+			partList.splice(0, partList.length, ...partListOf(link));
+		}
+	}
+	return `${separator}${partList.join(separator)}`;
+};
 
-const OptionText = z.string().trim().min(1);
+export const isWithin = (path: string, parent: string): boolean =>
+	path === parent ||
+	path.startsWith(parent === separator ? parent : `${parent}${separator}`);
 
-export interface ModelReference {
+const isOverlapping = (first: string, second: string): boolean =>
+	isWithin(first, second) || isWithin(second, first);
+
+const systemTargetList = systemAgentTargetList.map(mountTargetOf);
+
+const isStateTarget = (target: string): boolean =>
+	target === stateDirectoryParent ||
+	target.startsWith(posix.join(stateDirectoryParent, stateDirectoryPrefix));
+
+type TargetRule = (target: string, earlierList: string[]) => boolean;
+
+interface MountTargetRule {
+	code: ErrorCode;
+	isBroken: TargetRule;
+}
+
+const mountTargetRuleList: MountTargetRule[] = [
+	{
+		code: ErrorCode.mountRootTarget,
+		isBroken: (target) => target === separator,
+	},
+	{
+		code: ErrorCode.mountOverlappingTarget,
+		isBroken: (target: string, earlierList: string[]) =>
+			earlierList.some((earlier) => isOverlapping(earlier, target)),
+	},
+	{
+		code: ErrorCode.mountSystemAgentTarget,
+		isBroken: (target) =>
+			isStateTarget(target) ||
+			systemTargetList.some((system) => isOverlapping(system, target)),
+	},
+];
+
+export const MountList = z.array(Mount).check((context) => {
+	const targetList = context.value.map((mount) => mountTargetOf(mount.target));
+	for (const [position, mount] of context.value.entries()) {
+		const target = targetList[position] ?? "";
+		const rule = mountTargetRuleList.find((item) =>
+			item.isBroken(target, targetList.slice(0, position)),
+		);
+		if (rule !== undefined) {
+			context.issues.push({
+				code: "custom",
+				message: rule.code,
+				input: context.value,
+				path: [position],
+				params: { detail: { option: mountOption, target: mount.target } },
+			});
+			return;
+		}
+	}
+});
+
+export const OptionText = z.string().trim().min(1);
+
+export interface ModelPart {
 	provider: string;
 	id: string;
 }
 
-export const ModelReference = OptionText.transform((text, context) => {
-	const separator = text.indexOf(modelSeparator);
-	if (separator < 1 || separator === text.length - 1) {
-		context.addIssue({ code: "custom", message: "malformed_model" });
-		return z.NEVER;
-	}
-	return {
-		provider: text.slice(0, separator),
-		id: text.slice(separator + 1),
-	};
+const isModelReference = (text: string): boolean => {
+	const position = text.indexOf(modelSeparator);
+	return position >= 1 && position < text.length - 1;
+};
+
+export const ModelReference = OptionText.refine(isModelReference, {
+	error: "malformed_model",
 });
 
-export const RunInput = z.strictObject({
+export const modelPartOf = (text: string): ModelPart => {
+	const position = text.indexOf(modelSeparator);
+	return { provider: text.slice(0, position), id: text.slice(position + 1) };
+};
+
+const isReservedVariable = (name: string): boolean =>
+	reservedVariableNameList.some((reserved) => reserved === name) ||
+	reservedVariablePrefixList.some((prefix) => name.startsWith(prefix));
+
+type VariableRule = (name: string, earlierList: string[]) => boolean;
+
+type VariableDetailOf = (name: string, position: number) => ErrorDetail;
+
+interface VariableNameRule {
+	code: ErrorCode;
+	isBroken: VariableRule;
+	detailOf: VariableDetailOf;
+}
+
+export interface VariablePlace extends ErrorDetail {
+	option: string;
+	position: number;
+}
+
+export const variablePlaceOf = (position: number): VariablePlace => ({
+	option: variableOption,
+	position: position + 1,
+});
+
+const placeDetailOf: VariableDetailOf = (_, position) =>
+	variablePlaceOf(position);
+
+const nameDetailOf: VariableDetailOf = (name) => ({ name });
+
+const variableRuleList: VariableNameRule[] = [
+	{
+		code: ErrorCode.envMalformed,
+		isBroken: (name) => !isVariableName(name),
+		detailOf: placeDetailOf,
+	},
+	{
+		code: ErrorCode.envDuplicate,
+		isBroken: (name: string, earlierList: string[]) =>
+			earlierList.includes(name),
+		detailOf: nameDetailOf,
+	},
+	{
+		code: ErrorCode.envReserved,
+		isBroken: isReservedVariable,
+		detailOf: nameDetailOf,
+	},
+];
+
+export const VariableList = z.array(z.string().trim()).check((context) => {
+	for (const [position, name] of context.value.entries()) {
+		const rule = variableRuleList.find((item) =>
+			item.isBroken(name, context.value.slice(0, position)),
+		);
+		if (rule !== undefined) {
+			context.issues.push({
+				code: "custom",
+				message: rule.code,
+				input: context.value,
+				path: [position],
+				params: { detail: rule.detailOf(name, position) },
+			});
+			return;
+		}
+	}
+});
+
+const isNetworkName = (text: string): boolean =>
+	alphanumeric.includes(text.charAt(0)) && isEvery(text, `${alphanumeric}-_.`);
+
+export const NetworkName = OptionText.check((context) => {
+	if (!isNetworkName(context.value)) {
+		context.issues.push({
+			code: "custom",
+			message: ErrorCode.networkUnknown,
+			input: context.value,
+			params: { detail: { network: context.value } },
+		});
+	}
+});
+
+export const ContainerPlatformParams = z.strictObject({
 	name: Name.optional(),
-	mountList: z.array(Mount),
-	variableList: z.array(z.string().trim()),
-	network: OptionText.optional(),
-	model: ModelReference,
-	modelFile: OptionText,
 	directory: OptionText,
 	session: OptionText,
-	message: z.boolean().default(false),
-	prompt: OptionText,
+	mounts: MountList,
+	network: NetworkName.optional(),
 });
 
-export type RunInput = z.infer<typeof RunInput>;
+export type ContainerPlatformParams = z.infer<typeof ContainerPlatformParams>;
 
 export const StopInput = z.strictObject({
 	name: Name,

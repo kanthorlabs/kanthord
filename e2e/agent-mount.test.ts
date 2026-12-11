@@ -30,6 +30,7 @@ const agentRunLimit = 4;
 
 interface RunInParams {
 	env?: NodeJS.ProcessEnv;
+	variables?: string[];
 }
 
 interface RefusedCase {
@@ -96,9 +97,15 @@ const runIn = (
 	optionList: string[],
 	params: RunInParams = {},
 ): Promise<Run> =>
-	agent(runArgumentList(sandbox, { runOptionList: optionList }), {
-		env: { ...podmanEnv, HOME: homeOf(sandbox), ...params.env },
-	});
+	agent(
+		runArgumentList(sandbox, {
+			runOptionList: optionList,
+			variables: params.variables,
+		}),
+		{
+			env: { ...podmanEnv, HOME: homeOf(sandbox), ...params.env },
+		},
+	);
 
 const assertRefused = async (
 	sandbox: Sandbox,
@@ -142,25 +149,6 @@ const directoryOf = (path: string): string => {
 	return path;
 };
 
-const anthropicModelFileOf = (sandbox: Sandbox): string => {
-	const file = join(sandbox.config, "anthropic.json");
-	writeFileSync(
-		file,
-		JSON.stringify({
-			providers: {
-				anthropic: {
-					baseUrl: `http://${sandbox.fake}:8080`,
-					api: "anthropic-messages",
-					models: [
-						{ id: "fake-model", contextWindow: 100_000, maxTokens: 1000 },
-					],
-				},
-			},
-		}),
-	);
-	return file;
-};
-
 describe("agent mount", { concurrency: agentRunLimit }, () => {
 	before(buildImage);
 
@@ -201,7 +189,6 @@ describe("agent mount", { concurrency: agentRunLimit }, () => {
 			await assertRefused(sandbox, [
 				...caseList,
 				{ option: ["--directory", home], code: Code.homeSource },
-				{ option: ["--models", "/"], code: Code.rootSource },
 			]);
 		});
 	});
@@ -282,7 +269,7 @@ describe("agent mount", { concurrency: agentRunLimit }, () => {
 
 	test("edge case: a path near a refused one is accepted, also the exact file of a credential", async () => {
 		await withSandbox(
-			Array.from({ length: 6 }, () => doneStep),
+			Array.from({ length: 8 }, () => doneStep),
 			async (sandbox) => {
 				const home = homeOf(sandbox);
 				const note = join(home, "notes.txt");
@@ -297,6 +284,11 @@ describe("agent mount", { concurrency: agentRunLimit }, () => {
 					mount(auth, "/auth.json"),
 					mount(auth, "/auth.json:rw"),
 					mount(directoryOf(join(home, "pi-login")), "/login:rw"),
+					mount(directoryOf(join(sandbox.directory, "config2")), "/config"),
+					[
+						"--mount",
+						` ${directoryOf(join(sandbox.directory, "spaced"))} : /spaced : rw `,
+					],
 				]);
 			},
 		);
@@ -338,8 +330,6 @@ describe("agent mount", { concurrency: agentRunLimit }, () => {
 				"/var/run/x",
 				"/var/lock",
 				"/var/run/../kanthord",
-				"/config/models.json",
-				"/config",
 				"/work",
 				"/work/",
 				"/work/inner",
@@ -371,7 +361,7 @@ describe("agent mount", { concurrency: agentRunLimit }, () => {
 		await withSandbox([], async (sandbox) => {
 			const source = sandbox.config;
 			await assertRefused(sandbox, [
-				{ option: mount("/", "/"), code: Code.rootSource },
+				{ option: mount("/", "/"), code: Code.rootTarget },
 				{
 					option: [...mount(source, "/a"), ...mount("/", "/b")],
 					code: Code.rootSource,
@@ -398,23 +388,15 @@ describe("agent mount", { concurrency: agentRunLimit }, () => {
 
 	test("edge case: a credential from a variable reaches the model provider only when --env names it", async () => {
 		await withSandbox([doneStep], async (sandbox) => {
-			const modelFile = anthropicModelFileOf(sandbox);
-			const argumentList = [
-				"--models",
-				modelFile,
-				"--model",
-				"anthropic/fake-model",
-			];
 			const env = { ANTHROPIC_API_KEY: madeUpKey };
-			const unnamed = await runIn(sandbox, argumentList, { env });
+			const unnamed = await runIn(sandbox, [], { env, variables: [] });
 			assert.equal(unnamed.status, 1, unnamed.stderr);
 			assert.equal(codeOf(unnamed), Code.promptFailed);
 			assert.deepEqual(requestListOf(sandbox), []);
-			const named = await runIn(
-				sandbox,
-				[...argumentList, "--env", " ANTHROPIC_API_KEY "],
-				{ env },
-			);
+			const named = await runIn(sandbox, [], {
+				env,
+				variables: [" ANTHROPIC_API_KEY "],
+			});
 			assert.equal(named.status, 0, named.stderr);
 			assert.equal(lastTextOf(eventListOf(named.stdout)), "done");
 			assert.equal(requestListOf(sandbox).length, 1);
@@ -511,11 +493,6 @@ describe("agent mount", { concurrency: agentRunLimit }, () => {
 	test("edge case: a read-only source that a read-write mount reaches is refused, and a read-write source inside a read-only one is accepted", async () => {
 		await withSandbox([doneStep], async (sandbox) => {
 			const inside = directoryOf(join(sandbox.work, "data"));
-			const sessionModelFile = join(sandbox.session, "models.json");
-			writeFileSync(
-				sessionModelFile,
-				readFileSync(join(sandbox.config, "models.json")),
-			);
 			await assertRefused(sandbox, [
 				{ option: mount(inside, "/data"), code: Code.writableSource },
 				{ option: mount(inside, "/data:ro"), code: Code.writableSource },
@@ -524,10 +501,6 @@ describe("agent mount", { concurrency: agentRunLimit }, () => {
 						...mount(sandbox.config, "/a"),
 						...mount(sandbox.config, "/b:rw"),
 					],
-					code: Code.writableSource,
-				},
-				{
-					option: ["--models", sessionModelFile],
 					code: Code.writableSource,
 				},
 			]);

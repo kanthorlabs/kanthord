@@ -469,7 +469,11 @@ describe("singular name", { concurrency: true }, () => {
 					"export const Task = z.strictObject({",
 					"\tbindings: z.string(),",
 					"\texternals: z.string(),",
+					"\tmounts: z.string(),",
+					"\tvariables: z.string(),",
+					"\terrors: z.string(),",
 					"});",
+					"export const errorsOfMounts = 1;",
 				),
 				"src/library.ts": lineListOf(
 					'import { parseArgs } from "node:util";',

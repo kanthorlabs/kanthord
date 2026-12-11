@@ -56,6 +56,8 @@ Out of scope:
 agent run [--name <name>] [--mount <source>:<target>[:ro|:rw]]... [--env <name>]... [--network <name>] [--message] --model <provider>/<model> --models <file> --directory <directory> --session <directory> [--] <prompt>
 ```
 
+This is the form of 2f, before 3a replaced `--models` with `--base-url`. The form of today is in `2a-agent-in-container.md`. Since 3a, `--message` makes `ContainerAgent` start the session entry by `podman exec --interactive` and pass the standard input of `agent run` to it.
+
 - `--message` takes no value. With it, `agent run` creates the container with `--interactive` and passes its standard input to `podman start --attach`. The session entry gets the internal flag `--message` and reads its standard input.
 - Without it, the standard input of `agent run` is not read, the container has no input, and the agent run ends at the settle, as in 2a. No message can reach it. The DbC run of step 1 proved it on `main`: a line on an open standard input reached no request.
 - The name is singular (plan ruling 32), and it is the term of plan ruling 55.

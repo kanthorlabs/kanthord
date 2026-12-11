@@ -6,7 +6,14 @@ import {
 } from "@biomejs/runtime/plugin";
 import { isDigit, isLower, isUpper } from "./text.ts";
 
-const exceptionWordSet = new Set(["bindings", "externals", "params"]);
+const exceptionWordSet = new Set([
+	"bindings",
+	"errors",
+	"externals",
+	"mounts",
+	"params",
+	"variables",
+]);
 
 const singularWordSet = new Set([
 	"alias",
