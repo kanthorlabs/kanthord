@@ -1,6 +1,6 @@
 # Slice 3b: Mission and the first task
 
-Status: planned in issue #76, against `main` at `e7a8aee`, on 2026-12-11. Every decision is ruled: D30 as R70, with R71 to R73 that its discussion added, D31 as R74, D32 as R75, D33 as R76, D34 as R77, D35 as R78, D36 as R79, D37 as R80, D38 as R82, D39 as R83, D40 as R84, D41 as R85, D42 as R86, D43 as R87, D44 as R88 and D45 as R89, and R81 amends R73. The rulings are in `3-worker-and-client.md`. Not started. It needs 3a (R43 and "Layers" of `3-worker-and-client.md`). The plan of 3a, `3a-platform-and-agent.md`, merged in #78 while this plan was ruled; "After the plan of 3a" below says where the two meet. What needs the code of 3a is marked **after 3a**.
+Status: planned in issue #76, against `main` at `e7a8aee`, on 2026-12-11. Every decision is ruled: D30 as R70, with R71 to R73 that its discussion added, D31 as R74, D32 as R75, D33 as R76, D34 as R77, D35 as R78, D36 as R79, D37 as R80, D38 as R82, D39 as R83, D40 as R84, D41 as R85, D42 as R86, D43 as R87, D44 as R88, D45 as R89 and D46 as R90, and R81 amends R73. D46 came from the review of pull request #81, and was ruled in issue #82. The rulings are in `3-worker-and-client.md`. Not started. It needs 3a (R43 and "Layers" of `3-worker-and-client.md`). The plan of 3a, `3a-platform-and-agent.md`, merged in #78 while this plan was ruled; "After the plan of 3a" below says where the two meet. What needs the code of 3a is marked **after 3a**.
 
 `3-worker-and-client.md` holds the parts, the interfaces, R1 to R45 and the trials T32 to T38 of slice 3. The file-based contract is `1-file-based-contract.md`.
 
@@ -238,7 +238,7 @@ Proposed for `contracts/src/v1/client.ts`, as a strict zod schema with names in 
 | `directory` | Required. The directory of the client. A relative path is read from the directory of `client.json`, not from the working directory of the process, so one file gives one place wherever it runs. |
 | `mission` | Required. `kind` is `file`, the only kind, and `root` is a path, read as `directory` is. |
 | `llm` | Required. `model`, `variables` and the optional `base_url`, in the form of 3a (R30). `variables` is required and is a list, which can be empty: a writer always writes it, `[]` when no variable is needed, and a missing key or another type is refused (R77). **After 3a.** |
-| `platform` | Required. A map with one key for each kind, and at least one key. The schema knows each kind as an optional key, so a new kind adds a key and the rule stays. The client of 3b needs `container`, and refuses a file without it with `error.client.platform.missing` (R77). `container.network` is optional. |
+| `platform` | Required. A map with one key for each kind, and at least one key. The schema knows each kind as an optional key, so a new kind adds a key and the rule stays. The client of 3b needs `container`. An empty map is refused with `error.client.platform.missing`, not with `error.client.config.invalid` (R77, R90). `container.network` is optional. |
 | `worker` | Required, and can be empty: a person can set up a client with no worker. Each one is `{ "kind": "coder", "selector": <selector> }`. Only a command that needs a worker checks the list: `client run` refuses an empty list with `error.client.worker.missing` (R77). |
 
 - **`git` is not in 3b.** No program of 3b commits: the agent commits in 3c, where the state check needs it, and the worker pushes in 3e. A layer builds only what a program of that layer calls (R43). Layer 3c adds `git` with the commit, in its contract commit.
@@ -268,7 +268,7 @@ node --run client -- run --config <file>
 | `error.worker.execution.unexpected` | The worker met an error that is no `KanthordError`. Its stack goes into a file that an evidence links. | `{"name":<name of the error class>}` |
 | `error.client.config.missing` | `client.json` cannot be read. | `{"file":<path>,"reason":<system code>}` |
 | `error.client.config.invalid` | `client.json` is no JSON map, or breaks its schema. | `{"file":<path>,"path":[<keys>]}` |
-| `error.client.platform.missing` | `client.json` names no platform kind that the client knows how to run: in 3b, no `container`. | `{"file":<path>}` |
+| `error.client.platform.missing` | `client.json` names no platform kind that the client knows how to run: in 3b, an empty `platform` map (R90). | `{"file":<path>}` |
 | `error.client.worker.missing` | `client run` finds no worker in `client.json`. | `{"file":<path>}` |
 | `error.mission.input.invalid` | An input of `Mission` breaks its schema: a bug of the caller. | `{"path":[<keys>]}` |
 | `error.mission.execution.unknown` | `evidence.add` or `execution.close` names an execution that does not run. | `{"execution":<id>}` |
@@ -418,6 +418,7 @@ With an empty verification list, the section says: "The task has no command. The
 | D43 | A failed scan of a tool result (R79 of slice 2) | **Ruled as R87: no report in 3b.** The guard of 2d already scanned each tool result before `tool_execution_end`, the session file and the next request, and it leaves its mark in `details` (R79, R80 of slice 2). The worker would only have looked for that mark, and with R84 no reader of 3b needs it: the mark stays in `event.jsonl`, in the client directory. | two-way: a later layer adds a report with its reader |
 | D44 | F66: an empty directory under `file/` after the end | **Ruled as R88, as recommended.** Accept it, with no change. The worker names every path under `file/`, no agent writes there, and the name of an empty directory is no data that a person must review. | none when accepted; one-way to refuse |
 | D45 | The lint of R12 | **Ruled as R89, as recommended.** A Biome plugin, `checks/worker-boundary.ts`, refuses in `client/src/worker/` an import from `agent/` or from `@kanthord/agent`. The factory of `client/src/platform.ts` is the only place that imports `ContainerPlatform`. `e2e/gate.test.ts` gains a refused and an accepted case. | two-way: a check (level 2) |
+| D46 | The code of an empty `platform` map (the review of pull request #81) | **Ruled as R90, as recommended.** The schema knows only `container` and refuses an empty map, so `error.client.platform.missing` could never fire. The rule "at least one key" gives it now: `platform: {}` is `error.client.platform.missing`, and every other break of `platform` stays `error.client.config.invalid`. Refused: to drop the code, which leaves no code for a client with no platform. | one-way: an error code |
 
 ## Settled in this plan
 
@@ -445,7 +446,7 @@ These are level 3 or two-way, and the session settles them. They are listed for 
 | 6 | Edge case, a verdict other than `finished` ends the execution at once (D42). Three runs: the output holds a blocker, the output holds remaining work, the agent writes no output file. | Each: `"outcome":"blocked"`, `## Error` holds `error.output.verdict.blocker`, `.remaining` or `.incorrect`, and the root holds no verification evidence. |
 | 7 | Edge case, a secret in the output file never reaches the root (R26). The fake writes a finished `/output/output.md` whose summary holds `STRIPE_SECRET: <made-up value>`. | `output.md` in the root holds `redacted.secret.env_file_secret` and not the value, and no file of the root holds the value. |
 | 8 | Edge case, a worker that is not ready takes no task (R72). `platform.container.network` names a network that does not exist. | Exit 1, no line on the standard output, one error line with `error.container.network.unknown`, and the task stays `available` with no execution. |
-| 9 | Edge case, a client that cannot run. `client.json` missing; with an unknown key; with no `variables`; with `{"__proto__":"x"}` as a selector; with no worker; with `platform` empty; with a root that breaks the contract. | Exit 1, one error line each with `error.client.config.missing`, `error.client.config.invalid`, `error.client.worker.missing` or the code of `validate`, and the root is unchanged. |
+| 9 | Edge case, a client that cannot run. `client.json` missing; with an unknown key; with no `variables`; with `{"__proto__":"x"}` as a selector; with no worker; with `platform` empty; with a root that breaks the contract. | Exit 1, one error line each with `error.client.config.missing`, `error.client.config.invalid`, `error.client.worker.missing`, `error.client.platform.missing` for the empty `platform` (R90), or the code of `validate`, and the root is unchanged. |
 
 `e2e/contracts.test.ts` gains: an execution with no `worker_id`, or one of another form, refused; an execution with no `platform`, or another value, refused; a repository binding with `FILE://`, `SSH://` or `HTTPS://`, refused (F64). Case 1, each example root accepted, covers the examples of F65.
 
@@ -477,7 +478,7 @@ No unit test: every case above is reached by a program.
 
 1. Run the `dbc` skill on the contract of slice 1. → Done: F60 to F67.
 2. Run the trials. → Done: T60 to T65.
-3. The human rules D30 to D45. → Done: R70 to R89.
+3. The human rules D30 to D46. → Done: R70 to R90.
 4. Layer 3a is built and merged. Read its code, and change what this plan marks **after 3a**. Its plan is read already: "After the plan of 3a".
 5. Open the issue, and the branch `feat/#<issue>-mission-and-first-task` in a worktree under `.dev/`.
 6. Write `e2e/client.test.ts` and the new cases of `e2e/contracts.test.ts` and `e2e/gate.test.ts`. They fail. Commit nothing yet.
