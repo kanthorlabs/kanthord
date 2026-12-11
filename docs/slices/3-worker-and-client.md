@@ -1,6 +1,6 @@
 # Slice 3: worker and client
 
-Status: planned. Ruled by the human on 2026-12-10, in the session of issue #66, as R1 to R41, and on 2026-12-11, in issue #74, as R42 to R45. No decision of this file is open. Not started. Layer 2g of slice 2 is built (#73), so layer 3a can start (R88 of slice 2). The plan of layer 3a is `3a-platform-and-agent.md`, in issue #77. D5 to D7 and D9 to D14 are ruled as R46 to R54, and D8 is open. The walk started against `main` at `fbee31a`. This plan is read against `main` at `bb29bbb`, on 2026-12-10.
+Status: planned. Ruled by the human on 2026-12-10, in the session of issue #66, as R1 to R41, and on 2026-12-11, in issue #74, as R42 to R45. No decision of this file is open. Not started. Layer 2g of slice 2 is built (#73), so layer 3a can start (R88 of slice 2). The plan of layer 3a is `3a-platform-and-agent.md`, in issue #77. D5 to D14 are ruled as R46 to R55. The walk started against `main` at `fbee31a`. This plan is read against `main` at `bb29bbb`, on 2026-12-10.
 
 ## Result
 
@@ -312,9 +312,10 @@ Ruled by the human on 2026-12-10, in the session of issue #66. A ruling of any l
 | R52 | 3a, 3b | Ruled on D12, as recommended. One schema `Llm` serves `client.json` and `run`, with the names of the file: `model`, `variables` and `base_url`. Level 2: a contract. |
 | R53 | 3a | Ruled on D13, as recommended. The interfaces of R3 and R12, `Llm` and `RunInput` live in a new file `contracts/src/v1/platform.ts`. `contracts/src/v1/agent.ts` keeps what belongs to a container and to the commands, `ContainerPlatformParams` included. Level 2: a contract. |
 | R54 | 3a, 3b | Ruled on D14, as recommended. `CommandOutput` is `{ status, stdout, stderr }`. The plan of 3b adds its rules, and a shape that it rules first wins. Level 2: a contract. |
+| R55 | 3a, 3b | Ruled on D8 of `3a-platform-and-agent.md`, in the form that the human asked for. `Output` is the base of every kind of output, with `verdict`, which excludes `incorrect`: the schema of a kind computes it once, when it parses the source, so `output.verdict` gives it. `OutputSource<T extends Output>` has `read(location)`, which throws the error codes of a source that is missing or breaks its form, and `check(location)`, which gives the verdict, the errors and the output. The platform binds the form of the worker to its kind of place: `FileOutputSource<T>`, which holds the open of 2g, and later `LinkOutputSource<T>`. `checkOutputFile` becomes `FileOutputSource.check`. The form of 2e is renamed `CoderOutput`, and `outputDefinition` `coderOutputDefinition`. `Agent<T>` gains no property. 3a writes the types, and 3b builds the file source (R43). Refused: `verdictOf(output)` on the source, and a function `readRecordFile<T>` with an exported `verdictOfOutput`. Level 2: a contract, and a rename of a contract type. |
 ## Decisions to rule
 
-None of this file is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R39. R40 changes R39. The plan of each layer holds its own open decisions: D8 is open in `3a-platform-and-agent.md`.
+None of this file is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R39. R40 changes R39. The plan of each layer holds its own open decisions: The plan of 3a has none open: D5 to D14 are ruled as R46 to R55.
 
 ## What this plan changes in earlier plans
 
