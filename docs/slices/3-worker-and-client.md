@@ -1,6 +1,6 @@
 # Slice 3: worker and client
 
-Status: planned. Ruled by the human on 2026-12-10, in the session of issue #66, as R1 to R41, and on 2026-12-11, in issue #74, as R42 to R45. No decision is open. Not started. Layer 2g of slice 2 is built (#73), so layer 3a can start (R88 of slice 2). The walk started against `main` at `fbee31a`. This plan is read against `main` at `bb29bbb`, on 2026-12-10.
+Status: planned. Ruled by the human on 2026-12-10, in the session of issue #66, as R1 to R41, and on 2026-12-11, in issue #74, as R42 to R45. No decision of this file is open. Not started. Layer 2g of slice 2 is built (#73), so layer 3a can start (R88 of slice 2). The plan of layer 3a is `3a-platform-and-agent.md`, in issue #77. D5 to D14 are ruled as R46 to R55, and the review of pull request #78 added R56. The walk started against `main` at `fbee31a`. This plan is read against `main` at `bb29bbb`, on 2026-12-10.
 
 ## Result
 
@@ -244,9 +244,9 @@ They ran on 2026-12-10, on macOS with Podman 5.5.1, Git 2.50.1, Node 24, pi 1.8.
 
 The plan of the layer that depends on a point tries it first.
 
-- **Linux.** Every trial ran on macOS, where `podman` is a remote client. Layer 3a tries T32 and T36 on `homelab` (R45), and GitHub Actions runs them in the gate.
-- **The real session entry:** a start by `podman exec`, `SessionManager.open` on its own session file, and `registerProvider` inside the container. Layer 3a.
-- **A stream through `podman exec --interactive`.** T31 of slice 2 tried `podman start --attach` on a container created with `--interactive`. Layer 3a.
+- **Linux.** Every trial above ran on macOS, where `podman` is a remote client. → Done for T32 and T36 by T39 and T40 of `3a-platform-and-agent.md`, on `homelab` (R45): the same results. GitHub Actions runs them in the gate.
+- **The real session entry:** a start by `podman exec`, `SessionManager.open` on its own session file, and `registerProvider` inside the container. → Done by T41 and T45 of `3a-platform-and-agent.md`, on both machines.
+- **A stream through `podman exec --interactive`.** T31 of slice 2 tried `podman start --attach` on a container created with `--interactive`. → Done by T43 of `3a-platform-and-agent.md`.
 - **The repository copy:** the guard against a deleted object, two fetches into one copy at the same time, and a remote over a network. Layers 3b and 3f.
 - **A lock whose holder died,** and a network file system. Layer 3b.
 - **A real request with a model that pi knows by itself.** Layer 4a.
@@ -303,20 +303,32 @@ Ruled by the human on 2026-12-10, in the session of issue #66. A ruling of any l
 | R43 | 3a, 3b, 3e | Ruled on P2, as recommended. A layer builds only what a program of that layer calls (`AGENTS.md` rule 10). Layer 3a writes the interfaces `Runnable<I, O>`, `Agent<T>` and `Platform` whole into the contract, and builds of `ContainerPlatform` only what `agent run` calls: `start`, `stop` and `agent()`. `Platform.run` is built with the verification of layer 3b, the mount of the repository copy with layer 3b, and `Platform.read` with the bundle of layer 3e. The plan of 3a settles what a method that is not built yet does when it is called. Two-way: the order of the layers. |
 | R44 | 3b | The human asked for the form `mission.evidence.add(input)` in the place of `mission.addEvidence(input)`. `Mission` gains the read-only property `evidence`, of an interface with the one method `add`, and loses `addEvidence`. Every rule of `addEvidence` holds for `evidence.add`: R23, R26 and R38. The other operations keep their form: `acquire`, `heartbeat` and `release`. The plan of 3b settles the name of the interface, proposed as `MissionEvidence`. Whether the operations of a giver in 3d and 3g take the same form, for example `mission.message.add`, is brought to the human by those plans. Level 2: a contract. |
 | R45 | all | A trial or a test on Linux runs on `homelab`, the machine of a teammate, reached by `ssh homelab`: Debian 13, Linux 6.12, rootless Podman 6.1.3 with netavark, Git 2.47.2 and Node 24.17. GitHub Actions stays the gate on Linux. Each point of "Not tried" that names Linux runs on `homelab` first. Two-way: a place for trials. |
+| R46 | 3a | Ruled on D5 of `3a-platform-and-agent.md`, as recommended. `RunInput.event` is an optional `Writable`: `run` writes each event line to it, as the session entry printed it. `agent run` passes its standard output, and the worker a file of its execution. Refused: a callback in `AgentParams<T>`, and a list of events in the result. Level 2: a contract. |
+| R47 | 3a | Ruled on D6, as recommended. `RunInput.message` is a `Readable` of bytes, passed to the session entry as it is, so the reader of 2f and its error codes stay and a test can still send a broken line (R41). Refused: an `AsyncIterable<string>` of texts. Level 2: a contract. |
+| R48 | 3a, 3c | Ruled on D7, as recommended. A `run` while a `run` of the same instance is in flight is `error.agent.run.busy`, and a `run` before `start()` or after `stop()` is `error.agent.run.not_started`, each with no detail. Layer 3c builds both, with the second `run` (R42). Level 2: two error codes. |
+| R49 | 3a, 3b, 3e | Ruled on D9, as recommended. A method that is not built yet cannot be called: in 3a `ContainerPlatform` implements `Omit<Platform, "run" \| "read">` and its `agent()` takes no `output`. Layers 3b and 3e widen it. No error code and no stub. Two-way: an internal of `agent/`. |
+| R50 | 3a | Ruled on D10, as recommended. Exit status 137 of the session entry is `error.container.command.killed`, whose meaning widens: the session entry was killed by the stop after the limit, by the memory limit of its container, or by a process of its container (T44). Level 2: the meaning of an error code. |
+| R51 | 3a | Ruled on D11, as recommended. `--base-url` and `llm.base_url` take the form of `WebUrl` of `contracts/src/v1/url.ts`: `http://` or `https://`, a host, and no credential. A value that breaks it is the usage text, exit 2. The session entry applies it to the provider of the model. Level 2: the input of a command. |
+| R52 | 3a, 3b | Ruled on D12, as recommended. One schema `Llm` serves `client.json` and `run`, with the names of the file: `model`, `variables` and `base_url`. Level 2: a contract. |
+| R53 | 3a | Ruled on D13, as recommended. The interfaces of R3 and R12, `Llm` and `RunInput` live in a new file `contracts/src/v1/platform.ts`. `contracts/src/v1/agent.ts` keeps what belongs to a container and to the commands, `ContainerPlatformParams` included. Level 2: a contract. |
+| R54 | 3a, 3b | Ruled on D14, as recommended. `CommandOutput` is `{ status, stdout, stderr }`. The plan of 3b adds its rules, and a shape that it rules first wins. Level 2: a contract. |
+| R55 | 3a, 3b | Ruled on D8 of `3a-platform-and-agent.md`, in the form that the human asked for. `Output` is the base of every kind of output, with `verdict`, which excludes `incorrect`: the schema of a kind computes it once, when it parses the source, so `output.verdict` gives it. `OutputSource<T extends Output>` has `read(location)`, which throws the error codes of a source that is missing or breaks its form, and `check(location)`, which gives the verdict, the errors and the output. The platform binds the form of the worker to its kind of place: `FileOutputSource<T>`, which holds the open of 2g, and later `LinkOutputSource<T>`. `checkOutputFile` becomes `FileOutputSource.check`. The form of 2e is renamed `CoderOutput`, and `outputDefinition` `coderOutputDefinition`. `Agent<T>` gains no property. 3a writes the types, and 3b builds the file source (R43). Refused: `verdictOf(output)` on the source, and a function `readRecordFile<T>` with an exported `verdictOfOutput`. Level 2: a contract, and a rename of a contract type. |
+| R56 | 3a | Ruled by the human on 2026-12-11, in the review of pull request #78. `OutputCheck<T>.errorList` is renamed `errors`. The human names `errors` as an exception of plan ruling 32: it joins `exceptionWordSet` of `checks/singular-name.ts`, with a case of `e2e/gate.test.ts`. `checkOutputFile`, `validate-output` and the unit test of `output.ts` follow. Level 2: a contract, and a check. Two-way: no caller outside the contract and its command. |
 
 ## Decisions to rule
 
-None is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R39. R40 changes R39.
+None of this file is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R39. R40 changes R39. The plan of each layer holds its own open decisions. The plan of 3a has none open: D5 to D14 are ruled as R46 to R55.
 
 ## What this plan changes in earlier plans
 
 | Where | Change |
 | ----- | ------ |
 | Plan ruling 16 | The new text of R9. |
-| Plan ruling 32 | `mounts` and `variables` are exceptions (R6). `--models` is an exception only until layer 3a removes the option (R30). |
+| Plan ruling 32 | `mounts`, `variables` and `errors` are exceptions (R6, R56). `--models` is an exception only until layer 3a removes the option (R30). |
 | R24 of slice 2 | The errors of an output file go back by one more `run` (R19, R33). |
 | Plan ruling 55, R29 of slice 2, R4 of slice 5 | The hold time is removed (R34). In the table of verdicts of `2e-agent-output.md`, "It waits for the hold time, and then" falls away for `blocker` and `remaining`. The sentences of `2f-message.md` that name the hold time read "at the settle". |
 | R60 of slice 1, and "The root" of slice 1 | `runtime.json` gains the required key `message`, an empty list when no message waits, and `new task` writes it (R37, R39, R40). A heartbeat writes the file when it takes a message, and only then (R38). Layer 3g changes the contract, in its own commit. |
+| R89 and R93 of slice 2 | `checkOutputFile` becomes `FileOutputSource.check` in 3b, and is no longer the only door to a verdict: `read` and `check` of one source share one open, one limit and the one verdict that the schema of a kind computes (R55). `OutputCheck` becomes `OutputCheck<T>`, and its field `errorList` becomes `errors` (R56). |
 | The contract of 2f | `RunInput.message` changes from a flag to the stream of the messages (R33). The option `--message`, the form of a line and the error codes stay. |
 | The contract of 2a | Layer 3a changes it: the session entry is no longer the main process of its container, `--models` goes and `--base-url` comes, and `RunInput` splits into the parameters of a platform, `AgentParams<T>` and a smaller `RunInput`. Layer 3c changes it once more: the session entry continues a session file (R42). |
 | Slice 4, "Needs from earlier slices" | Layer 4a adds the variant itself (R25). The price of a model comes from the list of pi (T37), so R4 of slice 4 reads "a model with no price", with no models file. |
@@ -328,7 +340,7 @@ Each one is two-way, and the session of its layer settles it.
 
 - **Who writes for the giver.** `client pause` and `client message` write to a root, and `FileMission` is the only code of the client that does (R23). So the two go through it. Whether the interface `Mission` gains the two operations of a giver, or a second interface holds them, is part of the contract: the plans of the layers 3d and 3g bring it to the human.
 - **A command that gives a paused task back,** from `paused` to `available`. It is a hand edit of `runtime.json` until layer 5c, or until the human asks for it.
-- **How `run` gives the events of its agent to its caller.** The command prints each one, and the worker keeps them in a file. It is part of the contract of `Agent<T>`, so the plan of layer 3a brings it to the human.
+- **How `run` gives the events of its agent to its caller.** The command prints each one, and the worker keeps them in a file. It is part of the contract of `Agent<T>`, so the plan of layer 3a brings it to the human. → D5 of `3a-platform-and-agent.md`.
 - **The list of constants** (R17), with `STATE_CHECK_LIMIT_GIT` and the age of a stale lock.
 - **Names:** the agent run, made from the execution id with `-` in the place of `_`, the pushed branch, the ref of a task in the repository copy, and the targets of the mounts.
 - **The limit of time,** its number and its error code, proposed as `error.execution.limit.time`. Layer 3d.
