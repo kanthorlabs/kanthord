@@ -1,6 +1,6 @@
 # Slice 3e: branch and pull request
 
-Status: planned in issue #97, against `main` at `39ab6fd`, on 2026-12-11, after layer 3c merged (#96). Ruled: D70 as R117, D71 as R118, D74 as R119 in the form of the human, D75 as R120, D76 as R121, D80 as R122, D81 as R123 and D82 as R124. D72 as R125, D73 as R126 and D79 as R127, each in the form of the human. D77 as R128. D78 as R129. Every decision is ruled. Not started. It needs 3b ("Layers" of `3-worker-and-client.md`), and it is built after 3c in stream 1. 3d is planned and not built: 3d and 3e both change the worker, so the second of the two builds rebases on the first. The trials ran on macOS only: `homelab` did not answer (R45), and "Not tried" names what waits for it.
+Status: planned in issue #97, against `main` at `39ab6fd`, on 2026-12-11, after layer 3c merged (#96). Ruled as recommended: D70 as R117, D71 as R118, D73 as R126, D75 as R120, D76 as R121, D80 as R122, D81 as R123 and D82 as R124. Ruled in the form of the human: D72 as R125, D74 as R119, D77 as R128, D78 as R129 and D79 as R127. Every decision is ruled. Not started. It needs 3b ("Layers" of `3-worker-and-client.md`), and it is built after 3c in stream 1. 3d is planned and not built: 3d and 3e both change the worker, so the second of the two builds rebases on the first. The trials ran on macOS only: `homelab` did not answer (R45), and "Not tried" names what waits for it.
 
 `3-worker-and-client.md` holds the rulings of slice 3 that this plan builds on: R15, R16, R31, R43, R49, R71, R78, R80, R84 and R107 first, and its "Left to the layer plans". The repository copy, `Mission` and `client run` are in `3b-mission-and-first-task.md`, the state check in `3c-the-guardrails.md` with its "Notes for layer 3e", and `ContainerPlatform` in `3a-platform-and-agent.md`.
 
@@ -11,7 +11,7 @@ When the verification of a task passes, the worker publishes the commits of the 
 1. The state check of 3c gives the commit that it found clean (F90).
 2. After the verification, the worker makes a bundle of that commit, from the commit of the position, in the check repository of the state check, which reads no setting of the agent (T90).
 3. It takes the bundle out of the platform with `Platform.read` (R43, R49), and fetches it into the repository copy under `refs/kanthord/<execution id>`, with `fetch.fsckObjects` (T92).
-4. It checks each new object in the copy: no secret (D74), and the identity of `client.json` as the author and the committer of each new commit (D80).
+4. It checks in the copy each path and each blob that the clean commit adds or changes against the position: no secret (D74); and each new commit: the identity of `client.json` as its author and its committer (D80).
 5. It pushes the branch whose name the pattern of the repository gives, filled from the annotations of the task before the agent started, from the copy to the bound `file://` remote, with a lease (R15, R31, R125, T93).
 6. It makes the pr through `GitHost`, whose first implementation runs `gh`, on the repository that the task names, with a body from a short template, filled from the output file (R121, R128, R129).
 7. It adds the evidence "Pull request", whose link is the pr, and `client run` prints the link in its line (R127).
@@ -55,7 +55,7 @@ They ran on 2026-12-11 on macOS: Podman 5.5.1, Git 2.50.1 on the host, Git 2.39.
 
 ### Not tried
 
-- **Linux.** `homelab` did not answer on 2026-12-11. T90 to T95 run there before step 6 (R45).
+- **Linux.** `homelab` did not answer on 2026-12-11. T90 to T95 run there at step 6, before the build changes code (R45).
 - **Real GitHub:** `gh pr list`, `gh pr edit`, a body of more than 65536 characters, and the rendering of an unclosed HTML block. Layer 4a.
 - **A remote over a network,** and a push that a network ends. Layer 4a.
 - **A bundle that the agent changes between its creation and the read.** The check by the commit id (D70) and `fetch.fsckObjects` cover it in the design.
@@ -69,7 +69,7 @@ In scope:
 - `annotation` of a task, `repository` of `client.json` with the pattern of a branch, and the lease of the push (R125).
 - `GitHost`, `GhGitHost` and `git.host` of `client.json` (R128); the body (R129); the evidence "Pull request" with its link, `EvidenceInput.link`, and the key `pr` of the line of `client run` (R127).
 - `e2e/fake/gh.ts` gains `pr create`, `pr list` and `pr edit`.
-- `e2e/client-pull-request.test.ts`.
+- `e2e/client-pr.test.ts`.
 
 Out of scope:
 
@@ -107,7 +107,7 @@ Each step runs every child process in a process group of its own (R106 of 3d), a
 | D73 | **The base of the pull request.** A position is a branch, a tag or a commit (R15 of slice 1), and slice 4 replays a pull request from a commit. | **Ruled as R126, as recommended.** **The position when the copy holds `refs/heads/<position>`; else the branch that `HEAD` of the copy names, the default branch of the remote.** The copy holds every branch of the remote (`+refs/heads/*:refs/heads/*`), so the check reads no network. Refused: a refusal before the agent starts for a position that is no branch, which refuses every scenario of slice 4 that replays a commit. | two-way: an internal of the worker |
 | D74 | **The check before a push** ("Left to the layer plans", F91). | **Ruled as R119, in the form that the human asked for: the final outcome only.** The scanner runs on what the commit that is pushed changes against the position: each path and each blob of `git diff-tree -r --no-renames <position> <commit>` that is added or modified, read by `git cat-file --batch` in the copy, with no filter and no textconv. A blob that starts with a UTF-16 byte order mark is decoded as UTF-16, and a blob with a NUL byte is scanned with its NUL bytes removed (T94). One match refuses the push with `error.repository.secret.found` and `{"object":<id>,"path":<path>,"kind":<secret kind>}`, never the value. Accepted by the human: a secret in a commit between the position and the pushed commit, which a later commit removed, is not found and is published with the history of the branch (T94); so is a secret in a commit message. The first recommendation scanned every new object of every new commit. | one-way: a security boundary, and an error code |
 | D75 | **`Platform.read(path)`** (R43, R49). | **Ruled as R120, as recommended.** **It gives the bytes of a regular file in the platform. `ContainerPlatform` runs `podman exec <name> sh -c 'test -f "$1" && test ! -L "$1" && head -c <limit + 1> "$1"'` in a process group of its own, and refuses: a path that is missing, a link or not a regular file, `error.container.read.not_a_file` with `{"path":…}`; more than `READ_LIMIT_BYTE`, 100 MiB, `error.container.read.too_large`; a container that is gone, `error.container.engine.unavailable` as `run` does (R85).** `cat` follows a link and waits for ever on a FIFO (T91). The path is one that the worker made with `mktemp -d` in the same script, so the agent cannot name it first. 100 MiB is the limit of one file of GitHub, and a blob of 100 MiB scans in 1.5 seconds (T94). Refused: `podman cp`, which gives a tar stream to unpack; no limit, which lets one bundle fill the memory of the client. | one-way: a contract (level 2) and two error codes |
-| D76 | **On which repository the pull request is made.** `gh` takes `[HOST/]OWNER/REPO` only, and refuses a `file://` address (T96), and slice 3 pushes to `file://` only (R31). | **Ruled as R121, as recommended.** **The task names it, as the external `github.repository`, an `https://github.com/<owner>/<repo>` URL (R34 of slice 1: externals are "outside objects that are optional or used at run time"). The worker passes `--repo github.com/<owner>/<repo>`. A task with no such external is pushed, and gets no pull request.** So the fake `gh` refuses what the real one refuses, and the E2E test names a made-up repository. Layer 4a decides whether the worker derives it from a binding of GitHub. Refused: `--repo` with the `file://` address, which only the fake accepts; a map in `client.json` from an address to a repository, which a client must keep for each task. | one-way: the meaning of a key of a task (a contract) |
+| D76 | **On which repository the pull request is made.** `gh` takes `[HOST/]OWNER/REPO` only, and refuses a `file://` address (T96), and slice 3 pushes to `file://` only (R31). | **Ruled as R121, as recommended.** **The task names it, as the external `github.repository`, an `https://github.com/<owner>/<repo>` URL (R3 of slice 1: externals are "outside objects that are optional or used at run time"). The worker passes `--repo github.com/<owner>/<repo>`. A task with no such external is pushed, and gets no pull request.** So the fake `gh` refuses what the real one refuses, and the E2E test names a made-up repository. Layer 4a decides whether the worker derives it from a binding of GitHub. Refused: `--repo` with the `file://` address, which only the fake accepts; a map in `client.json` from an address to a repository, which a client must keep for each task. | one-way: the meaning of a key of a task (a contract) |
 | D77 | **How the pull request is made.** The human asked for an abstraction of the service that hosts the repository, so that GitLab, Bitbucket or AWS CodeCommit can follow, and for an implementation that runs `gh` with its own login and no token. Then the human asked for the short name `pr` in every name, and for the name `Git` and the key `git`. | **Ruled as R128, the third proposal, with the name `GitHost`.** An interface in `contracts/src/v1/git-host.ts` with one operation, `pr(input)`: it makes the pr of the head branch, or updates the open one, and gives `{ link }`. Its input is `{ repository, base, head, title, body }`. `GhGitHost` in `client/` implements it with the command `gh`: `gh pr list`, then `gh pr edit` or `gh pr create`, no shell, and the login that `gh` keeps on the machine. The kind of the host comes from the key of the external of R121: `github.repository` gives `github`. The key `git` of `client.json` exists since R96 and holds `name` and `email`, so the host joins it: `"git": { "name": …, "email": …, "host": { "github": { "kind": "gh" } } }`. A failure is `error.git_host.pr.failed` with the last line as `reason`, redacted; the branch stays pushed. The push stays Git in the copy, and is no part of the interface. The name of the interface: `GitHost`, because `Git` names the program that R15, R80 and R93 run in the copy and in the container, and this interface runs no Git. In slice 3 the fake `gh` needs no login (R31). Using the login of `gh` on the machine is the credential of layer 4a, which the human rules (E8 of slice 4, level 1). Alternative: the name `Git`, as the human asked; it reads well as `git.pr(…)`, and costs a second meaning of the word Git. | one-way: a contract, an error code, and `client.json` |
 | D78 | **The body** (F92 to F94, plan ruling 47). The human asked for a common template of a pr body, short and concise, that the worker fills. | **Ruled as R129, the second proposal.** One template, fixed in the code: `## Summary` with the summary; `## Decisions` with each one-way decision, then each two-way decision, one bullet each with its door, or `None`; `## Testing` with each command of the verification and `passed`; and one last line, `KanthorD task <task id>, execution <execution id>.` Every text from the output is escaped (`&`, `<`, `>` as entities), each decision is made one line by `toLine`, and the whole body passes `redactSecret` (R26). The suggestion stays in the evidence "Agent output". A summary longer than `PR_BODY_LIMIT`, 60,000 characters with the rest, is cut with a line that names the evidence "Agent output"; the decisions are never cut. Rule 8 of `AGENTS.md` governs a pr of this repository: slice 5, which dogfoods this repository, adds a template of each repository to its settings of R125, with the same placeholders. Refused, the first proposal: the three headings of rule 8 for every repository. Alternative: a template of each repository in 3e, which no test of 3e needs (`AGENTS.md` rule 10). | one-way: a text that people and slice 5 read |
 | D79 | **Where the link goes.** R78 lets the line gain a key, and R71 forbade a link that the worker chooses. | **Ruled as R127, in the form that the human asked for: a pr is one kind of link of an evidence.** The evidence "Pull request" has the link of the pr as its `link`, an `https` URL in the form of R26 of slice 1. `EvidenceInput` gains an optional `link`, a `WebUrl`, which excludes `file`. This changes R71 at one point: the worker gives a link that is no file of the store, the link of an object of an external platform. The line of `client run` gains `"pr":"<link>"`. | one-way: a contract of `Mission`, and the output of a command |
@@ -120,13 +120,13 @@ Each step runs every child process in a process group of its own (R106 of 3d), a
 Level 3 or two-way, listed for the report.
 
 - **`RepositoryStore` gains `publish`,** which takes the bundle and runs steps 3 to 5 under the lock of the copy that `prepare` holds. Git on the host runs in the copy only (R15).
-- **The constants** `READ_LIMIT_BYTE` (100 MiB), a part of the contract of `read` (R120), lives in `contracts/src/v1/platform.ts`; `PR_BODY_LIMIT` (60,000) joins `client/src/constant.ts` (R82).
+- **The constants.** `READ_LIMIT_BYTE` (100 MiB), a part of the contract of `read` (R120), lives in `contracts/src/v1/platform.ts`; `PR_BODY_LIMIT` (60,000) joins `client/src/constant.ts` (R82).
 - **The fake of GitHub,** `e2e/fake/gh.ts`, gains `pr create`, `pr list` and `pr edit`: it refuses a `--repo` that is not `[HOST/]OWNER/REPO`, as `gh` does (T96), writes each body to a file that the test names, and prints a made-up link.
 - **The vocabulary** gains `bundle` ("The file in which the commits of an agent leave its platform."), `annotation` ("Metadata of a task that no selector matches, for example the number of an issue. It is not a label."), `git host` ("The external platform that hosts a repository and its prs, for example GitHub. It is not Git, the program.") and `pr` ("A pull request. The short name is the name in code and in data.").
 
 ## Tests, written first
 
-`e2e/client-pull-request.test.ts`, a new suite in the setup of `e2e/client.test.ts`, with the fake model provider, real Git, Podman and the fake `gh` first in `PATH`. The happy case comes first (`checks/happy-case-first.ts`).
+`e2e/client-pr.test.ts`, a new suite in the setup of `e2e/client.test.ts`, with the fake model provider, real Git, Podman and the fake `gh` first in `PATH`. The happy case comes first (`checks/happy-case-first.ts`).
 
 | # | Case | Expected |
 | - | ---- | -------- |
@@ -137,9 +137,9 @@ Level 3 or two-way, listed for the report.
 | 5 | Edge case, a commit in another identity, and a tree with an entry `.git`. | `error.repository.author.unexpected` and `error.repository.bundle.invalid`; the remote unchanged. |
 | 6 | Edge case, a second execution of the same task, and a second task whose annotations give the same branch. | The second execution replaces the branch; `gh` got `pr list`, which the fake answers with the first link, and `pr edit`, not `pr create`. The second task is refused with `error.repository.push.failed`, and the branch keeps the commit of the first task. |
 | 7 | Edge case, a push that the remote refuses, a branch that a person pushed to during the execution, and a `gh` that fails. | `error.repository.push.failed` twice, and `error.git_host.pr.failed`, each `blocked`. |
-| 10 | Edge case, a pattern that the task cannot fill: a missing annotation, and an annotation that makes a name that Git refuses. | `error.repository.branch.annotation_missing` and `error.repository.branch.malformed`, before the agent starts: the fake model provider got no request. |
-| 8 | Edge case, the body: an unclosed `<details>`, a summary of 70,000 characters, a decision over two lines (F92 to F94). | The body holds `&lt;details&gt;`, is at most 60,000 characters and holds the decisions whole, and each decision is one line. |
-| 9 | Edge case, a position that is a commit, and a tag. | `--base` is the default branch of the remote. |
+| 8 | Edge case, a pattern that the task cannot fill: a missing annotation, and an annotation that makes a name that Git refuses. | `error.repository.branch.annotation_missing` and `error.repository.branch.malformed`, before the agent starts: the fake model provider got no request. |
+| 9 | Edge case, the body: an unclosed `<details>`, a summary of 70,000 characters, a decision over two lines (F92 to F94). | The body holds `&lt;details&gt;`, is at most 60,000 characters and holds the decisions whole, and each decision is one line. |
+| 10 | Edge case, a position that is a commit, and a tag. | `--base` is the default branch of the remote. |
 
 No integration or unit test: every case is reached by `client run`. `read` of a FIFO, a link and a file over the limit is reached when the agent replaces the bundle in the container, case 5 if the human wants it.
 
@@ -147,13 +147,12 @@ No integration or unit test: every case is reached by `client run`. `read` of a 
 
 | File | Change |
 | ---- | ------ |
-| `contracts/src/v1/platform.ts` | `PlatformFactory.create` gives a `Platform`. |
+| `contracts/src/v1/platform.ts` | `PlatformFactory.create` gives a `Platform`, and `READ_LIMIT_BYTE` (R120). |
 | `contracts/src/v1/agent.ts` | `error.container.read.not_a_file` and `error.container.read.too_large` (D75). |
-| `contracts/src/v1/platform.ts` | `READ_LIMIT_BYTE` (R120). |
 | `contracts/src/v1/repository.ts` | The five codes of `error.repository.*` of R123 and the two of the branch (R125). |
 | `contracts/src/v1/git-host.ts` | New: `GitHost`, `PrInput`, `Pr`, `GitHostKind` and `error.git_host.pr.failed` (R128). |
 | `contracts/src/v1/task.ts` | `annotation` (R125). |
-| `contracts/src/v1/client.ts` | `repository` with `branch` (R125), and `host` of `git` (R128). |
+| `contracts/src/v1/client.ts` | `repository` with `branch` (R125), and `host` of `git` (R128): `git` of `client.json` becomes `GitIdentity` with `host`. `GitIdentity` of `agent.ts`, which `ContainerPlatformParams` takes, does not change, so the platform gets the name and the email only. |
 | `contracts/src/v1/mission.ts` | `EvidenceInput.link` (R127). |
 | `contracts/example/*` | `annotation` in one task. |
 | `docs/slices/1-file-based-contract.md` | `annotation` of a task; the key `github.repository` of `externals` (R121); an evidence link of an external platform (R127). |
@@ -168,7 +167,7 @@ No integration or unit test: every case is reached by `client run`. `read` of a 
 2. Run the trials. → Done on macOS: T90 to T96.
 3. The human rules D70 to D82. → Done: R117 to R129.
 4. Open the issue, and the branch `feat/#<issue>-branch-and-pull-request` in a worktree under `.dev/`, on `main` after 3d if 3d merged first.
-5. Write `e2e/client-pull-request.test.ts` and the commands of the fake `gh`. They fail. Commit nothing yet.
+5. Write `e2e/client-pr.test.ts` and the commands of the fake `gh`. They fail. Commit nothing yet.
 6. Run T90 to T95 on `homelab`. A result that differs from this plan goes to the human before step 7.
 7. Change the contract: `annotation`, `repository` and `git.host` of `client.json`, `GitHost`, `EvidenceInput.link`, `READ_LIMIT_BYTE`, `PlatformFactory`, the error codes, the examples and the docs of slice 1. Commit it on its own, so that it is green.
 8. Build `read`, the commit of the state check, the pattern of the branch, the bundle, `publish`, the check, the push, `GhGitHost` and the body, until every case passes. Commit the tests with the code that makes them pass.
@@ -178,7 +177,7 @@ No integration or unit test: every case is reached by `client run`. `read` of a 
 ## Done when
 
 - `node --run check` passes locally and in GitHub Actions.
-- The cases of `e2e/client-pull-request.test.ts` pass on macOS and on Linux.
+- The cases of `e2e/client-pr.test.ts` pass on macOS and on Linux.
 - The human approved the contract.
 - The pull request is merged.
 
