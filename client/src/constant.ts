@@ -2,3 +2,7 @@ export const LOCK_STALE_AGE_SECOND = 30;
 export const OUTPUT_CHECK_LIMIT = 2;
 export const STATE_CHECK_LIMIT_GIT = 2;
 export const STATE_CHECK_FILE_LIMIT = 100;
+export const LEASE_LIMIT_SECOND = 3600;
+export const HEARTBEAT_PERIOD_SECOND = 10;
+export const HEARTBEAT_GRACE_SECOND = 60;
+export const HEARTBEAT_RETRY_SECOND = 1;

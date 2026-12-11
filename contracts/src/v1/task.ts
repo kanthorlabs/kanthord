@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { digit, isEvery, lowerLetter } from "../text.ts";
+import { Epoch } from "./execution.ts";
 import { idOf } from "./id.ts";
 import { Label } from "./label.ts";
 import { asLine, trimmed } from "./reason.ts";
@@ -61,9 +62,40 @@ const readyColumnList = ["requirement", "criterion"] as const;
 export const emptyColumnListOf = (task: Task): string[] =>
 	readyColumnList.filter((column) => task[column] === null);
 
-export const TaskRuntime = z.strictObject({
-	status: z.literal(Object.values(TaskStatus)),
-});
+export const leaseStatusList: TaskStatus[] = [
+	TaskStatus.executing,
+	TaskStatus.paused,
+];
+
+export const TaskRuntime = z
+	.strictObject({
+		status: z.literal(Object.values(TaskStatus)),
+		worker_id: idOf("worker").optional(),
+		visible_at: Epoch.optional(),
+	})
+	.refine(
+		(runtime) =>
+			runtime.worker_id === undefined || runtime.visible_at !== undefined,
+		{ message: "without_visible_at", path: ["worker_id"] },
+	)
+	.refine(
+		(runtime) =>
+			runtime.visible_at === undefined || runtime.worker_id !== undefined,
+		{ message: "without_worker_id", path: ["visible_at"] },
+	)
+	.refine(
+		(runtime) =>
+			runtime.status !== TaskStatus.executing ||
+			runtime.worker_id !== undefined ||
+			runtime.visible_at !== undefined,
+		{ message: "missing", path: ["worker_id"] },
+	)
+	.refine(
+		(runtime) =>
+			leaseStatusList.includes(runtime.status) ||
+			(runtime.worker_id === undefined && runtime.visible_at === undefined),
+		{ message: "unexpected", path: ["worker_id"] },
+	);
 export type TaskRuntime = z.infer<typeof TaskRuntime>;
 
 export const taskDefinition: RecordDefinition<Task> = {

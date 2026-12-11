@@ -15,6 +15,8 @@ export const ClientErrorCode = {
 	executionUnexpected: "error.worker.execution.unexpected",
 	directoryUncommitted: "error.execution.directory.uncommitted",
 	directoryUnreadable: "error.execution.directory.unreadable",
+	clientStopped: "error.execution.client.stopped",
+	taskPaused: "error.execution.task.paused",
 } as const;
 export type ClientErrorCode =
 	(typeof ClientErrorCode)[keyof typeof ClientErrorCode];

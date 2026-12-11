@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import {
 	cpSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -42,9 +43,14 @@ interface RuntimeWrite {
 	runtime: string;
 }
 
+interface StatusWrite {
+	status: StatusName;
+}
+
 type Change =
 	| RecordEdit
 	| RuntimeWrite
+	| StatusWrite
 	| ((directory: string) => void)
 	| Change[];
 
@@ -214,6 +220,10 @@ const applyChange = (directory: string, change: Change): void => {
 		writeFileSync(join(directory, runtimePathOf(directory)), change.runtime);
 		return;
 	}
+	if ("status" in change) {
+		writeStatus(directory, change.status);
+		return;
+	}
 	editRecord(directory, change);
 };
 
@@ -221,8 +231,45 @@ const listOf = (...changeList: Change[]): Change => changeList;
 
 const writeRuntime = (runtime: string): RuntimeWrite => ({ runtime });
 
-const setStatus = (name: StatusName): RuntimeWrite =>
-	writeRuntime(JSON.stringify({ version: 1, status: statusByName[name] }));
+const leaseStatusNameList: StatusName[] = ["executing", "paused"];
+const visibleAt = 1765101600000;
+const workerIdPrefix = "worker_id: ";
+
+const lastWorkerIdOf = (directory: string): string => {
+	const taskId = idOf(pathOf(directory, "task"));
+	const executionPathList = existsSync(join(directory, "execution"))
+		? pathListOf(directory, "execution")
+		: [];
+	const line = executionPathList
+		.map((path) => readFileSync(join(directory, path), "utf8"))
+		.filter((record) => record.includes(`\ntask_id: ${taskId}\n`))
+		.flatMap((record) => record.split("\n"))
+		.filter((item) => item.startsWith(workerIdPrefix))
+		.at(-1);
+	return line?.slice(workerIdPrefix.length) ?? workerId;
+};
+
+const runtimeTextOf = (
+	name: StatusName,
+	lease: Record<string, unknown>,
+): string =>
+	JSON.stringify({
+		version: 1,
+		status: statusByName[name],
+		...(leaseStatusNameList.includes(name) ? lease : {}),
+	});
+
+const setStatus = (name: StatusName): StatusWrite => ({ status: name });
+
+const writeStatus = (directory: string, name: StatusName): void => {
+	writeFileSync(
+		join(directory, runtimePathOf(directory)),
+		runtimeTextOf(name, {
+			worker_id: lastWorkerIdOf(directory),
+			visible_at: visibleAt,
+		}),
+	);
+};
 
 const otherId = (id: string): string =>
 	`${id.slice(0, -1)}${id.endsWith("0") ? "1" : "0"}`;
@@ -2208,7 +2255,7 @@ describe("validate several tasks", { concurrency: true }, () => {
 						...editSeveral("task", 0),
 						file: runtimeFile,
 						from: '"status": 3',
-						to: '"status": 2',
+						to: `"status": 2, "worker_id": "${workerId}", "visible_at": ${visibleAt}`,
 					});
 				},
 				shown: /: executing\nexecution_\w+: running\ntask_\w+: executing\n/,
@@ -2235,7 +2282,7 @@ describe("validate several tasks", { concurrency: true }, () => {
 						...editSeveral("task", 2),
 						file: runtimeFile,
 						from: '"status": 0',
-						to: '"status": 2',
+						to: `"status": 2, "worker_id": "${workerId}", "visible_at": ${visibleAt}`,
 					});
 				},
 				shown: new RegExp(
@@ -2527,6 +2574,225 @@ describe("outcome", { concurrency: true }, () => {
 				},
 				shown: /task_\w+: completed\nexecution_\w+: completed\n$/,
 			},
+		]);
+	});
+});
+
+const heldExecutionPath = `execution/${severalExecutionIdList[1]}/${recordFile}`;
+const heldLease = `"worker_id": "${workerId}",\n\t"visible_at": 1765101599000`;
+const heartbeatLine = "heartbeat_at: 1765098010000";
+
+const editHeldRuntime = (from: string, to: string): RecordEdit => ({
+	...editSeveral("task", 1),
+	file: runtimeFile,
+	from,
+	to,
+});
+
+const editHeldExecution = (from: string, to: string): RecordEdit => ({
+	...editSeveral("execution", 1),
+	from,
+	to,
+});
+
+const runtimeOf = (status: number, column: string): RuntimeWrite =>
+	writeRuntime(`{"version": 1, "status": ${status}${column}}`);
+
+const heartbeatErrorOf = (code: string): RegExp =>
+	new RegExp(
+		`^execution/execution_\\w+/record\\.md: error\\.execution\\.heartbeat_at\\.${code} \\{"path":"heartbeat_at"\\}\n`,
+	);
+
+const runtimeErrorOf = (code: string, path: string): RegExp =>
+	new RegExp(
+		`^task/task_\\w+/runtime\\.json: error\\.task\\.${code} \\{"path":"${path}"\\}\n$`,
+	);
+
+describe("validate the lease of a task and the heartbeat of an execution", {
+	concurrency: true,
+}, () => {
+	test("happy case: accepts a task that a worker holds until its deadline, and an execution with its last heartbeat", async () => {
+		const result = await validateAfter("several", keep);
+		accept(result);
+		assert.match(
+			result.output,
+			new RegExp(
+				`${severalTaskIdList[1]}: executing\n${severalExecutionIdList[1]}: running\n`,
+			),
+		);
+	});
+
+	test("edge case: accepts a deadline that passed, a paused task that keeps its lease or has none, and a heartbeat at the start or at the end", async () => {
+		await acceptEach("several", [
+			{
+				name: "a deadline that passed long ago",
+				change: editHeldRuntime(
+					'"visible_at": 1765101599000',
+					'"visible_at": 0',
+				),
+				shown: /: executing\n/,
+			},
+			{
+				name: "a deadline at the last moment",
+				change: editHeldRuntime(
+					'"visible_at": 1765101599000',
+					'"visible_at": 8640000000000000',
+				),
+				shown: /: executing\n/,
+			},
+			{
+				name: "a paused task with a running execution keeps its lease",
+				change: editHeldRuntime('"status": 2', '"status": -2'),
+				shown: new RegExp(`${severalTaskIdList[1]}: paused\n`),
+			},
+			{
+				name: "a running execution with no heartbeat yet",
+				change: editHeldExecution(`${heartbeatLine}\n`, ""),
+				shown: /execution_\w+: running\n/,
+			},
+			{
+				name: "a heartbeat at the start of the execution",
+				change: editHeldExecution(heartbeatLine, "heartbeat_at: 1765098000000"),
+				shown: /execution_\w+: running\n/,
+			},
+			{
+				name: "a paused task whose execution ended and that holds no lease",
+				change: [
+					editHeldRuntime(`"status": 2,\n\t${heldLease}`, '"status": -2'),
+					editHeldExecution(
+						heartbeatLine,
+						`${heartbeatLine}\nended_at: 1765098020000`,
+					),
+				],
+				shown: new RegExp(`${severalTaskIdList[1]}: paused\n`),
+			},
+		]);
+		await acceptEach("completed", [
+			{
+				name: "a heartbeat at the end of the execution",
+				change: editExecution(
+					"heartbeat_at: 1765095230000",
+					"heartbeat_at: 1765095240000",
+				),
+				shown: /execution_\w+: completed\n/,
+			},
+			{
+				name: "an ended execution with no heartbeat",
+				change: editExecution("heartbeat_at: 1765095230000\n", ""),
+				shown: /execution_\w+: completed\n/,
+			},
+		]);
+	});
+
+	test("edge case: refuses a lease column that breaks its schema, comes alone, is missing while executing or is held in another status", async () => {
+		const lease = `"worker_id": "${workerId}", "visible_at": ${visibleAt}`;
+		await refuseEach("available", [
+			{
+				name: "a worker id with no deadline",
+				change: runtimeOf(2, `, "worker_id": "${workerId}"`),
+				reason: runtimeErrorOf("worker_id.without_visible_at", "worker_id"),
+			},
+			{
+				name: "a deadline with no worker id",
+				change: runtimeOf(-2, `, "visible_at": ${visibleAt}`),
+				reason: runtimeErrorOf("visible_at.without_worker_id", "visible_at"),
+			},
+			{
+				name: "an executing task with no lease",
+				change: runtimeOf(2, ""),
+				reason: runtimeErrorOf("worker_id.missing", "worker_id"),
+			},
+			...[
+				["pending", 0],
+				["available", 1],
+				["blocked", -1],
+				["completed", 3],
+				["discarded", -3],
+			].map(([name, status]) => ({
+				name: `a ${name} task with a lease`,
+				change: runtimeOf(Number(status), `, ${lease}`),
+				reason: runtimeErrorOf("worker_id.unexpected", "worker_id"),
+			})),
+			...["agent_01M97XEYR9ZQ8N5M2J7H9XCVAB", "worker_1", ""].map((value) => ({
+				name: `a worker id ${JSON.stringify(value)}`,
+				change: runtimeOf(
+					2,
+					`, "worker_id": "${value}", "visible_at": ${visibleAt}`,
+				),
+				reason: runtimeErrorOf("worker_id.malformed_pattern", "worker_id"),
+			})),
+			...[
+				["-1", "too_small"],
+				["8640000000000001", "too_big"],
+				["1.5", "invalid_type"],
+				['"1765101600000"', "invalid_type"],
+			].map(([value, reason]) => ({
+				name: `a deadline ${value}`,
+				change: runtimeOf(
+					2,
+					`, "worker_id": "${workerId}", "visible_at": ${value}`,
+				),
+				reason: runtimeErrorOf(`visible_at.${reason}`, "visible_at"),
+			})),
+		]);
+	});
+
+	test("edge case: refuses a running execution that the worker of the lease did not open", async () => {
+		const notHolder = new RegExp(
+			`^${heldExecutionPath.replaceAll(".", "\\.")}: error\\.execution\\.worker_id\\.not_holder\n$`,
+		);
+		await refuseEach("several", [
+			{
+				name: "an executing task held by another worker",
+				change: editHeldRuntime(workerId, otherId(workerId)),
+				reason: notHolder,
+			},
+			{
+				name: "a paused task held by another worker",
+				change: [
+					editHeldRuntime(workerId, otherId(workerId)),
+					editHeldRuntime('"status": 2', '"status": -2'),
+				],
+				reason: notHolder,
+			},
+			{
+				name: "a paused task with no lease",
+				change: editHeldRuntime(`"status": 2,\n\t${heldLease}`, '"status": -2'),
+				reason: notHolder,
+			},
+		]);
+	});
+
+	test("edge case: refuses a heartbeat before the start or after the end of its execution, or that breaks its schema", async () => {
+		await refuseEach("completed", [
+			{
+				name: "a heartbeat before the start",
+				change: editExecution(
+					"heartbeat_at: 1765095230000",
+					"heartbeat_at: 1765094399999",
+				),
+				reason: heartbeatErrorOf("before_started_at"),
+			},
+			{
+				name: "a heartbeat after the end",
+				change: editExecution(
+					"heartbeat_at: 1765095230000",
+					"heartbeat_at: 1765095240001",
+				),
+				reason: heartbeatErrorOf("after_ended_at"),
+			},
+			...[
+				["-1", "too_small"],
+				["1.5", "invalid_type"],
+				["'1765095230000'", "invalid_type"],
+			].map(([value, reason]) => ({
+				name: `a heartbeat ${value}`,
+				change: editExecution(
+					"heartbeat_at: 1765095230000",
+					`heartbeat_at: ${value}`,
+				),
+				reason: heartbeatErrorOf(reason ?? ""),
+			})),
 		]);
 	});
 });
