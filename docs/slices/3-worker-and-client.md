@@ -1,6 +1,6 @@
 # Slice 3: worker and client
 
-Status: planned. Ruled by the human on 2026-12-10, in the session of issue #66, as R1 to R41, and on 2026-12-11, in issue #74, as R42 to R45. No decision is open. Not started. Layer 2g of slice 2 is built (#73), so layer 3a can start (R88 of slice 2). The walk started against `main` at `fbee31a`. This plan is read against `main` at `bb29bbb`, on 2026-12-10.
+Status: planned. Ruled by the human on 2026-12-10, in the session of issue #66, as R1 to R41, and on 2026-12-11, in issue #74, as R42 to R45. No decision of this file is open. Not started. Layer 2g of slice 2 is built (#73), so layer 3a can start (R88 of slice 2). The plan of layer 3a is `3a-platform-and-agent.md`, in issue #77, with D5 to D14 open. The walk started against `main` at `fbee31a`. This plan is read against `main` at `bb29bbb`, on 2026-12-10.
 
 ## Result
 
@@ -244,9 +244,9 @@ They ran on 2026-12-10, on macOS with Podman 5.5.1, Git 2.50.1, Node 24, pi 1.8.
 
 The plan of the layer that depends on a point tries it first.
 
-- **Linux.** Every trial ran on macOS, where `podman` is a remote client. Layer 3a tries T32 and T36 on `homelab` (R45), and GitHub Actions runs them in the gate.
-- **The real session entry:** a start by `podman exec`, `SessionManager.open` on its own session file, and `registerProvider` inside the container. Layer 3a.
-- **A stream through `podman exec --interactive`.** T31 of slice 2 tried `podman start --attach` on a container created with `--interactive`. Layer 3a.
+- **Linux.** Every trial above ran on macOS, where `podman` is a remote client. → Done for T32 and T36 by T39 and T40 of `3a-platform-and-agent.md`, on `homelab` (R45): the same results. GitHub Actions runs them in the gate.
+- **The real session entry:** a start by `podman exec`, `SessionManager.open` on its own session file, and `registerProvider` inside the container. → Done by T41 and T45 of `3a-platform-and-agent.md`, on both machines.
+- **A stream through `podman exec --interactive`.** T31 of slice 2 tried `podman start --attach` on a container created with `--interactive`. → Done by T43 of `3a-platform-and-agent.md`.
 - **The repository copy:** the guard against a deleted object, two fetches into one copy at the same time, and a remote over a network. Layers 3b and 3f.
 - **A lock whose holder died,** and a network file system. Layer 3b.
 - **A real request with a model that pi knows by itself.** Layer 4a.
@@ -306,7 +306,7 @@ Ruled by the human on 2026-12-10, in the session of issue #66. A ruling of any l
 
 ## Decisions to rule
 
-None is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R39. R40 changes R39.
+None of this file is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R39. R40 changes R39. The plan of each layer holds its own open decisions: D5 to D14 are in `3a-platform-and-agent.md`.
 
 ## What this plan changes in earlier plans
 
@@ -328,7 +328,7 @@ Each one is two-way, and the session of its layer settles it.
 
 - **Who writes for the giver.** `client pause` and `client message` write to a root, and `FileMission` is the only code of the client that does (R23). So the two go through it. Whether the interface `Mission` gains the two operations of a giver, or a second interface holds them, is part of the contract: the plans of the layers 3d and 3g bring it to the human.
 - **A command that gives a paused task back,** from `paused` to `available`. It is a hand edit of `runtime.json` until layer 5c, or until the human asks for it.
-- **How `run` gives the events of its agent to its caller.** The command prints each one, and the worker keeps them in a file. It is part of the contract of `Agent<T>`, so the plan of layer 3a brings it to the human.
+- **How `run` gives the events of its agent to its caller.** The command prints each one, and the worker keeps them in a file. It is part of the contract of `Agent<T>`, so the plan of layer 3a brings it to the human. → D5 of `3a-platform-and-agent.md`.
 - **The list of constants** (R17), with `STATE_CHECK_LIMIT_GIT` and the age of a stale lock.
 - **Names:** the agent run, made from the execution id with `-` in the place of `_`, the pushed branch, the ref of a task in the repository copy, and the targets of the mounts.
 - **The limit of time,** its number and its error code, proposed as `error.execution.limit.time`. Layer 3d.

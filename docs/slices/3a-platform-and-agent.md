@@ -1,0 +1,229 @@
+# Slice 3a: platform and agent as code
+
+Status: planned, in issue #77. D5 to D14 are open. Not started. It needs 2f and 2g of slice 2, which are built. The DbC run of step 1 is done: it found F40 to F42, and each one joins this layer.
+
+`3-worker-and-client.md` holds the rulings of slice 3 (R1 to R45) that this plan names. The contracts that this layer changes are in `2a-agent-in-container.md`, `2b-mount-rule.md` and `2f-message.md`.
+
+## Result
+
+The agent is code. `ContainerPlatform` creates a container whose main process waits, and `ContainerAgent<T>` starts the session entry in it by `podman exec`. `agent run` is a thin command on top of the two classes: it creates a platform, asks it for an agent, calls `run` once, and stops both. Every E2E test of slice 2 passes on the new code, the seven tests of `--message` included, with the address of the fake in the place of a models file.
+
+## Why
+
+- The worker of 3b imports the agent and calls it in the client process (R1). `runAgent` and the module-level `runState` of `agent/src/container.ts` serve one agent run in one process, and a client hosts several workers (R2).
+- The worker runs the verification in the container of the agent after the agent settled (R10). So the session entry can no longer be the main process of its container.
+- R30 removes the models file: pi knows its models and their prices (T37), and `--base-url` points a provider at the fake (T38).
+
+## What the DbC run showed
+
+Run on 2026-12-11 at `e7a8aee`, on the contracts of 2a, 2b, 2e and 2f. See `.dev/findings/README.md`, "The DbC check before layer 3a".
+
+- **2e and 2g:** the probes of `.dev/dbc/slice-2g` carry the clauses of the output file: 14 clauses, 64 probes, all held. F37, F38 and F39 are fixed by #73.
+- **2a, 2b and 2f:** `.dev/dbc/slice-2a/report-3a.md`: 37 clauses, 98 probes, 89 held, 9 broken, 0 invalid.
+- **F40, a gap.** `RunInput` takes every form that only the command refuses: a variable `1BAD` or `NODE_OPTIONS`, the same variable twice, the target `/` or `/kanthord`, two overlapping targets, and the network `--privileged`. The worker calls the code and not the command (R1), so these rules must move into the schemas of this layer.
+- **F41, a breach of plan ruling 48.** A message line of exactly 1 MiB with CRLF is refused with `error.agent.message.too_large`. The byte limit counts the carriage return that sanitizing removes.
+- **F42, a breach of an example.** The usage line of `2b-mount-rule.md` has no `[--message]`.
+- **Held:** a byte order mark before a message line, the number of a line after a blank line, a hostile key in a message line, and the error codes of `contracts/src/v1/agent.ts` against the tables of the three plans.
+
+## What the trials showed
+
+They ran on 2026-12-11 on macOS (Podman 5.5.1) and on `homelab` (Debian 13, Linux 6.12, rootless Podman 6.1.3, R45), with the image of `main` at `e7a8aee`. The scripts are in `.run/trial-slice-3a/`. Each result held on both machines, except where the table says otherwise. Every value of a credential was made up.
+
+| # | Trial | Result |
+| - | ----- | ------ |
+| T39 | T32 on Linux: a process that `podman exec` starts in a container whose main process is `sleep infinity` (`exec.sh`, cases A to F) | **The same as T32 on macOS.** `/run/.containerenv` is there inside an exec. A `SIGTERM` to the `podman exec` process on the host does not reach the process in the container: the host process ends (with 1 on Linux, 143 on macOS), and the process stays alive. `kill -TERM <pid>` from a second exec runs the handler: exit 65 after 0.21 seconds. **`podman stop` never runs the handler of an exec process:** with `sleep` as the main process it kills after the limit (3.19 seconds with `--time 3`), and with `--init` after 0.15 seconds, both with exit 137. A file that one exec wrote outside `/work` is there for the next one. |
+| T40 | T36 on Linux (case J) | **The same as T36.** `podman exec --env <name>` takes the value from the caller for that exec only. A second exec and the main process do not have it. `podman cp` puts a file into the running container. |
+| T41 | The real session entry by `podman exec`, with no models file: `ModelRuntime.create({ modelsPath: null })` and `registerProvider(provider, { baseUrl })` from a variable, in an image patched for the trial (`session-exec.ts`, S1 and S7) | **It works.** The model `anthropic/claude-sonnet-4-6` of pi, the fake as its address, and `ANTHROPIC_API_KEY` by `--env`: exit 0, 26 event lines ending with `agent_settled`, `hello.txt` in `/work`, one session file, and two requests to the fake with the model id of pi. The container still runs after the exec. **A model that pi does not know** gives exit 65 and `error.agent.model.unknown`. **No key** gives exit 65 and `error.agent.prompt.failed` with the text of pi, "No API key found for anthropic", and no request. |
+| T42 | A stop of the session entry from a second exec (S2 and `frozen.sh`) | **`podman top <name> pid args` gives the pid of the session entry** in the namespace of the container. `kill -TERM` from a second exec: exit 65 and `error.agent.prompt.stopped` after 0.2 to 0.3 seconds, the last event `agent_settled` with `aborted: true`, one session file, and no process of the agent left. **A frozen session entry** (`kill -STOP`) ignores the `SIGTERM`, and `kill -KILL` from a second exec ends the exec with 137. |
+| T43 | A stream through `podman exec --interactive` (B2, B3 and S3) | **Each line reaches the process, and the end of the input reaches it as an end of file.** With the session entry: a message sent at `tool_execution_start` is in the next request, and the exec exits with 0 after the input closes at `agent_settled`. **When the `podman exec --interactive` process on the host dies, the process in the container reads an end of file:** the session entry then goes on to the settle by itself. Without `--interactive`, it stays alive. |
+| T44 | What a command of the agent can do to a session entry that is not the first process (G, H, L, S5, S6) | **It can kill it.** `kill -KILL $PPID` in a `bash` call ends the exec with 137, with no error line, and the event lines end in the middle of the tool call. **It can write to its standard error** by `/proc/$PPID/fd/2`: the exec exits with 0 and the standard error holds the forged line. A forged line on `/proc/$PPID/fd/1` is on the standard output, as R74 accepts for `/proc/1/fd/1` today. **A background process that an exec leaves becomes a zombie when it ends,** with `sleep` as the main process. With `--init`, `podman-init` reaps it. **An exec ends when its process ends,** also when a child holds its standard output open. |
+| T45 | A second exec that opens the session file of the first one with `SessionManager.open` (S4) | **One session file, and the second request holds the first prompt, the first answer and the second prompt.** The session header of the second exec has the id of the first. This is the base of R42, in layer 3c. |
+| T46 | The cost of an exec (K) | One `podman exec <name> true` takes 0.11 to 0.16 seconds. One `podman run --rm` takes 0.15 seconds. |
+
+## Scope
+
+In scope:
+
+- `contracts/src/v1/platform.ts`, new: `Runnable<I, O>`, `Agent<T>`, `Platform`, `AgentParams<T>`, `Llm`, `RunInput` and `CommandOutput` (D13).
+- `contracts/src/v1/agent.ts`: the parameters of `ContainerPlatform` as a schema with the rules of form of F40, `--base-url`, and the removal of the models file (R30). The error code of D7 and the meaning of D10.
+- `agent/src/`: `ContainerPlatform` and `ContainerAgent<T>`, the session entry on `podman exec` with `registerProvider`, and `agent run` and `agent stop` on top of them. `runAgent` and `runState` go (R2).
+- F41 in `agent/src/message.ts`.
+- The E2E tests of slice 2 on the new setup, and the new cases below.
+- `checks/singular-name.ts`: `mounts` and `variables` join `exceptionWordSet`, with a case of `e2e/gate.test.ts` (R6).
+- New terms in `docs/vocabulary.md`: `platform` (R13), `llm` (R30) and `working directory` (R7).
+
+Out of scope:
+
+- `Platform.run`, the mount of the repository copy and the output directory: layer 3b. `Platform.read`: layer 3e (R43).
+- The read of the output file by `run` (R8): layer 3b, the first caller that gives a definition. This layer writes its type only (D8).
+- The refusal of a second `run` while one is in flight, and the continued session file: layer 3c, the first caller that calls `run` twice (R42). This layer names the error code (D7).
+- The system prompt of KanthorD and the thinking level (R5).
+- The worker, `Mission`, `client.json` and the lint of R12 on the files of a worker: layer 3b.
+
+## The interfaces (R3, R12, D5, D6, D12 to D14)
+
+Proposed for `contracts/src/v1/platform.ts`:
+
+```ts
+export interface Runnable<I, O> {
+	start(): Promise<void>;
+	run(input: I): Promise<O>;
+	stop(): Promise<void>;
+}
+
+export interface Agent<T> extends Runnable<RunInput, T> {}
+
+export interface Platform extends Runnable<string, CommandOutput> {
+	agent<T>(params: AgentParams<T>): Agent<T>;
+	read(path: string): Promise<Buffer>;
+}
+
+export interface AgentParams<T> {
+	output?: RecordDefinition<T>;
+}
+
+export const Llm = z.strictObject({
+	model: ModelReference,
+	variables: VariableList,
+	base_url: WebUrl.optional(),
+});
+
+export interface RunInput {
+	prompt: string;
+	llm: Llm;
+	output?: string;
+	message?: Readable;
+	event?: Writable;
+}
+
+export interface CommandOutput {
+	status: number;
+	stdout: string;
+	stderr: string;
+}
+```
+
+- An agent with no definition of an output is an `Agent<undefined>`: its `run` resolves with nothing (R8), as the one of `agent run` does.
+- `VariableList` is a list of `VariableName`, unique, with no reserved name of R49 and R66 (F40). A name that the image sets is checked by `run`, which knows the image.
+- `RunInput` is a schema too: `prompt` is a text that is not empty, `output` is a `pathname` of R91 of slice 2, and `message` and `event` are streams. A stream is no value for zod, so the schema checks that each one is a stream of Node.
+- `AgentParams<T>` has no other field in 3a. The system prompt joins it with the layer that builds it (R5).
+
+The parameters of `ContainerPlatform`, proposed for `contracts/src/v1/agent.ts`, as the options of `agent run` that go to the platform:
+
+```ts
+export const ContainerPlatformParams = z.strictObject({
+	name: Name.optional(),
+	directory: OptionText,
+	session: OptionText,
+	mounts: MountList,
+	network: NetworkName.optional(),
+});
+```
+
+- `MountList` refuses the target `/`, a system target of the agent and two overlapping targets, as `agent run` does today (F40). The rules that read the machine stay in `start()`: a real path, the home directory, a credential directory, a read-only source that a read-write mount reaches, and a source that is not a directory.
+- `NetworkName` has the form of a name of Podman: a letter or a digit first, then letters, digits, `-`, `_` and `.`. A network that does not exist stays `error.container.network.unknown`, from `start()`.
+- `MountTarget.modelFile` and the system target `/config/models.json` go with the models file (R30). `RunInput.modelFile` goes.
+- The old `RunInput` of `agent.ts` goes. The command reads its options into `ContainerPlatformParams` and the new `RunInput`.
+
+## The command (R30, R41)
+
+```
+agent run [--name <name>] [--mount <source>:<target>[:ro|:rw]]... [--env <name>]... [--network <name>] [--message] [--base-url <url>] --model <provider>/<model> --directory <directory> --session <directory> [--] <prompt>
+```
+
+- `--models` goes. An unknown option is the usage text, exit 2.
+- `--base-url` is optional, in the form of D11. `--env` fills `llm.variables`.
+- With `--message`, the standard input of the command is `RunInput.message`. The standard output is `RunInput.event`.
+- On `SIGTERM`, `SIGINT` or `SIGHUP`, the command calls `stop()` of the agent and then of the platform.
+- `agent stop <name>` keeps its form. It ends the session entry first, as `ContainerAgent.stop()` does, and then stops the container. `podman stop` alone never runs the handler of the session entry (T39).
+- The exit codes, the error codes and the one error line stay, but for D10.
+
+## Inside the container (level 3)
+
+The session entry and the image are no contract (`2a-agent-in-container.md`). These are decisions of the agent, listed for the review:
+
+- The main process is `sleep infinity` under `--init` (T39, T44): `podman-init` reaps a zombie that the agent leaves, and a stop takes 0.15 seconds in the place of the limit. The entry point of the image stays the session entry, and `ContainerPlatform` overrides it.
+- `ContainerAgent.run` starts `node /kanthord/agent/src/session.ts` by `podman exec`, with `--interactive` only when `message` is given, and with `--env` for each name of `llm.variables` (T40). It passes the base URL as an argument of the session entry.
+- The session entry calls `ModelRuntime.create` with `modelsPath: null` and `registerProvider(model.provider, { baseUrl })` when a base URL is given (T41).
+- `stop()` runs a second small program of the image by `podman exec`: it sends `SIGTERM` to each process whose command is the session entry, waits up to the limit of 10 seconds, and then sends `SIGKILL` (T42). Then `ContainerPlatform.stop()` removes the container. A process of the agent can copy the command line of the session entry, and gets the same signal, which ends it as the stop of its container would.
+- `run` reads the standard error of the exec only when the exec ends with 65, and keeps its last line, as `exitCodeOf` does today. So a line that the agent writes on the standard error of a session entry that ends with 0 is not printed (T44).
+- `endOtherProcess` of `agent/src/process.ts` acts only as the first process, so it no longer runs. It goes: the end of the session entry no longer ends the processes of the agent, and the verification of 3b finds them (R10).
+
+## Decisions to rule
+
+| # | Decision | Recommendation | Door |
+| - | -------- | -------------- | ---- |
+| D5 | How `run` gives the events of its agent to its caller (left to this plan by slice 3) | **`RunInput.event`, an optional `Writable`.** `run` writes each event line to it, as the session entry printed it. `agent run` passes its standard output, and the worker of 3b a file of the execution. With no stream, the lines are dropped. Refused: a callback in `AgentParams<T>`, which fixes the sink for the life of the agent, while the stream of messages is given to each `run` (R33). Refused: a list of events in the result, which holds a whole session in memory and changes `Runnable<RunInput, T>`. | Level 2: a contract. Two-way: no caller but `agent run` yet. |
+| D6 | The type of the stream of messages (R33) | **A `Readable` of bytes, passed to the session entry as it is.** The session entry keeps the reader of 2f, with its line numbers and its two error codes. `agent run --message` passes its standard input, so a test can still send a broken line (R41). The worker of 3g writes JSON lines of R84 into a `PassThrough`. Refused: an `AsyncIterable<string>` of texts. It is easier for the worker, but no broken line can then reach the session entry, and the seven tests of `--message` lose three of their cases. | Level 2: a contract. Two-way. |
+| D7 | The error code of a `run` while a `run` of the same instance is in flight, and of a `run` before `start()` or after `stop()` | **`error.agent.run.busy` for the first, and `error.agent.run.not_started` for the second, each with no detail.** Both are mistakes of the caller, and no program of 3a can make them. So both are built in 3c, where a caller first calls `run` twice (R42, R43), with a unit test listed in `checks/e2e-first.json`. This plan only names them. Refused: one code for both, which a caller cannot tell apart. | Level 2: two error codes. Two-way: no code is written in 3a. |
+| D8 | How the `RecordDefinition<T>` of R8 meets `checkOutputFile` of R89 (left to this plan by slice 3) | **Split the safe open of 2g from the output.** `contracts/src/v1/record.ts` gains `readRecordFile<T>(directory, pathname, definition): T`: the open below a trusted directory with no link at any level, the byte limit of 1 MiB, and the parse with the definition. It throws its error codes. `checkOutputFile` becomes `readRecordFile` with `outputDefinition`, plus the verdict, with no change for its callers. `verdictOfOutput(output)`, private today, is exported: it gives the verdict of an output that was read: it reads no text, so the reason of R93 does not come back, one read and one limit. `ContainerAgent.run` calls `readRecordFile` with the definition of the agent. The coder worker of 3b gives `outputDefinition`, receives the `Output`, and takes its verdict with `verdictOfOutput`. This changes one clause of the DbC run of 2g: `readRecordFile` is the one reader of an output file, and `checkOutputFile` stays the one door that reads a file and gives a verdict. 3a writes the type only, and 3b builds the code (R43). Refused: `AgentParams<T>.output` as a function `(directory, pathname) => T`, which puts a directory of the host into an interface (R12). | Level 2: a contract. Two-way: no caller yet. |
+| D9 | What a method that is not built yet does when it is called (R43) | **Nothing can call it.** In 3a, `ContainerPlatform` implements `Omit<Platform, "run" \| "read">`, and its `agent()` takes no `output`. The type checker refuses a call of a part that is not built. Layer 3b widens the class with `run` and `output`, and 3e makes it implement `Platform` in full. Refused: a method that throws a new error code, which is a contract that lives for one layer. Refused: a method that throws a plain `Error`, which is a stack trace and no error code. | Two-way: an internal of `agent/`. |
+| D10 | What the exit status 137 of the session entry means, now that it is no longer the first process | **`error.container.command.killed`, with a wider meaning:** "The session entry was killed: by the stop after the limit of 10 seconds, by the memory limit of its container, or by a process of its container." The detail holds the name. A command of the agent can now kill the session entry (T44), and the kernel kills it at the memory limit with the same status. Today the table says "The container did not stop in the limit and was killed". Refused: a new code for a kill that is not part of a stop. The status does not say who killed the entry, so the code cannot either. | Level 2: the meaning of an error code. Two-way. |
+| D11 | The form of `--base-url` and of `llm.base_url` | **`WebUrl` of `contracts/src/v1/url.ts`:** `http://` or `https://`, a host, no whitespace, no control character and no credential. A value that breaks it is the usage text and exit 2, as a malformed `--model` is. The session entry applies it to the provider of `--model`. It takes no path rule of its own: pi joins the paths of its API to the address. | Level 2: the input of a command. Two-way. |
+| D12 | One shape of `llm` for `client.json` and for `run` | **One schema `Llm`, with the names of the file:** `model`, `variables` and `base_url`, in snake case (R27). The client passes the object of the file into `run` with no mapping, and one schema checks both doors. Refused: `baseUrl` in the code and `base_url` in the file, two schemas for one value. | Level 2: a contract. Two-way. |
+| D13 | Where the interfaces live | **A new file `contracts/src/v1/platform.ts`** for the interfaces of R3 and R12, `Llm` and `RunInput`. `contracts/src/v1/agent.ts` keeps what belongs to a container and to the commands: the error codes, `Name`, `Mount`, `MessageLine`, the limits and `ContainerPlatformParams`. The interfaces do not depend on Podman, and the file says so by its imports. | Level 2: a contract. Two-way. |
+| D14 | The shape of `CommandOutput`, which `Platform.run` returns (R43 asks for the interfaces whole) | **`{ status, stdout, stderr }`**, a number and two texts. 3a writes the type, and the plan of 3b adds its rules: the limit of the size and what a signal gives. If the plan of 3b is ruled first with another shape, 3a takes that one. | Level 2: a contract. Two-way: nothing returns it before 3b. |
+
+## Tests, written first
+
+The E2E tests of slice 2 run on the new code. `e2e/support/agent.ts` drops the models file: `runArgumentList` gives `--model anthropic/claude-sonnet-4-6`, `--base-url http://<fake>:8080` and `--env ANTHROPIC_API_KEY`, with a made-up value in the environment of the test (R30).
+
+| # | File and case | Change |
+| - | ------------- | ------ |
+| 1 | Every case of `agent.test.ts`, `agent-mount.test.ts`, `agent-output.test.ts`, `agent-output-file.test.ts`, `agent-secret-guard.test.ts`, `agent-secret-guard-output.test.ts` and `agent-message.test.ts` | Passes with the new setup, with no change of what it asserts, but for the rows below. |
+| 2 | `agent.test.ts`, case 2: a `write` to the models file | Removed: there is no models file (R30). |
+| 3 | `agent.test.ts`, case 4: the models file is missing, or pi cannot parse it | Replaced: a model that pi does not know is `error.agent.model.unknown`. `--models` is the usage text, exit 2. |
+| 4 | `agent.test.ts`, case 5, a usage error | Gains a `--base-url` that is not a web URL, and one with a user and a password (D11). |
+| 5 | `agent.test.ts`, case 10, an agent run that does not stop in the limit | `podman kill --signal STOP` signals the first process, which is `podman-init` now. The test freezes the session entry by `podman exec <name> kill -STOP <pid>`, with the pid from `podman top`. It asserts the same: `error.container.command.killed` after 10 seconds, and no container. |
+| 6 | `agent.test.ts`, case 12, `codemode` | The list of decision models comes from pi, with the key of the test. The case asserts that `models` is an object and that the list is a list, and no longer that it is empty. |
+| 7 | `agent-mount.test.ts`: the cases of `--models /`, and of a models file inside the session directory | Removed with the option. A read-only `--mount` inside the working directory keeps `writable_source`. |
+| 8 | `agent-mount.test.ts`, case 8, a credential from a variable | Unchanged in what it asserts: it is now how every test reaches the fake. |
+| 9 | `agent-output.test.ts`, the cost of a turn | The price of `anthropic/claude-sonnet-4-6` in the installed pi, in the place of the price of a models file (R30). |
+| 10 | `agent.test.ts`, new case 14: a command of the agent kills the session entry with `kill -KILL $PPID` (T44) | Exit 1 and `error.container.command.killed` (D10). No container is left. |
+| 11 | `agent-message.test.ts`, case 5 | Gains a line of exactly 1 MiB with CRLF, which is accepted (F41). |
+| 12 | `gate.test.ts` | A name with `mounts` or `variables` passes the check of singular names (R6). |
+
+Rows 2, 3, 6, 7 and 9 change what a test asserts, so each one is a level 2 change, listed in the pull request. Each one follows R30, which the human ruled.
+
+No unit test and no integration test is planned in 3a, so `checks/e2e-first.json` gains no entry. F40 is a door that only code reaches: the DbC probe of `.dev/dbc/slice-2a` stays its check until the worker of 3b calls the schemas.
+
+## Changes to level 1 and level 2 files
+
+| File | Change |
+| ---- | ------ |
+| `contracts/src/v1/platform.ts` | New: the interfaces, `Llm` and `RunInput` (D5, D6, D8, D12 to D14). Its own commit. |
+| `contracts/src/v1/agent.ts` | `ContainerPlatformParams`, with the rules of F40. `--base-url`. The models file goes (R30). The meaning of `error.container.command.killed` (D10) and the names of D7 in the plan only. The same commit. |
+| `checks/singular-name.ts` | `mounts` and `variables` join `exceptionWordSet` (R6). |
+| `e2e/gate.test.ts` | The case of R6. |
+| `e2e/*.test.ts`, `e2e/support/agent.ts` | The rows above. |
+| `docs/slices/2a-agent-in-container.md` | The usage line, the rules of `run` without `--models`, the session entry under `podman exec`, the meaning of D10. |
+| `docs/slices/2b-mount-rule.md` | The usage line is marked as the form of 2b, before 2f (F42). |
+| `docs/plan.md` | Plan ruling 32: `mounts` and `variables` are exceptions, and `--models` no longer is (R6, R30). |
+| `docs/vocabulary.md` | `platform`, `llm`, `working directory`. |
+| `docs/slices/3-worker-and-client.md` | The status of 3a, and the rulings of D5 to D14 from R46. |
+
+`AGENTS.md`, `package.json` and the workflows do not change. No dependency is added.
+
+## Steps
+
+1. Open the issue and the branch `feat/#<issue>-platform-and-agent` in a worktree under `.dev/`.
+2. Change `e2e/support/agent.ts` and the tests of the table. They fail. Commit nothing yet.
+3. Commit the contract on its own: `contracts/src/v1/platform.ts` and `contracts/src/v1/agent.ts`.
+4. Build `ContainerPlatform`, `ContainerAgent<T>` and the stop program, move the session entry to `registerProvider`, and put `agent run` and `agent stop` on top. Remove `runAgent` and `runState`. Fix F41.
+5. Commit the tests with the code that makes them pass. No commit holds a test that fails.
+6. Run the gate on the Mac, and the agent tests on `homelab` (R45). GitHub Actions is the gate on Linux.
+7. Run the probes of `.dev/dbc/slice-2a` again, with the image built first. F41 and F42 must hold. The clauses of `RunInput` change to the new schemas, by D13.
+8. Report in the shape of rule 8 and open the pull request. Its first line says that it touches a contract.
+
+## Done when
+
+- `node --run check` passes locally and in GitHub Actions.
+- The human approved the contract and each changed assertion of the table.
+- The pull request is merged.
+
+## Known limit
+
+- **A command of the agent can end the session entry** (T44): it runs as root in the same container, and the session entry is no longer the first process, which Linux protects. The worker sees `error.container.command.killed` (D10). The human accepted a forged line of the output for the same reason (R74).
+- **A `SIGKILL` of `agent run` leaves a container that waits forever.** Today the container ends when the session entry ends. Now its main process is `sleep infinity`, so it stays until `agent stop <name>` or `podman rm`. An agent run with no name has no name that `agent stop` takes. Layer 3d ends the containers that a client left, by their label.
+- **When the `podman exec` process on the host dies, the session entry goes on** to its settle (T43), and its events are lost. The next `stop()` ends it.
+- **The cost that a test expects depends on the prices of the installed pi** (R30).
