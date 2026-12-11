@@ -1,10 +1,10 @@
 import { Readable, Writable } from "node:stream";
 import { z } from "zod";
 import {
-	Commit,
 	ModelReference,
 	Name,
 	OptionText,
+	RepositoryCopy,
 	VariableList,
 } from "./agent.ts";
 import { type Output, type OutputDefinition, Pathname } from "./output.ts";
@@ -61,7 +61,7 @@ export interface CommandOutput {
 
 export const PlatformParams = z.strictObject({
 	name: Name,
-	repository: z.strictObject({ copy: AbsolutePath, commit: Commit }),
+	repository: RepositoryCopy,
 	directory: AbsolutePath,
 	output: AbsolutePath,
 	session: AbsolutePath,

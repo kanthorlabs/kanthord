@@ -2,6 +2,7 @@ import { posix } from "node:path";
 import { z } from "zod";
 import { type ErrorDetail, KanthordError } from "../error.ts";
 import { digit, isEvery, letter } from "../text.ts";
+import { AbsolutePath } from "./path.ts";
 
 export class ContainerError extends KanthordError {}
 
@@ -379,7 +380,7 @@ const isCommit = (text: string): boolean =>
 export const Commit = z.string().refine(isCommit, { message: "not_a_commit" });
 
 export const RepositoryCopy = z.strictObject({
-	copy: OptionText,
+	copy: AbsolutePath,
 	commit: Commit,
 });
 
@@ -392,7 +393,7 @@ export const ContainerPlatformParams = z.strictObject({
 	mounts: MountList,
 	network: NetworkName.optional(),
 	repository: RepositoryCopy.optional(),
-	output: OptionText.optional(),
+	output: AbsolutePath.optional(),
 });
 
 export type ContainerPlatformParams = z.infer<typeof ContainerPlatformParams>;
