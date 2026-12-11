@@ -254,7 +254,9 @@ export class ContainerPlatform implements Omit<Platform, "read"> {
 				value,
 			]);
 			if (result.status !== 0) {
-				throw cloneFailed(lastLineOf(result.stderr));
+				throw new Error(
+					`git config ${key} failed in ${MountTarget.directory}: ${lastLineOf(result.stderr)}`,
+				);
 			}
 		}
 	}
