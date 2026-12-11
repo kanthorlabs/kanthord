@@ -2,6 +2,8 @@
 version: 1
 id: execution_01M981GB8WVZ5VE0P64ZNP9VR4
 task_id: task_01M981GB8RE1MZAT152CFPM7ZZ
+worker_id: worker_01M981GB8TZQ8N5M2J7H9XCVAB
+platform: container
 started_at: 1765098000000
 ended_at: 1765098600000
 evidence:

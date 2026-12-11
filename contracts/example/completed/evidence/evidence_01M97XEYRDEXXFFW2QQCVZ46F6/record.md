@@ -3,6 +3,7 @@ version: 1
 id: evidence_01M97XEYRDEXXFFW2QQCVZ46F6
 execution_id: execution_01M97XEYRDEXXFFW2QQCVZ46F4
 name: pnpm run test:health
+link: file:///execution/execution_01M97XEYRDEXXFFW2QQCVZ46F4/file/verification/2.txt
 verification:
   command: pnpm run test:health
   exit_code: 0
@@ -10,7 +11,3 @@ verification:
 ---
 
 ## Content
-
-ℹ tests 3
-ℹ pass 3
-ℹ fail 0

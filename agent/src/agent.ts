@@ -19,10 +19,15 @@ import {
 	variableArgumentListOf,
 } from "./variable.ts";
 
-export interface ContainerAgentParams {
+export type ReadOutput<T> = (location: string | undefined) => Promise<T>;
+
+export interface ContainerAgentParams<T> {
 	name: string;
 	image: string;
+	read: ReadOutput<T>;
 }
+
+export const readNothing: ReadOutput<undefined> = async () => undefined;
 
 interface Ended {
 	status: number | null;
@@ -145,13 +150,13 @@ const cutMessage = (exec: Exec): void => {
 	}
 };
 
-export class ContainerAgent implements Agent<undefined> {
-	readonly #params: ContainerAgentParams;
+export class ContainerAgent<T> implements Agent<T> {
+	readonly #params: ContainerAgentParams<T>;
 	#isStopRequested = false;
 	#exec: Exec | undefined;
 	#stopping: Promise<void> | undefined;
 
-	constructor(params: ContainerAgentParams) {
+	constructor(params: ContainerAgentParams<T>) {
 		this.#params = params;
 	}
 
@@ -159,7 +164,7 @@ export class ContainerAgent implements Agent<undefined> {
 		return Promise.resolve();
 	}
 
-	async run(value: RunInput): Promise<undefined> {
+	async run(value: RunInput): Promise<T> {
 		const input = checkedOf(RunInput, value);
 		await requireVariable(input.llm.variables, this.#params.image);
 		if (this.#isStopRequested) {
@@ -171,7 +176,8 @@ export class ContainerAgent implements Agent<undefined> {
 		cutMessage(exec);
 		this.#exec = undefined;
 		await flush(input.event);
-		return this.#resultOf(ended);
+		this.#requireSettled(ended);
+		return this.#params.read(input.output);
 	}
 
 	async stop(): Promise<void> {
@@ -180,9 +186,9 @@ export class ContainerAgent implements Agent<undefined> {
 		await this.#stopping;
 	}
 
-	#resultOf(ended: Ended): undefined {
+	#requireSettled(ended: Ended): void {
 		if (ended.status === SessionStatus.settled) {
-			return undefined;
+			return;
 		}
 		if (ended.status === SessionStatus.error) {
 			throw errorOfLine(lastLineOf(ended.stderr));

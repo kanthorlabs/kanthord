@@ -305,6 +305,9 @@ const forbiddenPathListOf = (value: unknown, path: string[]): string[][] => {
 	);
 };
 
+export const forbiddenKeyPathListOf = (value: unknown): string[][] =>
+	forbiddenPathListOf(value, []);
+
 const errorListOfKey = (
 	entity: string,
 	columnByName: Record<string, unknown>,

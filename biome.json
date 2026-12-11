@@ -18,6 +18,10 @@
 		"./checks/no-regex.ts",
 		"./checks/happy-case-first.ts",
 		"./checks/linear-branch.ts",
-		{ "path": "./checks/e2e-boundary.ts", "includes": ["e2e/**"] }
+		{ "path": "./checks/e2e-boundary.ts", "includes": ["e2e/**"] },
+		{
+			"path": "./checks/worker-boundary.ts",
+			"includes": ["client/src/worker/**"]
+		}
 	]
 }

@@ -75,6 +75,8 @@ const placeReason =
 	"A test is declared at the top level of a file or of a `describe`";
 const importReason = "An E2E test imports nothing from outside `e2e/`";
 const mockReason = "An E2E test does not use `mock` of `node:test`";
+const workerReason =
+	"A worker imports nothing from `agent/` or `@kanthord/agent`";
 const elseReason = "An `else` is forbidden";
 const nestedBranchReason = "A branch sits inside no other branch";
 const nestedFunctionReason =
@@ -985,6 +987,39 @@ describe("E2E boundary", { concurrency: true }, () => {
 					readOf("spy"),
 				]),
 			}),
+		);
+	});
+});
+
+describe("worker boundary", { concurrency: true }, () => {
+	const platform = 'export const platform = "container";\n';
+
+	test("happy case: accepts a worker that imports from client, and a factory outside the worker that imports from agent", async () => {
+		const result = await gate({
+			"agent/src/platform.ts": platform,
+			"client/src/platform.ts":
+				'export { platform } from "../../agent/src/platform.ts";\n',
+			"client/src/worker/coder.ts":
+				'export { platform } from "../platform.ts";\n',
+		});
+		accept(result);
+	});
+
+	test("edge case: refuses each import of a worker from agent", async () => {
+		await refuseEach(
+			refusalListOf(workerReason, {
+				"client/src/worker/package.ts":
+					'export { platform } from "@kanthord/agent/src/platform.ts";\n',
+				"client/src/worker/root.ts":
+					'export { platform } from "@kanthord/agent";\n',
+				"client/src/worker/relative.ts":
+					'export { platform } from "../../../agent/src/platform.ts";\n',
+				"client/src/worker/deep/detour.ts":
+					'export { platform } from "../../../../client/../agent/src/platform.ts";\n',
+				"client/src/worker/dynamic.ts":
+					'export const load = () => import("../../../agent/src/platform.ts");\n',
+			}),
+			{ "agent/src/platform.ts": platform },
 		);
 	});
 });

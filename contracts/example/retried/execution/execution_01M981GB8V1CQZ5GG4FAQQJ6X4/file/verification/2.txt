@@ -1,0 +1,4 @@
+```
+✖ GET /health answers 200
+  AssertionError: 404 !== 200
+```

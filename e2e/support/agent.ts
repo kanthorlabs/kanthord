@@ -106,6 +106,7 @@ interface ToolDeclaration {
 export const repository = resolve(import.meta.dirname, "..", "..");
 export const agentCommand = join(repository, "agent", "src", "command.ts");
 export const sessionEntry = join(repository, "agent", "src", "session.ts");
+export const clientCommand = join(repository, "client", "src", "command.ts");
 export const contractCommand = join(
 	repository,
 	"contracts",
@@ -179,6 +180,16 @@ export const agent = (
 	argumentList: string[],
 	params: AgentParams = {},
 ): Promise<Run> => startAgent(argumentList, params).result;
+
+export const startClient = (
+	argumentList: string[],
+	params: AgentParams = {},
+): AgentProcess => start(clientCommand, argumentList, params);
+
+export const runClient = (
+	argumentList: string[],
+	params: AgentParams = {},
+): Promise<Run> => startClient(argumentList, params).result;
 
 export const runContract = (argumentList: string[]): Promise<Run> =>
 	start(contractCommand, argumentList).result;

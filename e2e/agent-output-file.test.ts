@@ -22,7 +22,7 @@ import {
 } from "./support/agent.ts";
 
 const agentRunLimit = 1;
-const outputTarget = "/output";
+const outputTarget = "/result";
 const outputName = "output.md";
 const nestedName = "report/output.md";
 const symbolicLinkCode = "error.output.file.symbolic_link";

@@ -1,7 +1,14 @@
 import { Readable, Writable } from "node:stream";
 import { z } from "zod";
-import { ModelReference, OptionText, VariableList } from "./agent.ts";
+import {
+	ModelReference,
+	Name,
+	OptionText,
+	RepositoryCopy,
+	VariableList,
+} from "./agent.ts";
 import { type Output, type OutputDefinition, Pathname } from "./output.ts";
+import { AbsolutePath } from "./path.ts";
 import { WebUrl } from "./url.ts";
 
 export interface Runnable<I, O> {
@@ -12,7 +19,13 @@ export interface Runnable<I, O> {
 
 export interface Agent<T> extends Runnable<RunInput, T> {}
 
+export const PlatformKind = {
+	container: "container",
+} as const;
+export type PlatformKind = (typeof PlatformKind)[keyof typeof PlatformKind];
+
 export interface Platform extends Runnable<string, CommandOutput> {
+	readonly kind: PlatformKind;
 	agent(params: AgentParams<never>): Agent<undefined>;
 	agent<T extends Output>(params: AgentParams<T>): Agent<T>;
 	read(path: string): Promise<Buffer>;
@@ -44,4 +57,18 @@ export interface CommandOutput {
 	stderr: string;
 	cutByteCount: number;
 	durationMs: number;
+}
+
+export const PlatformParams = z.strictObject({
+	name: Name,
+	repository: RepositoryCopy,
+	directory: AbsolutePath,
+	output: AbsolutePath,
+	session: AbsolutePath,
+});
+export type PlatformParams = z.infer<typeof PlatformParams>;
+
+export interface PlatformFactory {
+	ready(): Promise<PlatformKind>;
+	create(kind: PlatformKind, params: PlatformParams): Omit<Platform, "read">;
 }

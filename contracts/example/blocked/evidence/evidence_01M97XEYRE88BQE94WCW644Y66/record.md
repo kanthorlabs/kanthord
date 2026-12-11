@@ -3,6 +3,7 @@ version: 1
 id: evidence_01M97XEYRE88BQE94WCW644Y66
 execution_id: execution_01M97XEYRE88BQE94WCW644Y64
 name: pnpm run test:health
+link: file:///execution/execution_01M97XEYRE88BQE94WCW644Y64/file/verification/2.txt
 verification:
   command: pnpm run test:health
   exit_code: 1
@@ -10,12 +11,3 @@ verification:
 ---
 
 ## Content
-
-```
-✖ GET /health answers 200
-  AssertionError: 404 !== 200
-```
-
-ℹ tests 3
-ℹ pass 2
-ℹ fail 1
