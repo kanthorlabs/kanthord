@@ -274,7 +274,9 @@ No unit test and no integration test is planned in 3a, so `checks/e2e-first.json
 - **`env.missing` and a name that the image sets** are checked by `run`, after the platform created the container. The container is removed before `agent run` ends, so the cases still leave no container.
 - **The convention check reads the input side of a schema.** `z.toJSONSchema` cannot represent the transform that computes `verdict`, so `checkConvention` and its unit test read the schema with `io: "input"`, the columns of the file. A schema with no transform gives the same columns.
 - **`ModelReference` is a text, no longer a pair.** A schema that a caller parses twice must give the same value, and the worker passes the `llm` of `client.json` into `run` (R52). `modelPartOf` splits it where it is needed.
-- **The detail of `error.container.mount.malformed`** names the option, `{"option":"mount"}`. Before, it named the field of the old `RunInput`, `mountList`.
+- **The detail of `error.container.mount.malformed`** names the option, `{"option":"mount"}`. Before, it named the field of the old `RunInput`, `mountList`. The schema `Mount` gives the same detail to a caller of the code. `MountText` only splits the text of `--mount` and passes the parts to `Mount`, so one schema holds the rules of form, and each part is trimmed, as a name of `--env` and `--network` is.
+- **An exit with 65 whose last line of the standard error is no error line** gives `error.agent.prompt.failed` with that line in `message`. Before, `agent run` printed the line as it was. The session entry always ends with its error line, so only a process that the agent left can cause it (R57).
+- **When the event stream closes or fails, `run` drops the rest of the events** and the agent run goes on to its end, as with no stream (R46). Before the fix, `agent run | head -c 300` never ended: `podman exec` waited on a full pipe, and the container stayed.
 - **Row 10 tried:** `vercel-ai-gateway/nvidia/nemotron-3.5-lightning-free`, with `AI_GATEWAY_API_KEY`, reaches the fake and costs 0.
 
 ## Known limit
