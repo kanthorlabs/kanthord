@@ -1,6 +1,6 @@
 # Slice 3b: Mission and the first task
 
-Status: planned in issue #76, against `main` at `e7a8aee`, on 2026-12-11. Every decision is ruled: D30 as R70, with R71 to R73 that its discussion added, D31 as R74, D32 as R75, D33 as R76, D34 as R77, D35 as R78, D36 as R79, D37 as R80, D38 as R82, D39 as R83, D40 as R84, D41 as R85, D42 as R86, D43 as R87, D44 as R88, D45 as R89 and D46 as R90, and R81 amends R73. D46 came from the review of pull request #81, and was ruled in issue #82. The rulings are in `3-worker-and-client.md`. Not started. It needs 3a (R43 and "Layers" of `3-worker-and-client.md`). The plan of 3a, `3a-platform-and-agent.md`, merged in #78 while this plan was ruled; "After the plan of 3a" below says where the two meet. What needs the code of 3a is marked **after 3a**.
+Status: built, in issue #89. Planned in issue #76, against `main` at `e7a8aee`, on 2026-12-11. Every decision is ruled: D30 as R70, with R71 to R73 that its discussion added, D31 as R74, D32 as R75, D33 as R76, D34 as R77, D35 as R78, D36 as R79, D37 as R80, D38 as R82, D39 as R83, D40 as R84, D41 as R85, D42 as R86, D43 as R87, D44 as R88, D45 as R89 and D46 as R90, and R81 amends R73. D46 came from the review of pull request #81, and was ruled in issue #82. The rulings are in `3-worker-and-client.md`. Layer 3a was built in #84 before the build started. The plan of 3a, `3a-platform-and-agent.md`, merged in #78 while this plan was ruled; "After the plan of 3a" below says where the two meet. What needs the code of 3a is marked **after 3a**. "What the build found" lists where the build left the plan.
 
 `3-worker-and-client.md` holds the parts, the interfaces, R1 to R45 and the trials T32 to T38 of slice 3. The file-based contract is `1-file-based-contract.md`.
 
@@ -494,6 +494,21 @@ No unit test: every case above is reached by a program.
 - The probes of `.dev/dbc/slice-1/probe-3b.ts` hold.
 - The human approved the contract and the row of `AGENTS.md`.
 - The pull request is merged.
+
+## What the build found
+
+- **`PlatformParams` and `PlatformFactory` join `contracts/src/v1/platform.ts`.** The worker of `client/src/worker/` may import no code of `agent/` (R89), so it needs the factory and its parameters as types of the contract. `ready()` gives the kind that can run, or throws the error of the check (R72). `create()` gives `Omit<Platform, "read">` until layer 3e builds `read` (R49).
+- **`ContainerPlatformParams` gains `repository` and `output`, both optional,** because `agent run` gives neither. `repository` holds the copy and the commit of the position, so the platform can clone and check out the working directory in its container. `Commit` is a new schema: 40 or 64 hexadecimal characters in lower case.
+- **`DirectoryResult` gains `evidenceList`, `TaskResult.task` and `ExecutionOutcome.execution`,** so that `FileMission` reads the root once with `readDirectory` for each step, and the result already holds the records that it checked.
+- **`AbsolutePath` lives in the new `contracts/src/v1/path.ts`.** `Pathname` stays in `output.ts`.
+- **`checkOutputFile` and `readCoderOutput` go.** `FileOutputSource<T>` takes their place (R55), and `check` returns a promise, so `validate-output` waits for it.
+- **`COMMAND_OUTPUT_LIMIT_BYTE` lives in `agent/src/constant.ts`, not in `client/src/constant.ts`.** `ContainerPlatform.run` cuts the streams (R85), and `agent/` cannot import `client/`. Two-way: one constant.
+- **`/output` is a reserved target now (R83),** so `e2e/agent-output-file.test.ts` mounts the output directory of `agent run` at `/result`. What it asserts does not change. `e2e/agent-mount.test.ts` adds `/repository` and `/output` to the refused targets.
+- **The error codes of 3b live with their contract:** `MissionErrorCode` in `mission.ts`, `RepositoryErrorCode` in `repository.ts`, and `ClientErrorCode` in `client.ts`, which also holds `error.worker.execution.unexpected`.
+- **`error.client.config.invalid` names the unknown key in `path`.** For a key that the schema does not know, zod gives the path of its map, so the reader adds the key: `{"path":["extra"]}`.
+- **The detail of `error.output.verdict.incorrect` is `{"code":[…]}`,** the codes of the output source, the form that R95 rules for 3c.
+- **The examples name one worker,** `worker_01M97XEYR9ZQ8N5M2J7H9XCVAB`, and the second execution of `retried` another one. Their outputs are in `file/verification/<n>.txt`, and "Agent output" links `file/output.md`.
+- **Not run on Linux.** `homelab` did not answer on 2026-12-11, so "Done when" still waits for the cases of `e2e/client.test.ts` on Linux.
 
 ## Known limits
 

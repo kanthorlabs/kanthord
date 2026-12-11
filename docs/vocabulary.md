@@ -33,6 +33,8 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | terminal status | A status that no move leaves: `completed` and `discarded`. | final status, end state |
 | move | One change of the status of a task, from one status to another. The table of moves says which ones exist and who makes each one. | transition |
 | giver | Whoever gives a task to the system and decides on it: a human, or a program that acts for one. The giver writes the task and makes the moves that a worker does not make. | owner, author |
+| mission | The client SDK of KanthorD: the interface `Mission` through which a worker takes a task, opens and closes its execution, adds evidence and gives the task back. `FileMission` works on a root. It is not a unit of work. | job, assignment |
+| lock | A directory that one process holds around a write of the status of a task, `task/<id>/.lock` in a root. It is not a lease, which gives a task to a worker for the whole execution. | mutex |
 | execution | One attempt of one worker at one task. A task can have several. | run, attempt, job |
 | evidence | One piece of proof that an execution produces: a link, a large text, or both. A verification evidence also holds the result of one command. | artifact, log |
 | outcome | What an ended execution means for its task: `completed` when it has no error and every command passed, `blocked` otherwise. | result |
@@ -55,6 +57,7 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | llm | Everything of the model that one run of an agent needs: `model`, `variables` and the optional `base_url`. One schema, `Llm`, checks it in `client.json` and in `RunInput` (R30 and R52 of slice 3). | model config, model provider |
 | platform | The place that we control where an agent runs and where its worker runs the verification, behind the interface `Platform`. `ContainerPlatform` is the first kind: one container whose main process waits. An external platform is a system that we do not control. A platform is real in an E2E test, unless it is also an external platform (R13 of slice 3). | workplace, environment |
 | working directory | The directory where the agent works: `--directory` of `agent run` and `directory` of `ContainerPlatformParams`, at `/work` in its container (R7 of slice 3). | workspace |
+| repository copy | The bare clone of one repository that a client keeps under `repository/` of its directory and shares between its tasks. Git on the host fetches into it, and it never deletes an object (R15 of slice 3). A working directory is a `git clone --shared` of it, at `/repository` in its container. | cache, mirror |
 | fake | A program in `e2e/fake/` that takes the place of an external platform in an E2E test. | mock, stub |
 | prompt | The text that the agent receives as the user message of one session. | query, instruction |
 | message | A text that a worker sends to an agent run while it runs, one JSON line on the standard input of `agent run --message`. It enters after the current tool call, or as a new turn when the agent settled. | steering message, follow-up, input |
