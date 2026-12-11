@@ -1,6 +1,6 @@
 # Slice 3: worker and client
 
-Status: planned. Ruled by the human on 2026-12-10, in the session of issue #66, as R1 to R41, and on 2026-12-11, in issue #74, as R42 to R45. No decision of this file is open. Not started. Layer 2g of slice 2 is built (#73), so layer 3a can start (R88 of slice 2). The plan of layer 3a is `3a-platform-and-agent.md`, in issue #77. D5 to D14 are ruled as R46 to R55, and the review of pull request #78 added R56. The plan of layer 3b is `3b-mission-and-first-task.md`, in issue #76: D30 to D45 are ruled as R70 to R89, and D46, from the review of pull request #81, as R90 in issue #82. The walk started against `main` at `fbee31a`. This plan is read against `main` at `bb29bbb`, on 2026-12-10.
+Status: planned. Ruled by the human on 2026-12-10, in the session of issue #66, as R1 to R41, and on 2026-12-11, in issue #74, as R42 to R45. No decision of this file is open. Not started. Layer 2g of slice 2 is built (#73), so layer 3a can start (R88 of slice 2). The plan of layer 3a is `3a-platform-and-agent.md`, in issue #77. D5 to D14 are ruled as R46 to R55, and the review of pull request #78 added R56. Layer 3a is built, in issue #84. The plan of layer 3b is `3b-mission-and-first-task.md`, in issue #76: D30 to D45 are ruled as R70 to R89, and D46, from the review of pull request #81, as R90 in issue #82. The walk started against `main` at `fbee31a`. This plan is read against `main` at `bb29bbb`, on 2026-12-10.
 
 ## Result
 
@@ -352,7 +352,7 @@ None of this file is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R3
 | ----- | ------ |
 | Plan ruling 51, and the term `heartbeat` of `docs/vocabulary.md` | The time of a heartbeat is stored in its execution, as `heartbeat_at`, and no longer kept in memory only (R81). Both are changed in the pull request of the plan of 3b. |
 | Plan ruling 16 | The new text of R9. |
-| Plan ruling 32 | `mounts`, `variables` and `errors` are exceptions (R6, R56). `--models` is an exception only until layer 3a removes the option (R30). |
+| Plan ruling 32 | `mounts`, `variables` and `errors` are exceptions (R6, R56). `--models` was an exception until layer 3a removed the option (R30). |
 | R24 of slice 2 | The errors of an output file go back by one more `run` (R19, R33). |
 | Plan ruling 55, R29 of slice 2, R4 of slice 5 | The hold time is removed (R34). In the table of verdicts of `2e-agent-output.md`, "It waits for the hold time, and then" falls away for `blocker` and `remaining`. The sentences of `2f-message.md` that name the hold time read "at the settle". |
 | R60 of slice 1, and "The root" of slice 1 | `runtime.json` gains the required key `message`, an empty list when no message waits, and `new task` writes it (R37, R39, R40). A heartbeat writes the file when it takes a message, and only then (R38). Layer 3g changes the contract, in its own commit. |

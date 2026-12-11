@@ -1,6 +1,6 @@
 # Slice 3a: platform and agent as code
 
-Status: planned, in issue #77. The human ruled D5 to D7 and D9 to D14 as recommended on 2026-12-11, as R46 to R54, and D8 in the form that the human asked for, as R55. In the review of pull request #78, the human renamed `OutputCheck<T>.errorList` to `errors`, as R56. No decision is open. Not started. It needs 2f and 2g of slice 2, which are built. The DbC run of step 1 is done: it found F40 to F42, and each one joins this layer.
+Status: built, in issue #84. Planned in issue #77. The human ruled D5 to D7 and D9 to D14 as recommended on 2026-12-11, as R46 to R54, and D8 in the form that the human asked for, as R55. In the review of pull request #78, the human renamed `OutputCheck<T>.errorList` to `errors`, as R56. The DbC run of step 1 found F40 to F42, and the build fixes each one. "What the build found" lists where the build left the plan.
 
 `3-worker-and-client.md` holds the rulings of slice 3 (R1 to R45) that this plan names. The contracts that this layer changes are in `2a-agent-in-container.md`, `2b-mount-rule.md` and `2f-message.md`.
 
@@ -266,6 +266,16 @@ No unit test and no integration test is planned in 3a, so `checks/e2e-first.json
 - `node --run check` passes locally and in GitHub Actions.
 - The human approved the contract and each changed assertion of the table.
 - The pull request is merged.
+
+## What the build found
+
+- **R74 holds only if the session entry still ends the other processes before its error line.** The plan removed `endOtherProcess`. With `/proc/$PPID/fd/2`, the standard error of the session entry under `podman exec`, the loop case of `e2e/agent-output.test.ts`, case 8, ended with a forged `error.agent.prompt.stopped` after the true error line: a process that the agent left wrote after it. R74 is one-way. So the session entry keeps a narrower `endOtherProcess`: on a failure only, and only as a process that `podman exec` started in a container, it kills every process of the container but process 1, the main process and itself, and waits up to 1 second, before its error line. The main process is the child of process 1 that started first, which no process of the agent can be. After a settle it ends no process, so R10 holds. Case 8 now writes to `/proc/$PPID/fd/2`, the true standard error of the session entry: with `/proc/1/fd/2` it wrote to `podman-init` and proved nothing.
+- **A rule of form comes before a rule of the machine.** The target rules moved into `MountList` (F40), which runs before `start()`. So `--mount /:/` gets `error.container.mount.root_target`, and no longer `root_source`, in case 7 of `e2e/agent-mount.test.ts`.
+- **`env.missing` and a name that the image sets** are checked by `run`, after the platform created the container. The container is removed before `agent run` ends, so the cases still leave no container.
+- **The convention check reads the input side of a schema.** `z.toJSONSchema` cannot represent the transform that computes `verdict`, so `checkConvention` and its unit test read the schema with `io: "input"`, the columns of the file. A schema with no transform gives the same columns.
+- **`ModelReference` is a text, no longer a pair.** A schema that a caller parses twice must give the same value, and the worker passes the `llm` of `client.json` into `run` (R52). `modelPartOf` splits it where it is needed.
+- **The detail of `error.container.mount.malformed`** names the option, `{"option":"mount"}`. Before, it named the field of the old `RunInput`, `mountList`.
+- **Row 10 tried:** `vercel-ai-gateway/nvidia/nemotron-3.5-lightning-free`, with `AI_GATEWAY_API_KEY`, reaches the fake and costs 0.
 
 ## Known limit
 
