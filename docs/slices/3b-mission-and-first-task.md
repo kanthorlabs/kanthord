@@ -512,7 +512,7 @@ No unit test: every case above is reached by a program.
 
 ## Known limits
 
-- **A crash between `acquire` and `execution.open`** leaves the task `executing` with no execution, which no move of slice 1 ends. Readiness before `acquire` makes the gap one call long (R72), and the deadline `visible_at` of 3d bounds it (R81).
+- **A crash between `acquire` and `execution.open`** leaves the task `executing` with no execution, which no move of slice 1 ends. Readiness before `acquire` makes the gap one call long (R72), and the deadline `visible_at` of 3d bounds it (R81). → In the file-based form the judge of 3d runs only at a heartbeat, so the cleanup of a client that starts again ends it (R102, R108).
 - **A lock is no lease.** It is held around a write only. A holder that stalls longer than 30 seconds, a laptop that sleeps for example, loses its lock, and finds it at its release (T60).
 - **A local file system only.** The lock needs an atomic `rename` and `mkdir` (T60). A network file system is not tried.
 - **The copy grows for ever** (R15, T62). A person who needs the space removes the copy: the next task clones it again, and a working directory that it served is lost.

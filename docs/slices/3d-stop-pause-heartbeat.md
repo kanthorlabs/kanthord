@@ -1,6 +1,6 @@
 # Slice 3d: stop, pause, heartbeat and limit of time
 
-Status: planned in issue #88, against `main` at `15b0be2`, on 2026-12-11. Every decision is ruled, as recommended: D55 as R100, D56 as R101, D57 as R102, D58 as R103, D59 as R104, D60 as R105, D61 as R106, D62 as R107, D63 as R108, D64 as R109 and D65 as R110, and F80 and F81 are accepted as known limits by R111. The rulings are in `3-worker-and-client.md`. Not started. It needs 3b ("Layers" of `3-worker-and-client.md`). Layer 3a is built (#86), and 3b is not, so what needs the code of 3b is marked **after 3b**. The plan of 3c merged in #87; 3c and 3d both change the worker, so the second of the two builds rebases on the first. The trials ran on macOS and on Linux.
+Status: planned in issue #88, against `main` at `15b0be2`, on 2026-12-11. Every decision is ruled, as recommended: D55 as R100, D56 as R101, D57 as R102, D58 as R103, D59 as R104, D60 as R105, D61 as R106, D62 as R107, D63 as R108, D64 as R109 and D65 as R110, and F80 and F81 are accepted as known limits by R111. The rulings are in `3-worker-and-client.md`. Not started. It needs 3b ("Layers" of `3-worker-and-client.md`). Layer 3a is built (#86). Layer 3b was not built when this plan was written, so what needs the code of 3b is marked **after 3b**; it merged in #90 before this plan did, and step 4 reads its code. The plan of 3c merged in #87; 3c and 3d both change the worker, so the second of the two builds rebases on the first. The trials ran on macOS and on Linux.
 
 `3-worker-and-client.md` holds the rulings of slice 3 that this plan builds on: R3, R23, R35, R36, R70, R73, R76, R79, R81 and R82 first, and its "Notes for layer 3d and slice 7". `Mission`, `FileMission`, the lock of a task and `client run` are in `3b-mission-and-first-task.md`, `ContainerPlatform` and `ContainerAgent` in `3a-platform-and-agent.md`, and `runtime.json`, the moves and the pause in `1-file-based-contract.md`.
 
@@ -20,7 +20,7 @@ Before 3d, nothing ends a worker that works too long, nothing tells it that a pe
 
 ## What the DbC run showed
 
-Step 1 of the issue ran the `dbc` skill on the contracts that 3d changes or builds on: `runtime.json` (`readRuntime`, `writeRuntime`), `moveStatus` and the pause of slice 1, the cleanup of a dead worker, `outcomeOf` after a pause, the execution record, and the stop of 2a as layer 3a built it (`agent run` and a signal, `agent stop`, `ContainerPlatform.stop()`). `Mission` of 3b is not built, so only the code of `main` ran. Run on `main` at `15b0be2`, on 2026-12-11, on macOS. Probes: `.dev/dbc/slice-3d/probe.ts`. Report: `.dev/dbc/slice-3d/report.md`. Probes: 57. Held: 53. Broken: 4. Invalid: 0. Clauses: 18. On Linux, on `homelab` (R45), the same probes (`.dev/dbc/slice-3d/report-linux.md`): Probes: 57. Held: 54. Broken: 3. Invalid: 0. Clauses: 18. The same causes broke, but for F81, whose probe held there: the container existed at 150 ms, so the stop landed, and the run then ended with `error.container.engine.unavailable`. F83 gives `error.container.command.killed` on Linux.
+Step 1 of the issue ran the `dbc` skill on the contracts that 3d changes or builds on: `runtime.json` (`readRuntime`, `writeRuntime`), `moveStatus` and the pause of slice 1, the cleanup of a dead worker, `outcomeOf` after a pause, the execution record, and the stop of 2a as layer 3a built it (`agent run` and a signal, `agent stop`, `ContainerPlatform.stop()`). `Mission` of 3b was not built yet, so only the code of `main` at `15b0be2` ran. Run on `main` at `15b0be2`, on 2026-12-11, on macOS. Probes: `.dev/dbc/slice-3d/probe.ts`. Report: `.dev/dbc/slice-3d/report.md`. Probes: 57. Held: 53. Broken: 4. Invalid: 0. Clauses: 18. On Linux, on `homelab` (R45), the same probes (`.dev/dbc/slice-3d/report-linux.md`): Probes: 57. Held: 54. Broken: 3. Invalid: 0. Clauses: 18. The same causes broke, but for F81, whose probe held there: the container existed at 150 ms, so the stop landed, and the run then ended with `error.container.engine.unavailable`. F83 gives `error.container.command.killed` on Linux.
 
 The old probe files ran first: `.dev/dbc/slice-1/probe-3b.ts`, 99 probes, 76 held and 23 broken, the same as in the plan of 3b, because 3b is not built; `.dev/dbc/slice-2a/probe.ts`, 98 probes, all held.
 
@@ -80,7 +80,7 @@ Out of scope:
 
 R3 and plan ruling 52, as the worker of 3d runs them. **After 3b.**
 
-1. **A reason comes in.** One of four: a signal to the client, a heartbeat whose answer has the status `paused`, a heartbeat whose answer is an execution that ended (the judge ended it), or no heartbeat answer for `HEARTBEAT_GRACE_SECOND`. The first reason wins; a later one changes nothing.
+1. **A reason comes in.** One of five: a signal to the client, a heartbeat whose answer has the status `paused`, a heartbeat whose answer has a status other than `executing` and `paused`, a heartbeat whose answer is an execution that ended (the judge ended it), or no heartbeat answer for `HEARTBEAT_GRACE_SECOND`. The first reason wins; a later one changes nothing.
 2. **A call of `Mission` in flight ends first** (R3). After `acquire` gave a task, the worker still opens an execution, so that the task can end `blocked` (R70).
 3. **The step in flight ends.** The worker calls `stop()` of the agent and then of the platform (R3, T42, T80). A fetch on the host ends by a signal to its process group (T87). A step that has not started does not start.
 4. **The evidence that exists is added:** each command of the verification that ended, and the output file when `run` gave one (3b). Not for a lost execution: its record is closed.
@@ -175,8 +175,8 @@ export interface Heartbeat {
 
 export interface MissionExecution {
 	open(input: OpenInput): Promise<Execution>;
-	heartbeat(input: HeartbeatInput): Promise<Heartbeat>;
 	close(input: CloseInput): Promise<Execution>;
+	heartbeat(input: HeartbeatInput): Promise<Heartbeat>;
 }
 
 export const PauseInput = z.strictObject({
@@ -256,7 +256,7 @@ Level 3 or two-way, listed for the report.
 - **A stop of a fetch** kills the group of `git fetch`. The copy stays valid, and the next fetch completes (T87).
 - **The constants** `LEASE_LIMIT_SECOND` (3600), `HEARTBEAT_PERIOD_SECOND` (10) and `HEARTBEAT_GRACE_SECOND` (60) join `client/src/constant.ts` (R82). They move to `contracts/` when slice 7 shares them.
 - **A failed heartbeat is tried again every second,** within the period (R73).
-- **The E2E tests write `visible_at` and `heartbeat_at` under the lock of R82,** with a copy of the lock in `e2e/support/`, because an E2E test imports nothing from outside `e2e/` (`checks/e2e-boundary.ts`).
+- **The E2E tests write `visible_at`, or `started_at` and `heartbeat_at`, under the lock of R82,** with a copy of the lock in `e2e/support/`, because an E2E test imports nothing from outside `e2e/` (`checks/e2e-boundary.ts`).
 - **The vocabulary** gains `deadline` ("The time after which a worker no longer holds its task: `visible_at` of the task. It is not the lease, which no time moves.") and `liveness` ("Whether an execution still sends its heartbeat within the grace."). `judge` stays a word of this plan, until slice 7 names its actor.
 
 ## Tests, written first
@@ -272,7 +272,7 @@ Level 3 or two-way, listed for the report.
 | 5 | Edge case, a pause during the agent and during the verification. `client pause --config <file> <task>` at the marker, and in a second run during `sleep 600` of the verification. | `client pause` exits 0 and prints `{"task_id":…,"status":"paused"}`. Within 15 seconds: `## Error` holds `error.execution.task.paused`, the task stays `paused` with no lease column, no container, and `client run` prints `blocked` and exits 0. |
 | 6 | Edge case, `client pause` on each other state. An `available` task; a `paused` task, twice; a `pending`, a `blocked` and a `completed` task; an unknown task; no task argument. | `available` becomes `paused`, exit 0. `paused` stays, exit 0, and the file is not written again. The others: exit 1 with the code of the move function, `error.mission.task.unknown`, or exit 2 with the usage text. |
 | 7 | Edge case, the limit of time. At the marker the test writes `visible_at` one second in the past, under the lock. | Within 15 seconds: `## Error` holds `error.execution.limit.time`, the task `blocked` with no lease column, and no container. |
-| 8 | Edge case, a lost execution. At the marker the test writes `heartbeat_at` 61 seconds in the past, under the lock. | Within 15 seconds: `error.execution.heartbeat.lost`, the task `blocked`, and no container. |
+| 8 | Edge case, a lost execution. At the marker the test writes `started_at` and `heartbeat_at` 61 seconds in the past, under the lock: `heartbeat_at` alone would be before `started_at`, which `validate` refuses. | Within 15 seconds: `error.execution.heartbeat.lost`, the task `blocked`, and no container. |
 | 9 | Edge case, a client that starts again. `SIGKILL` of `client run` at the marker, then `client run` again with the same `client.json`. | The container of the first run stays until the second run starts, and none is left after it. The second run prints one line with `"outcome":"blocked"`, the execution holds `error.execution.heartbeat.lost`, the task `blocked` with no lease column, and `validate` exits 0. A second task, `available`, is then taken and completed. |
 
 `e2e/contracts.test.ts` gains: each rule of "The columns" with its code, a root with a lease that passed its deadline accepted, and each example root accepted.
@@ -287,7 +287,7 @@ No unit test: every case above is reached by a program.
 | `contracts/src/v1/execution.ts`, `directory.ts` | `heartbeat_at`, and the seven rules of `validate` (D58). |
 | `contracts/src/v1/mission.ts` | `HeartbeatInput`, `Heartbeat`, `MissionExecution.heartbeat`, `PauseInput` and `Giver` (D55, D56). |
 | `contracts/src/v1/agent.ts` | `worker` and `timeLimitSecond` of `ContainerPlatformParams` (D63, D64). |
-| The error codes | The five codes of "Error codes" and the seven of "The columns" (D58 to D60). |
+| The error codes | The five codes of "Error codes" and the seven of "The columns" (D58 to D60), each with its contract, as 3b placed its codes: `error.mission.task.unknown` in `MissionErrorCode` of `mission.ts`. |
 | `contracts/example/*` | The lease columns in each `runtime.json` of a task that is `executing`, and `heartbeat_at` in an execution. |
 | `docs/slices/1-file-based-contract.md` | R60, "The runtime file" and "The root": the lease columns and `heartbeat_at`; a heartbeat writes the execution record. |
 | `docs/slices/3-worker-and-client.md` | The status of 3d; "The interfaces" with `heartbeat` and `Giver`; the code of a stop in "One execution"; R23 by D55; the rulings of this plan. |
@@ -300,7 +300,7 @@ No unit test: every case above is reached by a program.
 1. Run the `dbc` skill on the contracts that 3d changes or builds on. → Done: F80 to F83.
 2. Run the trials. → Done: T80 to T88, on macOS and on Linux.
 3. The human rules D55 to D65. → Done: R100 to R111.
-4. Layer 3b is built and merged. Read its code, and change what this plan marks **after 3b**.
+4. Layer 3b is built and merged (#90). Read its code and its "What the build found", and change what this plan marks **after 3b**.
 5. Open the issue, and the branch `feat/#<issue>-stop-pause-heartbeat` in a worktree under `.dev/`.
 6. Write `e2e/client-stop.test.ts` and the new cases of `e2e/contracts.test.ts`. They fail. Commit nothing yet.
 7. Run T80, T83, T84, T86 and T88 again on `homelab` with the code of 3b. A result that differs from this plan goes to the human before step 8.
