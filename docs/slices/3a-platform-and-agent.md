@@ -106,6 +106,7 @@ export interface CommandOutput {
 }
 ```
 
+- `CommandOutput` above is the shape of R54. R85 of the plan of 3b ruled first, so 3a writes `{ exitCode, stdout, stderr, cutByteCount, durationMs }` (`3b-mission-and-first-task.md`, "`Platform.run` and `CommandOutput`").
 - `agent()` has two forms. With a definition it gives an `Agent<T>`, whose `run` resolves with the output that it read. With none it gives an `Agent<undefined>`, whose `run` resolves with nothing (R8), as the one of `agent run` does. The form with no definition comes first: TypeScript takes the first form that matches, and `agent({})` matches the generic form too, with `T` as `Output`. Tried with `tsc` 7.0.2 and zod 4.6.7 on 2026-12-11: in this order `agent({})` is an `Agent<undefined>` and `agent({ output })` an `Agent<T>`.
 - `VariableList` is a list of `VariableName`, unique, with no reserved name of R49 and R66 of slice 2 (F40). A name that the image sets is checked by `run`, which knows the image.
 - `RunInput` is a schema too: `prompt` is a text that is not empty, `output` is a `pathname` of R91 of slice 2, and `message` and `event` are streams. A stream is no value for zod, so the schema checks that each one is a stream of Node.
