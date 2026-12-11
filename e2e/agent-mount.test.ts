@@ -269,7 +269,7 @@ describe("agent mount", { concurrency: agentRunLimit }, () => {
 
 	test("edge case: a path near a refused one is accepted, also the exact file of a credential", async () => {
 		await withSandbox(
-			Array.from({ length: 7 }, () => doneStep),
+			Array.from({ length: 8 }, () => doneStep),
 			async (sandbox) => {
 				const home = homeOf(sandbox);
 				const note = join(home, "notes.txt");
@@ -285,6 +285,10 @@ describe("agent mount", { concurrency: agentRunLimit }, () => {
 					mount(auth, "/auth.json:rw"),
 					mount(directoryOf(join(home, "pi-login")), "/login:rw"),
 					mount(directoryOf(join(sandbox.directory, "config2")), "/config"),
+					[
+						"--mount",
+						` ${directoryOf(join(sandbox.directory, "spaced"))} : /spaced : rw `,
+					],
 				]);
 			},
 		);

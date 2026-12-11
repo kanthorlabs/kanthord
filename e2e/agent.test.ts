@@ -46,6 +46,8 @@ const allocatedText = "allocated";
 const aliveText = "alive";
 const allocateCommand = `node -e 'const list = []; for (let count = 0; count < 24; count += 1) { list.push(Buffer.alloc(64 * 2 ** 20, 1)); } console.log("${allocatedText}")'`;
 
+const mountMalformedCode = "error.container.mount.malformed";
+const mountMalformedLine = `${mountMalformedCode} {"option":"mount"}`;
 const floodStepCount = 4;
 const closedOutputLimit = 60_000;
 const floodStep: Step = {
@@ -388,23 +390,27 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 			const caseList = [
 				{
 					option: ["--mount", source],
-					code: "error.container.mount.malformed",
+					code: mountMalformedCode,
 				},
 				{
 					option: ["--mount", `${source}:`],
-					code: "error.container.mount.malformed",
+					code: mountMalformedCode,
 				},
 				{
 					option: ["--mount", `${source}:config`],
-					code: "error.container.mount.malformed",
+					code: mountMalformedCode,
 				},
 				{
 					option: ["--mount", `${source}:/plain:xx`],
-					code: "error.container.mount.malformed",
+					code: mountMalformedCode,
 				},
 				{
 					option: ["--mount", `${source}:/plain:rw:rw`],
-					code: "error.container.mount.malformed",
+					code: mountMalformedCode,
+				},
+				{
+					option: ["--mount", ":/plain"],
+					code: mountMalformedCode,
 				},
 				{
 					option: ["--mount", `${join(source, "missing")}:/plain`],
@@ -444,6 +450,9 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 				);
 				assert.equal(run.status, 1, JSON.stringify(item));
 				assert.match(errorLineOf(run), new RegExp(`^${item.code}`));
+				if (item.code === mountMalformedCode) {
+					assert.equal(errorLineOf(run), mountMalformedLine);
+				}
 				assert.equal(await hasContainer(name), false);
 			}
 			assert.deepEqual(requestListOf(sandbox), []);
