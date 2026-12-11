@@ -1,6 +1,6 @@
 # Slice 3a: platform and agent as code
 
-Status: planned, in issue #77. The human ruled D5 to D7 and D9 to D14 as recommended on 2026-12-11, as R46 to R54, and D8 in the form that the human asked for, as R55. No decision is open. Not started. It needs 2f and 2g of slice 2, which are built. The DbC run of step 1 is done: it found F40 to F42, and each one joins this layer.
+Status: planned, in issue #77. The human ruled D5 to D7 and D9 to D14 as recommended on 2026-12-11, as R46 to R54, and D8 in the form that the human asked for, as R55. In the review of pull request #78, the human renamed `OutputCheck<T>.errorList` to `errors`, as R56. No decision is open. Not started. It needs 2f and 2g of slice 2, which are built. The DbC run of step 1 is done: it found F40 to F42, and each one joins this layer.
 
 `3-worker-and-client.md` holds the rulings of slice 3 (R1 to R45) that this plan names. The contracts that this layer changes are in `2a-agent-in-container.md`, `2b-mount-rule.md` and `2f-message.md`.
 
@@ -50,7 +50,7 @@ In scope:
 - `agent/src/`: `ContainerPlatform` and `ContainerAgent<T>`, the session entry on `podman exec` with `registerProvider`, and `agent run` and `agent stop` on top of them. `runAgent` and `runState` go (R2).
 - F41 in `agent/src/message.ts`.
 - The E2E tests of slice 2 on the new setup, and the new cases below.
-- `checks/singular-name.ts`: `mounts` and `variables` join `exceptionWordSet`, with a case of `e2e/gate.test.ts` (R6).
+- `checks/singular-name.ts`: `mounts`, `variables` and `errors` join `exceptionWordSet`, with a case of `e2e/gate.test.ts` (R6, R56).
 - New terms in `docs/vocabulary.md`: `platform` (R13), `llm` (R30) and `working directory` (R7).
 
 Out of scope:
@@ -143,7 +143,7 @@ export interface OutputDefinition<T extends Output> extends RecordDefinition<T> 
 
 export interface OutputCheck<T extends Output> {
 	verdict: OutputVerdict;
-	errorList: KanthordError[];
+	errors: KanthordError[];
 	output: T | undefined;
 }
 
@@ -155,11 +155,11 @@ export interface OutputSource<T extends Output> {
 
 - **`Output` is the base of every kind of output.** It holds the verdict. The schema of a kind computes `verdict` from its other columns when it parses the source, once. So the verdict always belongs to the output that was read, and no second call can take the verdict of another value (F39, R93).
 - **An output that was read is never `incorrect`.** `incorrect` means that no output could be read, so `Output.verdict` is `finished`, `blocker` or `remaining`. Only `check` gives `incorrect`, with its errors and no output. `OutputVerdict` is an object of numbers, so `ReadVerdict` excludes the value `OutputVerdict.incorrect` and not the key `"incorrect"`, which would exclude nothing.
-- **`OutputCheck<T>.errorList` keeps the type of 2g, `KanthordError[]`.** The errors of a check are not only the codes of `OutputErrorCode`: the errors of the record, from `readRecord`, have codes of their own, and `validate-output` prints the detail of each error.
+- **`OutputCheck<T>.errors` is the `errorList` of 2g, renamed (R56), and keeps its type, `KanthordError[]`.** The errors of a check are not only the codes of `OutputErrorCode`: the errors of the record, from `readRecord`, have codes of their own, and `validate-output` prints the detail of each error. The rename touches `checkOutputFile`, `validate-output` in `contracts/src/command.ts` and the unit test of `output.ts`. `errors` is a plural, so it joins `exceptionWordSet` of `checks/singular-name.ts` (plan ruling 32).
 - **The file holds no `verdict`.** The schema of a kind refuses a `verdict` column, so an agent cannot write its own verdict, and a test writes the sections of the file only.
 - **This changes R93 of slice 2.** `checkOutputFile` is no longer the only door to a verdict: `read` and `check` of one source share one open, one limit, and the one verdict that the schema computes.
 - **`read`** gives the output, or throws its error codes when the source is missing or breaks its form. `run` uses it (R8), and the worker treats a throw as `incorrect` (R27 of slice 2). The worker reads `output.verdict` of the result.
-- **`check`** never throws for the content: `{ verdict: output.verdict, errorList: [], output }` or `{ verdict: OutputVerdict.incorrect, errorList, output: undefined }`. `validate-output` uses it. A `location` that breaks its form still throws, as R92 rules for a pathname.
+- **`check`** never throws for the content: `{ verdict: output.verdict, errors: [], output }` or `{ verdict: OutputVerdict.incorrect, errors, output: undefined }`. `validate-output` uses it. A `location` that breaks its form still throws, as R92 rules for a pathname.
 - **`location`** is the word of the kind for its place: a `pathname` below the trusted directory for a file (R91 of slice 2), and a link for a link. It is `RunInput.output`. No interface holds a directory of the host: the file source gets it from the platform when the agent is created (R12).
 - **`FileOutputSource<T>`** holds the open of 2g: below a trusted directory, no link at any level, the limit of 1 MiB. `checkOutputFile(directory, pathname)` becomes `new FileOutputSource(directory, coderOutputDefinition).check(pathname)`. **`LinkOutputSource<T>`** is not built. It is named only to show that the interface holds a second kind.
 - **The form of 2e becomes one kind, `CoderOutput extends Output`,** because `Output` is now the base. Its schema keeps the five sections and adds `verdict` by the rule of 2e: a blocker gives `blocker`, else remaining work gives `remaining`, else `finished`. `outputDefinition` becomes `coderOutputDefinition`. The rename touches `contracts/src/v1/output.ts` and its unit test only. 3a builds the rename and the verdict of the schema, and `checkOutputFile` returns `output.verdict`, so its unit test expects `verdict` in each output that it read.
@@ -225,7 +225,7 @@ A case number is the place of the case in its file at `e7a8aee`, from 1.
 | 11 | `agent.test.ts`, new case 15: a command of the agent kills the session entry with `kill -KILL $PPID` (T44) | Exit 1 and `error.container.command.killed` (D10). No container is left. |
 | 12 | `agent.test.ts`, case 9, a refused mount or network | Gains a network name that breaks the form of `NetworkName`: `error.container.network.unknown` and no container (F40). |
 | 13 | `agent-message.test.ts`, case 5 | Gains a line of exactly 1 MiB with CRLF, which is accepted (F41). |
-| 14 | `gate.test.ts` | A name with `mounts` or `variables` passes the check of singular names (R6). |
+| 14 | `gate.test.ts` | A name with `mounts`, `variables` or `errors` passes the check of singular names (R6, R56). |
 
 Rows 2, 3, 6, 7 and 9 change what a test asserts, so each one is a level 2 change, listed in the pull request. Each one follows R30, which the human ruled.
 
@@ -238,12 +238,12 @@ No unit test and no integration test is planned in 3a, so `checks/e2e-first.json
 | `contracts/src/v1/platform.ts` | New: the interfaces, `Llm` and `RunInput` (D5, D6, D8, D12 to D14). The contract commit of step 3. |
 | `contracts/src/v1/output.ts` | `Output`, `ReadVerdict`, `OutputDefinition<T>`, `OutputCheck<T>` and `OutputSource<T>` as types, and the rename of the form of 2e to `CoderOutput` (D8). `FileOutputSource<T>` is built in 3b. The contract commit of step 3. |
 | `contracts/src/v1/agent.ts` | `ContainerPlatformParams`, with the rules of F40. `--base-url`. The models file goes (R30). The meaning of `error.container.command.killed` (D10) and the names of D7 in the plan only. `ContainerPlatformParams` in the contract commit of step 3, and the removal of the old `RunInput` and of the models file in the contract commit of step 5. |
-| `checks/singular-name.ts` | `mounts` and `variables` join `exceptionWordSet` (R6). |
+| `checks/singular-name.ts` | `mounts`, `variables` and `errors` join `exceptionWordSet` (R6, R56). |
 | `e2e/gate.test.ts` | The case of R6. |
 | `e2e/*.test.ts`, `e2e/support/agent.ts` | The rows above. |
 | `docs/slices/2a-agent-in-container.md` | The usage line, the rules of `run` without `--models`, the session entry under `podman exec`, the meaning of D10. |
 | `docs/slices/2b-mount-rule.md` | The usage line is marked as the form of 2b, before 2f (F42). |
-| `docs/plan.md` | Plan ruling 32: `mounts` and `variables` are exceptions, and `--models` no longer is (R6, R30). |
+| `docs/plan.md` | Plan ruling 32: `mounts`, `variables` and `errors` are exceptions, and `--models` no longer is (R6, R30, R56). |
 | `docs/vocabulary.md` | `platform`, `llm`, `working directory`. |
 | `docs/slices/3-worker-and-client.md` | The status of 3a, and the rulings of D5 to D14 from R46. |
 
