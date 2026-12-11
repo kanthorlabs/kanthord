@@ -78,6 +78,23 @@ interface RecordWrite {
 
 const evidenceNameLimit = 200;
 const lineFeed = "\n";
+const takenReasonList = ["EEXIST", "ENOTDIR", "EISDIR"];
+const pathnamePath = ["file", "pathname"];
+
+interface SystemError {
+	code: string;
+}
+
+const isSystemError = (error: unknown): error is SystemError =>
+	error instanceof Error && "code" in error && typeof error.code === "string";
+
+const takenOf = (error: unknown): unknown =>
+	isSystemError(error) && takenReasonList.includes(error.code)
+		? new MissionError(MissionErrorCode.inputInvalid, {
+				cause: error,
+				detail: { path: pathnamePath },
+			})
+		: error;
 
 const checkedOf = <Schema extends z.ZodType>(
 	schema: Schema,
@@ -300,8 +317,13 @@ class FileStore {
 
 	#copy(source: string, place: string): void {
 		const target = join(this.#root, place);
-		mkdirSync(dirname(target), { recursive: true });
-		writeFileSync(target, redactText(readFileSync(source, "utf8")));
+		const text = redactText(readFileSync(source, "utf8"));
+		try {
+			mkdirSync(dirname(target), { recursive: true });
+			writeFileSync(target, text, { flag: "wx" });
+		} catch (error) {
+			throw takenOf(error);
+		}
 	}
 
 	#removeCopy(place: string | undefined): void {

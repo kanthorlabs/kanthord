@@ -10,6 +10,11 @@
 		"reason": "No program gives `ContainerPlatform` a relative repository copy or output directory, or asks an agent with an output definition from a platform with no output directory: `agent run` gives no repository copy, no output directory and no output definition, and `client run` gives all three as absolute paths."
 	},
 	{
+		"path": "client/src/mission.test.ts",
+		"kind": "unit",
+		"reason": "No program gives `evidence.add` a pathname that an evidence of the same execution already holds: the coder worker names each file once, `verification/<n>.txt` by the place of its command and `output.md`, and `client run` takes no pathname as its input (R99 of slice 3)."
+	},
+	{
 		"path": "contracts/src/v1/convention.test.ts",
 		"kind": "unit",
 		"reason": "The convention check reads a zod schema in the code. No program takes a schema as its input."
