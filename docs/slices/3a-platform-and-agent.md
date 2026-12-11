@@ -45,7 +45,8 @@ They ran on 2026-12-11 on macOS (Podman 5.5.1) and on `homelab` (Debian 13, Linu
 In scope:
 
 - `contracts/src/v1/platform.ts`, new: `Runnable<I, O>`, `Agent<T>`, `Platform`, `AgentParams<T>`, `Llm`, `RunInput` and `CommandOutput` (D13).
-- `contracts/src/v1/agent.ts`: the parameters of `ContainerPlatform` as a schema with the rules of form of F40, `--base-url`, and the removal of the models file (R30). The error code of D7 and the meaning of D10.
+- `contracts/src/v1/output.ts`: the types of R55 and the rename of the form of 2e to `CoderOutput`, whose schema computes its `verdict` (D8).
+- `contracts/src/v1/agent.ts`: the parameters of `ContainerPlatform` as a schema with the rules of form of F40, `--base-url`, and the removal of the models file (R30). The meaning of D10. The two codes of D7 are named in this plan only, and join the contract in 3c.
 - `agent/src/`: `ContainerPlatform` and `ContainerAgent<T>`, the session entry on `podman exec` with `registerProvider`, and `agent run` and `agent stop` on top of them. `runAgent` and `runState` go (R2).
 - F41 in `agent/src/message.ts`.
 - The E2E tests of slice 2 on the new setup, and the new cases below.
@@ -74,8 +75,8 @@ export interface Runnable<I, O> {
 export interface Agent<T> extends Runnable<RunInput, T> {}
 
 export interface Platform extends Runnable<string, CommandOutput> {
-	agent<T extends Output>(params: AgentParams<T>): Agent<T>;
 	agent(params: AgentParams<never>): Agent<undefined>;
+	agent<T extends Output>(params: AgentParams<T>): Agent<T>;
 	read(path: string): Promise<Buffer>;
 }
 
@@ -88,6 +89,7 @@ export const Llm = z.strictObject({
 	variables: VariableList,
 	base_url: WebUrl.optional(),
 });
+export type Llm = z.infer<typeof Llm>;
 
 export interface RunInput {
 	prompt: string;
@@ -104,8 +106,8 @@ export interface CommandOutput {
 }
 ```
 
-- `agent()` has two forms. With a definition it gives an `Agent<T>`, whose `run` resolves with the output that it read. With none it gives an `Agent<undefined>`, whose `run` resolves with nothing (R8), as the one of `agent run` does.
-- `VariableList` is a list of `VariableName`, unique, with no reserved name of R49 and R66 (F40). A name that the image sets is checked by `run`, which knows the image.
+- `agent()` has two forms. With a definition it gives an `Agent<T>`, whose `run` resolves with the output that it read. With none it gives an `Agent<undefined>`, whose `run` resolves with nothing (R8), as the one of `agent run` does. The form with no definition comes first: TypeScript takes the first form that matches, and `agent({})` matches the generic form too, with `T` as `Output`. Tried with `tsc` 7.0.2 and zod 4.6.7 on 2026-12-11: in this order `agent({})` is an `Agent<undefined>` and `agent({ output })` an `Agent<T>`.
+- `VariableList` is a list of `VariableName`, unique, with no reserved name of R49 and R66 of slice 2 (F40). A name that the image sets is checked by `run`, which knows the image.
 - `RunInput` is a schema too: `prompt` is a text that is not empty, `output` is a `pathname` of R91 of slice 2, and `message` and `event` are streams. A stream is no value for zod, so the schema checks that each one is a stream of Node.
 - `AgentParams<T>` has no other field in 3a. The system prompt joins it with the layer that builds it (R5).
 
@@ -122,7 +124,7 @@ export const ContainerPlatformParams = z.strictObject({
 ```
 
 - `MountList` refuses the target `/`, a system target of the agent and two overlapping targets, as `agent run` does today (F40). The rules that read the machine stay in `start()`: a real path, the home directory, a credential directory, a read-only source that a read-write mount reaches, and a source that is not a directory.
-- `NetworkName` has the form of a name of Podman: a letter or a digit first, then letters, digits, `-`, `_` and `.`. A network that does not exist stays `error.container.network.unknown`, from `start()`.
+- `NetworkName` has the form of a name of Podman: a letter or a digit first, then letters, digits, `-`, `_` and `.`. A name that breaks the form is `error.container.network.unknown` with the name in the detail: no network of Podman has that name. Today `agent run` passes it to `podman network exists`, which gives 1 for `bad/name`, so `error.container.network.unknown`, and 125 for `--privileged`, an unknown flag, so `error.container.engine.unavailable`. Tried with Podman 5.5.1 on 2026-12-11. A network that does not exist stays `error.container.network.unknown`, from `start()`.
 - `MountTarget.modelFile` and the system target `/config/models.json` go with the models file (R30). `RunInput.modelFile` goes.
 - The old `RunInput` of `agent.ts` goes. The command reads its options into `ContainerPlatformParams` and the new `RunInput`.
 
@@ -131,7 +133,7 @@ export const ContainerPlatformParams = z.strictObject({
 Proposed for `contracts/src/v1/output.ts`, in the form that the human asked for: the verdict is part of the output, and an output source only reads.
 
 ```ts
-export type ReadVerdict = Exclude<OutputVerdict, "incorrect">;
+export type ReadVerdict = Exclude<OutputVerdict, typeof OutputVerdict.incorrect>;
 
 export interface Output {
 	readonly verdict: ReadVerdict;
@@ -141,7 +143,7 @@ export interface OutputDefinition<T extends Output> extends RecordDefinition<T> 
 
 export interface OutputCheck<T extends Output> {
 	verdict: OutputVerdict;
-	errorList: OutputErrorCode[];
+	errorList: KanthordError[];
 	output: T | undefined;
 }
 
@@ -152,12 +154,15 @@ export interface OutputSource<T extends Output> {
 ```
 
 - **`Output` is the base of every kind of output.** It holds the verdict. The schema of a kind computes `verdict` from its other columns when it parses the source, once. So the verdict always belongs to the output that was read, and no second call can take the verdict of another value (F39, R93).
-- **An output that was read is never `incorrect`.** `incorrect` means that no output could be read, so `Output.verdict` is `finished`, `blocker` or `remaining`. Only `check` gives `incorrect`, with its errors and no output.
+- **An output that was read is never `incorrect`.** `incorrect` means that no output could be read, so `Output.verdict` is `finished`, `blocker` or `remaining`. Only `check` gives `incorrect`, with its errors and no output. `OutputVerdict` is an object of numbers, so `ReadVerdict` excludes the value `OutputVerdict.incorrect` and not the key `"incorrect"`, which would exclude nothing.
+- **`OutputCheck<T>.errorList` keeps the type of 2g, `KanthordError[]`.** The errors of a check are not only the codes of `OutputErrorCode`: the errors of the record, from `readRecord`, have codes of their own, and `validate-output` prints the detail of each error.
+- **The file holds no `verdict`.** The schema of a kind refuses a `verdict` column, so an agent cannot write its own verdict, and a test writes the sections of the file only.
+- **This changes R93 of slice 2.** `checkOutputFile` is no longer the only door to a verdict: `read` and `check` of one source share one open, one limit, and the one verdict that the schema computes.
 - **`read`** gives the output, or throws its error codes when the source is missing or breaks its form. `run` uses it (R8), and the worker treats a throw as `incorrect` (R27 of slice 2). The worker reads `output.verdict` of the result.
-- **`check`** never throws for the content: `{ verdict: output.verdict, errorList: [], output }` or `{ verdict: "incorrect", errorList, output: undefined }`. `validate-output` uses it. A `location` that breaks its form still throws, as R92 rules for a pathname.
+- **`check`** never throws for the content: `{ verdict: output.verdict, errorList: [], output }` or `{ verdict: OutputVerdict.incorrect, errorList, output: undefined }`. `validate-output` uses it. A `location` that breaks its form still throws, as R92 rules for a pathname.
 - **`location`** is the word of the kind for its place: a `pathname` below the trusted directory for a file (R91 of slice 2), and a link for a link. It is `RunInput.output`. No interface holds a directory of the host: the file source gets it from the platform when the agent is created (R12).
 - **`FileOutputSource<T>`** holds the open of 2g: below a trusted directory, no link at any level, the limit of 1 MiB. `checkOutputFile(directory, pathname)` becomes `new FileOutputSource(directory, coderOutputDefinition).check(pathname)`. **`LinkOutputSource<T>`** is not built. It is named only to show that the interface holds a second kind.
-- **The form of 2e becomes one kind, `CoderOutput extends Output`,** because `Output` is now the base. Its schema keeps the five sections and adds `verdict` by the rule of 2e: a blocker gives `blocker`, else remaining work gives `remaining`, else `finished`. `outputDefinition` becomes `coderOutputDefinition`. The rename touches `contracts/src/v1/output.ts` and its unit test only.
+- **The form of 2e becomes one kind, `CoderOutput extends Output`,** because `Output` is now the base. Its schema keeps the five sections and adds `verdict` by the rule of 2e: a blocker gives `blocker`, else remaining work gives `remaining`, else `finished`. `outputDefinition` becomes `coderOutputDefinition`. The rename touches `contracts/src/v1/output.ts` and its unit test only. 3a builds the rename and the verdict of the schema, and `checkOutputFile` returns `output.verdict`, so its unit test expects `verdict` in each output that it read.
 - **Who binds what.** The worker gives the form in `AgentParams<T>.output`, an `OutputDefinition<T>`. `ContainerAgent` binds it to a `FileOutputSource<T>` on its output directory, and a later platform to its own kind. `run` resolves with `source.read(input.output)`. The agent exposes no source: the worker needs only the `T` that `run` gives, and `validate-output` creates its own file source.
 
 ## The command (R30, R41)
@@ -203,32 +208,36 @@ The session entry and the image are no contract (`2a-agent-in-container.md`). Th
 
 The E2E tests of slice 2 run on the new code. `e2e/support/agent.ts` drops the models file: `runArgumentList` gives `--model anthropic/claude-sonnet-4-6`, `--base-url http://<fake>:8080` and `--env ANTHROPIC_API_KEY`, with a made-up value in the environment of the test (R30).
 
+A case number is the place of the case in its file at `e7a8aee`, from 1.
+
 | # | File and case | Change |
 | - | ------------- | ------ |
 | 1 | Every case of `agent.test.ts`, `agent-mount.test.ts`, `agent-output.test.ts`, `agent-output-file.test.ts`, `agent-secret-guard.test.ts`, `agent-secret-guard-output.test.ts` and `agent-message.test.ts` | Passes with the new setup, with no change of what it asserts, but for the rows below. |
-| 2 | `agent.test.ts`, case 2: a `write` to the models file | Removed: there is no models file (R30). |
-| 3 | `agent.test.ts`, case 4: the models file is missing, or pi cannot parse it | Replaced: a model that pi does not know is `error.agent.model.unknown`. `--models` is the usage text, exit 2. |
-| 4 | `agent.test.ts`, case 5, a usage error | Gains a `--base-url` that is not a web URL, and one with a user and a password (D11). |
-| 5 | `agent.test.ts`, case 10, an agent run that does not stop in the limit | `podman kill --signal STOP` signals the first process, which is `podman-init` now. The test freezes the session entry by `podman exec <name> kill -STOP <pid>`, with the pid from `podman top`. It asserts the same: `error.container.command.killed` after 10 seconds, and no container. |
-| 6 | `agent.test.ts`, case 12, `codemode` | The list of decision models comes from pi, with the key of the test. The case asserts that `models` is an object and that the list is a list, and no longer that it is empty. |
-| 7 | `agent-mount.test.ts`: the cases of `--models /`, and of a models file inside the session directory | Removed with the option. A read-only `--mount` inside the working directory keeps `writable_source`. |
+| 2 | `agent.test.ts`, case 3: the container sees only what is mounted | The `write` to `/config/models.json` and the check that the models file did not change go: there is no models file (R30). The writes to the mounts `/plain` and `/explicit` stay, on another file of the config directory, and so do the read of the host and the variables. |
+| 3 | `agent.test.ts`, case 6: a failed agent run | The two cases of a models file that is missing, or that pi cannot parse, go. The case of a model that pi does not know stays `error.agent.model.unknown`. |
+| 4 | `agent.test.ts`, case 7, a usage error | Gains `--models`, a `--base-url` that is not a web URL, and one with a user and a password: the usage text, exit 2 (R30, D11). |
+| 5 | `agent.test.ts`, case 13, an agent run that does not stop in the limit, and `agent-output.test.ts`, case 5, an agent run that does not end normally | `podman kill --signal STOP` signals the first process, which is `podman-init` now. Each test freezes the session entry by `podman exec <name> kill -STOP <pid>`, with the pid from `podman top`. Each asserts the same: `error.container.command.killed` after 10 seconds, and no container. |
+| 6 | `agent.test.ts`, case 2, `codemode` | The list of decision models comes from pi, with the key of the test. The case asserts that `models` is an object and that the list is a list, and no longer that it is empty. |
+| 7 | `agent-mount.test.ts`: case 2, `--models /`; case 6, the targets `/config/models.json` and `/config`; case 10, a models file inside the session directory | The cases of `--models` go with the option. `/config/models.json` and `/config` leave the list of system targets of case 6, because `/config/models.json` is no longer one (R30), and `/config` is accepted as a target. A read-only `--mount` inside the working directory keeps `writable_source`. |
 | 8 | `agent-mount.test.ts`, case 8, a credential from a variable | Unchanged in what it asserts: it is now how every test reaches the fake. |
-| 9 | `agent-output.test.ts`, the cost of a turn | The price of `anthropic/claude-sonnet-4-6` in the installed pi, in the place of the price of a models file (R30). |
-| 10 | `agent.test.ts`, new case 14: a command of the agent kills the session entry with `kill -KILL $PPID` (T44) | Exit 1 and `error.container.command.killed` (D10). No container is left. |
-| 11 | `agent-message.test.ts`, case 5 | Gains a line of exactly 1 MiB with CRLF, which is accepted (F41). |
-| 12 | `gate.test.ts` | A name with `mounts` or `variables` passes the check of singular names (R6). |
+| 9 | `agent-output.test.ts`, case 1, the cost of a turn | The price of `anthropic/claude-sonnet-4-6` in the installed pi, in the place of the price of a models file (R30). |
+| 10 | `agent-output.test.ts`, case 6, a model with no price | Unchanged in what it asserts, with a model of pi that has no price and speaks the API of the fake: pi 1.8.0 has `vercel-ai-gateway/nvidia/nemotron-3.5-lightning-free`, on `anthropic-messages`, with the key `AI_GATEWAY_API_KEY`. Not tried: step 2 tries it first. If no such model reaches the fake, the case goes to the human before step 4, as a change of what a test asserts. |
+| 11 | `agent.test.ts`, new case 15: a command of the agent kills the session entry with `kill -KILL $PPID` (T44) | Exit 1 and `error.container.command.killed` (D10). No container is left. |
+| 12 | `agent.test.ts`, case 9, a refused mount or network | Gains a network name that breaks the form of `NetworkName`: `error.container.network.unknown` and no container (F40). |
+| 13 | `agent-message.test.ts`, case 5 | Gains a line of exactly 1 MiB with CRLF, which is accepted (F41). |
+| 14 | `gate.test.ts` | A name with `mounts` or `variables` passes the check of singular names (R6). |
 
 Rows 2, 3, 6, 7 and 9 change what a test asserts, so each one is a level 2 change, listed in the pull request. Each one follows R30, which the human ruled.
 
-No unit test and no integration test is planned in 3a, so `checks/e2e-first.json` gains no entry. F40 is a door that only code reaches: the DbC probe of `.dev/dbc/slice-2a` stays its check until the worker of 3b calls the schemas.
+No unit test and no integration test is planned in 3a, so `checks/e2e-first.json` gains no entry. The unit test of `contracts/src/v1/output.ts` has its entry already. F40 is checked through `agent run`: the command reads its options only through `ContainerPlatformParams` and `RunInput`, so the cases of `agent-mount.test.ts` and `agent.test.ts` that refuse a variable, a target or a network are the check of the schemas. `.dev/` is not in the repository, so the DbC probe of `.dev/dbc/slice-2a` is evidence, not a check.
 
 ## Changes to level 1 and level 2 files
 
 | File | Change |
 | ---- | ------ |
-| `contracts/src/v1/platform.ts` | New: the interfaces, `Llm` and `RunInput` (D5, D6, D8, D12 to D14). Its own commit. |
-| `contracts/src/v1/output.ts` | `Output`, `ReadVerdict`, `OutputDefinition<T>`, `OutputCheck<T>` and `OutputSource<T>` as types, and the rename of the form of 2e to `CoderOutput` (D8). `FileOutputSource<T>` is built in 3b. The same commit. |
-| `contracts/src/v1/agent.ts` | `ContainerPlatformParams`, with the rules of F40. `--base-url`. The models file goes (R30). The meaning of `error.container.command.killed` (D10) and the names of D7 in the plan only. The same commit. |
+| `contracts/src/v1/platform.ts` | New: the interfaces, `Llm` and `RunInput` (D5, D6, D8, D12 to D14). The contract commit of step 3. |
+| `contracts/src/v1/output.ts` | `Output`, `ReadVerdict`, `OutputDefinition<T>`, `OutputCheck<T>` and `OutputSource<T>` as types, and the rename of the form of 2e to `CoderOutput` (D8). `FileOutputSource<T>` is built in 3b. The contract commit of step 3. |
+| `contracts/src/v1/agent.ts` | `ContainerPlatformParams`, with the rules of F40. `--base-url`. The models file goes (R30). The meaning of `error.container.command.killed` (D10) and the names of D7 in the plan only. `ContainerPlatformParams` in the contract commit of step 3, and the removal of the old `RunInput` and of the models file in the contract commit of step 5. |
 | `checks/singular-name.ts` | `mounts` and `variables` join `exceptionWordSet` (R6). |
 | `e2e/gate.test.ts` | The case of R6. |
 | `e2e/*.test.ts`, `e2e/support/agent.ts` | The rows above. |
@@ -244,9 +253,9 @@ No unit test and no integration test is planned in 3a, so `checks/e2e-first.json
 
 1. Open the issue and the branch `feat/#<issue>-platform-and-agent` in a worktree under `.dev/`.
 2. Change `e2e/support/agent.ts` and the tests of the table. They fail. Commit nothing yet.
-3. Commit the contract on its own: `contracts/src/v1/platform.ts` and `contracts/src/v1/agent.ts`.
+3. Commit the part of the contract that adds, on its own and green: `contracts/src/v1/platform.ts`, the types of `contracts/src/v1/output.ts` with the rename to `CoderOutput`, its verdict and its unit test, and `ContainerPlatformParams` in `contracts/src/v1/agent.ts`. The old `RunInput` and `MountTarget.modelFile` stay, because the code of 2a still uses them, and the gate runs on each commit (`checks/commit-gate.ts`).
 4. Build `ContainerPlatform`, `ContainerAgent<T>` and the stop program, move the session entry to `registerProvider`, and put `agent run` and `agent stop` on top. Remove `runAgent` and `runState`. Fix F41.
-5. Commit the tests with the code that makes them pass. No commit holds a test that fails.
+5. Commit the tests with the code that makes them pass. No commit holds a test that fails. Then commit the part of the contract that removes, on its own: the old `RunInput` and `MountTarget.modelFile` of `contracts/src/v1/agent.ts`, which no code uses any more.
 6. Run the gate on the Mac, and the agent tests on `homelab` (R45). GitHub Actions is the gate on Linux.
 7. Run the probes of `.dev/dbc/slice-2a` again, with the image built first. F41 and F42 must hold. The clauses of `RunInput` change to the new schemas, by D13.
 8. Report in the shape of rule 8 and open the pull request. Its first line says that it touches a contract.

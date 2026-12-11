@@ -313,9 +313,10 @@ Ruled by the human on 2026-12-10, in the session of issue #66. A ruling of any l
 | R53 | 3a | Ruled on D13, as recommended. The interfaces of R3 and R12, `Llm` and `RunInput` live in a new file `contracts/src/v1/platform.ts`. `contracts/src/v1/agent.ts` keeps what belongs to a container and to the commands, `ContainerPlatformParams` included. Level 2: a contract. |
 | R54 | 3a, 3b | Ruled on D14, as recommended. `CommandOutput` is `{ status, stdout, stderr }`. The plan of 3b adds its rules, and a shape that it rules first wins. Level 2: a contract. |
 | R55 | 3a, 3b | Ruled on D8 of `3a-platform-and-agent.md`, in the form that the human asked for. `Output` is the base of every kind of output, with `verdict`, which excludes `incorrect`: the schema of a kind computes it once, when it parses the source, so `output.verdict` gives it. `OutputSource<T extends Output>` has `read(location)`, which throws the error codes of a source that is missing or breaks its form, and `check(location)`, which gives the verdict, the errors and the output. The platform binds the form of the worker to its kind of place: `FileOutputSource<T>`, which holds the open of 2g, and later `LinkOutputSource<T>`. `checkOutputFile` becomes `FileOutputSource.check`. The form of 2e is renamed `CoderOutput`, and `outputDefinition` `coderOutputDefinition`. `Agent<T>` gains no property. 3a writes the types, and 3b builds the file source (R43). Refused: `verdictOf(output)` on the source, and a function `readRecordFile<T>` with an exported `verdictOfOutput`. Level 2: a contract, and a rename of a contract type. |
+
 ## Decisions to rule
 
-None of this file is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R39. R40 changes R39. The plan of each layer holds its own open decisions: The plan of 3a has none open: D5 to D14 are ruled as R46 to R55.
+None of this file is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R39. R40 changes R39. The plan of each layer holds its own open decisions. The plan of 3a has none open: D5 to D14 are ruled as R46 to R55.
 
 ## What this plan changes in earlier plans
 
@@ -326,6 +327,7 @@ None of this file is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R3
 | R24 of slice 2 | The errors of an output file go back by one more `run` (R19, R33). |
 | Plan ruling 55, R29 of slice 2, R4 of slice 5 | The hold time is removed (R34). In the table of verdicts of `2e-agent-output.md`, "It waits for the hold time, and then" falls away for `blocker` and `remaining`. The sentences of `2f-message.md` that name the hold time read "at the settle". |
 | R60 of slice 1, and "The root" of slice 1 | `runtime.json` gains the required key `message`, an empty list when no message waits, and `new task` writes it (R37, R39, R40). A heartbeat writes the file when it takes a message, and only then (R38). Layer 3g changes the contract, in its own commit. |
+| R89 and R93 of slice 2 | `checkOutputFile` becomes `FileOutputSource.check` in 3b, and is no longer the only door to a verdict: `read` and `check` of one source share one open, one limit and the one verdict that the schema of a kind computes (R55). `OutputCheck` becomes `OutputCheck<T>`, with the same fields. |
 | The contract of 2f | `RunInput.message` changes from a flag to the stream of the messages (R33). The option `--message`, the form of a line and the error codes stay. |
 | The contract of 2a | Layer 3a changes it: the session entry is no longer the main process of its container, `--models` goes and `--base-url` comes, and `RunInput` splits into the parameters of a platform, `AgentParams<T>` and a smaller `RunInput`. Layer 3c changes it once more: the session entry continues a session file (R42). |
 | Slice 4, "Needs from earlier slices" | Layer 4a adds the variant itself (R25). The price of a model comes from the list of pi (T37), so R4 of slice 4 reads "a model with no price", with no models file. |
