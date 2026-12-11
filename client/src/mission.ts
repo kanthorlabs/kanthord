@@ -81,6 +81,14 @@ interface RecordWrite {
 const evidenceNameLimit = 200;
 const lineFeed = "\n";
 const refusedTargetReasonList = ["EEXIST", "ENOTDIR", "EISDIR", "ENAMETOOLONG"];
+const refusedSourceReasonList = [
+	"ENOENT",
+	"ENOTDIR",
+	"EISDIR",
+	"EACCES",
+	"ELOOP",
+	"ENAMETOOLONG",
+];
 const pathnamePath = ["file", "pathname"];
 const sourcePath = ["file", "source"];
 const pathnameSeparator = "/";
@@ -107,7 +115,23 @@ const readSource = (source: string): string => {
 	try {
 		return readFileSync(source, "utf8");
 	} catch (error) {
-		throw isSystemError(error) ? inputInvalidOf(sourcePath, error) : error;
+		throw isSystemError(error) && refusedSourceReasonList.includes(error.code)
+			? inputInvalidOf(sourcePath, error)
+			: error;
+	}
+};
+
+const removeDirectory = (directory: string | undefined): void => {
+	if (directory !== undefined) {
+		rmSync(directory, { recursive: true, force: true });
+	}
+};
+
+const makeParent = (target: string): string | undefined => {
+	try {
+		return mkdirSync(dirname(target), { recursive: true });
+	} catch (error) {
+		throw refusedTargetOf(error);
 	}
 };
 
@@ -296,9 +320,10 @@ class FileStore {
 				input.file === undefined
 					? undefined
 					: `${fileDirectoryOf(current.id)}/${input.file.pathname}`;
-			if (input.file !== undefined) {
-				this.#copy(input.file, current.id);
-			}
+			const created =
+				input.file === undefined
+					? undefined
+					: this.#copy(input.file, current.id);
 			try {
 				this.#writeEvidence(current, {
 					id: newId("evidence"),
@@ -310,6 +335,7 @@ class FileStore {
 				});
 			} catch (error) {
 				this.#removeCopy(place);
+				removeDirectory(created);
 				throw error;
 			}
 		});
@@ -361,17 +387,19 @@ class FileStore {
 		}
 	}
 
-	#copy(file: EvidenceFile, executionId: string): void {
+	#copy(file: EvidenceFile, executionId: string): string | undefined {
 		const directory = join(this.#root, fileDirectoryOf(executionId));
 		refuseFoldedPart(directory, file.pathname);
 		const text = redactText(readSource(file.source));
 		const target = join(directory, file.pathname);
+		const created = makeParent(target);
 		try {
-			mkdirSync(dirname(target), { recursive: true });
 			writeFileSync(target, text, { flag: "wx" });
 		} catch (error) {
+			removeDirectory(created);
 			throw refusedTargetOf(error);
 		}
+		return created;
 	}
 
 	#removeCopy(place: string | undefined): void {

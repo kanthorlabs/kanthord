@@ -192,7 +192,7 @@ test("edge case: a pathname whose part names a held file or directory in another
 	});
 });
 
-test("edge case: a source that is missing or a directory, and a pathname with a part of 256 bytes, are refused with error.mission.input.invalid", async () => {
+test("edge case: a source that is missing or a directory, and a pathname with a part of 256 bytes, are refused with error.mission.input.invalid and leave no directory behind", async () => {
 	await withOpened(async (opened) => {
 		const source = join(opened.directory, "source");
 		writeFileSync(source, "text\n");
@@ -209,6 +209,11 @@ test("edge case: a source that is missing or a directory, and a pathname with a 
 				pathname: `${"d".repeat(256)}/e.txt`,
 				path: ["file", "pathname"],
 			},
+			{
+				source,
+				pathname: `g/h/${"i".repeat(256)}`,
+				path: ["file", "pathname"],
+			},
 		];
 		for (const item of caseList) {
 			await assert.rejects(
@@ -218,6 +223,7 @@ test("edge case: a source that is missing or a directory, and a pathname with a 
 			);
 		}
 		await addFrom(opened, { source, pathname: "f".repeat(255) });
-		assert.equal(evidenceCountOf(opened), 1);
+		await addFrom(opened, { source, pathname: "g" });
+		assert.equal(evidenceCountOf(opened), 2);
 	});
 });
