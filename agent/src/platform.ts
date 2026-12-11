@@ -10,6 +10,8 @@ import {
 import {
 	FileOutputSource,
 	type Output,
+	OutputErrorCode,
+	OutputFileError,
 } from "@kanthord/contracts/src/v1/output.ts";
 import {
 	type Agent,
@@ -75,6 +77,17 @@ const isRunning = async (name: string): Promise<boolean> => {
 	return result.status === 0 && result.stdout.trim() === "true";
 };
 
+const missingDirectoryReason = "ENOENT";
+
+const requireOutputDirectory = (output: string | undefined): string => {
+	if (output === undefined) {
+		throw new OutputFileError(OutputErrorCode.fileMissing, {
+			detail: { reason: missingDirectoryReason },
+		});
+	}
+	return output;
+};
+
 const cloneFailed = (reason: string): RepositoryError =>
 	new RepositoryError(RepositoryErrorCode.cloneFailed, {
 		detail: { reason },
@@ -127,7 +140,10 @@ export class ContainerPlatform implements Omit<Platform, "read"> {
 				read: readNothing,
 			});
 		}
-		const source = new FileOutputSource(definition, this.#params.output ?? "");
+		const source = new FileOutputSource(
+			definition,
+			requireOutputDirectory(this.#params.output),
+		);
 		return new ContainerAgent({
 			name: this.#name,
 			image: this.#image,
