@@ -18,7 +18,9 @@ const isColumnFileDefinition = (
 	value.schema instanceof z.ZodType;
 
 const columnListOf = (definition: ColumnFileDefinition<unknown>): string[] =>
-	Object.keys(z.toJSONSchema(definition.schema).properties ?? {});
+	Object.keys(
+		z.toJSONSchema(definition.schema, { io: "input" }).properties ?? {},
+	);
 
 const codeListOf = (schema: z.ZodType): string[] => {
 	try {

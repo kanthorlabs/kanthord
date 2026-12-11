@@ -93,7 +93,7 @@ const validateOutput = (directory: string, pathname: string): number => {
 	const check = checkOutputFile(directory, pathname);
 	console.log(nameOfVerdict(check.verdict));
 	return check.verdict === OutputVerdict.incorrect
-		? report(new AggregateError(check.errorList))
+		? report(new AggregateError(check.errors))
 		: 0;
 };
 
