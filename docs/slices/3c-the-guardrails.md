@@ -156,18 +156,20 @@ export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
 check=$(mktemp -d /tmp/kanthord-state.XXXXXX)
 git init --quiet --bare "$check"
 echo /repository/objects > "$check/objects/info/alternates"
-git --git-dir="$check" fetch --quiet --no-tags /work +HEAD:refs/kanthord/head   # unreadable when it fails
+git --git-dir="$check" fetch --quiet --no-tags /work +HEAD:refs/kanthord/head
 git --git-dir="$check" symbolic-ref HEAD refs/kanthord/head
-git --git-dir="$check" merge-base --is-ancestor <commit of the position> HEAD     # unreadable when it fails
+git --git-dir="$check" merge-base --is-ancestor <commit of the position> HEAD
 export GIT_DIR="$check" GIT_WORK_TREE=/work GIT_INDEX_FILE="$check/index"
 G="git -c core.bare=false -c core.fsmonitor=false -c core.untrackedCache=false -c core.excludesFile=/dev/null -c core.quotePath=false"
 $G read-tree HEAD
-$G status --porcelain=v1 -z --untracked-files=all --ignore-submodules=none                 # each entry is left
-$G status --porcelain=v1 -z --untracked-files=all --ignored=matching                       # each ignored path,
-$G check-ignore -v --no-index -z <path>                                                     # left when its rule is in no committed .gitignore
+$G status --porcelain=v1 -z --untracked-files=all --ignore-submodules=none
+$G status --porcelain=v1 -z --untracked-files=all --ignored=matching
+$G check-ignore -v --no-index -z <ignored path>
+$G ls-files --error-unmatch <the .gitignore of its rule>
 rm -rf "$check"
 ```
 
+- **The steps.** A fetch or a test of the ancestor that fails makes the state unreadable. Each entry of the first `status` is left. Each path of the second `status` with `!!` is ignored: it is left when `check-ignore` names a `.gitignore` that `ls-files` does not find in `HEAD`.
 - **What it reads.** The `HEAD` of the agent, through `git fetch` from `/work`, which runs nothing of the agent (T33, T66). Then the working directory `/work`, against a new index built from that `HEAD`. It reads no setting of `/work/.git`: not `core.fsmonitor`, a filter, `core.worktree`, `.git/info/exclude`, a flag of the index or a hook, and no setting of `~`. That is the meaning of "with fixed options" of R16.
 - **What counts as left:** a file that is modified, staged and not committed, deleted, or untracked; a nested repository; and a path that is ignored only by a rule of a `.gitignore` that `HEAD` does not hold. A path that a committed `.gitignore` ignores, `node_modules/` for example, is clean: the rule is in a commit, where the pull request shows it.
 - **What makes the state unreadable** (D50): the fetch fails, because `/work` holds no repository, `HEAD` points nowhere, or `git` is gone; or the fetched `HEAD` does not descend from the commit of the position, because the agent moved to an orphan branch or reset below the position. Both get a send-back with the reason, in the same count, and then `error.execution.directory.unreadable`.
