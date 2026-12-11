@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { before, describe, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
 	agent,
 	agentLabel,
@@ -44,6 +45,13 @@ const memoryText = JSON.stringify("1073741824\n0").slice(1, -1);
 const allocatedText = "allocated";
 const aliveText = "alive";
 const allocateCommand = `node -e 'const list = []; for (let count = 0; count < 24; count += 1) { list.push(Buffer.alloc(64 * 2 ** 20, 1)); } console.log("${allocatedText}")'`;
+
+const floodStepCount = 4;
+const closedOutputLimit = 60_000;
+const floodStep: Step = {
+	tool: "bash",
+	input: { command: "head -c 40000 /dev/zero | tr '\\0' a" },
+};
 
 const sleepStepOf = (marker: string): Step => ({
 	tool: "bash",
@@ -639,6 +647,28 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 			assert.equal(again.status, 1);
 			assert.match(errorLineOf(again), /^error\.container\.name\.unknown/);
 		});
+	});
+
+	test("edge case: an agent run whose standard output closes early still settles, and leaves no container", async () => {
+		await withSandbox(
+			[
+				...Array.from({ length: floodStepCount }, () => floodStep),
+				{ text: "done" },
+			],
+			async (sandbox) => {
+				const agentRun = startAgent(runArgumentList(sandbox));
+				agentRun.child.stdout?.destroy();
+				const run = await Promise.race([
+					agentRun.result,
+					sleep(closedOutputLimit, undefined, { ref: false }),
+				]);
+				agentRun.child.kill("SIGKILL");
+				assert.ok(run !== undefined, "the agent run did not end");
+				assert.equal(run.status, 0, run.stderr);
+				assert.equal(requestListOf(sandbox).length, floodStepCount + 1);
+				await assertNoContainer(sandbox);
+			},
+		);
 	});
 
 	test("edge case: a command of the agent that kills the session entry ends the agent run as killed, and leaves no container", async () => {

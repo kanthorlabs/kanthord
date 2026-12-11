@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import type { Readable, Writable } from "node:stream";
+import { finished, type Readable, type Writable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
 	AgentError,
@@ -82,6 +82,18 @@ const execArgumentListOf = (name: string, input: RunInput): string[] => [
 	...sessionArgumentListOf(input),
 ];
 
+const pipeEvent = (child: ChildProcess, event: Writable | undefined): void => {
+	const stdout = child.stdout;
+	if (event === undefined || stdout === null) {
+		return;
+	}
+	stdout.pipe(event, { end: false });
+	const stopDiscard = finished(event, { readable: false }, () =>
+		stdout.resume(),
+	);
+	child.once("close", () => stopDiscard());
+};
+
 const requireVariable = async (
 	nameList: string[],
 	image: string,
@@ -114,9 +126,7 @@ const startExec = (name: string, input: RunInput): Exec => {
 		child.stdin.on("error", () => undefined);
 		input.message.pipe(child.stdin);
 	}
-	if (input.event !== undefined) {
-		child.stdout?.pipe(input.event, { end: false });
-	}
+	pipeEvent(child, input.event);
 	const closing = new Promise<Ended>((settle) => {
 		let stderr = "";
 		child.stderr?.setEncoding("utf8");
