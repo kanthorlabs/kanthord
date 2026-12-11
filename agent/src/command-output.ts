@@ -69,6 +69,7 @@ export const execTail = (argumentList: string[]): Promise<ExecResult> =>
 		};
 		const child = spawn("podman", argumentList, {
 			stdio: ["ignore", "pipe", "pipe"],
+			detached: true,
 		});
 		child.stdout.on("data", (chunk: Buffer) => pair.stdout.add(chunk));
 		child.stderr.on("data", (chunk: Buffer) => pair.stderr.add(chunk));
