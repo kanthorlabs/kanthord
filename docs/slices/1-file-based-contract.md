@@ -71,7 +71,7 @@ Out of scope:
 | R51 | Ruled by the human on 2026-12-08. A CRLF line ending is read as LF, in a file and in the text of a section, by R50. This changes the part of R26 that refused it. A carriage return with no line feed after it is still refused. The writer writes LF. |
 | R52 | Ruled by the human on 2026-12-08. A token in the query of a URL is accepted as it is. No check can tell it from another value of a query, and a refusal of every query would break an ordinary link. The giver keeps a credential out of a URL. |
 | R53 | Ruled by the human on 2026-12-08. An integer column takes every form that YAML reads as that integer, for example `1.0` and `0x1` for 1. The value in memory and in the database is the same integer. |
-| R54 | Ruled by the human on 2026-12-08. The `## Error` section of an execution follows the rule of every section: no line that Markdown reads as a level 2 heading. The client replaces such a line before it writes the record, and keeps the text as it was in a file that an evidence links. An execution gets no link of its own. |
+| R54 | Ruled by the human on 2026-12-08. The `## Error` section of an execution follows the rule of every section: no line that Markdown reads as a level 2 heading. The client replaces such a line before it writes the record, and keeps the text as it was in a file that an evidence links. An execution gets no link of its own. Since R75 of slice 3 the client writes `## Error` as an error code and a detail of one line of JSON, so it never needs the replacement: R54 stays the rule of a reader. |
 | R55 | Ruled by the human on 2026-12-08. A file under `execution/<execution id>/file/` that no evidence links is refused, because every file of an execution is published (plan ruling 47) and a file that no record names is a file that nobody reviewed. The file is accepted while that execution has no `ended_at`: the worker writes the file first, then the evidence record that links it. |
 | R56 | Ruled by the human on 2026-12-08. A level 1 heading inside the text of a section is accepted. A line that starts with `# ` is common in a real text, for example a comment of a shell script. Only a level 2 heading is refused there. |
 | R57 | Ruled by the human on 2026-12-08. The file-based contract is organized by table, then record, then column file: `<table>/<id>/record.md`, and `runtime.json` for the runtime columns of a task. `status` is in `runtime.json`. Issue #28 built it, and it replaced the layout of `input/` and `output/`. |
@@ -144,7 +144,7 @@ Closed after the DbC check of pull request #41:
       runtime.json     version, status
   execution/
     execution_<ulid>/
-      record.md        id, task_id, started_at, ended_at, evidence, error
+      record.md        id, task_id, worker_id, platform, started_at, ended_at, evidence, error
       file/            the files of this execution
   evidence/
     evidence_<ulid>/
@@ -316,6 +316,8 @@ One execution is one attempt of one worker at one task. The record says when the
 version: 1
 id: execution_01KBTWF0D9S6E3P1R8T4G5QWNB
 task_id: task_01KBTW6R3YQ4N8Z5M2J7H9XCVA
+worker_id: worker_01KBTWEZ7Q4M2N8P5R3S6T9VWX
+platform: container
 started_at: 1765094400000
 ended_at: 1765095240000
 evidence:
@@ -331,10 +333,12 @@ evidence:
 | ------ | ----- | ---------------- | -------------- | ---- |
 | `id` | frontmatter | string | `TEXT` primary key | `execution_<ulid>`, equal to the name of its record directory |
 | `task_id` | frontmatter | string | `TEXT` | The id of a task of the root |
+| `worker_id` | frontmatter | string | `TEXT` | `worker_<ulid>`, the worker that ran the attempt (R24 of slice 3). `validate` checks the form only |
+| `platform` | frontmatter | string | `TEXT` | One of the platform kinds: `container` (R76 of slice 3). The kind that the worker picked before it took the task |
 | `started_at` | frontmatter | integer | `INTEGER` | Epoch milliseconds, at most 8640000000000000. Not before `ended_at` of the execution of the same task before this one |
 | `ended_at` | frontmatter | integer | `INTEGER` | Optional. Epoch milliseconds, not before `started_at`. Absent while the attempt runs |
 | `evidence` | frontmatter | array of string | `TEXT` with JSON | The id of each evidence of this execution, in the order of their creation, which is the order of the ids. An id appears once. It can be empty |
-| `error` | section | text | `TEXT`, can be `NULL` | Why the attempt broke. It can hold a stack trace. Empty when the attempt did not break. An execution with an error has an `ended_at`. The client replaces a line that Markdown reads as a level 2 heading, and keeps the text as it was in a file that an evidence links |
+| `error` | section | text | `TEXT`, can be `NULL` | Why the attempt broke. It can hold a stack trace. Empty when the attempt did not break. An execution with an error has an `ended_at`. The client writes the error code on the first line, and the detail as one line of JSON on the second when it is not empty (R75 of slice 3), so no line reaches it that Markdown reads as a level 2 heading. A longer text goes into a file that an evidence links |
 
 The only section is `## Error`. It always appears, and it is empty when the attempt did not break.
 
@@ -350,6 +354,7 @@ version: 1
 id: evidence_01KBTWG4M7A2C9X6V3B8N5K1ZD
 execution_id: execution_01KBTWF0D9S6E3P1R8T4G5QWNB
 name: pnpm run check
+link: file:///execution/execution_01KBTWF0D9S6E3P1R8T4G5QWNB/file/verification/1.txt
 verification:
   command: pnpm run check
   exit_code: 0
@@ -357,9 +362,9 @@ verification:
 ---
 
 ## Content
-
-Checked 12 files in 4ms. No fixes applied.
 ```
+
+The output of the command is in the linked file, `verification/<n>.txt`, where `<n>` is the place of the command in the task from 1 (R41, R84 of slice 3). A command that printed nothing has no file.
 
 A plain evidence holds data and no check:
 
@@ -368,8 +373,8 @@ A plain evidence holds data and no check:
 version: 1
 id: evidence_01KBTWGF5N1D7S3K9M2X8C4VBA
 execution_id: execution_01KBTWF0D9S6E3P1R8T4G5QWNB
-name: Agent session
-link: file:///execution/execution_01KBTWF0D9S6E3P1R8T4G5QWNB/file/session.jsonl
+name: Agent output
+link: file:///execution/execution_01KBTWF0D9S6E3P1R8T4G5QWNB/file/output.md
 ---
 
 ## Content

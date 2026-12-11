@@ -5,10 +5,11 @@ import {
 	ErrorCode,
 	stopLimitSecond,
 } from "@kanthord/contracts/src/v1/agent.ts";
-import type {
-	Agent,
-	AgentParams,
-	Platform,
+import {
+	type Agent,
+	type AgentParams,
+	type Platform,
+	PlatformKind,
 } from "@kanthord/contracts/src/v1/platform.ts";
 import { ContainerAgent } from "./agent.ts";
 import { checkedOf } from "./error.ts";
@@ -57,6 +58,7 @@ const requireNetwork = async (network: string | undefined): Promise<void> => {
 };
 
 export class ContainerPlatform implements Omit<Platform, "run" | "read"> {
+	readonly kind = PlatformKind.container;
 	readonly #params: ContainerPlatformParams;
 	readonly #name: string;
 	readonly #image: string;

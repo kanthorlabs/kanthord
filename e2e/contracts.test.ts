@@ -69,12 +69,13 @@ const runtimeFile = "runtime.json";
 const executionId = "execution_01M97XEYRE88BQE94WCW644Y64";
 const completedExecutionId = "execution_01M97XEYRDEXXFFW2QQCVZ46F4";
 const fileLinkPrefix = `file:///execution/${completedExecutionId}/file/`;
-const sessionLink = `${fileLinkPrefix}session.jsonl`;
+const outputLink = `${fileLinkPrefix}output.md`;
 const oddName = "a b#c?d%e \u00e9.txt";
 const taskIdLine = "id: task_01M97XEYRA9D1B7D0JV2Y94545";
 const nameLine = "name: Add a health endpoint";
 const endLine = "ended_at: 1765095240000\n";
 const address = "git@github.com:kanthorlabs/example.git#main";
+const workerId = "worker_01M97XEYR9ZQ8N5M2J7H9XCVAB";
 const verification =
 	"verification:\n  - pnpm run check\n  - pnpm run test:health";
 const acceptedOutput = /The root follows the contract/;
@@ -274,8 +275,8 @@ const acceptEach = async (
 const fileDirectoryOf = (directory: string): string =>
 	join(directory, "execution", completedExecutionId, "file");
 
-const sessionFileOf = (directory: string): string =>
-	join(fileDirectoryOf(directory), "session.jsonl");
+const outputFileOf = (directory: string): string =>
+	join(fileDirectoryOf(directory), "output.md");
 
 const taskDirectoryOf = (directory: string): string =>
 	join(directory, dirname(pathOf(directory, "task")));
@@ -924,6 +925,10 @@ describe("validate a task", { concurrency: true }, () => {
 				"fd::17#main",
 			],
 			malformed: [
+				"FILE:///srv/git/example.git#main",
+				"SSH://git@github.com/kanthorlabs/example.git#main",
+				"HTTPS://github.com/kanthorlabs/example.git#main",
+				"File:///srv/git/example.git#main",
 				"ext::sh -c id#main",
 				"--upload-pack=touch /tmp/x#main",
 				"-oProxyCommand=id:repo#main",
@@ -1260,14 +1265,14 @@ describe("validate an execution", { concurrency: true }, () => {
 				name: "a file whose name starts with two dots",
 				change: (directory) => {
 					renameSync(
-						sessionFileOf(directory),
-						join(fileDirectoryOf(directory), "..session.jsonl"),
+						outputFileOf(directory),
+						join(fileDirectoryOf(directory), "..output.md"),
 					);
 					applyChange(
 						directory,
 						editEvidence(2, {
-							from: sessionLink,
-							to: `${fileLinkPrefix}..session.jsonl`,
+							from: outputLink,
+							to: `${fileLinkPrefix}..output.md`,
 						}),
 					);
 				},
@@ -1277,14 +1282,14 @@ describe("validate an execution", { concurrency: true }, () => {
 				change: (directory) => {
 					mkdirSync(join(fileDirectoryOf(directory), "log"));
 					renameSync(
-						sessionFileOf(directory),
-						join(fileDirectoryOf(directory), "log", "session.jsonl"),
+						outputFileOf(directory),
+						join(fileDirectoryOf(directory), "log", "output.md"),
 					);
 					applyChange(
 						directory,
 						editEvidence(2, {
-							from: sessionLink,
-							to: `${fileLinkPrefix}log/session.jsonl`,
+							from: outputLink,
+							to: `${fileLinkPrefix}log/output.md`,
 						}),
 					);
 				},
@@ -1292,12 +1297,12 @@ describe("validate an execution", { concurrency: true }, () => {
 			{
 				name: "a URL",
 				change: (directory) => {
-					rmSync(sessionFileOf(directory));
+					rmSync(outputFileOf(directory));
 					applyChange(
 						directory,
 						editEvidence(2, {
-							from: sessionLink,
-							to: "https://example.com/session.jsonl",
+							from: outputLink,
+							to: "https://example.com/output.md",
 						}),
 					);
 				},
@@ -1306,30 +1311,30 @@ describe("validate an execution", { concurrency: true }, () => {
 				name: "a file whose name holds a space, a hash, a question mark, a percent sign and a letter outside ASCII, with each of them encoded in the link",
 				change: (directory) => {
 					renameSync(
-						sessionFileOf(directory),
+						outputFileOf(directory),
 						join(fileDirectoryOf(directory), oddName),
 					);
 					applyChange(
 						directory,
 						editEvidence(2, {
-							from: sessionLink,
+							from: outputLink,
 							to: `${fileLinkPrefix}${encodeURIComponent(oddName)}`,
 						}),
 					);
 				},
 			},
 			...[
-				"http://example.com/session.jsonl",
-				"s3://bucket/session.jsonl",
-				"s3://bucket/run/2026/session.jsonl?versionId=3",
-				"r2://bucket/run/session.jsonl",
+				"http://example.com/output.md",
+				"s3://bucket/output.md",
+				"s3://bucket/run/2026/output.md?versionId=3",
+				"r2://bucket/run/output.md",
 			].map((link) => ({
 				name: `the link ${link}`,
 				change: (directory: string) => {
-					rmSync(sessionFileOf(directory));
+					rmSync(outputFileOf(directory));
 					applyChange(
 						directory,
-						editEvidence(2, { from: sessionLink, to: link }),
+						editEvidence(2, { from: outputLink, to: link }),
 					);
 				},
 			})),
@@ -1337,13 +1342,20 @@ describe("validate an execution", { concurrency: true }, () => {
 				name: "a URL and no file directory",
 				change: (directory) => {
 					rmSync(fileDirectoryOf(directory), { recursive: true });
-					applyChange(
-						directory,
-						editEvidence(2, {
-							from: sessionLink,
-							to: "https://example.com/session.jsonl",
+					applyChange(directory, [
+						editEvidence(0, {
+							from: `link: ${fileLinkPrefix}verification/1.txt\n`,
+							to: "",
 						}),
-					);
+						editEvidence(1, {
+							from: `link: ${fileLinkPrefix}verification/2.txt\n`,
+							to: "",
+						}),
+						editEvidence(2, {
+							from: outputLink,
+							to: "https://example.com/output.md",
+						}),
+					]);
 				},
 			},
 		]);
@@ -1382,10 +1394,16 @@ describe("validate an execution", { concurrency: true }, () => {
 			},
 			{
 				name: "a verification evidence with no content and no link",
-				change: editEvidence(0, {
-					from: "## Content\n\nChecked 12 files in 4ms. No fixes applied.\n",
-					to: "## Content\n",
-				}),
+				change: (directory) => {
+					rmSync(join(fileDirectoryOf(directory), "verification", "1.txt"));
+					applyChange(
+						directory,
+						editEvidence(0, {
+							from: `link: ${fileLinkPrefix}verification/1.txt\n`,
+							to: "",
+						}),
+					);
+				},
 				shown: /execution_\w+: completed/,
 			},
 		]);
@@ -1402,6 +1420,35 @@ describe("validate an execution", { concurrency: true }, () => {
 				reason:
 					/execution\/execution_\w+\/record\.md: error\.execution\.error\.without_ended_at/,
 			},
+			{
+				name: "an execution with no worker id",
+				change: editExecution(`worker_id: ${workerId}\n`, ""),
+				reason:
+					/execution\/execution_\w+\/record\.md: error\.execution\.worker_id\.missing \{"path":"worker_id"\}/,
+			},
+			...[
+				workerId.replace("worker_", "agent_"),
+				"worker_1",
+				`${workerId}0`,
+				"''",
+			].map((value) => ({
+				name: `a worker id ${value}`,
+				change: editExecution(`worker_id: ${workerId}`, `worker_id: ${value}`),
+				reason:
+					/execution\/execution_\w+\/record\.md: error\.execution\.worker_id\.malformed_pattern \{"path":"worker_id"\}/,
+			})),
+			{
+				name: "an execution with no platform",
+				change: editExecution("platform: container\n", ""),
+				reason:
+					/execution\/execution_\w+\/record\.md: error\.execution\.platform\.missing \{"path":"platform"\}/,
+			},
+			...["host", "Container", "''", "1"].map((value) => ({
+				name: `a platform ${value}`,
+				change: editExecution("platform: container", `platform: ${value}`),
+				reason:
+					/execution\/execution_\w+\/record\.md: error\.execution\.platform\.(unknown_value|invalid_type) \{"path":"platform"\}/,
+			})),
 			{
 				name: "an exit code of 256",
 				change: editEvidence(0, { from: "exit_code: 0", to: "exit_code: 256" }),
@@ -1677,13 +1724,17 @@ describe("validate an execution", { concurrency: true }, () => {
 				name: "an evidence of another execution",
 				change: (directory) => {
 					const id = idOf(pathOf(directory, "execution"));
-					applyChange(
-						directory,
+					rmSync(join(fileDirectoryOf(directory), "verification", "1.txt"));
+					applyChange(directory, [
+						editEvidence(0, {
+							from: `link: ${fileLinkPrefix}verification/1.txt\n`,
+							to: "",
+						}),
 						editEvidence(0, {
 							from: `execution_id: ${id}`,
 							to: `execution_id: ${otherId(id)}`,
 						}),
-					);
+					]);
 				},
 				reason:
 					/evidence\/evidence_\w+\/record\.md: error\.evidence\.execution_id\.unknown/,
@@ -1742,14 +1793,14 @@ describe("validate an execution", { concurrency: true }, () => {
 		await refuseEach("completed", [
 			{
 				name: "no link and an empty content",
-				change: editEvidence(2, { from: `link: ${sessionLink}\n`, to: "" }),
+				change: editEvidence(2, { from: `link: ${outputLink}\n`, to: "" }),
 				reason:
 					/evidence\/evidence_\w+\/record\.md: error\.evidence\.content\.missing_without_link/,
 			},
 			{
 				name: "a link to a file that does not exist",
 				change: editEvidence(2, {
-					from: sessionLink,
+					from: outputLink,
 					to: `${fileLinkPrefix}missing.jsonl`,
 				}),
 				reason:
@@ -1760,8 +1811,8 @@ describe("validate an execution", { concurrency: true }, () => {
 				change: [
 					running,
 					editEvidence(2, {
-						from: sessionLink,
-						to: `${fileLinkPrefix}SESSION.jsonl`,
+						from: outputLink,
+						to: `${fileLinkPrefix}OUTPUT.md`,
 					}),
 				],
 				reason:
@@ -1773,12 +1824,12 @@ describe("validate an execution", { concurrency: true }, () => {
 					running,
 					(directory) => {
 						renameSync(
-							sessionFileOf(directory),
+							outputFileOf(directory),
 							join(fileDirectoryOf(directory), "caf\u00e9.jsonl"),
 						);
 					},
 					editEvidence(2, {
-						from: sessionLink,
+						from: outputLink,
 						to: `${fileLinkPrefix}${encodeURIComponent("cafe\u0301.jsonl")}`,
 					}),
 				],
@@ -1792,7 +1843,7 @@ describe("validate an execution", { concurrency: true }, () => {
 					applyChange(
 						directory,
 						editEvidence(2, {
-							from: sessionLink,
+							from: outputLink,
 							to: `${fileLinkPrefix}log`,
 						}),
 					);
@@ -1802,55 +1853,55 @@ describe("validate an execution", { concurrency: true }, () => {
 			},
 			...[
 				`${fileLinkPrefix}../../../task/secret`,
-				`${fileLinkPrefix}door/../session.jsonl`,
+				`${fileLinkPrefix}door/../output.md`,
 				`${fileLinkPrefix}%2e%2e/record.md`,
 				`file:///execution/${completedExecutionId}/file`,
 				`file:///execution/${completedExecutionId}/record.md`,
-				`file:///execution/${completedExecutionId}/session.jsonl`,
-				`file:///file/${completedExecutionId}/session.jsonl`,
-				"file:///file/session.jsonl",
-				"file:///session.jsonl",
+				`file:///execution/${completedExecutionId}/output.md`,
+				`file:///file/${completedExecutionId}/output.md`,
+				"file:///file/output.md",
+				"file:///output.md",
 				"file:///etc/hosts",
-				`file:///evidence/${completedExecutionId}/file/session.jsonl`,
+				`file:///evidence/${completedExecutionId}/file/output.md`,
 			].map((link) => ({
 				name: `the link ${link}`,
-				change: editEvidence(2, { from: sessionLink, to: link }),
+				change: editEvidence(2, { from: outputLink, to: link }),
 				reason: outsideReason,
 			})),
 			...[
-				"ftp://example.com/session.jsonl",
+				"ftp://example.com/output.md",
 				"javascript:alert(1)",
-				"https:///user:secret@example.com/session.jsonl",
-				`${sessionLink}/`,
-				`${fileLinkPrefix}/session.jsonl`,
-				`execution/${completedExecutionId}/file/session.jsonl`,
-				`/execution/${completedExecutionId}/file/session.jsonl`,
-				`file://execution/${completedExecutionId}/file/session.jsonl`,
-				`file://localhost/execution/${completedExecutionId}/file/session.jsonl`,
-				`file:/execution/${completedExecutionId}/file/session.jsonl`,
-				`FILE:///execution/${completedExecutionId}/file/session.jsonl`,
-				`${fileLinkPrefix}%73ession.jsonl`,
-				`${fileLinkPrefix}log%2Fsession.jsonl`,
-				`${fileLinkPrefix}session.jsonl%00`,
+				"https:///user:secret@example.com/output.md",
+				`${outputLink}/`,
+				`${fileLinkPrefix}/output.md`,
+				`execution/${completedExecutionId}/file/output.md`,
+				`/execution/${completedExecutionId}/file/output.md`,
+				`file://execution/${completedExecutionId}/file/output.md`,
+				`file://localhost/execution/${completedExecutionId}/file/output.md`,
+				`file:/execution/${completedExecutionId}/file/output.md`,
+				`FILE:///execution/${completedExecutionId}/file/output.md`,
+				`${fileLinkPrefix}%6Futput.md`,
+				`${fileLinkPrefix}log%2Foutput.md`,
+				`${fileLinkPrefix}output.md%00`,
 				`${fileLinkPrefix}%ZZ.jsonl`,
 				`'${fileLinkPrefix}a b.jsonl'`,
-				`${sessionLink}?x=1`,
+				`${outputLink}?x=1`,
 				"s3://bucket",
 				"s3://bucket/",
-				"s3:///session.jsonl",
-				"S3://bucket/session.jsonl",
+				"s3:///output.md",
+				"S3://bucket/output.md",
 				"r2://",
-				"gs://bucket/session.jsonl",
+				"gs://bucket/output.md",
 			].map((link) => ({
 				name: `the link ${link}`,
-				change: editEvidence(2, { from: sessionLink, to: link }),
+				change: editEvidence(2, { from: outputLink, to: link }),
 				reason: linkReason,
 			})),
 			...["s3", "r2"].map((scheme) => ({
 				name: `a ${scheme} link with a key and a secret before the bucket`,
 				change: editEvidence(2, {
-					from: sessionLink,
-					to: `${scheme}://${["key", "secret"].join(":")}@bucket/session.jsonl`,
+					from: outputLink,
+					to: `${scheme}://${["key", "secret"].join(":")}@bucket/output.md`,
 				}),
 				reason:
 					/evidence\/evidence_\w+\/record\.md: error\.evidence\.link\.credential_in_url/,
@@ -1858,8 +1909,8 @@ describe("validate an execution", { concurrency: true }, () => {
 			{
 				name: "a link with a user name and a password",
 				change: editEvidence(2, {
-					from: sessionLink,
-					to: "https://user:secret@example.com/session.jsonl",
+					from: outputLink,
+					to: "https://user:secret@example.com/output.md",
 				}),
 				reason:
 					/evidence\/evidence_\w+\/record\.md: error\.evidence\.link\.credential_in_url/,
@@ -1867,7 +1918,7 @@ describe("validate an execution", { concurrency: true }, () => {
 			{
 				name: "a link of 5000 characters",
 				change: editEvidence(2, {
-					from: sessionLink,
+					from: outputLink,
 					to: `${fileLinkPrefix}${"a".repeat(5000)}`,
 				}),
 				reason:
@@ -1878,12 +1929,12 @@ describe("validate an execution", { concurrency: true }, () => {
 				change: (directory) => {
 					const other = join(directory, "execution", executionId, "file");
 					mkdirSync(other, { recursive: true });
-					writeFileSync(join(other, "session.jsonl"), "x");
+					writeFileSync(join(other, "output.md"), "x");
 					applyChange(
 						directory,
 						editEvidence(2, {
-							from: sessionLink,
-							to: `file:///execution/${executionId}/file/session.jsonl`,
+							from: outputLink,
+							to: `file:///execution/${executionId}/file/output.md`,
 						}),
 					);
 				},
@@ -1893,7 +1944,7 @@ describe("validate an execution", { concurrency: true }, () => {
 			{
 				name: "a link to a symbolic link",
 				change: (directory) => {
-					const file = sessionFileOf(directory);
+					const file = outputFileOf(directory);
 					rmSync(file);
 					symlinkSync("/etc/hosts", file);
 				},
@@ -1934,6 +1985,8 @@ const executionRecordOf = (id: string, lineList: string[]): string =>
 		"version: 1",
 		`id: ${id}`,
 		...lineList,
+		`worker_id: ${workerId}`,
+		"platform: container",
 		"evidence: []",
 		"---",
 		"",
@@ -2424,6 +2477,7 @@ describe("outcome", { concurrency: true }, () => {
 						const path = evidencePathOf(directory, 1);
 						applyChange(directory, editExecution(`  - ${idOf(path)}\n`, ""));
 						rmSync(join(directory, dirname(path)), { recursive: true });
+						rmSync(join(fileDirectoryOf(directory), "verification", "2.txt"));
 						applyChange(directory, setStatus("blocked"));
 					},
 					shown: /execution_\w+: blocked\n$/,

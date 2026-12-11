@@ -6,7 +6,8 @@ import { test } from "node:test";
 import { KanthordError } from "../error.ts";
 import {
 	type CoderOutput,
-	checkOutputFile,
+	coderOutputDefinition,
+	FileOutputSource,
 	OutputErrorCode,
 	OutputVerdict,
 } from "./output.ts";
@@ -54,17 +55,22 @@ const fileOf = (file: CoderOutputFile): string =>
 		}),
 	].join("\n");
 
-const withDirectory = (use: (directory: string) => void): void => {
+const withDirectory = async (
+	use: (directory: string) => Promise<void>,
+): Promise<void> => {
 	const directory = mkdtempSync(join(tmpdir(), "kanthord-output-check-"));
 	try {
-		use(directory);
+		await use(directory);
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 	}
 };
 
-test("happy case: a check returns the output that it read, with the verdict that the schema computed", () => {
-	withDirectory((directory) => {
+const sourceOf = (directory: string): FileOutputSource<CoderOutput> =>
+	new FileOutputSource(coderOutputDefinition, directory);
+
+test("happy case: a check returns the output that it read, with the verdict that the schema computed", async () => {
+	await withDirectory(async (directory) => {
 		const blocker = { ...finished, blocker: "A ruling on the public path." };
 		const remaining = { ...finished, remaining: "- The test of the handler." };
 		const caseList: OutputCase[] = [
@@ -80,7 +86,7 @@ test("happy case: a check returns the output that it read, with the verdict that
 		];
 		for (const item of caseList) {
 			writeFileSync(join(directory, "output.md"), fileOf(item.file));
-			assert.deepEqual(checkOutputFile(directory, "output.md"), {
+			assert.deepEqual(await sourceOf(directory).check("output.md"), {
 				verdict: item.output.verdict,
 				errors: [],
 				output: item.output,
@@ -89,10 +95,10 @@ test("happy case: a check returns the output that it read, with the verdict that
 	});
 });
 
-test("edge case: a check of an incorrect output file returns no output", () => {
-	withDirectory((directory) => {
+test("edge case: a check of an incorrect output file returns no output", async () => {
+	await withDirectory(async (directory) => {
 		writeFileSync(join(directory, "output.md"), "## Summary\n\nDone.\n");
-		const check = checkOutputFile(directory, "output.md");
+		const check = await sourceOf(directory).check("output.md");
 		assert.equal(check.verdict, OutputVerdict.incorrect);
 		assert.equal(check.output, undefined);
 		assert.deepEqual(
@@ -102,16 +108,16 @@ test("edge case: a check of an incorrect output file returns no output", () => {
 	});
 });
 
-test("edge case: a pathname that holds a NUL character throws error.output.file.malformed_pathname before any open", () => {
-	withDirectory((directory) => {
+test("edge case: a pathname that holds a NUL character throws error.output.file.malformed_pathname before any open", async () => {
+	await withDirectory(async (directory) => {
 		writeFileSync(join(directory, "output.md"), "");
 		for (const pathname of [
 			"output.md\0",
 			"\0/output.md",
 			"sub\0dir/output.md",
 		]) {
-			assert.throws(
-				() => checkOutputFile(directory, pathname),
+			await assert.rejects(
+				sourceOf(directory).check(pathname),
 				(error: unknown) =>
 					error instanceof KanthordError &&
 					error.code === OutputErrorCode.fileMalformedPathname &&

@@ -14,6 +14,18 @@ export interface Repository {
 
 export class RepositoryAddressError extends KanthordError {}
 
+export class RepositoryError extends KanthordError {}
+
+export const RepositoryErrorCode = {
+	protocolRefused: "error.repository.protocol.refused",
+	bindingMissing: "error.repository.binding.missing",
+	fetchFailed: "error.repository.fetch.failed",
+	positionMissing: "error.repository.position.missing",
+	cloneFailed: "error.repository.clone.failed",
+} as const;
+export type RepositoryErrorCode =
+	(typeof RepositoryErrorCode)[keyof typeof RepositoryErrorCode];
+
 const scope = "error.repository.address";
 const protocolList = ["ssh:", "https:", "file:"];
 const forbiddenInPosition = ["..", "@{", "~", "^", ":", "?", "*", "[", "\\"];
@@ -90,6 +102,12 @@ const checkAddress = (address: string): void => {
 	}
 	if (address.slice(colon).startsWith(helperSeparator)) {
 		fail("unsupported_protocol");
+	}
+	const scheme = address.includes(authoritySeparator)
+		? address.slice(0, address.indexOf(authoritySeparator))
+		: "";
+	if (scheme !== scheme.toLowerCase()) {
+		fail("malformed");
 	}
 };
 

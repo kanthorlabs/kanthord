@@ -63,6 +63,8 @@ export type MountMode = (typeof MountMode)[keyof typeof MountMode];
 export const MountTarget = {
 	directory: "/work",
 	session: "/session",
+	repository: "/repository",
+	output: "/output",
 } as const;
 
 export type MountTarget = (typeof MountTarget)[keyof typeof MountTarget];
@@ -92,6 +94,8 @@ export const systemAgentTargetList = [
 	"/sys",
 	MountTarget.directory,
 	MountTarget.session,
+	MountTarget.repository,
+	MountTarget.output,
 ] as const;
 
 export const stateDirectoryParent = "/tmp";
@@ -367,12 +371,28 @@ export const NetworkName = OptionText.check((context) => {
 	}
 });
 
+const commitLengthList = [40, 64];
+
+const isCommit = (text: string): boolean =>
+	commitLengthList.includes(text.length) && isEvery(text, `${digit}abcdef`);
+
+export const Commit = z.string().refine(isCommit, { message: "not_a_commit" });
+
+export const RepositoryCopy = z.strictObject({
+	copy: OptionText,
+	commit: Commit,
+});
+
+export type RepositoryCopy = z.infer<typeof RepositoryCopy>;
+
 export const ContainerPlatformParams = z.strictObject({
 	name: Name.optional(),
 	directory: OptionText,
 	session: OptionText,
 	mounts: MountList,
 	network: NetworkName.optional(),
+	repository: RepositoryCopy.optional(),
+	output: OptionText.optional(),
 });
 
 export type ContainerPlatformParams = z.infer<typeof ContainerPlatformParams>;

@@ -1,0 +1,76 @@
+import { z } from "zod";
+import { KanthordError } from "../error.ts";
+import { Verification } from "./evidence.ts";
+import type { Execution } from "./execution.ts";
+import { idOf } from "./id.ts";
+import type { Selector } from "./label.ts";
+import type { Outcome } from "./outcome.ts";
+import { Pathname } from "./output.ts";
+import { AbsolutePath } from "./path.ts";
+import { PlatformKind } from "./platform.ts";
+import { asLine, trimmed } from "./reason.ts";
+import type { Task } from "./task.ts";
+
+export class MissionError extends KanthordError {}
+
+export const MissionErrorCode = {
+	inputInvalid: "error.mission.input.invalid",
+	executionUnknown: "error.mission.execution.unknown",
+	executionRunning: "error.mission.execution.running",
+	taskNotExecuting: "error.mission.task.not_executing",
+	taskNotHeld: "error.mission.task.not_held",
+} as const;
+export type MissionErrorCode =
+	(typeof MissionErrorCode)[keyof typeof MissionErrorCode];
+
+export const OpenInput = z.strictObject({
+	taskId: idOf("task"),
+	platform: z.enum(PlatformKind),
+});
+export type OpenInput = z.infer<typeof OpenInput>;
+
+export const EvidenceFile = z.strictObject({
+	source: AbsolutePath,
+	pathname: Pathname,
+});
+export type EvidenceFile = z.infer<typeof EvidenceFile>;
+
+export const EvidenceInput = z
+	.strictObject({
+		executionId: idOf("execution"),
+		name: asLine(trimmed().min(1)),
+		verification: Verification.optional(),
+		file: EvidenceFile.optional(),
+	})
+	.refine(
+		(input) => input.verification !== undefined || input.file !== undefined,
+		{ message: "missing_without_link", path: ["file"] },
+	);
+export type EvidenceInput = z.infer<typeof EvidenceInput>;
+
+export const CloseInput = z.strictObject({
+	executionId: idOf("execution"),
+	error: z.instanceof(KanthordError).optional(),
+});
+export type CloseInput = z.infer<typeof CloseInput>;
+
+export const ReleaseInput = z.strictObject({
+	taskId: idOf("task"),
+});
+export type ReleaseInput = z.infer<typeof ReleaseInput>;
+
+export interface MissionExecution {
+	open(input: OpenInput): Promise<Execution>;
+	close(input: CloseInput): Promise<Execution>;
+}
+
+export interface MissionEvidence {
+	add(input: EvidenceInput): Promise<void>;
+}
+
+export interface Mission {
+	acquire(selector: Selector): Promise<Task | undefined>;
+	readonly execution: MissionExecution;
+	readonly evidence: MissionEvidence;
+	release(input: ReleaseInput): Promise<Outcome>;
+}

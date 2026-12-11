@@ -1,0 +1,106 @@
+import { z } from "zod";
+import { KanthordError } from "../error.ts";
+import { NetworkName, OptionText } from "./agent.ts";
+import { Selector } from "./label.ts";
+import { Llm } from "./platform.ts";
+import { contractVersion, forbiddenKeyPathListOf } from "./record.ts";
+
+export class ClientError extends KanthordError {}
+
+export const ClientErrorCode = {
+	configMissing: "error.client.config.missing",
+	configInvalid: "error.client.config.invalid",
+	platformMissing: "error.client.platform.missing",
+	workerMissing: "error.client.worker.missing",
+	executionUnexpected: "error.worker.execution.unexpected",
+} as const;
+export type ClientErrorCode =
+	(typeof ClientErrorCode)[keyof typeof ClientErrorCode];
+
+export const MissionKind = {
+	file: "file",
+} as const;
+export type MissionKind = (typeof MissionKind)[keyof typeof MissionKind];
+
+export const WorkerKind = {
+	coder: "coder",
+} as const;
+export type WorkerKind = (typeof WorkerKind)[keyof typeof WorkerKind];
+
+export const ContainerConfig = z.strictObject({
+	network: NetworkName.optional(),
+});
+export type ContainerConfig = z.infer<typeof ContainerConfig>;
+
+export const PlatformConfig = z.strictObject({
+	container: ContainerConfig.optional(),
+});
+export type PlatformConfig = z.infer<typeof PlatformConfig>;
+
+export const WorkerConfig = z.strictObject({
+	kind: z.enum(WorkerKind),
+	selector: Selector,
+});
+export type WorkerConfig = z.infer<typeof WorkerConfig>;
+
+export const ClientConfig = z.strictObject({
+	version: z.literal(contractVersion),
+	directory: OptionText,
+	mission: z.strictObject({
+		kind: z.enum(MissionKind),
+		root: OptionText,
+	}),
+	llm: Llm,
+	platform: PlatformConfig,
+	worker: z.array(WorkerConfig),
+});
+export type ClientConfig = z.infer<typeof ClientConfig>;
+
+const isMap = (value: unknown): value is Record<string, unknown> =>
+	typeof value === "object" && value !== null && !Array.isArray(value);
+
+const invalid = (file: string, path: PropertyKey[]): ClientError =>
+	new ClientError(ClientErrorCode.configInvalid, {
+		detail: { file, path: path.map(String) },
+	});
+
+const pathOf = (issue: z.core.$ZodIssue | undefined): PropertyKey[] => {
+	if (issue === undefined) {
+		return [];
+	}
+	return issue.code === "unrecognized_keys"
+		? [...issue.path, ...issue.keys.slice(0, 1)]
+		: issue.path;
+};
+
+const parseJson = (text: string, file: string): unknown => {
+	try {
+		return JSON.parse(text);
+	} catch (cause) {
+		throw new ClientError(ClientErrorCode.configInvalid, {
+			cause,
+			detail: { file, path: [] },
+		});
+	}
+};
+
+export const parseClientConfig = (text: string, file: string): ClientConfig => {
+	const value = parseJson(text, file);
+	if (!isMap(value)) {
+		throw invalid(file, []);
+	}
+	const forbiddenPath = forbiddenKeyPathListOf(value)[0];
+	if (forbiddenPath !== undefined) {
+		throw invalid(file, forbiddenPath);
+	}
+	const parsed = ClientConfig.safeParse(value);
+	if (!parsed.success) {
+		throw invalid(file, pathOf(parsed.error.issues[0]));
+	}
+	if (Object.keys(parsed.data.platform).length === 0) {
+		throw new ClientError(ClientErrorCode.platformMissing, {
+			detail: { file },
+		});
+	}
+	return parsed.data;
+};

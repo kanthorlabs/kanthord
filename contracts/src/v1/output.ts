@@ -193,9 +193,6 @@ export const coderOutputDefinition: OutputDefinition<CoderOutput> = {
 	sectionList: ["summary", "decision", "remaining", "blocker", "suggestion"],
 };
 
-export const readCoderOutput = (text: string): CoderOutput =>
-	readRecord(coderOutputDefinition, text);
-
 const isPathname = (pathname: string): boolean =>
 	!pathname.includes(nulCharacter) &&
 	pathname.split(pathnameSeparator).every((part) => !refusedPartSet.has(part));
@@ -327,31 +324,39 @@ const readDescriptor = (descriptor: number): string => {
 	return buffer.subarray(0, length).toString("utf8");
 };
 
-const readOutputFile = (descriptor: number): CoderOutput => {
-	try {
-		return readCoderOutput(readDescriptor(descriptor));
-	} finally {
-		closeSync(descriptor);
-	}
-};
+export class FileOutputSource<T extends Output> implements OutputSource<T> {
+	readonly #definition: OutputDefinition<T>;
+	readonly #directory: string;
 
-export const checkOutputFile = (
-	directory: string,
-	pathname: string,
-): OutputCheck<CoderOutput> => {
-	const partList = partListOf(pathname);
-	const open = openOutputFileOf();
-	try {
-		const output = readOutputFile(open(directory, partList));
-		return { verdict: output.verdict, errors: [], output };
-	} catch (error) {
-		return {
-			verdict: OutputVerdict.incorrect,
-			errors: errorListOf(error),
-			output: undefined,
-		};
+	constructor(definition: OutputDefinition<T>, directory: string) {
+		this.#definition = definition;
+		this.#directory = directory;
 	}
-};
+
+	async read(location: string): Promise<T> {
+		const partList = partListOf(location);
+		const descriptor = openOutputFileOf()(this.#directory, partList);
+		try {
+			return readRecord(this.#definition, readDescriptor(descriptor));
+		} finally {
+			closeSync(descriptor);
+		}
+	}
+
+	async check(location: string): Promise<OutputCheck<T>> {
+		partListOf(location);
+		try {
+			const output = await this.read(location);
+			return { verdict: output.verdict, errors: [], output };
+		} catch (error) {
+			return {
+				verdict: OutputVerdict.incorrect,
+				errors: errorListOf(error),
+				output: undefined,
+			};
+		}
+	}
+}
 
 export const EventType = {
 	session: "session",

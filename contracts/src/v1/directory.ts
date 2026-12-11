@@ -42,17 +42,20 @@ import {
 
 export interface ExecutionOutcome {
 	executionId: string;
+	execution: Execution;
 	outcome: Outcome | undefined;
 }
 
 export interface TaskResult {
 	taskId: string;
+	task: Task;
 	status: TaskStatus;
 	executionOutcomeList: ExecutionOutcome[];
 }
 
 export interface DirectoryResult {
 	taskResultList: TaskResult[];
+	evidenceList: Evidence[];
 }
 
 interface Identified {
@@ -720,6 +723,7 @@ const taskResultListOf = (
 		params.executionList,
 	).map((execution) => ({
 		executionId: execution.id,
+		execution,
 		outcome: outcomeOf({
 			task,
 			execution,
@@ -728,7 +732,9 @@ const taskResultListOf = (
 			),
 		}),
 	}));
-	return [{ taskId: task.id, status: runtime.status, executionOutcomeList }];
+	return [
+		{ taskId: task.id, task, status: runtime.status, executionOutcomeList },
+	];
 };
 
 const readTaskEntryList = (params: LayoutParams): TaskEntry[] => {
@@ -801,5 +807,5 @@ export const readDirectory = (root: string): DirectoryResult => {
 		]),
 		invalidCode,
 	);
-	return { taskResultList };
+	return { taskResultList, evidenceList };
 };

@@ -132,6 +132,8 @@ test("edge case: a section column refuses an empty text, a carriage return and a
 	const execution = {
 		id: "execution_01M981GB8V1CQZ5GG4FAQQJ6X4",
 		task_id: task.id,
+		worker_id: "worker_01M981GB8V1CQZ5GG4FAQQJ6X3",
+		platform: "container",
 		started_at: 1,
 		ended_at: 2,
 		evidence: [],

@@ -15,7 +15,11 @@ import { DirectoryLayoutError } from "./v1/error.ts";
 import { newId } from "./v1/id.ts";
 import { recordFile, runtimeFile } from "./v1/layout.ts";
 import type { Outcome } from "./v1/outcome.ts";
-import { checkOutputFile, OutputVerdict } from "./v1/output.ts";
+import {
+	coderOutputDefinition,
+	FileOutputSource,
+	OutputVerdict,
+} from "./v1/output.ts";
 import { writeRecord } from "./v1/record.ts";
 import { writeRuntime } from "./v1/runtime.ts";
 import { TaskStatus, taskDefinition } from "./v1/task.ts";
@@ -89,8 +93,12 @@ const nameOfVerdict = (verdict: OutputVerdict): string =>
 	Object.entries(OutputVerdict).find(([, value]) => value === verdict)?.[0] ??
 	"";
 
-const validateOutput = (directory: string, pathname: string): number => {
-	const check = checkOutputFile(directory, pathname);
+const validateOutput = async (
+	directory: string,
+	pathname: string,
+): Promise<number> => {
+	const source = new FileOutputSource(coderOutputDefinition, directory);
+	const check = await source.check(pathname);
 	console.log(nameOfVerdict(check.verdict));
 	return check.verdict === OutputVerdict.incorrect
 		? report(new AggregateError(check.errors))
@@ -185,7 +193,7 @@ const newTask = (root: string): number => {
 	}
 };
 
-const handle = (argument: Argument): number => {
+const handle = (argument: Argument): number | Promise<number> => {
 	if (argument[0] === "validate") {
 		return validate(argument[1]);
 	}
@@ -195,15 +203,15 @@ const handle = (argument: Argument): number => {
 	return newTask(argument[2]);
 };
 
-const run = (argument: Argument): number => {
+const run = async (argument: Argument): Promise<number> => {
 	try {
-		return handle(argument);
+		return await handle(argument);
 	} catch (error) {
 		return report(error);
 	}
 };
 
-const main = (): number => {
+const main = async (): Promise<number> => {
 	const argument = Argument.safeParse(process.argv.slice(2));
 	if (!argument.success) {
 		console.error(usage);
@@ -212,4 +220,4 @@ const main = (): number => {
 	return run(argument.data);
 };
 
-process.exitCode = main();
+process.exitCode = await main();

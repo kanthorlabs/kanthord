@@ -335,6 +335,10 @@ describe("agent mount", { concurrency: agentRunLimit }, () => {
 				"/work/inner",
 				"/session",
 				"/session/x",
+				"/repository",
+				"/repository/objects",
+				"/output",
+				"/output/output.md",
 			];
 			await assertRefused(sandbox, [
 				{ option: mount(source, "/"), code: Code.rootTarget },

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { idOf } from "./id.ts";
+import { PlatformKind } from "./platform.ts";
 import type { RecordDefinition } from "./record.ts";
 import { SectionText } from "./section.ts";
 
@@ -16,6 +17,8 @@ export const Execution = z
 	.strictObject({
 		id: idOf("execution"),
 		task_id: idOf("task"),
+		worker_id: idOf("worker"),
+		platform: z.enum(PlatformKind),
 		started_at: Epoch,
 		ended_at: Epoch.optional(),
 		evidence: z
