@@ -1,2 +1,1 @@
 node checks/branch-name.ts
-node checks/commit-gate.ts

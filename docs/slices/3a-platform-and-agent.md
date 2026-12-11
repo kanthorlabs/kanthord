@@ -253,9 +253,9 @@ No unit test and no integration test is planned in 3a, so `checks/e2e-first.json
 
 1. Open the issue and the branch `feat/#<issue>-platform-and-agent` in a worktree under `.dev/`.
 2. Change `e2e/support/agent.ts` and the tests of the table. They fail. Commit nothing yet.
-3. Commit the part of the contract that adds, on its own and green: `contracts/src/v1/platform.ts`, the types of `contracts/src/v1/output.ts` with the rename to `CoderOutput`, its verdict and its unit test, and `ContainerPlatformParams` in `contracts/src/v1/agent.ts`. The old `RunInput` and `MountTarget.modelFile` stay, because the code of 2a still uses them, and the gate runs on each commit (`checks/commit-gate.ts`).
+3. Commit the part of the contract that adds, on its own and green: `contracts/src/v1/platform.ts`, the types of `contracts/src/v1/output.ts` with the rename to `CoderOutput`, its verdict and its unit test, and `ContainerPlatformParams` in `contracts/src/v1/agent.ts`. The old `RunInput` and `MountTarget.modelFile` stay, because the code of 2a still uses them.
 4. Build `ContainerPlatform`, `ContainerAgent<T>` and the stop program, move the session entry to `registerProvider`, and put `agent run` and `agent stop` on top. Remove `runAgent` and `runState`. Fix F41.
-5. Commit the tests with the code that makes them pass. No commit holds a test that fails. Then commit the part of the contract that removes, on its own: the old `RunInput` and `MountTarget.modelFile` of `contracts/src/v1/agent.ts`, which no code uses any more.
+5. Commit the tests with the code that makes them pass. Then commit the part of the contract that removes, on its own: the old `RunInput` and `MountTarget.modelFile` of `contracts/src/v1/agent.ts`, which no code uses any more.
 6. Run the gate on the Mac, and the agent tests on `homelab` (R45). GitHub Actions is the gate on Linux.
 7. Run the probes of `.dev/dbc/slice-2a` again, with the image built first. F41 and F42 must hold. The clauses of `RunInput` change to the new schemas, by D13.
 8. Report in the shape of rule 8 and open the pull request. Its first line says that it touches a contract.

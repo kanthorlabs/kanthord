@@ -54,6 +54,7 @@ const gateFileList = [
 	"tsconfig.json",
 	"checks",
 	".husky/pre-commit",
+	".husky/pre-push",
 	".husky/commit-msg",
 ];
 const listPath = "checks/e2e-first.json";
@@ -124,7 +125,8 @@ const failingTest = testSourceOf(
 	"\tassert.equal(1, 2);",
 	"});",
 );
-const stagedReason = /The gate fails on the staged files/;
+const pushReason = /The gate fails on refs\/heads\/feat\/#1-init at /;
+const gateRun = "Running the gate on";
 const sumParams = "export interface SumParams {\n\textra: number;\n}\n";
 const marker = "// allow-regex: the standard defines this pattern";
 const hasDigit =
@@ -293,6 +295,26 @@ const withRepository = <Result>(
 			return git(directory, ["commit", "--message", attempt.message]);
 		}, directory);
 	});
+
+const withRemote = <Result>(
+	use: (commit: Commit, directory: string) => Promise<Result>,
+): Promise<Result> =>
+	withRepository(async (commit, directory) => {
+		const remote = mkdtempSync(join(tmpdir(), "kanthord-remote-"));
+		try {
+			accept(await git(remote, ["init", "--quiet", "--bare"]));
+			accept(await git(directory, ["remote", "add", "origin", remote]));
+			return await use(commit, directory);
+		} finally {
+			rmSync(remote, { recursive: true, force: true });
+		}
+	});
+
+const push = (directory: string, argumentList: string[]): Promise<Run> =>
+	git(directory, ["push", "--quiet", "origin", ...argumentList]);
+
+const gateRunCountOf = (output: string): number =>
+	output.split(gateRun).length - 1;
 
 const blockListOf = (output: string): string[] =>
 	output
@@ -1551,7 +1573,7 @@ describe("commit", { concurrency: true }, () => {
 		});
 	});
 
-	test("edge case: refuses each message, each branch and each change that breaks a rule", async () => {
+	test("edge case: refuses each message and each branch that breaks a rule", async () => {
 		const attemptList: Attempt[] = [
 			{ ...semantic, message: "add hat wobble", reason: subjectReason },
 			{
@@ -1562,11 +1584,6 @@ describe("commit", { concurrency: true }, () => {
 			{ ...semantic, message: "feat: add hat\rwobble", reason: subjectReason },
 			{ ...semantic, branch: "feat/init", reason: branchReason },
 			{ ...semantic, branch: "skeleton", reason: branchReason },
-			{
-				...semantic,
-				fileByPath: { "src/extra.ts": "// note\nexport const extra = 1;\n" },
-				reason: /A code comment is forbidden/,
-			},
 		];
 		await withRepository(async (commit) => {
 			for (const attempt of attemptList) {
@@ -1575,23 +1592,94 @@ describe("commit", { concurrency: true }, () => {
 		});
 	});
 
-	test("edge case: judges the staged files and not the working files", async () => {
+	test("edge case: accepts a change that fails the gate, and does not run the gate", async () => {
 		await withRepository(async (commit) => {
-			refuse(
+			const result = await commit({
+				...semantic,
+				fileByPath: {
+					"e2e/extra.test.ts": failingTest,
+					"src/extra.ts": "// note\nexport const extra = 1;\n",
+				},
+			});
+			accept(result);
+			assert.equal(gateRunCountOf(result.output), 0, result.output);
+		});
+	});
+});
+
+describe("push", { concurrency: true }, () => {
+	const semantic = {
+		branch: "feat/#1-init",
+		message: "feat: add hat wobble",
+		fileByPath: {},
+	};
+
+	test("happy case: accepts a push whose tip passes the gate", async () => {
+		await withRemote(async (commit, directory) => {
+			accept(
+				await commit({
+					...semantic,
+					fileByPath: { "e2e/extra.test.ts": passingTest },
+				}),
+			);
+			const result = await push(directory, [semantic.branch]);
+			accept(result);
+			assert.equal(gateRunCountOf(result.output), 1, result.output);
+		});
+	});
+
+	test("edge case: runs the gate once per pushed tree, and not on an earlier commit nor on a deletion", async () => {
+		await withRemote(async (commit, directory) => {
+			accept(
 				await commit({
 					...semantic,
 					fileByPath: { "e2e/extra.test.ts": failingTest },
-					unstagedFileByPath: { "e2e/extra.test.ts": passingTest },
 				}),
-				stagedReason,
 			);
 			accept(
 				await commit({
 					...semantic,
 					fileByPath: { "e2e/extra.test.ts": passingTest },
+				}),
+			);
+			accept(await git(directory, ["branch", "feat/#2-same"]));
+			const pushed = await push(directory, [semantic.branch, "feat/#2-same"]);
+			accept(pushed);
+			assert.equal(gateRunCountOf(pushed.output), 1, pushed.output);
+			const deleted = await push(directory, ["--delete", semantic.branch]);
+			accept(deleted);
+			assert.equal(gateRunCountOf(deleted.output), 0, deleted.output);
+		});
+	});
+
+	test("edge case: judges the pushed tip and not the working files, and refuses a tip that fails the gate", async () => {
+		await withRemote(async (commit, directory) => {
+			accept(
+				await commit({
+					...semantic,
+					fileByPath: { "e2e/extra.test.ts": failingTest },
+					unstagedFileByPath: { "e2e/extra.test.ts": passingTest },
+				}),
+			);
+			refuse(await push(directory, [semantic.branch]), pushReason);
+			accept(
+				await commit({
+					...semantic,
+					fileByPath: { "src/extra.ts": "// note\nexport const extra = 1;\n" },
+					unstagedFileByPath: { "src/extra.ts": cleanSource },
+				}),
+			);
+			refuse(
+				await push(directory, [semantic.branch]),
+				/A code comment is forbidden/,
+			);
+			accept(
+				await commit({
+					...semantic,
 					unstagedFileByPath: { "e2e/extra.test.ts": failingTest },
 				}),
 			);
+			accept(await push(directory, [semantic.branch]));
 		});
 	});
 });
