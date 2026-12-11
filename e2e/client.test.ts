@@ -5,6 +5,7 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { join, relative } from "node:path";
@@ -428,7 +429,7 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 		});
 	});
 
-	test("edge case: a lock whose holder died is taken over", async () => {
+	test("edge case: a lock whose holder died, and the break of a breaker that died, are taken over", async () => {
 		await withSandbox(workStepList, async (sandbox) => {
 			const setup = setupOf(sandbox);
 			writeTask(setup.root, {
@@ -437,11 +438,15 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 				verification: [helloCommand],
 			});
 			const lock = join(setup.root, "task", firstTaskId, ".lock");
+			const breaker = join(setup.root, "task", firstTaskId, ".lock-break-dead");
+			const deadAt = Date.now() - 60_000;
 			mkdirSync(lock);
 			writeFileSync(
 				join(lock, "owner.json"),
-				JSON.stringify({ token: "dead", pid: 999999, at: Date.now() - 60_000 }),
+				JSON.stringify({ token: "dead", pid: 999999, at: deadAt }),
 			);
+			mkdirSync(breaker);
+			utimesSync(breaker, deadAt / 1000, deadAt / 1000);
 			const result = await run(setup);
 			assert.equal(result.status, 0, result.stderr);
 			assert.equal(outcomeListOf(result)[0]?.outcome, "completed");

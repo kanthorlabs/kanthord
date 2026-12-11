@@ -4,6 +4,7 @@ import {
 	readFileSync,
 	renameSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -17,6 +18,8 @@ const millisecondPerSecond = 1000;
 const waitStep = 5;
 const waitSpread = 10;
 const busyReasonList = ["EEXIST", "ENOTEMPTY", "EISDIR"];
+const goneReason = "ENOENT";
+const staleAgeMs = LOCK_STALE_AGE_SECOND * millisecondPerSecond;
 
 const Owner = z.strictObject({
 	token: z.string(),
@@ -77,30 +80,61 @@ const tryTake = (params: LockParams): boolean => {
 	return renameDraft(draft, params.directory);
 };
 
-const isStale = (owner: Owner): boolean =>
-	Date.now() - owner.at > LOCK_STALE_AGE_SECOND * millisecondPerSecond;
+const isStale = (owner: Owner): boolean => Date.now() - owner.at > staleAgeMs;
+
+const requireGone = (error: unknown): void => {
+	if (!isSystemError(error) || error.code !== goneReason) {
+		throw error;
+	}
+};
+
+const removeAway = (path: string, away: string): void => {
+	try {
+		renameSync(path, away);
+	} catch (error) {
+		requireGone(error);
+		return;
+	}
+	rmSync(away, { recursive: true, force: true });
+};
 
 const removeStale = (stale: Owner, params: LockParams): void => {
 	if (ownerOf(params.directory)?.token !== stale.token) {
 		return;
 	}
-	const dead = join(params.directory, `${lockName}-dead-${params.token}`);
-	renameSync(join(params.directory, lockName), dead);
-	rmSync(dead, { recursive: true, force: true });
+	removeAway(
+		join(params.directory, lockName),
+		join(params.directory, `${lockName}-dead-${params.token}`),
+	);
 };
 
-const makeBreaker = (breaker: string): boolean => {
+const ageMsOf = (path: string): number => {
+	try {
+		return Date.now() - statSync(path).mtimeMs;
+	} catch {
+		return 0;
+	}
+};
+
+const removeDeadBreaker = (breaker: string, params: LockParams): void => {
+	if (ageMsOf(breaker) > staleAgeMs) {
+		removeAway(breaker, `${breaker}-dead-${params.token}`);
+	}
+};
+
+const makeBreaker = (breaker: string, params: LockParams): boolean => {
 	try {
 		mkdirSync(breaker);
 		return true;
 	} catch {
+		removeDeadBreaker(breaker, params);
 		return false;
 	}
 };
 
 const breakStale = (stale: Owner, params: LockParams): void => {
 	const breaker = join(params.directory, `${lockName}-break-${stale.token}`);
-	if (!makeBreaker(breaker)) {
+	if (!makeBreaker(breaker, params)) {
 		return;
 	}
 	try {
@@ -115,7 +149,6 @@ const take = async (params: LockParams): Promise<void> => {
 		const owner = ownerOf(params.directory);
 		if (owner !== undefined && isStale(owner)) {
 			breakStale(owner, params);
-			continue;
 		}
 		await sleep(waitStep + Math.random() * waitSpread);
 	}
@@ -125,9 +158,10 @@ const give = (params: LockParams): void => {
 	if (ownerOf(params.directory)?.token !== params.token) {
 		return;
 	}
-	const gone = join(params.directory, `${lockName}-released-${params.token}`);
-	renameSync(join(params.directory, lockName), gone);
-	rmSync(gone, { recursive: true, force: true });
+	removeAway(
+		join(params.directory, lockName),
+		join(params.directory, `${lockName}-released-${params.token}`),
+	);
 };
 
 export const withLock = async <Result>(
