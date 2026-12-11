@@ -52,28 +52,32 @@ const readyKindOf = async (
 	}
 };
 
-const loop = async (worker: CoderWorker, kind: PlatformKind): Promise<void> => {
-	let result = await worker.run(kind);
-	while (result.isAcquired) {
+const loop = async (worker: CoderWorker, end: WorkerEnd): Promise<void> => {
+	for (;;) {
+		const kind = await readyKindOf(worker);
+		if (kind === undefined) {
+			return;
+		}
+		end.isReady = true;
+		const result = await worker.run(kind);
+		if (!result.isAcquired) {
+			return;
+		}
 		if (result.line !== undefined) {
 			writeLine(result.line);
 		}
-		result = await worker.run(kind);
 	}
 };
 
 const runWorker = async (worker: CoderWorker): Promise<WorkerEnd> => {
-	const kind = await readyKindOf(worker);
-	if (kind === undefined) {
-		return { isReady: false, isFailed: false };
-	}
+	const end = { isReady: false, isFailed: false };
 	try {
-		await loop(worker, kind);
-		return { isReady: true, isFailed: false };
+		await loop(worker, end);
 	} catch (error) {
 		report(error);
-		return { isReady: true, isFailed: true };
+		end.isFailed = true;
 	}
+	return end;
 };
 
 const workerListOf = (file: string, config: ClientConfig): CoderWorker[] => {

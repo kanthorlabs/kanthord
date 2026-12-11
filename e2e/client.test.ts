@@ -328,13 +328,13 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 		});
 	});
 
-	test("edge case: a command that fails makes the task blocked", async () => {
+	test("edge case: a command that fails makes the task blocked, and its output, with the standard error joined in order, is in the file that its evidence links", async () => {
 		await withSandbox(workStepList, async (sandbox) => {
 			const setup = setupOf(sandbox);
 			writeTask(setup.root, {
 				id: firstTaskId,
 				binding: fileBindingOf(setup),
-				verification: ["test -f missing.txt"],
+				verification: ["echo out && echo err >&2 && test -f missing.txt"],
 			});
 			const result = await run(setup);
 			assert.equal(result.status, 0, result.stderr);
@@ -342,6 +342,15 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 			assert.equal(statusOf(setup.root, firstTaskId), -1);
 			const [evidence] = verificationListOf(setup.root);
 			assert.match(evidence ?? "", /^ {2}exit_code: 1$/m);
+			const output = fileListOf(setup.root).find((name) =>
+				name.endsWith("/file/verification/1.txt"),
+			);
+			assert.ok(output);
+			assert.match(evidence ?? "", /\/file\/verification\/1\.txt$/m);
+			assert.equal(
+				readFileSync(join(setup.root, output), "utf8"),
+				"out\nerr\n",
+			);
 			await validate(setup.root);
 		});
 	});
