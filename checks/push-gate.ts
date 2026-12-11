@@ -4,16 +4,25 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
+	readFileSync,
 	rmSync,
 	symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 
 interface Snapshot {
 	name: string;
 	tree: string;
 }
+
+const PushLine = z.tuple([
+	z.string().min(1),
+	z.string().min(1),
+	z.string().min(1),
+	z.string().min(1),
+]);
 
 const gitTextOf = (argumentList: string[]): string =>
 	execFileSync("git", argumentList, { encoding: "utf8" }).trim();
@@ -24,10 +33,22 @@ const gateEnvironment = Object.fromEntries(
 	Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
 );
 
-const staged: Snapshot = {
-	name: "the staged files",
-	tree: gitTextOf(["write-tree"]),
-};
+const isDeletion = (commit: string): boolean =>
+	[...commit].every((character) => character === "0");
+
+const snapshotList: Snapshot[] = readFileSync(0, "utf8")
+	.split("\n")
+	.filter((line) => line.trim() !== "")
+	.map((line) => PushLine.parse(line.trim().split(" ")))
+	.filter(([, commit]) => !isDeletion(commit))
+	.map(([reference, commit]) => ({
+		name: `${reference} at ${gitTextOf(["rev-parse", "--short", commit])}`,
+		tree: gitTextOf(["rev-parse", `${commit}^{tree}`]),
+	}))
+	.filter(
+		(snapshot, index, list) =>
+			list.findIndex((other) => other.tree === snapshot.tree) === index,
+	);
 
 const exportTree = (tree: string, base: string): string => {
 	const directory = join(base, "tree");
@@ -56,7 +77,7 @@ const linkDependencyDirectory = (directory: string): void => {
 };
 
 const isGreen = (snapshot: Snapshot): boolean => {
-	const base = mkdtempSync(join(tmpdir(), "kanthord-commit-gate-"));
+	const base = mkdtempSync(join(tmpdir(), "kanthord-push-gate-"));
 	try {
 		const directory = exportTree(snapshot.tree, base);
 		linkDependencyDirectory(directory);
@@ -73,9 +94,11 @@ const isGreen = (snapshot: Snapshot): boolean => {
 	}
 };
 
-if (!isGreen(staged)) {
+const failed = snapshotList.find((snapshot) => !isGreen(snapshot));
+
+if (failed !== undefined) {
 	console.error(
-		`The gate fails on ${staged.name}. Every commit passes the gate: commit a test together with the code that makes it pass.`,
+		`The gate fails on ${failed.name}. The tip of every push passes the gate: commit the fix, then push again.`,
 	);
 	process.exitCode = 1;
 }
