@@ -1,6 +1,6 @@
 # Slice 3c: the guardrails
 
-Status: planned in issue #85, against `main` at `0641170`, on 2026-12-11. Every decision is ruled, as recommended: D47 as R91, D48 as R92, D49 as R93, D50 as R94, D51 as R95, D52 as R96, D53 as R97 and D54 as R98. The rulings are in `3-worker-and-client.md`. Not started. It needs 3b, which needs 3a ("Layers" of `3-worker-and-client.md`). 3a was not built when the plan was written, and 3b is not built, so what needs the code of 3a is marked **after 3a**, and what needs the code of 3b **after 3b**. Layer 3a is built since, in pull request #86, at `67b78e9`: "After the plans of 3a and 3b" names where its code differs from what this plan reads. The plan of 3d runs at the same time, with its own numbers.
+Status: built, in issue #95. "What the build found" names where the build differs from this plan. Planned in issue #85, against `main` at `0641170`, on 2026-12-11. Every decision is ruled, as recommended: D47 as R91, D48 as R92, D49 as R93, D50 as R94, D51 as R95, D52 as R96, D53 as R97 and D54 as R98. The rulings are in `3-worker-and-client.md`. Not started. It needs 3b, which needs 3a ("Layers" of `3-worker-and-client.md`). 3a was not built when the plan was written, and 3b is not built, so what needs the code of 3a is marked **after 3a**, and what needs the code of 3b **after 3b**. Layer 3a is built since, in pull request #86, at `67b78e9`: "After the plans of 3a and 3b" names where its code differs from what this plan reads. The plan of 3d runs at the same time, with its own numbers.
 
 `3-worker-and-client.md` holds the rulings of slice 3 that this plan names: R16 to R19, R42, R48, R77 and R86 first. The output file is in `2e-agent-output.md` and `2g-output-file-mount.md`, `Agent<T>` and `ContainerAgent<T>` in `3a-platform-and-agent.md`, and the worker, `FileMission` and `client.json` in `3b-mission-and-first-task.md`.
 
@@ -281,12 +281,12 @@ Level 3 or two-way. Listed for the report.
 1. Run the `dbc` skill on the output file, `checkOutputFile` and the session entry. → Done: F68 and F69.
 2. Run the trials. → Done: T66 to T69.
 3. The human rules D47 to D54. → Done: R91 to R98.
-4. Layers 3a and 3b are built and merged. Read their code, and change what this plan marks **after 3a** and **after 3b**.
-5. Open the issue, and the branch `feat/#<issue>-the-guardrails` in a worktree under `.dev/`.
-6. Write the cases of `e2e/client.test.ts` and `e2e/agent.test.ts`, and the unit test. They fail. Commit nothing yet.
-7. Commit the contract on its own, green: `git` of `client.json`, `ContainerPlatformParams.git` and the four error codes.
-8. Build the loop, the send-back, the state check, the identity and the session file of an instance until every case passes. Commit the tests with the code that makes them pass.
-9. Run `.dev/dbc/slice-3c/probe.ts` again. The probe of F68 changes to the line that the worker writes, and must hold. The clause of `agent run` must still hold.
+4. Layers 3a and 3b are built and merged. Read their code, and change what this plan marks **after 3a** and **after 3b**. → Done: "What the build found".
+5. Open the issue, and the branch `feat/#<issue>-the-guardrails` in a worktree under `.dev/`. → Done: issue #95.
+6. Write the cases of `e2e/client.test.ts` and `e2e/agent.test.ts`, and the unit test. They fail. Commit nothing yet. → Done.
+7. Commit the contract on its own, green: `git` of `client.json`, `ContainerPlatformParams.git` and the four error codes. → Done.
+8. Build the loop, the send-back, the state check, the identity and the session file of an instance until every case passes. Commit the tests with the code that makes them pass. → Done.
+9. Run `.dev/dbc/slice-3c/probe.ts` again. The probe of F68 changes to the line that the worker writes, and must hold. The clause of `agent run` must still hold. → Done: 39 of 39 held.
 10. Run the client cases on `homelab` (R45). GitHub Actions is the gate on Linux.
 11. Report in the shape of rule 8 and open the pull request. Its first line says that it touches a contract.
 
@@ -297,6 +297,22 @@ Level 3 or two-way. Listed for the report.
 - The probes of `.dev/dbc/slice-3c/probe.ts` hold, but for the accepted F69.
 - The human approved the contract.
 - The pull request is merged.
+
+## What the build found
+
+- **`PlatformParams` does not change.** The worker gives the factory no identity: `ClientPlatformFactory` takes `git` of `client.json` when the client creates it, and gives it to each `ContainerPlatform` (D53). No contract change that the plan did not name. Two-way: an internal of the client.
+- **`GitIdentity` lives in `contracts/src/v1/agent.ts`,** next to `RepositoryCopy`, because `client.ts` imports `agent.ts` and the platform needs it too. `client.ts` uses it for `git`.
+- **The two codes of `error.execution.directory` join `ClientErrorCode`** in `client.ts`, with `error.worker.execution.unexpected`: 3b gave the codes of an execution no group of their own.
+- **The reason of `unreadable` is the first line of Git that starts with `fatal: `,** and the last line only when no line does. After a failed fetch the last line is "and the repository exists.", which says nothing. Two-way: an internal of the worker.
+- **The script of the state check adds four guards to the form of the plan:** `git init --template=`, so that no template or hook of the image enters the check repository; `status.renames=false`; `--literal-pathspecs` on `ls-files`, so that a `.gitignore` whose path holds a glob character names one file; and `check-ignore --stdin`, one call for every ignored path. `check-ignore` refuses `GIT_LITERAL_PATHSPECS`, so the guard is on `ls-files` only. It reads the NUL-separated lists with `xargs -0`, `head -z`, `grep -z` and `cut -z` of the image.
+- **The output of the script** is `clean`, `unreadable` and the reason on the next line, or `left <count>` and at most `STATE_CHECK_FILE_LIMIT` entries of two NUL-ended fields: the line of `git status`, and the `.gitignore` of its rule, empty when no rule ignores it. An output of another form, or an exit code that is not 0, is no `KanthordError`, so the execution ends with `error.worker.execution.unexpected` and its stack in an evidence.
+- **The send-back of an unreadable state** starts with "The working directory /work cannot be checked. Repair it, and give your last answer again:", then the one line of the reason that "The send-back" gives.
+- **`start()` after `stop()` leaves an agent not started.** `agent run` checks for a stop after `start()` and throws `error.agent.prompt.stopped`, as in 3a, so a signal while the platform starts still gives that code, and its output does not change.
+- **The error codes of an output file** in the example of "The send-back" are of the reader of today: an unknown heading is `error.output.section.unknown {"heading":"Claim"}`, and an unknown key of the frontmatter is `error.output.column.unknown`.
+- **Case 11** puts the column whose name holds U+2028 in the second and the third file. `{"code":[…]}` holds codes only (R95), so `## Error` never holds the name. The prompt of the third run holds `\u2028` and no raw U+2028, and `## Error` holds no raw U+2028.
+- **Case 17** commits a `.gitignore` with `gen/` and `node_modules/`: a path that no rule ignores is left.
+- **Case 14** runs the five settings in five tasks of one client run, and finds the send-back of each by the heading of its task in the request log of the fake.
+- **DbC.** `.dev/dbc/slice-3c/probe.ts` ran again on the build, 39 of 39 held. The probe of F68 takes the line that the worker writes, `errorLineOf` of `client/src/worker/prompt.ts`, so F68 is fixed. The control probe of R98 expected the name that pi gives a session file, and now expects `<uuid>.jsonl`, by R92.
 
 ## Notes for layer 3e
 

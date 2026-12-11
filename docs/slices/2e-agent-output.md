@@ -166,8 +166,8 @@ What the worker does with each verdict, and the task status that follows. The ta
 | `finished` | It runs the verification at once. | none | `completed` when every command passes, `blocked` otherwise |
 | `blocker` | It hands off by the blocker flow at once (R34 of slice 3). | `error.output.verdict.blocker` | `blocked` |
 | `remaining` | It hands off by the flow of remaining work at once (R34 of slice 3). | `error.output.verdict.remaining` | `blocked` |
-| `incorrect` | It sends the errors back to the agent by one more `run`, after the settle, and asks it to fix the file (R21, R24, and R19 of slice 3). This stays between the worker and the agent. | none while it asks | the task stays `executing` |
-| `incorrect`, after the second time | It ends the execution. | `error.output.verdict.incorrect` | `blocked` |
+| `incorrect` | The worker of layer 3c sends the errors back to the agent by one more `run`, after the settle, and asks it to fix the file (R21, R24, and R19 of slice 3). Its count is `OUTPUT_CHECK_LIMIT`, 2, apart from the count of the state check (R91 of slice 3). This stays between the worker and the agent. | none while it asks | the task stays `executing` |
+| `incorrect`, after `OUTPUT_CHECK_LIMIT` send-backs | It ends the execution, with the codes of the last check as `{"code":[…]}` (R95 of slice 3). | `error.output.verdict.incorrect` | `blocked` |
 
 - **`incorrect` stays inside** (R27). The worker and the agent settle it between them. It reaches the task only after the last try, as the error of the execution.
 - **The error codes are a contract.** They join `contracts/src/v1/output.ts`, each one with three parts after `error`. The flows of a handoff read them to tell a blocker from remaining work.
