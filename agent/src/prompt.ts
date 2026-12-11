@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
@@ -14,12 +14,14 @@ import {
 import {
 	AgentError,
 	ErrorCode,
+	modelPartOf,
 	stateDirectoryPrefix,
 } from "@kanthord/contracts/src/v1/agent.ts";
 import { secretGuard } from "./extension/secret-guard.ts";
 import type { SessionInput } from "./input.ts";
 import { readMessage } from "./message.ts";
 import { SessionStatus, writeText } from "./output.ts";
+import { isInContainer } from "./process.ts";
 
 type ContextFileList = Parameters<
 	NonNullable<
@@ -51,7 +53,6 @@ type AssistantEvent = MessageUpdate["assistantMessageEvent"];
 
 type SessionMessage = AgentSession["messages"][number];
 
-const containerFile = "/run/.containerenv";
 const offlineVariable = "PI_OFFLINE";
 const toolList = ["read", "bash", "edit", "write", "codemode"];
 const settledReason = "stop";
@@ -127,7 +128,7 @@ const requestStop = (): void => {
 };
 
 const requireContainer = (): void => {
-	if (!existsSync(containerFile)) {
+	if (!isInContainer()) {
 		throw new AgentError(ErrorCode.containerRequired);
 	}
 };
@@ -146,16 +147,20 @@ const ownContextFileOf = (
 const openSession = async (input: SessionInput): Promise<AgentSession> => {
 	const directory = resolve(input.directory);
 	const state = mkdtempSync(join(tmpdir(), stateDirectoryPrefix));
+	const part = modelPartOf(input.model);
 	const modelRuntime = await ModelRuntime.create({
 		authPath: join(state, "auth.json"),
-		modelsPath: resolve(input.modelFile),
+		modelsPath: null,
 		allowModelNetwork: false,
 	});
-	const model = modelRuntime.getModel(input.model.provider, input.model.id);
+	if (input.baseUrl !== undefined) {
+		modelRuntime.registerProvider(part.provider, { baseUrl: input.baseUrl });
+	}
+	const model = modelRuntime.getModel(part.provider, part.id);
 	if (model === undefined) {
 		throw new AgentError(ErrorCode.modelUnknown, {
 			detail: {
-				model: `${input.model.provider}/${input.model.id}`,
+				model: input.model,
 				reason: modelRuntime.getError() ?? "",
 			},
 		});

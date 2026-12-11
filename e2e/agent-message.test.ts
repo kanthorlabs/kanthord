@@ -31,6 +31,7 @@ import {
 const agentRunLimit = 1;
 const messageOption = "--message";
 const lineLimit = 1024 * 1024;
+const limitText = "a".repeat(lineLimit - JSON.stringify({ text: "" }).length);
 const holdMillisecond = 3000;
 const signalMillisecond = 100;
 const firstText =
@@ -186,7 +187,7 @@ describe("agent message", { concurrency: agentRunLimit }, () => {
 		});
 	});
 
-	test("edge case: a line that breaks the form ends the agent run with its number and no text, a long line ends it with the input open, and a blank line and a carriage return are accepted", async () => {
+	test("edge case: a line that breaks the form ends the agent run with its number and no text, a long line ends it with the input open, and a blank line, a carriage return and a line of exactly the limit before its carriage return are accepted", async () => {
 		const malformedList: (string | Buffer)[] = [
 			"bad-line-json\n",
 			'["bad-line-array"]\n',
@@ -201,6 +202,7 @@ describe("agent message", { concurrency: agentRunLimit }, () => {
 				longStep,
 				shortStep,
 				{ text: "accepted" },
+				{ text: "accepted at the limit" },
 			],
 			async (sandbox) => {
 				for (const line of malformedList) {
@@ -227,12 +229,20 @@ describe("agent message", { concurrency: agentRunLimit }, () => {
 				);
 				const accepted = startMessageRun(sandbox);
 				await waitForEvent(accepted, "tool_execution_start");
-				await sendInput(accepted, `\n${JSON.stringify({ text: "crlf" })}\r\n`);
+				const limitLine = JSON.stringify({ text: limitText });
+				assert.equal(Buffer.byteLength(limitLine), lineLimit);
+				await sendInput(
+					accepted,
+					`\n${JSON.stringify({ text: "crlf" })}\r\n${limitLine}\r\n`,
+				);
 				closeInput(accepted);
 				const acceptedRun = await accepted.result;
 				assert.equal(acceptedRun.status, 0, acceptedRun.stderr);
-				const last = partListOf(requestListOf(sandbox).at(-1));
-				assert.deepEqual(userTextListOf(last).slice(-1), ["crlf"]);
+				const [beforeLast, last] = requestListOf(sandbox)
+					.slice(-2)
+					.map(partListOf);
+				assert.deepEqual(userTextListOf(beforeLast ?? []).slice(-1), ["crlf"]);
+				assert.ok(userTextListOf(last ?? []).at(-1) === limitText);
 				assert.ok(
 					!JSON.stringify(requestListOf(sandbox)).includes("bad-line-"),
 				);

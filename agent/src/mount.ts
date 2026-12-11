@@ -1,24 +1,20 @@
 import { realpathSync, statSync } from "node:fs";
 import { userInfo } from "node:os";
-import { join, posix, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import {
-	AgentError,
 	ContainerError,
+	type ContainerPlatformParams,
 	credentialDirectoryList,
 	ErrorCode,
-	imageLinkByPath,
+	isWithin,
 	type Mount,
 	MountMode,
 	MountTarget,
-	type RunInput,
-	stateDirectoryParent,
-	stateDirectoryPrefix,
-	systemAgentTargetList,
+	mountTargetOf,
 } from "@kanthord/contracts/src/v1/agent.ts";
 
 const MountOption = {
 	mount: "mount",
-	modelFile: "models",
 	directory: "directory",
 	session: "session",
 } as const;
@@ -36,12 +32,10 @@ interface Place {
 }
 
 interface Candidate extends CheckedMount {
-	givenTarget: string;
 	place: Place | undefined;
 }
 
 interface RuleParams {
-	input: RunInput;
 	candidateList: Candidate[];
 	position: number;
 }
@@ -50,7 +44,6 @@ type Rule = (candidate: Candidate, params: RuleParams) => string | undefined;
 
 const rootPath = "/";
 const separator = "/";
-const missingModelFileReason = "the models file does not exist";
 
 const directoryOptionList: MountOption[] = [
 	MountOption.directory,
@@ -108,10 +101,6 @@ const chainOf = (path: string): (string | undefined)[] => {
 const isInside = (place: Place, protectedPlace: Place): boolean =>
 	chainOf(place.path).includes(protectedPlace.identity);
 
-const isWithin = (path: string, parent: string): boolean =>
-	path === parent ||
-	path.startsWith(parent === separator ? parent : `${parent}${separator}`);
-
 const identityUnder = (place: Place, path: string): string | undefined => {
 	const realPath = realPathOf(path) ?? "";
 	return isWithin(realPath, place.path) ? identityOf(realPath) : undefined;
@@ -140,32 +129,6 @@ const credentialPlaceListOf = (homeList: Place[]): Place[] =>
 			(name) => placeOf(join(home.path, name)) ?? [],
 		),
 	);
-
-const targetOf = (text: string): string => {
-	const partList: string[] = [];
-	for (const part of partListOf(text)) {
-		if (part === "..") {
-			partList.pop();
-		}
-		if (part !== "." && part !== "..") {
-			partList.push(part);
-		}
-		const link = imageLinkByPath.get(`${separator}${partList.join(separator)}`);
-		if (link !== undefined) {
-			partList.splice(0, partList.length, ...partListOf(link));
-		}
-	}
-	return `${separator}${partList.join(separator)}`;
-};
-
-const isOverlapping = (first: string, second: string): boolean =>
-	isWithin(first, second) || isWithin(second, first);
-
-const systemTargetList = systemAgentTargetList.map(targetOf);
-
-const isStateTarget = (target: string): boolean =>
-	target === stateDirectoryParent ||
-	target.startsWith(posix.join(stateDirectoryParent, stateDirectoryPrefix));
 
 const sourceDetailOf = (candidate: Candidate): Record<string, string> => ({
 	option: candidate.option,
@@ -221,30 +184,6 @@ const requireNoWritable: Rule = (candidate: Candidate, params: RuleParams) => {
 		: undefined;
 };
 
-const requireNoRootTarget: Rule = (candidate) =>
-	candidate.option === MountOption.mount && candidate.target === rootPath
-		? ErrorCode.mountRootTarget
-		: undefined;
-
-const requireNoOverlap: Rule = (candidate: Candidate, params: RuleParams) =>
-	candidate.option === MountOption.mount &&
-	params.candidateList
-		.slice(0, params.position)
-		.some(
-			(other) =>
-				other.option === MountOption.mount &&
-				isOverlapping(other.target, candidate.target),
-		)
-		? ErrorCode.mountOverlappingTarget
-		: undefined;
-
-const requireNoSystemTarget: Rule = (candidate) =>
-	candidate.option === MountOption.mount &&
-	(isStateTarget(candidate.target) ||
-		systemTargetList.some((target) => isOverlapping(target, candidate.target)))
-		? ErrorCode.mountSystemAgentTarget
-		: undefined;
-
 const sourceRuleList: Rule[] = [
 	requireDirectory,
 	requireNoRoot,
@@ -253,64 +192,42 @@ const sourceRuleList: Rule[] = [
 	requireNoWritable,
 ];
 
-const targetRuleList: Rule[] = [
-	requireNoRootTarget,
-	requireNoOverlap,
-	requireNoSystemTarget,
-];
-
 const candidateOf = (mount: CheckedMount): Candidate => ({
 	...mount,
-	givenTarget: mount.target,
 	target:
-		mount.option === MountOption.mount ? targetOf(mount.target) : mount.target,
+		mount.option === MountOption.mount
+			? mountTargetOf(mount.target)
+			: mount.target,
 	place: placeOf(resolve(mount.source)),
 });
 
-const mountListOf = (input: RunInput): CheckedMount[] => [
-	...input.mountList.map((mount) => ({
+const mountListOf = (params: ContainerPlatformParams): CheckedMount[] => [
+	...params.mounts.map((mount) => ({
 		...mount,
 		option: MountOption.mount,
 		given: mount.source,
 	})),
 	{
-		option: MountOption.modelFile,
-		given: input.modelFile,
-		source: input.modelFile,
-		target: MountTarget.modelFile,
-		mode: MountMode.readOnly,
-	},
-	{
 		option: MountOption.directory,
-		given: input.directory,
-		source: input.directory,
+		given: params.directory,
+		source: params.directory,
 		target: MountTarget.directory,
 		mode: MountMode.readWrite,
 	},
 	{
 		option: MountOption.session,
-		given: input.session,
-		source: input.session,
+		given: params.session,
+		source: params.session,
 		target: MountTarget.session,
 		mode: MountMode.readWrite,
 	},
 ];
 
-const missing = (candidate: Candidate, input: RunInput): Error =>
-	candidate.option === MountOption.modelFile
-		? new AgentError(ErrorCode.modelUnknown, {
-				detail: {
-					model: `${input.model.provider}/${input.model.id}`,
-					reason: missingModelFileReason,
-				},
-			})
-		: new ContainerError(ErrorCode.mountSourceMissing, {
-				detail: { option: candidate.option, source: candidate.given },
-			});
-
 const requireCandidate = (candidate: Candidate, params: RuleParams): void => {
 	if (candidate.place === undefined) {
-		throw missing(candidate, params.input);
+		throw new ContainerError(ErrorCode.mountSourceMissing, {
+			detail: { option: candidate.option, source: candidate.given },
+		});
 	}
 	for (const rule of sourceRuleList) {
 		const code = rule(candidate, params);
@@ -318,20 +235,14 @@ const requireCandidate = (candidate: Candidate, params: RuleParams): void => {
 			throw new ContainerError(code, { detail: sourceDetailOf(candidate) });
 		}
 	}
-	for (const rule of targetRuleList) {
-		const code = rule(candidate, params);
-		if (code !== undefined) {
-			throw new ContainerError(code, {
-				detail: { option: candidate.option, target: candidate.givenTarget },
-			});
-		}
-	}
 };
 
-export const checkedMountListOf = (input: RunInput): CheckedMount[] => {
-	const candidateList = mountListOf(input).map(candidateOf);
+export const checkedMountListOf = (
+	params: ContainerPlatformParams,
+): CheckedMount[] => {
+	const candidateList = mountListOf(params).map(candidateOf);
 	for (const [position, candidate] of candidateList.entries()) {
-		requireCandidate(candidate, { input, candidateList, position });
+		requireCandidate(candidate, { candidateList, position });
 	}
 	return candidateList.map((candidate) => ({
 		option: candidate.option,

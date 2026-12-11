@@ -1,19 +1,26 @@
 import { type ParseArgsOptionsConfig, parseArgs } from "node:util";
 import {
-	AgentError,
-	ContainerError,
-	isErrorCode,
-	RunInput,
+	ContainerPlatformParams,
+	ModelReference,
+	MountList,
+	MountText,
+	OptionText,
 	StopInput,
 } from "@kanthord/contracts/src/v1/agent.ts";
-import type { z } from "zod";
+import { RunInput } from "@kanthord/contracts/src/v1/platform.ts";
+import { WebUrl } from "@kanthord/contracts/src/v1/url.ts";
+import { z } from "zod";
+import { checkedOf, isUsageError } from "./error.ts";
 import { UsageError } from "./output.ts";
 
-const containerScope = "error.container.";
+export interface RunOption {
+	platform: ContainerPlatformParams;
+	input: RunInput;
+}
 
 const sessionOption = {
 	model: { type: "string" },
-	models: { type: "string" },
+	"base-url": { type: "string" },
 	directory: { type: "string" },
 	session: { type: "string" },
 	message: { type: "boolean" },
@@ -27,13 +34,17 @@ const runOption = {
 	...sessionOption,
 } satisfies ParseArgsOptionsConfig;
 
-export const SessionInput = RunInput.pick({
-	model: true,
-	modelFile: true,
-	directory: true,
-	session: true,
-	message: true,
-	prompt: true,
+const PlatformOption = ContainerPlatformParams.extend({
+	mounts: z.array(MountText).pipe(MountList),
+});
+
+export const SessionInput = z.strictObject({
+	model: ModelReference,
+	baseUrl: WebUrl.optional(),
+	directory: OptionText,
+	session: OptionText,
+	message: z.boolean().default(false),
+	prompt: OptionText,
 });
 
 export type SessionInput = z.infer<typeof SessionInput>;
@@ -54,26 +65,21 @@ const parseOption = <Option extends ParseArgsOptionsConfig>(
 	}
 };
 
-const errorOf = (code: string, option: string): Error => {
-	const detail = { option };
-	return code.startsWith(containerScope)
-		? new ContainerError(code, { detail })
-		: new AgentError(code, { detail });
-};
-
 const inputOf = <Schema extends z.ZodType>(
 	schema: Schema,
 	value: unknown,
 ): z.output<Schema> => {
-	const result = schema.safeParse(value);
-	if (result.success) {
-		return result.data;
+	try {
+		return checkedOf(schema, value);
+	} catch (cause) {
+		throw isUsageError(cause) ? new UsageError("usage", { cause }) : cause;
 	}
-	const issue = result.error.issues.find((item) => isErrorCode(item.message));
-	if (issue === undefined) {
-		throw new UsageError("usage", { cause: result.error });
+};
+
+const requireOnePositional = (positionalList: string[]): void => {
+	if (positionalList.length !== 1) {
+		throw new UsageError("usage");
 	}
-	throw errorOf(issue.message, String(issue.path[0] ?? ""));
 };
 
 export const requireNoArgument = (argumentList: string[]): void => {
@@ -82,33 +88,35 @@ export const requireNoArgument = (argumentList: string[]): void => {
 	}
 };
 
-export const runInputOf = (argumentList: string[]): RunInput => {
+export const runOptionOf = (argumentList: string[]): RunOption => {
 	const { values: option, positionals: positionalList } = parseOption(
 		argumentList,
 		runOption,
 	);
-	if (positionalList.length !== 1) {
-		throw new UsageError("usage");
-	}
-	return inputOf(RunInput, {
+	requireOnePositional(positionalList);
+	const platform = inputOf(PlatformOption, {
 		name: option.name,
-		mountList: option.mount ?? [],
-		variableList: option.env ?? [],
-		network: option.network,
-		model: option.model,
-		modelFile: option.models,
 		directory: option.directory,
 		session: option.session,
-		message: option.message,
-		prompt: positionalList[0],
+		mounts: option.mount ?? [],
+		network: option.network,
 	});
+	const input = inputOf(RunInput, {
+		prompt: positionalList[0],
+		llm: {
+			model: option.model,
+			variables: option.env ?? [],
+			base_url: option["base-url"],
+		},
+		message: option.message ? process.stdin : undefined,
+		event: process.stdout,
+	});
+	return { platform, input };
 };
 
 export const stopInputOf = (argumentList: string[]): StopInput => {
 	const { positionals: positionalList } = parseOption(argumentList, {});
-	if (positionalList.length !== 1) {
-		throw new UsageError("usage");
-	}
+	requireOnePositional(positionalList);
 	return inputOf(StopInput, { name: positionalList[0] });
 };
 
@@ -117,12 +125,10 @@ export const sessionInputOf = (argumentList: string[]): SessionInput => {
 		argumentList,
 		sessionOption,
 	);
-	if (positionalList.length !== 1) {
-		throw new UsageError("usage");
-	}
+	requireOnePositional(positionalList);
 	return inputOf(SessionInput, {
 		model: option.model,
-		modelFile: option.models,
+		baseUrl: option["base-url"],
 		directory: option.directory,
 		session: option.session,
 		message: option.message,

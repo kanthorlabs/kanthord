@@ -16,13 +16,12 @@ import {
 	errorLineOf,
 	eventListOf,
 	lastTextOf,
-	podman,
-	pricedModelFileOf,
 	type Run,
 	runArgumentList,
 	runContract,
 	SessionHeader,
 	type Step,
+	signalSessionEntry,
 	startAgent,
 	totalTokenKey,
 	typeListOf,
@@ -41,8 +40,11 @@ const streamMarker = "kanthord-stream";
 const forgedCode = "error.agent.prompt.stopped";
 const forgeByteCount = 64 * 1024 * 1024;
 const heapLimitOption = "--max-old-space-size=32";
-const forgeFlood = `head -c ${forgeByteCount} /dev/zero | tr '\\0' a > /proc/1/fd/2`;
-const forgeLoop = `setsid sh -c 'while true; do printf "\\n${forgedCode}\\n" > /proc/1/fd/2; done' > /dev/null 2>&1 < /dev/null &`;
+const sessionStderr = "/proc/$PPID/fd/2";
+const forgeFlood = `head -c ${forgeByteCount} /dev/zero | tr '\\0' a > ${sessionStderr}`;
+const forgeLoop = `target=${sessionStderr}; setsid sh -c "while true; do printf '\\n${forgedCode}\\n' > $target; done" > /dev/null 2>&1 < /dev/null &`;
+const freeModel = "vercel-ai-gateway/nvidia/nemotron-3.5-lightning-free";
+const freeKeyVariable = "AI_GATEWAY_API_KEY";
 
 const finishedOutput = [
 	"---",
@@ -166,7 +168,6 @@ describe("agent output", { concurrency: agentRunLimit }, () => {
 			async (sandbox) => {
 				const run = await agent(
 					runArgumentList(sandbox, {
-						modelFile: pricedModelFileOf(sandbox, price),
 						prompt: `Add GET /health, and write the output file to ${outputPath}.`,
 					}),
 				);
@@ -274,6 +275,14 @@ describe("agent output", { concurrency: agentRunLimit }, () => {
 					),
 					code: "error.output.column.unknown",
 					detail: '{"column":"claim"}',
+				},
+				{
+					text: finishedOutput.replace(
+						"version: 1\n",
+						"version: 1\nverdict: 1\n",
+					),
+					code: "error.output.column.unknown",
+					detail: '{"column":"verdict"}',
 				},
 				{
 					text: finishedOutput.replace("## Blocker\n\n", ""),
@@ -389,7 +398,7 @@ describe("agent output", { concurrency: agentRunLimit }, () => {
 					runArgumentList(sandbox, { runOptionList: ["--name", name] }),
 				);
 				await waitForFile(join(sandbox.work, "marker-2"));
-				const freeze = await podman(["kill", "--signal", "STOP", name]);
+				const freeze = await signalSessionEntry(name, "STOP");
 				assert.equal(freeze.status, 0, freeze.stderr);
 				const stop = await agent(["stop", name]);
 				assert.equal(stop.status, 0, stop.stderr);
@@ -414,7 +423,13 @@ describe("agent output", { concurrency: agentRunLimit }, () => {
 				{ text: "done", usage: { input: 9, output: 4 } },
 			],
 			async (sandbox) => {
-				const run = await agent(runArgumentList(sandbox));
+				const run = await agent(
+					runArgumentList(sandbox, {
+						model: freeModel,
+						variables: [freeKeyVariable],
+					}),
+					{ env: { [freeKeyVariable]: "kanthord-made-up-key" } },
+				);
 				assert.equal(run.status, 0, run.stderr);
 				assert.deepEqual(turnUsageListOf(eventListOf(run.stdout)), [
 					{ input: 7, output: 3, totalToken: 10, cost: 0 },
@@ -462,12 +477,12 @@ describe("agent output", { concurrency: agentRunLimit }, () => {
 			[
 				{
 					tool: "bash",
-					input: { command: `printf '${forgedCode}\\n' > /proc/1/fd/2` },
+					input: { command: `printf '${forgedCode}\\n' > ${sessionStderr}` },
 				},
 				{ text: "done" },
 				{
 					tool: "bash",
-					input: { command: `printf '${forgedCode}' > /proc/1/fd/2` },
+					input: { command: `printf '${forgedCode}' > ${sessionStderr}` },
 				},
 				{ status: 400 },
 				{ tool: "bash", input: { command: forgeLoop } },
