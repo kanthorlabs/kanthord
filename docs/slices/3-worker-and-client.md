@@ -131,7 +131,7 @@ A message (3g): `client message <task> <text>` adds the message to `runtime.json
 			"id": "message_01KC4Z8Q3T7M2N5P6R8S9V0W1X",
 			"execution_id": "execution_01KC4Z7A9B2C3D4E5F6G7H8J9K",
 			"text": "use the v2 endpoint",
-			"created_at": 1765398568
+			"created_at": 1765398568000
 		}
 	]
 }
@@ -349,7 +349,7 @@ None of this file is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R3
 
 | Where | Change |
 | ----- | ------ |
-| Plan ruling 51, and the term `heartbeat` of `docs/vocabulary.md` | The time of a heartbeat is stored in its execution, as `heartbeat_at`, and no longer kept in memory only (R81). Layer 3d changes the term `heartbeat` in its pull request. |
+| Plan ruling 51, and the term `heartbeat` of `docs/vocabulary.md` | The time of a heartbeat is stored in its execution, as `heartbeat_at`, and no longer kept in memory only (R81). Both are changed in the pull request of the plan of 3b. |
 | Plan ruling 16 | The new text of R9. |
 | Plan ruling 32 | `mounts`, `variables` and `errors` are exceptions (R6, R56). `--models` is an exception only until layer 3a removes the option (R30). |
 | R24 of slice 2 | The errors of an output file go back by one more `run` (R19, R33). |
