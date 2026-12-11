@@ -508,7 +508,7 @@ No unit test: every case above is reached by a program.
 - **`error.client.config.invalid` names the unknown key in `path`.** For a key that the schema does not know, zod gives the path of its map, so the reader adds the key: `{"path":["extra"]}`.
 - **The detail of `error.output.verdict.incorrect` is `{"code":[…]}`,** the codes of the output source, the form that R95 rules for 3c.
 - **The examples name one worker,** `worker_01M97XEYR9ZQ8N5M2J7H9XCVAB`, and the second execution of `retried` another one. Their outputs are in `file/verification/<n>.txt`, and "Agent output" links `file/output.md`.
-- **Not run on Linux.** `homelab` did not answer on 2026-12-11, so "Done when" still waits for the cases of `e2e/client.test.ts` on Linux.
+- **Linux.** The cases of `e2e/client.test.ts` pass in GitHub Actions on `ubuntu-latest`, in the run of pull request #90. `homelab` did not answer on 2026-12-11, so they did not run on its rootless Podman.
 
 ## Known limits
 
