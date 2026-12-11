@@ -162,6 +162,7 @@ test("edge case: a pathname whose part names a held file or directory in another
 			{ pathname: "first.txt", text: "first\n" },
 			{ pathname: "folder/second.txt", text: "second\n" },
 			{ pathname: "\u00e9t\u00e9.txt", text: "summer\n" },
+			{ pathname: "stra\u00dfe/first.txt", text: "street\n" },
 		];
 		for (const item of heldList) {
 			await add(opened, item);
@@ -170,6 +171,9 @@ test("edge case: a pathname whose part names a held file or directory in another
 			"First.txt",
 			"FOLDER/third.txt",
 			"Folder",
+			"folder/Second.txt",
+			"stra\u1e9ee/second.txt",
+			"STRASSE/second.txt",
 			"e\u0301te\u0301.txt",
 			"\u00c9t\u00e9.txt",
 		]) {

@@ -112,7 +112,12 @@ const readSource = (source: string): string => {
 };
 
 const foldOf = (name: string): string =>
-	name.normalize("NFC").toUpperCase().toLowerCase().normalize("NFC");
+	name
+		.normalize("NFC")
+		.toLowerCase()
+		.toUpperCase()
+		.toLowerCase()
+		.normalize("NFC");
 
 const nameListOf = (directory: string): string[] => {
 	try {
