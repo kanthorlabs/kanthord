@@ -12,7 +12,7 @@
 	{
 		"path": "client/src/mission.test.ts",
 		"kind": "unit",
-		"reason": "No program gives `evidence.add` a pathname that an evidence of the same execution already holds: the coder worker names each file once, `verification/<n>.txt` by the place of its command and `output.md`, and `client run` takes no pathname as its input (R99 of slice 3)."
+		"reason": "No program gives `evidence.add` a pathname that an evidence of the same execution already holds: the coder worker names each file once, `verification/<n>.txt` by the place of its command and `output.md`, and `client run` takes no pathname and no source as its input (R99 of slice 3). For the same reason no program gives a pathname in another case or Unicode form (R115 of slice 3), a source that is missing or a directory, or a part of 256 bytes."
 	},
 	{
 		"path": "contracts/src/v1/convention.test.ts",

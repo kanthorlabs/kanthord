@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
 	mkdirSync,
+	readdirSync,
 	readFileSync,
 	renameSync,
 	rmSync,
@@ -37,6 +38,7 @@ import {
 } from "@kanthord/contracts/src/v1/layout.ts";
 import {
 	CloseInput,
+	type EvidenceFile,
 	EvidenceInput,
 	type Mission,
 	MissionError,
@@ -78,8 +80,10 @@ interface RecordWrite {
 
 const evidenceNameLimit = 200;
 const lineFeed = "\n";
-const takenReasonList = ["EEXIST", "ENOTDIR", "EISDIR"];
+const refusedTargetReasonList = ["EEXIST", "ENOTDIR", "EISDIR", "ENAMETOOLONG"];
 const pathnamePath = ["file", "pathname"];
+const sourcePath = ["file", "source"];
+const pathnameSeparator = "/";
 
 interface SystemError {
 	code: string;
@@ -88,13 +92,50 @@ interface SystemError {
 const isSystemError = (error: unknown): error is SystemError =>
 	error instanceof Error && "code" in error && typeof error.code === "string";
 
-const takenOf = (error: unknown): unknown =>
-	isSystemError(error) && takenReasonList.includes(error.code)
-		? new MissionError(MissionErrorCode.inputInvalid, {
-				cause: error,
-				detail: { path: pathnamePath },
-			})
+const inputInvalidOf = (path: string[], cause?: unknown): MissionError =>
+	new MissionError(MissionErrorCode.inputInvalid, {
+		cause,
+		detail: { path },
+	});
+
+const refusedTargetOf = (error: unknown): unknown =>
+	isSystemError(error) && refusedTargetReasonList.includes(error.code)
+		? inputInvalidOf(pathnamePath, error)
 		: error;
+
+const readSource = (source: string): string => {
+	try {
+		return readFileSync(source, "utf8");
+	} catch (error) {
+		throw isSystemError(error) ? inputInvalidOf(sourcePath, error) : error;
+	}
+};
+
+const foldOf = (name: string): string =>
+	name.normalize("NFC").toUpperCase().toLowerCase().normalize("NFC");
+
+const nameListOf = (directory: string): string[] => {
+	try {
+		return readdirSync(directory);
+	} catch {
+		return [];
+	}
+};
+
+const refuseFoldedPart = (directory: string, pathname: string): void => {
+	let parent = directory;
+	for (const part of pathname.split(pathnameSeparator)) {
+		const folded = foldOf(part);
+		if (
+			nameListOf(parent).some(
+				(name) => name !== part && foldOf(name) === folded,
+			)
+		) {
+			throw inputInvalidOf(pathnamePath);
+		}
+		parent = join(parent, part);
+	}
+};
 
 const checkedOf = <Schema extends z.ZodType>(
 	schema: Schema,
@@ -250,8 +291,8 @@ class FileStore {
 				input.file === undefined
 					? undefined
 					: `${fileDirectoryOf(current.id)}/${input.file.pathname}`;
-			if (place !== undefined && input.file !== undefined) {
-				this.#copy(input.file.source, place);
+			if (input.file !== undefined) {
+				this.#copy(input.file, current.id);
 			}
 			try {
 				this.#writeEvidence(current, {
@@ -315,14 +356,16 @@ class FileStore {
 		}
 	}
 
-	#copy(source: string, place: string): void {
-		const target = join(this.#root, place);
-		const text = redactText(readFileSync(source, "utf8"));
+	#copy(file: EvidenceFile, executionId: string): void {
+		const directory = join(this.#root, fileDirectoryOf(executionId));
+		refuseFoldedPart(directory, file.pathname);
+		const text = redactText(readSource(file.source));
+		const target = join(directory, file.pathname);
 		try {
 			mkdirSync(dirname(target), { recursive: true });
 			writeFileSync(target, text, { flag: "wx" });
 		} catch (error) {
-			throw takenOf(error);
+			throw refusedTargetOf(error);
 		}
 	}
 

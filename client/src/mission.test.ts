@@ -11,8 +11,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { KanthordError } from "@kanthord/contracts/src/error.ts";
+import { readDirectory } from "@kanthord/contracts/src/v1/directory.ts";
 import type { Execution } from "@kanthord/contracts/src/v1/execution.ts";
-import { MissionErrorCode } from "@kanthord/contracts/src/v1/mission.ts";
+import {
+	type EvidenceFile,
+	MissionErrorCode,
+} from "@kanthord/contracts/src/v1/mission.ts";
 import { FileMission } from "./mission.ts";
 
 interface Opened {
@@ -100,6 +104,18 @@ const fileOf = (opened: Opened, pathname: string): string =>
 		"utf8",
 	);
 
+const isInputInvalid = (error: unknown, path: string[]): boolean =>
+	error instanceof KanthordError &&
+	error.code === MissionErrorCode.inputInvalid &&
+	JSON.stringify(error.detail) === JSON.stringify({ path });
+
+const addFrom = (opened: Opened, file: EvidenceFile): Promise<void> =>
+	opened.mission.evidence.add({
+		executionId: opened.execution.id,
+		name: file.pathname,
+		file,
+	});
+
 const evidenceCountOf = (opened: Opened): number =>
 	readdirSync(join(opened.directory, "root", "evidence")).length;
 
@@ -137,5 +153,67 @@ test("edge case: a pathname that an evidence of the execution already holds, bel
 		assert.equal(fileOf(opened, "first.txt"), "first\n");
 		assert.equal(fileOf(opened, "folder/second.txt"), "second\n");
 		assert.equal(evidenceCountOf(opened), 2);
+	});
+});
+
+test("edge case: a pathname whose part names a held file or directory in another case or Unicode form is refused with error.mission.input.invalid on every machine, and the root stays valid", async () => {
+	await withOpened(async (opened) => {
+		const heldList: FileCase[] = [
+			{ pathname: "first.txt", text: "first\n" },
+			{ pathname: "folder/second.txt", text: "second\n" },
+			{ pathname: "\u00e9t\u00e9.txt", text: "summer\n" },
+		];
+		for (const item of heldList) {
+			await add(opened, item);
+		}
+		for (const pathname of [
+			"First.txt",
+			"FOLDER/third.txt",
+			"Folder",
+			"e\u0301te\u0301.txt",
+			"\u00c9t\u00e9.txt",
+		]) {
+			await assert.rejects(
+				add(opened, { pathname, text: "other\n" }),
+				(error: unknown) => isInputInvalid(error, ["file", "pathname"]),
+				pathname,
+			);
+		}
+		await add(opened, { pathname: "folder/third.txt", text: "third\n" });
+		for (const item of heldList) {
+			assert.equal(fileOf(opened, item.pathname), item.text);
+		}
+		assert.equal(evidenceCountOf(opened), heldList.length + 1);
+		assert.ok(readDirectory(join(opened.directory, "root")));
+	});
+});
+
+test("edge case: a source that is missing or a directory, and a pathname with a part of 256 bytes, are refused with error.mission.input.invalid", async () => {
+	await withOpened(async (opened) => {
+		const source = join(opened.directory, "source");
+		writeFileSync(source, "text\n");
+		const caseList = [
+			{
+				source: join(opened.directory, "missing"),
+				pathname: "a.txt",
+				path: ["file", "source"],
+			},
+			{ source: opened.directory, pathname: "b.txt", path: ["file", "source"] },
+			{ source, pathname: "c".repeat(256), path: ["file", "pathname"] },
+			{
+				source,
+				pathname: `${"d".repeat(256)}/e.txt`,
+				path: ["file", "pathname"],
+			},
+		];
+		for (const item of caseList) {
+			await assert.rejects(
+				addFrom(opened, { source: item.source, pathname: item.pathname }),
+				(error: unknown) => isInputInvalid(error, item.path),
+				item.pathname,
+			);
+		}
+		await addFrom(opened, { source, pathname: "f".repeat(255) });
+		assert.equal(evidenceCountOf(opened), 1);
 	});
 });
