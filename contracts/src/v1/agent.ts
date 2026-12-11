@@ -146,51 +146,47 @@ export type Name = z.infer<typeof Name>;
 
 const mountModeList = [MountMode.readOnly, MountMode.readWrite] as const;
 
+const malformedMount = {
+	error: ErrorCode.mountMalformed,
+	params: { detail: { option: mountOption } },
+};
+
+const isText = (text: string): boolean => text !== "";
+
+const isMountMode = (value: unknown): value is MountMode =>
+	mountModeList.some((mode) => mode === value);
+
 export const Mount = z.strictObject({
-	source: z.string().trim().min(1, { error: ErrorCode.mountMalformed }),
-	target: z
-		.string()
-		.trim()
-		.refine(posix.isAbsolute, { error: ErrorCode.mountMalformed }),
-	mode: z.enum(mountModeList, { error: ErrorCode.mountMalformed }),
+	source: z.string().trim().refine(isText, malformedMount),
+	target: z.string().trim().refine(posix.isAbsolute, malformedMount),
+	mode: z.custom<MountMode>(isMountMode, malformedMount),
 });
 
 export type Mount = z.infer<typeof Mount>;
 
-const modeOf = (text: string | undefined): MountMode | undefined => {
-	if (text === undefined) {
-		return MountMode.readOnly;
-	}
-	return mountModeList.find((mode) => mode === text);
-};
+interface MountField {
+	source: string;
+	target: string;
+	mode: string;
+}
 
-const mountOf = (text: string): Mount | undefined => {
-	const [source = "", target = "", modeText, ...rest] =
+const mountPartLimit = 3;
+
+const isMountText = (text: string): boolean =>
+	text.split(mountSeparator).length <= mountPartLimit;
+
+const mountFieldOf = (text: string): MountField => {
+	const [source = "", target = "", mode = MountMode.readOnly] =
 		text.split(mountSeparator);
-	const mode = modeOf(modeText);
-	const isMount =
-		source !== "" &&
-		posix.isAbsolute(target) &&
-		mode !== undefined &&
-		rest.length === 0;
-	return isMount ? { source, target, mode } : undefined;
+	return { source, target, mode: mode.trim() };
 };
 
 export const MountText = z
 	.string()
 	.trim()
-	.transform((text, context) => {
-		const mount = mountOf(text);
-		if (mount === undefined) {
-			context.addIssue({
-				code: "custom",
-				message: ErrorCode.mountMalformed,
-				params: { detail: { option: mountOption } },
-			});
-			return z.NEVER;
-		}
-		return mount;
-	});
+	.refine(isMountText, malformedMount)
+	.transform(mountFieldOf)
+	.pipe(Mount);
 
 const partListOf = (path: string): string[] =>
 	path.split(separator).filter((part) => part !== "");
