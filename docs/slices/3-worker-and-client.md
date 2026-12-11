@@ -1,6 +1,6 @@
 # Slice 3: worker and client
 
-Status: planned. Ruled by the human on 2026-12-10, in the session of issue #66, as R1 to R41, and on 2026-12-11, in issue #74, as R42 to R45. No decision of this file is open. Not started. Layer 2g of slice 2 is built (#73), so layer 3a can start (R88 of slice 2). The plan of layer 3a is `3a-platform-and-agent.md`, in issue #77, with D5 to D14 open. The walk started against `main` at `fbee31a`. This plan is read against `main` at `bb29bbb`, on 2026-12-10.
+Status: planned. Ruled by the human on 2026-12-10, in the session of issue #66, as R1 to R41, and on 2026-12-11, in issue #74, as R42 to R45. No decision of this file is open. Not started. Layer 2g of slice 2 is built (#73), so layer 3a can start (R88 of slice 2). The plan of layer 3a is `3a-platform-and-agent.md`, in issue #77. D5 to D7 and D9 to D14 are ruled as R46 to R54, and D8 is open. The walk started against `main` at `fbee31a`. This plan is read against `main` at `bb29bbb`, on 2026-12-10.
 
 ## Result
 
@@ -303,10 +303,18 @@ Ruled by the human on 2026-12-10, in the session of issue #66. A ruling of any l
 | R43 | 3a, 3b, 3e | Ruled on P2, as recommended. A layer builds only what a program of that layer calls (`AGENTS.md` rule 10). Layer 3a writes the interfaces `Runnable<I, O>`, `Agent<T>` and `Platform` whole into the contract, and builds of `ContainerPlatform` only what `agent run` calls: `start`, `stop` and `agent()`. `Platform.run` is built with the verification of layer 3b, the mount of the repository copy with layer 3b, and `Platform.read` with the bundle of layer 3e. The plan of 3a settles what a method that is not built yet does when it is called. Two-way: the order of the layers. |
 | R44 | 3b | The human asked for the form `mission.evidence.add(input)` in the place of `mission.addEvidence(input)`. `Mission` gains the read-only property `evidence`, of an interface with the one method `add`, and loses `addEvidence`. Every rule of `addEvidence` holds for `evidence.add`: R23, R26 and R38. The other operations keep their form: `acquire`, `heartbeat` and `release`. The plan of 3b settles the name of the interface, proposed as `MissionEvidence`. Whether the operations of a giver in 3d and 3g take the same form, for example `mission.message.add`, is brought to the human by those plans. Level 2: a contract. |
 | R45 | all | A trial or a test on Linux runs on `homelab`, the machine of a teammate, reached by `ssh homelab`: Debian 13, Linux 6.12, rootless Podman 6.1.3 with netavark, Git 2.47.2 and Node 24.17. GitHub Actions stays the gate on Linux. Each point of "Not tried" that names Linux runs on `homelab` first. Two-way: a place for trials. |
-
+| R46 | 3a | Ruled on D5 of `3a-platform-and-agent.md`, as recommended. `RunInput.event` is an optional `Writable`: `run` writes each event line to it, as the session entry printed it. `agent run` passes its standard output, and the worker a file of its execution. Refused: a callback in `AgentParams<T>`, and a list of events in the result. Level 2: a contract. |
+| R47 | 3a | Ruled on D6, as recommended. `RunInput.message` is a `Readable` of bytes, passed to the session entry as it is, so the reader of 2f and its error codes stay and a test can still send a broken line (R41). Refused: an `AsyncIterable<string>` of texts. Level 2: a contract. |
+| R48 | 3a, 3c | Ruled on D7, as recommended. A `run` while a `run` of the same instance is in flight is `error.agent.run.busy`, and a `run` before `start()` or after `stop()` is `error.agent.run.not_started`, each with no detail. Layer 3c builds both, with the second `run` (R42). Level 2: two error codes. |
+| R49 | 3a, 3b, 3e | Ruled on D9, as recommended. A method that is not built yet cannot be called: in 3a `ContainerPlatform` implements `Omit<Platform, "run" \| "read">` and its `agent()` takes no `output`. Layers 3b and 3e widen it. No error code and no stub. Two-way: an internal of `agent/`. |
+| R50 | 3a | Ruled on D10, as recommended. Exit status 137 of the session entry is `error.container.command.killed`, whose meaning widens: the session entry was killed by the stop after the limit, by the memory limit of its container, or by a process of its container (T44). Level 2: the meaning of an error code. |
+| R51 | 3a | Ruled on D11, as recommended. `--base-url` and `llm.base_url` take the form of `WebUrl` of `contracts/src/v1/url.ts`: `http://` or `https://`, a host, and no credential. A value that breaks it is the usage text, exit 2. The session entry applies it to the provider of the model. Level 2: the input of a command. |
+| R52 | 3a, 3b | Ruled on D12, as recommended. One schema `Llm` serves `client.json` and `run`, with the names of the file: `model`, `variables` and `base_url`. Level 2: a contract. |
+| R53 | 3a | Ruled on D13, as recommended. The interfaces of R3 and R12, `Llm` and `RunInput` live in a new file `contracts/src/v1/platform.ts`. `contracts/src/v1/agent.ts` keeps what belongs to a container and to the commands, `ContainerPlatformParams` included. Level 2: a contract. |
+| R54 | 3a, 3b | Ruled on D14, as recommended. `CommandOutput` is `{ status, stdout, stderr }`. The plan of 3b adds its rules, and a shape that it rules first wins. Level 2: a contract. |
 ## Decisions to rule
 
-None of this file is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R39. R40 changes R39. The plan of each layer holds its own open decisions: D5 to D14 are in `3a-platform-and-agent.md`.
+None of this file is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R39. R40 changes R39. The plan of each layer holds its own open decisions: D8 is open in `3a-platform-and-agent.md`.
 
 ## What this plan changes in earlier plans
 
