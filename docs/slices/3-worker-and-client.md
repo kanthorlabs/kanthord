@@ -1,6 +1,6 @@
 # Slice 3: worker and client
 
-Status: planned. Ruled by the human on 2026-12-10, in the session of issue #66, as R1 to R41, and on 2026-12-11, in issue #74, as R42 to R45. No decision of this file is open. Not started. Layer 2g of slice 2 is built (#73), so layer 3a can start (R88 of slice 2). The plan of layer 3a is `3a-platform-and-agent.md`, in issue #77. D5 to D14 are ruled as R46 to R55, and the review of pull request #78 added R56. Layer 3a is built, in issue #84, with R57 from the review of pull request #86. The plan of layer 3b is `3b-mission-and-first-task.md`, in issue #76: D30 to D45 are ruled as R70 to R89, and D46, from the review of pull request #81, as R90 in issue #82. Layer 3b is built, in issue #89. The plan of layer 3c is `3c-the-guardrails.md`, in issue #85: D47 to D54 are ruled as R91 to R98. The walk started against `main` at `fbee31a`. This plan is read against `main` at `bb29bbb`, on 2026-12-10.
+Status: planned. Ruled by the human on 2026-12-10, in the session of issue #66, as R1 to R41, and on 2026-12-11, in issue #74, as R42 to R45. No decision of this file is open. Not started. Layer 2g of slice 2 is built (#73), so layer 3a can start (R88 of slice 2). The plan of layer 3a is `3a-platform-and-agent.md`, in issue #77. D5 to D14 are ruled as R46 to R55, and the review of pull request #78 added R56. Layer 3a is built, in issue #84, with R57 from the review of pull request #86. The plan of layer 3b is `3b-mission-and-first-task.md`, in issue #76: D30 to D45 are ruled as R70 to R89, and D46, from the review of pull request #81, as R90 in issue #82. Layer 3b is built, in issue #89. The plan of layer 3c is `3c-the-guardrails.md`, in issue #85: D47 to D54 are ruled as R91 to R98. The plan of layer 3d is `3d-stop-pause-heartbeat.md`, in issue #88: D55 to D65 are open. The walk started against `main` at `fbee31a`. This plan is read against `main` at `bb29bbb`, on 2026-12-10.
 
 ## Result
 
@@ -217,6 +217,7 @@ Ruled as R42 to R45, in the order of the waves below. Two sessions plan at the s
 | ------- | --------- | ------ | ------- | -------- |
 | Plan of 3a, and later the layers of stream 1 | D5 to D29 | T39 to T59 | R46 to R69 | F40 to F59 |
 | Plan of 3b, and later the layers of stream 2 | D30 to D54 | T60 to T79 | R70 to R99 | F60 to F79 |
+| Plan of 3d, approved by the human for issue #88 | D55 to D69 | T80 to T89 | R100 to R114 | F80 to F89 |
 
 A session that runs out of its range asks the human for the next one.
 
@@ -353,7 +354,7 @@ Ruled by the human on 2026-12-10, in the session of issue #66. A ruling of any l
 
 ## Decisions to rule
 
-None of this file is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R39. R40 changes R39. The plan of each layer holds its own open decisions. The plan of 3a has none open: D5 to D14 are ruled as R46 to R55. The plan of 3c has none open: D47 to D54 are ruled as R91 to R98.
+None of this file is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R39. R40 changes R39. The plan of each layer holds its own open decisions. The plan of 3a has none open: D5 to D14 are ruled as R46 to R55. The plan of 3c has none open: D47 to D54 are ruled as R91 to R98. The plan of 3d holds D55 to D65, open, among them "Who writes for the giver" as D55.
 
 ## What this plan changes in earlier plans
 
@@ -409,7 +410,7 @@ Slice 7 (server: lease):
 Each one is two-way, and the session of its layer settles it.
 
 - **The count of the two guardrails** (3c). Each one has its limit of 2: the output file (R24 of slice 2) and the state check (R17). After each send-back the order starts again at the output file (R18), so an agent that fails the two in turn can be sent back up to 4 times. The plan of 3c settles one shared count or two, and the behaviour of `incorrect` replaces the one of R86. → Two counts, by R91.
-- **Who writes for the giver.** `client pause` and `client message` write to a root, and `FileMission` is the only code of the client that does (R23). So the two go through it. Whether the interface `Mission` gains the two operations of a giver, or a second interface holds them, is part of the contract: the plans of the layers 3d and 3g bring it to the human.
+- **Who writes for the giver.** `client pause` and `client message` write to a root, and `FileMission` is the only code of the client that does (R23). So the two go through it. Whether the interface `Mission` gains the two operations of a giver, or a second interface holds them, is part of the contract: the plans of the layers 3d and 3g bring it to the human. → D55 of `3d-stop-pause-heartbeat.md`.
 - **A command that gives a paused task back,** from `paused` to `available`. It is a hand edit of `runtime.json` until layer 5c, or until the human asks for it.
 - **How `run` gives the events of its agent to its caller.** The command prints each one, and the worker keeps them in a file. It is part of the contract of `Agent<T>`, so the plan of layer 3a brings it to the human. → D5 of `3a-platform-and-agent.md`.
 - **The list of constants** (R17), with `STATE_CHECK_LIMIT_GIT` and the age of a stale lock. → R82.
