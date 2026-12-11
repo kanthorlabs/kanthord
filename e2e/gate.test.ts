@@ -1628,7 +1628,7 @@ describe("push", { concurrency: true }, () => {
 		});
 	});
 
-	test("edge case: runs the gate once on the tip, and not on an earlier commit nor on a deletion", async () => {
+	test("edge case: runs the gate once per pushed tree, and not on an earlier commit nor on a deletion", async () => {
 		await withRemote(async (commit, directory) => {
 			accept(
 				await commit({
@@ -1642,7 +1642,8 @@ describe("push", { concurrency: true }, () => {
 					fileByPath: { "e2e/extra.test.ts": passingTest },
 				}),
 			);
-			const pushed = await push(directory, [semantic.branch]);
+			accept(await git(directory, ["branch", "feat/#2-same"]));
+			const pushed = await push(directory, [semantic.branch, "feat/#2-same"]);
 			accept(pushed);
 			assert.equal(gateRunCountOf(pushed.output), 1, pushed.output);
 			const deleted = await push(directory, ["--delete", semantic.branch]);
@@ -1651,7 +1652,7 @@ describe("push", { concurrency: true }, () => {
 		});
 	});
 
-	test("edge case: refuses a push whose tip fails the gate, and judges the commit and not the working files", async () => {
+	test("edge case: judges the pushed tip and not the working files, and refuses a tip that fails the gate", async () => {
 		await withRemote(async (commit, directory) => {
 			accept(
 				await commit({
@@ -1672,6 +1673,13 @@ describe("push", { concurrency: true }, () => {
 				await push(directory, [semantic.branch]),
 				/A code comment is forbidden/,
 			);
+			accept(
+				await commit({
+					...semantic,
+					unstagedFileByPath: { "e2e/extra.test.ts": failingTest },
+				}),
+			);
+			accept(await push(directory, [semantic.branch]));
 		});
 	});
 });
