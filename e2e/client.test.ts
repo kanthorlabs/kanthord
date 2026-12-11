@@ -1093,6 +1093,8 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 					promptList.slice(1).map((text) => text.startsWith(stateSendBack)),
 					[false, true, false, true],
 				);
+				assert.deepEqual(outputEvidenceListOf(setup.root), []);
+				await validate(setup.root);
 			},
 		);
 	});
@@ -1117,6 +1119,7 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 				assert.equal(result.status, 0, result.stderr);
 				assert.equal(outcomeListOf(result)[0]?.outcome, "completed");
 				assert.equal(userTextListOf(requestListOf(sandbox).at(-1)).length, 1);
+				await validate(setup.root);
 			},
 		);
 	});

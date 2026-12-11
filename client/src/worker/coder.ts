@@ -328,6 +328,7 @@ export class CoderWorker {
 		let prompt = promptOf(attempt.task);
 		for (;;) {
 			const settle = await this.#settle(guard, prompt);
+			attempt.output = settle.output;
 			if (settle.output === undefined && count.output >= OUTPUT_CHECK_LIMIT) {
 				throw incorrectOf(settle.errorList);
 			}
@@ -336,7 +337,6 @@ export class CoderWorker {
 				prompt = outputSendBackOf(settle.errorList);
 				continue;
 			}
-			attempt.output = settle.output;
 			const code = verdictErrorCodeByVerdict.get(settle.output.verdict);
 			if (code !== undefined) {
 				throw new OutputFileError(code);
