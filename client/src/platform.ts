@@ -2,6 +2,7 @@ import {
 	ContainerPlatform,
 	requireContainer,
 } from "@kanthord/agent/src/platform.ts";
+import type { GitIdentity } from "@kanthord/contracts/src/v1/agent.ts";
 import type { PlatformConfig } from "@kanthord/contracts/src/v1/client.ts";
 import {
 	type Platform,
@@ -12,9 +13,11 @@ import {
 
 export class ClientPlatformFactory implements PlatformFactory {
 	readonly #config: PlatformConfig;
+	readonly #git: GitIdentity;
 
-	constructor(config: PlatformConfig) {
+	constructor(config: PlatformConfig, git: GitIdentity) {
 		this.#config = config;
+		this.#git = git;
 	}
 
 	async ready(): Promise<PlatformKind> {
@@ -32,6 +35,7 @@ export class ClientPlatformFactory implements PlatformFactory {
 			network: this.#config.container?.network,
 			repository: params.repository,
 			output: params.output,
+			git: this.#git,
 		});
 	}
 }

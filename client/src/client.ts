@@ -86,7 +86,7 @@ const workerListOf = (file: string, config: ClientConfig): CoderWorker[] => {
 	const root = resolve(base, config.mission.root);
 	mkdirSync(directory, { recursive: true });
 	const idList = workerIdListOf(directory, config.worker.length);
-	const factory = new ClientPlatformFactory(config.platform);
+	const factory = new ClientPlatformFactory(config.platform, config.git);
 	const repository = new FileRepositoryStore(
 		join(directory, repositoryDirectory),
 	);

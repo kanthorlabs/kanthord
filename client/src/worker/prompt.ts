@@ -1,5 +1,8 @@
+import type { KanthordError } from "@kanthord/contracts/src/error.ts";
+import { toLine } from "@kanthord/contracts/src/text.ts";
 import { MountTarget } from "@kanthord/contracts/src/v1/agent.ts";
 import type { Task } from "@kanthord/contracts/src/v1/task.ts";
+import { type LeftEntry, notADescendantReason, type State } from "./state.ts";
 
 export const outputPathname = "output.md";
 
@@ -58,6 +61,10 @@ export const promptOf = (task: Task): string =>
 		...sectionOf("Requirement", task.requirement),
 		...sectionOf("Criterion", task.criterion),
 		...verificationOf(task.verification),
+		"# Commit",
+		"",
+		`Commit your work in ${directory} with Git before your last answer. Commit each change that belongs to the task. Remove each file that does not, or ignore it in a .gitignore that you commit. The worker checks that ${directory} holds no change that is not committed before it runs the verification.`,
+		"",
 		"# Output file",
 		"",
 		`Before your last answer, write the file ${outputPath} in this form. Keep every heading, and leave a section empty when it has nothing to say.`,
@@ -66,3 +73,48 @@ export const promptOf = (task: Task): string =>
 		"",
 		"When Remaining or Blocker is not empty, the worker runs no verification, and the task waits for its giver.",
 	].join("\n");
+
+export const errorLineOf = (error: KanthordError): string =>
+	Object.keys(error.detail).length === 0
+		? error.code
+		: `${error.code} ${toLine(JSON.stringify(error.detail))}`;
+
+export const outputSendBackOf = (errorList: KanthordError[]): string =>
+	[
+		`The output file ${outputPath} does not follow its form. Fix it, keep every heading, and give your last answer again. Each line is one error:`,
+		"",
+		...errorList.map((error) => `- ${errorLineOf(error)}`),
+	].join("\n");
+
+const leftLineOf = (left: LeftEntry): string =>
+	toLine(
+		left.rule === ""
+			? left.entry
+			: `${left.entry}, ignored by ${left.rule}, which is not committed`,
+	);
+
+const moreOf = (state: State): string[] => {
+	const count = state.leftCount - state.leftList.length;
+	return count > 0 ? ["", `and ${count} more`] : [];
+};
+
+const unreadableLineOf = (reason: string, commit: string): string =>
+	reason === notADescendantReason
+		? `HEAD is not a descendant of the commit of the task, ${commit}. Put your commits back on top of it.`
+		: toLine(`The repository at ${directory} cannot be read: ${reason}`);
+
+export const stateSendBackOf = (state: State, commit: string): string => {
+	if (state.reason !== undefined) {
+		return [
+			`The working directory ${directory} cannot be checked. Repair it, and give your last answer again:`,
+			"",
+			`- ${unreadableLineOf(state.reason, commit)}`,
+		].join("\n");
+	}
+	return [
+		`The working directory ${directory} holds changes that are not committed. Commit each one that belongs to the task, and remove or ignore each one that does not. Then give your last answer again. Each line is one path, as \`git status --porcelain\` prints it:`,
+		"",
+		...state.leftList.map((left) => `- ${leftLineOf(left)}`),
+		...moreOf(state),
+	].join("\n");
+};
