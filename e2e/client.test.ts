@@ -23,7 +23,7 @@ import {
 	startClient,
 	withSandbox,
 } from "./support/agent.ts";
-import { stripeValue } from "./support/secret-case.ts";
+import { githubToken, stripeValue } from "./support/secret-case.ts";
 
 interface TaskDraft {
 	id: string;
@@ -522,7 +522,7 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 		);
 	});
 
-	test("edge case: a secret in the output file never reaches the root", async () => {
+	test("edge case: a secret in the output file, or in a key of a JSON line that a command prints, never reaches the root", async () => {
 		const secretOutput = outputOf({
 			summary: `Added the key. STRIPE_SECRET: ${stripeValue}`,
 			remaining: "",
@@ -531,6 +531,13 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 		await withSandbox(
 			[
 				{ tool: "write", input: { path: outputPath, content: secretOutput } },
+				{
+					tool: "write",
+					input: {
+						path: "/work/key.json",
+						content: `${JSON.stringify({ [githubToken]: "the key" })}\n`,
+					},
+				},
 				{ text: "done" },
 			],
 			async (sandbox) => {
@@ -538,10 +545,19 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 				writeTask(setup.root, {
 					id: firstTaskId,
 					binding: fileBindingOf(setup),
-					verification: [],
+					verification: ["cat key.json"],
 				});
 				const result = await run(setup);
 				assert.equal(result.status, 0, result.stderr);
+				const command = fileListOf(setup.root).find((name) =>
+					name.endsWith("/file/verification/1.txt"),
+				);
+				assert.ok(command);
+				assert.ok(
+					readFileSync(join(setup.root, command), "utf8").includes(
+						"redacted.secret.github_token",
+					),
+				);
 				const output = fileListOf(setup.root).find((name) =>
 					name.endsWith("/file/output.md"),
 				);
@@ -553,6 +569,7 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 				);
 				for (const text of snapshotOf(setup.root)) {
 					assert.ok(!text.includes(stripeValue), text.split("\n")[0]);
+					assert.ok(!text.includes(githubToken), text.split("\n")[0]);
 				}
 			},
 		);

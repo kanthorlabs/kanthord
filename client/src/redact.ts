@@ -13,7 +13,10 @@ const redactValue = (value: unknown): unknown => {
 		return value;
 	}
 	return Object.fromEntries(
-		Object.entries(value).map(([key, item]) => [key, redactValue(item)]),
+		Object.entries(value).map(([key, item]) => [
+			redactSecret(key),
+			redactValue(item),
+		]),
 	);
 };
 
