@@ -1,6 +1,6 @@
 # Slice 3: worker and client
 
-Status: planned. Ruled by the human on 2026-12-10, in the session of issue #66, as R1 to R41. No decision is open. Not started. It starts after layer 2g of slice 2 (R88 of slice 2). The walk started against `main` at `fbee31a`. This plan is read against `main` at `bb29bbb`, on 2026-12-10.
+Status: planned. Ruled by the human on 2026-12-10, in the session of issue #66, as R1 to R41, and on 2026-12-11, in issue #74, as R42 to R45. No decision is open. Not started. Layer 2g of slice 2 is built (#73), so layer 3a can start (R88 of slice 2). The walk started against `main` at `fbee31a`. This plan is read against `main` at `bb29bbb`, on 2026-12-10.
 
 ## Result
 
@@ -38,14 +38,19 @@ export interface Platform extends Runnable<string, CommandOutput> {
 export interface Mission {
 	acquire(selector: Selector): Promise<Assignment | undefined>;
 	heartbeat(executionId: string): Promise<Heartbeat>;
-	addEvidence(input: EvidenceInput): Promise<void>;
+	readonly evidence: MissionEvidence;
 	release(input: ReleaseInput): Promise<Outcome>;
+}
+
+export interface MissionEvidence {
+	add(input: EvidenceInput): Promise<void>;
 }
 ```
 
 - `start` prepares everything for the instance to run. `run` takes the input and gives the expected output. `stop` shuts down gracefully and then cleans up.
 - Four things implement `Runnable`: a platform, an agent, a worker as `Runnable<void, Outcome | undefined>`, and the client as `Runnable<void, void>`. One `stop()` goes down from the client to each worker, its agent and its platform.
 - One `run` of a platform runs one command. One `run` of an agent is one prompt and one settle, or, with a stream of messages, one prompt and its messages until the stream ends (R33). One `run` of a worker is one task: it returns nothing when `acquire` gave nothing.
+- A worker adds an evidence by `mission.evidence.add(input)` (R44).
 - `Heartbeat` holds the status of the task and the messages that waited for the execution (R35, R38).
 - A worker gets its platform from a factory. The factory holds the platforms of `client.json` in a fixed order and starts the first one that can start (R27, R28).
 
@@ -102,9 +107,9 @@ The coder worker, with `FileMission` and `ContainerPlatform`. The number in brac
 5. **Agent (3b).** The worker asks the platform for its agent and calls `run` with the prompt, the pathname of the output file and `llm`. `ContainerAgent` starts the session entry in the container by `podman exec`, with the variables of `llm`. `run` reads the output file and resolves with it.
 6. **Output file (3c).** When the output file is missing or breaks its form, `run` throws its error codes. The worker sends them back by one more `run` on the same agent, at most twice (R24 and R27 of slice 2), and then ends the execution with `error.output.verdict.incorrect`. The verdicts `blocker` and `remaining` end the execution at once with their error codes (R34).
 7. **State check (3c).** The worker checks in the platform that the Git state is clean. When it is not, it calls `run` again with the list of the files, at most `STATE_CHECK_LIMIT_GIT` times, and then ends the execution with `error.execution.directory.uncommitted`.
-8. **Verification (3b).** The worker runs each command of the task by `run` of the platform, in the same container. It calls `addEvidence` for each one.
+8. **Verification (3b).** The worker runs each command of the task by `run` of the platform, in the same container. It calls `mission.evidence.add` for each one.
 9. **Push (3e).** The worker makes a bundle of the new commits in the platform, takes it out with `read`, fetches it into the repository copy and pushes from there. Then it makes the pull request.
-10. **Evidence (3b).** The worker calls `addEvidence` for the session file and for the file of the events. `addEvidence` redacts each text once before it writes it.
+10. **Evidence (3b).** The worker calls `mission.evidence.add` for the session file and for the file of the events. `evidence.add` redacts each text once before it writes it.
 11. **Release (3b).** The worker calls `stop` of the platform, and then `release` with the platform and the error, if there is one. `FileMission` sets `ended_at`, computes the outcome, and moves the task to `completed` or `blocked` under the lock. When it finds the task `paused`, it follows R64 of slice 1: it makes no move, but for an execution that ended as `completed`, which wins.
 
 A stop (3d): a signal to the client, a pause of the task and the limit of time all call the one `stop()` path. `ContainerAgent.stop()` sends `SIGTERM` to the session entry from inside the container, so that pi aborts the session (plan ruling 52). `ContainerPlatform.stop()` then stops and removes the container. The worker calls `release` with `error.agent.prompt.stopped`. After a pause the task stays `paused` (R64 of slice 1), and the giver moves it back to `available`.
@@ -159,9 +164,9 @@ Each layer is one verifiable result on top of the layers that it needs (`AGENTS.
 
 | # | Layer | What proves it |
 | - | ----- | -------------- |
-| 3a | Platform and agent as code | The E2E tests of slice 2 pass on `ContainerPlatform` and `ContainerAgent<T>`, with the address of the fake in the place of a models file, the tests of `--message` included. Two `run` calls on one agent leave one session file, and the second request to the fake holds the messages of the first. |
+| 3a | Platform and agent as code | The E2E tests of slice 2 pass on `ContainerPlatform` and `ContainerAgent<T>`, with the address of the fake in the place of a models file, the tests of `--message` included. |
 | 3b | Mission and the first task | E2E with the fake model provider and real Git: `client run --config` takes one `available` task through `FileMission`. The agent works in a shared clone, the verification runs in the same container, and the task ends `completed` with its execution and evidence records. `contract validate` accepts the root. A failing command gives `blocked`. Two workers never take the same task. |
-| 3c | The guardrails | E2E: an output file that breaks its form, and a Git state that is not clean, each send the work back by one more `run`. After the limit, the execution ends with the error code of that guardrail. |
+| 3c | The guardrails | E2E: an output file that breaks its form, and a Git state that is not clean, each send the work back by one more `run`. After the limit, the execution ends with the error code of that guardrail. The send-back leaves one session file, and the second request to the fake holds the messages of the first (R42). |
 | 3d | Stop, pause, heartbeat and limit of time | E2E: `client pause <task>`, a signal and the limit of time each stop the agent through the one `stop()` path, and no container is left. After a pause the task stays `paused`. A client that starts again ends the execution that it left. |
 | 3e | Branch and pull request | E2E with real Git and the fake of GitHub: the bundle leaves the platform, the worker pushes the branch to a bare remote, and the fake `gh` takes the pull request, with a body in the shape of rule 8. |
 | 3f | Client in the background | E2E: the client stays and asks again, `client stop` ends it by a signal to the process id that the client keeps, and several workers share one repository copy. |
@@ -188,6 +193,26 @@ As in slice 2: one plan file, one session and one pull request for each layer.
 3. The human rules the open decisions of that plan file. A ruling of any layer is recorded in the table of this file, so that a ruling number is unique in slice 3.
 4. The session builds the layer behind one issue, one branch and one pull request. It commits a test only together with the code that makes it pass.
 5. A layer starts when the layers that it needs are merged.
+
+### The planning sessions
+
+Ruled as R42 to R45, in the order of the waves below. Two sessions plan at the same time (rule 6). Each takes its numbers from its own range, so that the two never write the same number. The ranges hold for slice 3 only. A finding is numbered across the repository, in `.dev/findings/`.
+
+| Wave | Stream 1 | Stream 2 |
+| ---- | -------- | -------- |
+| 1 | Plan 3a: the `dbc` skill on the contracts of 2a, 2b, 2e and 2f, the trials, `3a-platform-and-agent.md` | Plan 3b: the `dbc` skill on the contract of slice 1, the trials, `3b-mission-and-first-task.md` |
+| 2 | Build 3a | Plan 3c and 3d. What needs the code of 3a is marked "after 3a". |
+| 3 | Build 3b | Plan 3e, 3f and 3g |
+| 4 | 3c | 3d |
+| 5 | 3e | 3f |
+| 6 | | 3g |
+
+| Session | Decisions | Trials | Rulings | Findings |
+| ------- | --------- | ------ | ------- | -------- |
+| Plan of 3a, and later the layers of stream 1 | D5 to D29 | T39 to T59 | R46 to R69 | F40 to F59 |
+| Plan of 3b, and later the layers of stream 2 | D30 to D54 | T60 to T79 | R70 to R99 | F60 to F79 |
+
+A session that runs out of its range asks the human for the next one.
 
 ## What changed on `main` during the walk
 
@@ -219,7 +244,7 @@ They ran on 2026-12-10, on macOS with Podman 5.5.1, Git 2.50.1, Node 24, pi 1.8.
 
 The plan of the layer that depends on a point tries it first.
 
-- **Linux.** Every trial ran on macOS, where `podman` is a remote client. Layer 3a tries T32 and T36 on the runner of GitHub Actions.
+- **Linux.** Every trial ran on macOS, where `podman` is a remote client. Layer 3a tries T32 and T36 on `homelab` (R45), and GitHub Actions runs them in the gate.
 - **The real session entry:** a start by `podman exec`, `SessionManager.open` on its own session file, and `registerProvider` inside the container. Layer 3a.
 - **A stream through `podman exec --interactive`.** T31 of slice 2 tried `podman start --attach` on a container created with `--interactive`. Layer 3a.
 - **The repository copy:** the guard against a deleted object, two fetches into one copy at the same time, and a remote over a network. Layers 3b and 3f.
@@ -274,6 +299,10 @@ Ruled by the human on 2026-12-10, in the session of issue #66. A ruling of any l
 | R39 | 3g | Ruled on D4, as recommended. The key of R37 is `message`, a list, with a singular name as `verification` has. It is optional, and a writer leaves it out when no message waits, so that a file with no message is the file of today. Each message holds `id` in the form `message_<ulid>`, `execution_id`, `text`, trimmed and not empty, and `created_at`, an epoch integer as `started_at` is. `validate` refuses a message whose `execution_id` names no execution of its task, or one that ended, and an unknown key in a message. A pause adds no key: it is `status` with the value `-2`, as since slice 1. The example is under "One execution". The plan of layer 3g settles the limit of the size of a text. One-way: a stored data format. |
 | R40 | 3g | The human asked that the key is required, and ruled the first of two meanings, as recommended. This changes R39 at one point: the key `message` of `runtime.json` is required, and it holds an empty list when no message waits. `new task` writes `"message": []`, and every writer writes the key. A `runtime.json` without the key is refused, as one without `status` is. The reader fills nothing in: no stored column of the contract has a default, and `verification` of a task is a required list in the same way. The version of the contract stays 1, because no root is published yet. The name stays `message`, in the singular (plan ruling 32). Accepted: every `runtime.json` that was written before layer 3g is refused until it gains the key. In the repository those are the fixtures of the tests, which layer 3g changes. Refused: a reader that takes a missing key for an empty list, which gives two valid forms of one file. One-way: a stored data format. |
 | R41 | 3a, 3g | The option `--message` of `agent run` stays. The human has no use for it: a person or a skill sends a message by `client message` (R35). It stays as the door of the E2E tests to the stream of an agent: an E2E test may only run a program (`checks/e2e-boundary.ts`), and this option is the only program that feeds the stream before layer 3g, and the only one that can send a broken line after it. So R83 to R87 of slice 2 hold, the seven tests of `e2e/agent-message.test.ts` stay, and layer 3a must keep them passing. The recommendation was to remove the option in layer 3g and to move three of the tests to `client message`. Two-way: only the tests call the option. |
+| R42 | 3a, 3c | Ruled on P1, as recommended. The part "continue a session file" moves from layer 3a to layer 3c. In 3c the session entry opens the session file of its instance with `SessionManager.open`, and the E2E test of the send-back proves R2: two `run` calls on one agent leave one session file, and the second request to the fake holds the messages of the first. The reason: an E2E test only runs a program (`checks/e2e-boundary.ts`), and before the worker of 3c no program calls `run` twice on one agent. `agent run` creates a new session each time, and gets no option that continues one before layer 5b. This changes R2 and R19 at one point: the layer that builds them. Refused: an integration test in 3a, with an entry in `checks/e2e-first.json`, and an option of `agent run` that continues a session before 5b. Two-way: the order of the layers. |
+| R43 | 3a, 3b, 3e | Ruled on P2, as recommended. A layer builds only what a program of that layer calls (`AGENTS.md` rule 10). Layer 3a writes the interfaces `Runnable<I, O>`, `Agent<T>` and `Platform` whole into the contract, and builds of `ContainerPlatform` only what `agent run` calls: `start`, `stop` and `agent()`. `Platform.run` is built with the verification of layer 3b, the mount of the repository copy with layer 3b, and `Platform.read` with the bundle of layer 3e. The plan of 3a settles what a method that is not built yet does when it is called. Two-way: the order of the layers. |
+| R44 | 3b | The human asked for the form `mission.evidence.add(input)` in the place of `mission.addEvidence(input)`. `Mission` gains the read-only property `evidence`, of an interface with the one method `add`, and loses `addEvidence`. Every rule of `addEvidence` holds for `evidence.add`: R23, R26 and R38. The other operations keep their form: `acquire`, `heartbeat` and `release`. The plan of 3b settles the name of the interface, proposed as `MissionEvidence`. Whether the operations of a giver in 3d and 3g take the same form, for example `mission.message.add`, is brought to the human by those plans. Level 2: a contract. |
+| R45 | all | A trial or a test on Linux runs on `homelab`, the machine of a teammate, reached by `ssh homelab`: Debian 13, Linux 6.12, rootless Podman 6.1.3 with netavark, Git 2.47.2 and Node 24.17. GitHub Actions stays the gate on Linux. Each point of "Not tried" that names Linux runs on `homelab` first. Two-way: a place for trials. |
 
 ## Decisions to rule
 
@@ -289,9 +318,9 @@ None is open. D1 is ruled by R33, D2 by R36, D3 by R38 and D4 by R39. R40 change
 | Plan ruling 55, R29 of slice 2, R4 of slice 5 | The hold time is removed (R34). In the table of verdicts of `2e-agent-output.md`, "It waits for the hold time, and then" falls away for `blocker` and `remaining`. The sentences of `2f-message.md` that name the hold time read "at the settle". |
 | R60 of slice 1, and "The root" of slice 1 | `runtime.json` gains the required key `message`, an empty list when no message waits, and `new task` writes it (R37, R39, R40). A heartbeat writes the file when it takes a message, and only then (R38). Layer 3g changes the contract, in its own commit. |
 | The contract of 2f | `RunInput.message` changes from a flag to the stream of the messages (R33). The option `--message`, the form of a line and the error codes stay. |
-| The contract of 2a | Layer 3a changes it: the session entry is no longer the main process of its container, it continues a session file, `--models` goes and `--base-url` comes, and `RunInput` splits into the parameters of a platform, `AgentParams<T>` and a smaller `RunInput`. |
+| The contract of 2a | Layer 3a changes it: the session entry is no longer the main process of its container, `--models` goes and `--base-url` comes, and `RunInput` splits into the parameters of a platform, `AgentParams<T>` and a smaller `RunInput`. Layer 3c changes it once more: the session entry continues a session file (R42). |
 | Slice 4, "Needs from earlier slices" | Layer 4a adds the variant itself (R25). The price of a model comes from the list of pi (T37), so R4 of slice 4 reads "a model with no price", with no models file. |
-| Slice 5, layer 5b | The part "continue a session file" is built in layer 3a (R19). H5 is ruled as R24. A working directory depends on its repository copy (R15), so a resume mounts the copy at the same path. |
+| Slice 5, layer 5b | The part "continue a session file" is built in layer 3c (R19, R42). H5 is ruled as R24. A working directory depends on its repository copy (R15), so a resume mounts the copy at the same path. |
 
 ## Left to the layer plans
 
