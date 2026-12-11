@@ -12,8 +12,10 @@ import { join, relative } from "node:path";
 import { before, describe, test } from "node:test";
 import {
 	buildImage,
+	type ContentBlock,
 	containerListOn,
 	partListOf,
+	type Request,
 	type Run,
 	requestListOf,
 	runClient,
@@ -53,6 +55,8 @@ const clientRunLimit = 1;
 const firstTaskId = "task_01M97XEYRA9D1B7D0JV2Y94541";
 const secondTaskId = "task_01M97XEYRA9D1B7D0JV2Y94542";
 const thirdTaskId = "task_01M97XEYRA9D1B7D0JV2Y94543";
+const fourthTaskId = "task_01M97XEYRA9D1B7D0JV2Y94544";
+const fifthTaskId = "task_01M97XEYRA9D1B7D0JV2Y94545";
 const requirement = "Write the file hello.txt at the top of the repository.";
 const criterion = "The file exists and the agent ran in the container.";
 const helloCommand = "test -f hello.txt";
@@ -60,6 +64,13 @@ const markerCommand = "test -f /tmp/agent-marker";
 const outputPath = "/output/output.md";
 const workerIdLine = /^worker_id: worker_[0-9A-HJKMNP-TV-Z]{26}$/m;
 const keyVariable = "ANTHROPIC_API_KEY";
+const gitIdentity = { name: "KanthorD", email: "kanthord@example.com" };
+const commitCommand = "git add -A && git commit --quiet --message work";
+const outputSendBack =
+	"The output file /output/output.md does not follow its form.";
+const stateSendBack =
+	"The working directory /work holds changes that are not committed.";
+const lineSeparator = "\u2028";
 const gitOptionList = [
 	"-c",
 	"user.name=kanthord",
@@ -99,8 +110,46 @@ const finishedOutput = outputOf({
 	blocker: "",
 });
 
+const brokenOutput = [
+	"---",
+	"version: 1",
+	"---",
+	"",
+	"## Summary",
+	"",
+	"## Claim",
+	"",
+	"The file is written.",
+	"",
+].join("\n");
+
+const commitStep: Step = { tool: "bash", input: { command: commitCommand } };
+
+const helloStep: Step = {
+	tool: "write",
+	input: { path: "/work/hello.txt", content: "hello\n" },
+};
+
+const outputStepOf = (content: string): Step => ({
+	tool: "write",
+	input: { path: outputPath, content },
+});
+
+const bashStepOf = (command: string): Step => ({
+	tool: "bash",
+	input: { command },
+});
+
+const doneStep: Step = { text: "done" };
+
+const orphanStepOf = (branch: string): Step =>
+	bashStepOf(
+		`git checkout --quiet --orphan ${branch} && git commit --quiet --all --message x`,
+	);
+
 const workStepList: Step[] = [
-	{ tool: "write", input: { path: "/work/hello.txt", content: "hello\n" } },
+	helloStep,
+	commitStep,
 	{ tool: "bash", input: { command: "touch /tmp/agent-marker" } },
 	{ tool: "write", input: { path: outputPath, content: finishedOutput } },
 	{ text: "done" },
@@ -176,6 +225,7 @@ const configOf = (sandbox: Sandbox, params: ConfigParams): string => {
 			base_url: `http://${sandbox.fake}:8080`,
 		},
 		platform: { container: { network: params.network ?? sandbox.network } },
+		git: gitIdentity,
 		worker: [{ kind: "coder", selector: { worker: "coder" } }],
 		...params.override,
 	};
@@ -239,6 +289,58 @@ const validate = async (root: string): Promise<string> => {
 	assert.equal(result.status, 0, result.stderr);
 	return result.stdout;
 };
+
+const userTextListOf = (request: Request | undefined): string[] =>
+	partListOf(request)
+		.filter((part) => part.role === "user" && part.type === "text")
+		.map((part) => part.text);
+
+const assistantTextListOf = (request: Request | undefined): string[] =>
+	partListOf(request)
+		.filter((part) => part.role === "assistant" && part.type === "text")
+		.map((part) => part.text);
+
+const blockListOf = (request: Request): ContentBlock[] =>
+	request.messageList.flatMap((message) =>
+		typeof message.content === "string" ? [] : message.content,
+	);
+
+const textOfContent = (content: unknown): string =>
+	Array.isArray(content)
+		? content.map((block) => String(block?.text ?? "")).join("")
+		: String(content ?? "");
+
+const toolResultTextOf = (sandbox: Sandbox, command: string): string => {
+	const blockList = requestListOf(sandbox).flatMap(blockListOf);
+	const call = blockList.find(
+		(block) => block.type === "tool_use" && block.input?.command === command,
+	);
+	const result = blockList.find(
+		(block) =>
+			block.type === "tool_result" &&
+			call !== undefined &&
+			block.tool_use_id === call.id,
+	);
+	return textOfContent(result?.content);
+};
+
+const stateSendBackListOf = (sandbox: Sandbox, taskId: string): string[] => {
+	const heading = `# Task: Task ${taskId.slice(-2)}`;
+	const last = requestListOf(sandbox)
+		.filter((request) => userTextListOf(request)[0]?.includes(heading))
+		.at(-1);
+	return userTextListOf(last).filter((text) => text.startsWith(stateSendBack));
+};
+
+const sessionFileListIn = (setup: ClientSetup): string[] =>
+	fileListOf(join(setup.client, "execution")).filter(
+		(name) => name.includes("/session/") && name.endsWith(".jsonl"),
+	);
+
+const outputEvidenceListOf = (root: string): string[] =>
+	recordListOf(root, "evidence").filter((record) =>
+		record.includes("name: Agent output"),
+	);
 
 const snapshotOf = (root: string): string[] =>
 	fileListOf(root).map((name) => {
@@ -481,6 +583,8 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 				},
 				{ text: "done" },
 				{ text: "done" },
+				{ text: "done" },
+				{ text: "done" },
 			],
 			async (sandbox) => {
 				const setup = setupOf(sandbox);
@@ -538,6 +642,7 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 						content: `${JSON.stringify({ [githubToken]: "the key" })}\n`,
 					},
 				},
+				commitStep,
 				{ text: "done" },
 			],
 			async (sandbox) => {
@@ -640,6 +745,26 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 					file,
 					line: `${file}: error.client.platform.missing`,
 				},
+				{
+					override: { git: undefined },
+					file,
+					line: `${file}: error.client.config.invalid {"path":["git"]}`,
+				},
+				...["Kanthor<D", "KanthorD."].map((name) => ({
+					override: { git: { ...gitIdentity, name } },
+					file,
+					line: `${file}: error.client.config.invalid {"path":["git","name"]}`,
+				})),
+				...[
+					"kanthord",
+					"kanthord @example.com",
+					"kanthord@example.com.",
+					"'kanthord@example.com",
+				].map((email) => ({
+					override: { git: { ...gitIdentity, email } },
+					file,
+					line: `${file}: error.client.config.invalid {"path":["git","email"]}`,
+				})),
 			];
 			for (const item of caseList) {
 				writeFileSync(
@@ -663,5 +788,339 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 			]);
 			assert.deepEqual(snapshotOf(setup.root), broken);
 		});
+	});
+
+	test("edge case: an output file that breaks its form is sent back once, and the agent continues one session file", async () => {
+		await withSandbox(
+			[
+				outputStepOf(brokenOutput),
+				doneStep,
+				helloStep,
+				commitStep,
+				outputStepOf(finishedOutput),
+				doneStep,
+			],
+			async (sandbox) => {
+				const setup = setupOf(sandbox);
+				writeTask(setup.root, {
+					id: firstTaskId,
+					binding: fileBindingOf(setup),
+					verification: [helloCommand],
+				});
+				const result = await run(setup);
+				assert.equal(result.status, 0, result.stderr);
+				assert.equal(outcomeListOf(result)[0]?.outcome, "completed");
+				const second = requestListOf(sandbox)[2];
+				const [prompt, sendBack, ...rest] = userTextListOf(second);
+				assert.deepEqual(rest, []);
+				assert.ok(prompt?.includes(requirement), prompt);
+				assert.ok(assistantTextListOf(second).includes("done"));
+				assert.ok(sendBack?.startsWith(outputSendBack), sendBack);
+				for (const line of [
+					'- error.output.section.unknown {"heading":"Claim"}',
+					'- error.output.summary.empty {"path":"summary"}',
+				]) {
+					assert.ok(sendBack?.split("\n").includes(line), line);
+				}
+				const [session, ...otherSession] = sessionFileListIn(setup);
+				assert.deepEqual(otherSession, []);
+				const headerList = readFileSync(
+					join(setup.client, "execution", session ?? ""),
+					"utf8",
+				)
+					.split("\n")
+					.filter((line) => line.startsWith('{"type":"session"'));
+				assert.equal(headerList.length, 1);
+				await validate(setup.root);
+			},
+		);
+	});
+
+	test("edge case: an output file that stays broken ends incorrect after two send-backs, and no line of an error holds a raw line separator", async () => {
+		const separatedOutput = `${brokenOutput}\n## Col${lineSeparator}umn\n\nText.\n`;
+		await withSandbox(
+			[
+				outputStepOf(brokenOutput),
+				doneStep,
+				outputStepOf(separatedOutput),
+				doneStep,
+				outputStepOf(separatedOutput),
+				doneStep,
+			],
+			async (sandbox) => {
+				const setup = setupOf(sandbox);
+				writeTask(setup.root, {
+					id: firstTaskId,
+					binding: fileBindingOf(setup),
+					verification: [helloCommand],
+				});
+				const result = await run(setup);
+				assert.equal(result.status, 0, result.stderr);
+				assert.equal(outcomeListOf(result)[0]?.outcome, "blocked");
+				const [execution] = recordListOf(setup.root, "execution");
+				const error = errorOf(execution ?? "");
+				assert.match(
+					error,
+					/^error\.output\.verdict\.incorrect\n\{"code":\["error\.output\.[a-z_.]+"(,"error\.output\.[a-z_.]+")*\]\}$/,
+				);
+				assert.ok(error.includes("error.output.summary.empty"), error);
+				assert.ok(!error.includes(lineSeparator), error);
+				const requestList = requestListOf(sandbox);
+				assert.equal(requestList.length, 6);
+				const promptList = userTextListOf(requestList.at(-1));
+				assert.equal(promptList.length, 3);
+				const third = promptList[2] ?? "";
+				assert.ok(third.includes('{"heading":"Col\\u2028umn"}'), third);
+				assert.ok(!third.includes(lineSeparator), third);
+				assert.deepEqual(verificationListOf(setup.root), []);
+				assert.deepEqual(outputEvidenceListOf(setup.root), []);
+				await validate(setup.root);
+			},
+		);
+	});
+
+	test("edge case: a change that is not committed is sent back once, and the agent commits it with the identity of client.json", async () => {
+		const logCommand = "git log -1 --format='%an <%ae>'";
+		await withSandbox(
+			[
+				helloStep,
+				outputStepOf(finishedOutput),
+				doneStep,
+				commitStep,
+				bashStepOf(logCommand),
+				doneStep,
+			],
+			async (sandbox) => {
+				const setup = setupOf(sandbox);
+				writeTask(setup.root, {
+					id: firstTaskId,
+					binding: fileBindingOf(setup),
+					verification: [helloCommand],
+				});
+				const result = await run(setup);
+				assert.equal(result.status, 0, result.stderr);
+				assert.equal(outcomeListOf(result)[0]?.outcome, "completed");
+				const sendBack = userTextListOf(requestListOf(sandbox)[3])[1] ?? "";
+				assert.ok(sendBack.startsWith(stateSendBack), sendBack);
+				assert.ok(sendBack.split("\n").includes("- ?? hello.txt"), sendBack);
+				const verificationList = verificationListOf(setup.root);
+				assert.equal(verificationList.length, 1);
+				assert.match(verificationList[0] ?? "", /^ {2}exit_code: 0$/m);
+				assert.equal(
+					toolResultTextOf(sandbox, logCommand).trim(),
+					`${gitIdentity.name} <${gitIdentity.email}>`,
+				);
+				await validate(setup.root);
+			},
+		);
+	});
+
+	test("edge case: a change that stays uncommitted ends uncommitted after two send-backs", async () => {
+		await withSandbox(
+			[helloStep, outputStepOf(finishedOutput), doneStep, doneStep, doneStep],
+			async (sandbox) => {
+				const setup = setupOf(sandbox);
+				writeTask(setup.root, {
+					id: firstTaskId,
+					binding: fileBindingOf(setup),
+					verification: [helloCommand],
+				});
+				const result = await run(setup);
+				assert.equal(result.status, 0, result.stderr);
+				assert.equal(outcomeListOf(result)[0]?.outcome, "blocked");
+				const [execution] = recordListOf(setup.root, "execution");
+				assert.equal(
+					errorOf(execution ?? ""),
+					`error.execution.directory.uncommitted\n${JSON.stringify({ file: ["hello.txt"], file_count: 1 })}`,
+				);
+				const promptList = userTextListOf(requestListOf(sandbox).at(-1));
+				assert.equal(promptList.length, 3);
+				assert.equal(outputEvidenceListOf(setup.root).length, 1);
+				assert.deepEqual(verificationListOf(setup.root), []);
+				await validate(setup.root);
+			},
+		);
+	});
+
+	test("edge case: a setting of the agent hides no change from the state check, and the check runs no program of the agent", async () => {
+		const fsmonitorCommand = "test -e /tmp/fsmonitor-marker; echo $?";
+		const caseList = [
+			{
+				id: firstTaskId,
+				hide: "echo x > hidden.txt && echo hidden.txt >> .git/info/exclude",
+				line: "- ?? hidden.txt",
+				fix: ["git add --force hidden.txt && git commit --quiet --message x"],
+			},
+			{
+				id: secondTaskId,
+				hide: "echo x > hidden.txt && git config status.showUntrackedFiles no",
+				line: "- ?? hidden.txt",
+				fix: [commitCommand],
+			},
+			{
+				id: thirdTaskId,
+				hide: "echo changed >> README.md && git update-index --assume-unchanged README.md",
+				line: "-  M README.md",
+				fix: [
+					"git update-index --no-assume-unchanged README.md && git commit --quiet --all --message x",
+				],
+			},
+			{
+				id: fourthTaskId,
+				hide: "mkdir sub && echo '*' > sub/.gitignore && echo x > sub/hidden.txt",
+				line: "- !! sub/hidden.txt, ignored by sub/.gitignore, which is not committed",
+				fix: ["rm -rf sub"],
+			},
+			{
+				id: fifthTaskId,
+				hide: "echo changed >> README.md && printf '#!/bin/sh\\ntouch /tmp/fsmonitor-marker\\n' > /tmp/fsmonitor && chmod +x /tmp/fsmonitor && git config core.fsmonitor /tmp/fsmonitor",
+				line: "-  M README.md",
+				fix: [
+					fsmonitorCommand,
+					"git config --unset core.fsmonitor && git commit --quiet --all --message x",
+				],
+			},
+		];
+		const stepList = caseList.flatMap((item) => [
+			bashStepOf(item.hide),
+			outputStepOf(finishedOutput),
+			doneStep,
+			...item.fix.map(bashStepOf),
+			doneStep,
+		]);
+		await withSandbox(stepList, async (sandbox) => {
+			const setup = setupOf(sandbox);
+			for (const item of caseList) {
+				writeTask(setup.root, {
+					id: item.id,
+					binding: fileBindingOf(setup),
+					verification: [],
+				});
+			}
+			const result = await run(setup);
+			assert.equal(result.status, 0, result.stderr);
+			assert.deepEqual(
+				outcomeListOf(result).map((line) => [line.task_id, line.outcome]),
+				caseList.map((item) => [item.id, "completed"]),
+			);
+			for (const item of caseList) {
+				const sendBackList = stateSendBackListOf(sandbox, item.id);
+				assert.equal(sendBackList.length, 1, item.id);
+				const lineList = sendBackList[0]?.split("\n") ?? [];
+				assert.ok(lineList.includes(item.line), `${item.line}\n${lineList}`);
+			}
+			assert.equal(toolResultTextOf(sandbox, fsmonitorCommand).trim(), "1");
+			await validate(setup.root);
+		});
+	});
+
+	test("edge case: a HEAD that does not descend from the position is sent back, then ends unreadable", async () => {
+		await withSandbox(
+			[
+				outputStepOf(finishedOutput),
+				orphanStepOf("other-1"),
+				doneStep,
+				orphanStepOf("other-2"),
+				doneStep,
+				orphanStepOf("other-3"),
+				doneStep,
+			],
+			async (sandbox) => {
+				const setup = setupOf(sandbox);
+				writeTask(setup.root, {
+					id: firstTaskId,
+					binding: fileBindingOf(setup),
+					verification: [helloCommand],
+				});
+				const result = await run(setup);
+				assert.equal(result.status, 0, result.stderr);
+				assert.equal(outcomeListOf(result)[0]?.outcome, "blocked");
+				const sendBack = userTextListOf(requestListOf(sandbox)[3])[1] ?? "";
+				assert.ok(
+					sendBack.includes(
+						"HEAD is not a descendant of the commit of the task",
+					),
+					sendBack,
+				);
+				const [execution] = recordListOf(setup.root, "execution");
+				assert.equal(
+					errorOf(execution ?? ""),
+					`error.execution.directory.unreadable\n${JSON.stringify({ reason: "not_a_descendant" })}`,
+				);
+				assert.deepEqual(verificationListOf(setup.root), []);
+				await validate(setup.root);
+			},
+		);
+	});
+
+	test("edge case: the output file and the state check each keep their own count of send-backs", async () => {
+		await withSandbox(
+			[
+				outputStepOf(brokenOutput),
+				doneStep,
+				helloStep,
+				outputStepOf(finishedOutput),
+				doneStep,
+				outputStepOf(brokenOutput),
+				doneStep,
+				outputStepOf(finishedOutput),
+				doneStep,
+				outputStepOf(brokenOutput),
+				doneStep,
+			],
+			async (sandbox) => {
+				const setup = setupOf(sandbox);
+				writeTask(setup.root, {
+					id: firstTaskId,
+					binding: fileBindingOf(setup),
+					verification: [helloCommand],
+				});
+				const result = await run(setup);
+				assert.equal(result.status, 0, result.stderr);
+				assert.equal(outcomeListOf(result)[0]?.outcome, "blocked");
+				const [execution] = recordListOf(setup.root, "execution");
+				assert.match(
+					errorOf(execution ?? ""),
+					/^error\.output\.verdict\.incorrect\n/,
+				);
+				const promptList = userTextListOf(requestListOf(sandbox).at(-1));
+				assert.equal(promptList.length, 5);
+				assert.deepEqual(
+					promptList.slice(1).map((text) => text.startsWith(outputSendBack)),
+					[true, false, true, false],
+				);
+				assert.deepEqual(
+					promptList.slice(1).map((text) => text.startsWith(stateSendBack)),
+					[false, true, false, true],
+				);
+				assert.deepEqual(outputEvidenceListOf(setup.root), []);
+				await validate(setup.root);
+			},
+		);
+	});
+
+	test("edge case: a file that a committed rule ignores is clean, and the work is not sent back", async () => {
+		await withSandbox(
+			[
+				bashStepOf(
+					"printf 'gen/\\nnode_modules/\\n' > .gitignore && git add .gitignore && git commit --quiet --message ignore && mkdir -p gen node_modules/x && echo x > gen/out.txt && echo x > node_modules/x/i.js",
+				),
+				outputStepOf(finishedOutput),
+				doneStep,
+			],
+			async (sandbox) => {
+				const setup = setupOf(sandbox);
+				writeTask(setup.root, {
+					id: firstTaskId,
+					binding: fileBindingOf(setup),
+					verification: ["test -f gen/out.txt"],
+				});
+				const result = await run(setup);
+				assert.equal(result.status, 0, result.stderr);
+				assert.equal(outcomeListOf(result)[0]?.outcome, "completed");
+				assert.equal(userTextListOf(requestListOf(sandbox).at(-1)).length, 1);
+				await validate(setup.root);
+			},
+		);
 	});
 });

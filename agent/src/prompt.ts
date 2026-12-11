@@ -195,7 +195,11 @@ const openSession = async (input: SessionInput): Promise<AgentSession> => {
 		modelRuntime,
 		resourceLoader,
 		settingsManager: setting,
-		sessionManager: SessionManager.create(directory, resolve(input.session)),
+		sessionManager: SessionManager.open(
+			resolve(input.session),
+			dirname(resolve(input.session)),
+			directory,
+		),
 	});
 	return session;
 };

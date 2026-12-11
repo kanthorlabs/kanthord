@@ -1,4 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { posix } from "node:path";
 import { finished, type Readable, type Writable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
@@ -34,6 +36,12 @@ interface Ended {
 	stderr: string;
 }
 
+interface ExecParams {
+	name: string;
+	input: RunInput;
+	sessionFile: string;
+}
+
 interface Exec {
 	child: ChildProcess;
 	message: Readable | undefined;
@@ -62,13 +70,18 @@ const flush = (event: Writable | undefined): Promise<void> =>
 		event.write("", () => settle());
 	});
 
-const sessionArgumentListOf = (input: RunInput): string[] => [
+const sessionFileExtension = ".jsonl";
+
+const sessionArgumentListOf = (
+	input: RunInput,
+	sessionFile: string,
+): string[] => [
 	"--model",
 	input.llm.model,
 	"--directory",
 	MountTarget.directory,
 	"--session",
-	MountTarget.session,
+	sessionFile,
 	...(input.message === undefined ? [] : ["--message"]),
 	...(input.llm.base_url === undefined
 		? []
@@ -77,14 +90,18 @@ const sessionArgumentListOf = (input: RunInput): string[] => [
 	input.prompt,
 ];
 
-const execArgumentListOf = (name: string, input: RunInput): string[] => [
+const execArgumentListOf = ({
+	name,
+	input,
+	sessionFile,
+}: ExecParams): string[] => [
 	"exec",
 	...(input.message === undefined ? [] : ["--interactive"]),
 	...variableArgumentListOf(input.llm.variables),
 	name,
 	"node",
 	sessionEntry,
-	...sessionArgumentListOf(input),
+	...sessionArgumentListOf(input, sessionFile),
 ];
 
 const pipeEvent = (child: ChildProcess, event: Writable | undefined): void => {
@@ -118,8 +135,9 @@ const requireVariable = async (
 	requireVariableList(nameList, imageNameListOf(result.stdout));
 };
 
-const startExec = (name: string, input: RunInput): Exec => {
-	const child = spawn("podman", execArgumentListOf(name, input), {
+const startExec = (params: ExecParams): Exec => {
+	const input = params.input;
+	const child = spawn("podman", execArgumentListOf(params), {
 		stdio: [
 			input.message === undefined ? "ignore" : "pipe",
 			input.event === undefined ? "ignore" : "pipe",
@@ -152,6 +170,12 @@ const cutMessage = (exec: Exec): void => {
 
 export class ContainerAgent<T> implements Agent<T> {
 	readonly #params: ContainerAgentParams<T>;
+	readonly #sessionFile = posix.join(
+		MountTarget.session,
+		`${randomUUID()}${sessionFileExtension}`,
+	);
+	#isStarted = false;
+	#isBusy = false;
 	#isStopRequested = false;
 	#exec: Exec | undefined;
 	#stopping: Promise<void> | undefined;
@@ -161,16 +185,42 @@ export class ContainerAgent<T> implements Agent<T> {
 	}
 
 	start(): Promise<void> {
+		this.#isStarted = !this.#isStopRequested;
 		return Promise.resolve();
 	}
 
 	async run(value: RunInput): Promise<T> {
+		if (this.#isBusy) {
+			throw new AgentError(ErrorCode.runBusy);
+		}
+		if (!this.#isStarted || this.#isStopRequested) {
+			throw new AgentError(ErrorCode.runNotStarted);
+		}
+		this.#isBusy = true;
+		try {
+			return await this.#run(value);
+		} finally {
+			this.#isBusy = false;
+		}
+	}
+
+	async stop(): Promise<void> {
+		this.#isStopRequested = true;
+		this.#stopping ??= this.#end();
+		await this.#stopping;
+	}
+
+	async #run(value: RunInput): Promise<T> {
 		const input = checkedOf(RunInput, value);
 		await requireVariable(input.llm.variables, this.#params.image);
 		if (this.#isStopRequested) {
 			throw new AgentError(ErrorCode.promptStopped);
 		}
-		const exec = startExec(this.#params.name, input);
+		const exec = startExec({
+			name: this.#params.name,
+			input,
+			sessionFile: this.#sessionFile,
+		});
 		this.#exec = exec;
 		const ended = await exec.closing;
 		cutMessage(exec);
@@ -178,12 +228,6 @@ export class ContainerAgent<T> implements Agent<T> {
 		await flush(input.event);
 		this.#requireSettled(ended);
 		return this.#params.read(input.output);
-	}
-
-	async stop(): Promise<void> {
-		this.#isStopRequested = true;
-		this.#stopping ??= this.#end();
-		await this.#stopping;
 	}
 
 	#requireSettled(ended: Ended): void {

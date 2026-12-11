@@ -61,7 +61,10 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | fake | A program in `e2e/fake/` that takes the place of an external platform in an E2E test. | mock, stub |
 | prompt | The text that the agent receives as the user message of one session. | query, instruction |
 | message | A text that a worker sends to an agent run while it runs, one JSON line on the standard input of `agent run --message`. It enters after the current tool call, or as a new turn when the agent settled. | steering message, follow-up, input |
-| session file | The file in which pi writes each message of one session, one agent run each. Its format belongs to pi. | transcript, log |
+| session file | The file in which pi writes each message of one session. One instance of an agent has one session file, `/session/<uuid>.jsonl`, and each later `run` of the same instance continues it. `agent run` creates a new instance, so each agent run has its own (R92 of slice 3). Its format belongs to pi. | transcript, log |
+| send-back | One more `run` of the same agent after it settled, whose prompt holds what a guardrail found. | retry, follow-up |
+| state check | A check by the worker of what the agent left when it settled, before the verification of the task. A state check that fails sends the work back to the agent. It is not the verification, and its object is not the status of a task. | status check |
+| state kind | One kind of state that a state check reads. The first one is `git`: the commits and the working directory of `/work`. | |
 | session entry | The program of the image that runs one pi session inside the container. `agent run` starts it and writes its arguments. It is not a command. | agent prompt |
 | extension | Code that pi loads into a session to add tools or to act on its events, for example the secret guard. It is the official name in pi. | hook, plugin |
 | secret guard | The extension of the agent that keeps a secret from the model and from the session file. It refuses a `read` of a file that holds a secret. | secret hook |

@@ -695,4 +695,20 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 			},
 		);
 	});
+
+	test("edge case: two agent runs on one session directory leave two session files, and the second request holds nothing of the first", async () => {
+		await withSandbox(
+			[{ text: "first answer" }, { text: "second answer" }],
+			async (sandbox) => {
+				for (const prompt of ["First prompt.", "Second prompt."]) {
+					const run = await agent(runArgumentList(sandbox, { prompt }));
+					assert.equal(run.status, 0, run.stderr);
+				}
+				assert.equal(sessionFileListOf(sandbox).length, 2);
+				const second = JSON.stringify(requestListOf(sandbox)[1]?.messageList);
+				assert.match(second, /Second prompt\./);
+				assert.doesNotMatch(second, /First prompt|first answer/);
+			},
+		);
+	});
 });

@@ -83,6 +83,8 @@ export interface RunParams {
 export interface ContentBlock {
 	type: string;
 	text?: string;
+	id?: string;
+	input?: Record<string, unknown>;
 	tool_use_id?: string;
 	is_error?: boolean;
 	content?: unknown;

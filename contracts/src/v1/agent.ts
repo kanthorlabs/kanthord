@@ -1,7 +1,14 @@
 import { posix } from "node:path";
 import { z } from "zod";
 import { type ErrorDetail, KanthordError } from "../error.ts";
-import { digit, isEvery, letter } from "../text.ts";
+import {
+	digit,
+	hasControlCharacter,
+	hasWhitespace,
+	isEvery,
+	isSingleLine,
+	letter,
+} from "../text.ts";
 import { AbsolutePath } from "./path.ts";
 
 export class ContainerError extends KanthordError {}
@@ -36,6 +43,8 @@ export const ErrorCode = {
 	promptStopped: "error.agent.prompt.stopped",
 	messageMalformed: "error.agent.message.malformed",
 	messageTooLarge: "error.agent.message.too_large",
+	runBusy: "error.agent.run.busy",
+	runNotStarted: "error.agent.run.not_started",
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -386,6 +395,49 @@ export const RepositoryCopy = z.strictObject({
 
 export type RepositoryCopy = z.infer<typeof RepositoryCopy>;
 
+export const gitNameLengthLimit = 200;
+export const gitEmailLengthMinimum = 3;
+export const gitEmailLengthLimit = 254;
+const gitEndCharacter = `.,:;"'\\`;
+const gitRefusedCharacter = "<>";
+const gitEmailSeparator = "@";
+
+const lengthOf = (text: string): number => [...text].length;
+
+const isGitText = (text: string): boolean =>
+	isSingleLine(text) &&
+	!hasControlCharacter(text) &&
+	![...text].some((character) => gitRefusedCharacter.includes(character)) &&
+	!gitEndCharacter.includes(text.charAt(0)) &&
+	!gitEndCharacter.includes(text.charAt(text.length - 1));
+
+const isGitName = (text: string): boolean =>
+	lengthOf(text) >= 1 &&
+	lengthOf(text) <= gitNameLengthLimit &&
+	isGitText(text);
+
+const emailPartCount = 2;
+
+const isEmailPartList = (partList: string[]): boolean =>
+	partList.length === emailPartCount && partList.every((part) => part !== "");
+
+const isGitEmail = (text: string): boolean =>
+	lengthOf(text) >= gitEmailLengthMinimum &&
+	lengthOf(text) <= gitEmailLengthLimit &&
+	isGitText(text) &&
+	!hasWhitespace(text) &&
+	isEmailPartList(text.split(gitEmailSeparator));
+
+export const GitIdentity = z.strictObject({
+	name: z.string().trim().refine(isGitName, { message: "malformed_git_name" }),
+	email: z
+		.string()
+		.trim()
+		.refine(isGitEmail, { message: "malformed_git_email" }),
+});
+
+export type GitIdentity = z.infer<typeof GitIdentity>;
+
 export const ContainerPlatformParams = z.strictObject({
 	name: Name.optional(),
 	directory: OptionText,
@@ -394,6 +446,7 @@ export const ContainerPlatformParams = z.strictObject({
 	network: NetworkName.optional(),
 	repository: RepositoryCopy.optional(),
 	output: AbsolutePath.optional(),
+	git: GitIdentity.optional(),
 });
 
 export type ContainerPlatformParams = z.infer<typeof ContainerPlatformParams>;

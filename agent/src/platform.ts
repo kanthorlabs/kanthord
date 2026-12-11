@@ -3,6 +3,7 @@ import {
 	ContainerError,
 	ContainerPlatformParams,
 	ErrorCode,
+	type GitIdentity,
 	MountTarget,
 	type RepositoryCopy,
 	stopLimitSecond,
@@ -52,6 +53,8 @@ const memoryLimit = "1g";
 const takenReason = "already in use";
 const waitCommand = ["--entrypoint", "sleep"];
 const waitArgument = "infinity";
+const identityNameKey = "user.name";
+const identityEmailKey = "user.email";
 
 const requireImage = async (image: string): Promise<void> => {
 	const result = requireAnswer(await podman(["image", "exists", image]));
@@ -227,6 +230,34 @@ export class ContainerPlatform implements Omit<Platform, "read"> {
 		]);
 		if (checkout.status !== 0) {
 			throw cloneFailed(lastLineOf(checkout.stderr));
+		}
+		await this.#writeIdentity(this.#params.git);
+	}
+
+	async #writeIdentity(git: GitIdentity | undefined): Promise<void> {
+		if (git === undefined) {
+			return;
+		}
+		for (const { key, value } of [
+			{ key: identityNameKey, value: git.name },
+			{ key: identityEmailKey, value: git.email },
+		]) {
+			const result = await podman([
+				"exec",
+				"--workdir",
+				MountTarget.directory,
+				this.#name,
+				"git",
+				"config",
+				"--local",
+				key,
+				value,
+			]);
+			if (result.status !== 0) {
+				throw new Error(
+					`git config ${key} failed in ${MountTarget.directory}: ${lastLineOf(result.stderr)}`,
+				);
+			}
 		}
 	}
 

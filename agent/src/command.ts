@@ -1,4 +1,8 @@
-import { ExitCode } from "@kanthord/contracts/src/v1/agent.ts";
+import {
+	AgentError,
+	ErrorCode,
+	ExitCode,
+} from "@kanthord/contracts/src/v1/agent.ts";
 import type { Agent } from "@kanthord/contracts/src/v1/platform.ts";
 import { buildImage, stopAgent } from "./image.ts";
 import { requireNoArgument, runOptionOf, stopInputOf } from "./input.ts";
@@ -20,6 +24,12 @@ const stopPair = (pair: Pair): Promise<void> => {
 	return pair.stopping;
 };
 
+const requireNoStop = (pair: Pair): void => {
+	if (pair.stopping !== undefined) {
+		throw new AgentError(ErrorCode.promptStopped);
+	}
+};
+
 const runAgent = async (argumentList: string[]): Promise<number> => {
 	const option = runOptionOf(argumentList);
 	const platform = new ContainerPlatform(option.platform);
@@ -39,6 +49,7 @@ const runAgent = async (argumentList: string[]): Promise<number> => {
 	try {
 		await platform.start();
 		await pair.agent.start();
+		requireNoStop(pair);
 		await pair.agent.run(option.input);
 		return ExitCode.settled;
 	} finally {

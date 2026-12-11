@@ -241,7 +241,7 @@ Proposed for `contracts/src/v1/client.ts`, as a strict zod schema with names in 
 | `platform` | Required. A map with one key for each kind, and at least one key. The schema knows each kind as an optional key, so a new kind adds a key and the rule stays. The client of 3b needs `container`. An empty map is refused with `error.client.platform.missing`, not with `error.client.config.invalid` (R77, R90). `container.network` is optional. |
 | `worker` | Required, and can be empty: a person can set up a client with no worker. Each one is `{ "kind": "coder", "selector": <selector> }`. Only a command that needs a worker checks the list: `client run` refuses an empty list with `error.client.worker.missing` (R77). |
 
-- **`git` is not in 3b.** No program of 3b commits: the agent commits in 3c, where the state check needs it, and the worker pushes in 3e. A layer builds only what a program of that layer calls (R43). Layer 3c adds `git` with the commit, in its contract commit.
+- **`git` is not in 3b.** No program of 3b commits: the agent commits in 3c, where the state check needs it, and the worker pushes in 3e. A layer builds only what a program of that layer calls (R43). Layer 3c adds `git` with the commit, in its contract commit: a required `{ "name", "email" }` (R96 of slice 3, `3c-the-guardrails.md`).
 - **The key `__proto__` is refused in every map** with `error.client.config.invalid`, with the check that the reader of a record file runs before its schema (F67). The package exports that check for both.
 - The image is no key: every task runs in the image of the agent, as today, and `KANTHORD_AGENT_IMAGE` still names another one for the tests (see "Details").
 
@@ -396,7 +396,7 @@ What a follow-up task should do.
 When Remaining or Blocker is not empty, the worker runs no verification, and the task waits for its giver.
 ```
 
-With an empty verification list, the section says: "The task has no command. The worker reads the output file only." The prompt does not ask for a commit: 3c adds that sentence, with `git` of `client.json`.
+With an empty verification list, the section says: "The task has no command. The worker reads the output file only." Layer 3c adds the section `Commit` after `Verification`: the agent commits its work in `/work` before its last answer, with `git` of `client.json` (`3c-the-guardrails.md`).
 
 ## Decisions, all ruled
 

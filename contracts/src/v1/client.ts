@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { KanthordError } from "../error.ts";
-import { NetworkName, OptionText } from "./agent.ts";
+import { GitIdentity, NetworkName, OptionText } from "./agent.ts";
 import { Selector } from "./label.ts";
 import { Llm } from "./platform.ts";
 import { contractVersion, forbiddenKeyPathListOf } from "./record.ts";
@@ -13,6 +13,8 @@ export const ClientErrorCode = {
 	platformMissing: "error.client.platform.missing",
 	workerMissing: "error.client.worker.missing",
 	executionUnexpected: "error.worker.execution.unexpected",
+	directoryUncommitted: "error.execution.directory.uncommitted",
+	directoryUnreadable: "error.execution.directory.unreadable",
 } as const;
 export type ClientErrorCode =
 	(typeof ClientErrorCode)[keyof typeof ClientErrorCode];
@@ -52,6 +54,7 @@ export const ClientConfig = z.strictObject({
 	}),
 	llm: Llm,
 	platform: PlatformConfig,
+	git: GitIdentity,
 	worker: z.array(WorkerConfig),
 });
 export type ClientConfig = z.infer<typeof ClientConfig>;

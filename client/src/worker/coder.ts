@@ -1,5 +1,6 @@
 import { createWriteStream, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Writable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { errorListOf, KanthordError } from "@kanthord/contracts/src/error.ts";
 import {
@@ -22,14 +23,28 @@ import {
 	verdictErrorCodeByVerdict,
 } from "@kanthord/contracts/src/v1/output.ts";
 import type {
+	Agent,
 	Llm,
 	Platform,
 	PlatformFactory,
 	PlatformKind,
 } from "@kanthord/contracts/src/v1/platform.ts";
 import type { Task } from "@kanthord/contracts/src/v1/task.ts";
+import { OUTPUT_CHECK_LIMIT, STATE_CHECK_LIMIT_GIT } from "../constant.ts";
 import type { RepositoryStore } from "../repository.ts";
-import { outputPathname, promptOf } from "./prompt.ts";
+import {
+	outputPathname,
+	outputSendBackOf,
+	promptOf,
+	stateSendBackOf,
+} from "./prompt.ts";
+import {
+	isClean,
+	type State,
+	type StateCheck,
+	StateKind,
+	stateCheckByKind,
+} from "./state.ts";
 
 export interface CoderWorkerParams {
 	selector: Selector;
@@ -69,8 +84,26 @@ interface Attempt {
 	execution: Execution;
 	kind: PlatformKind;
 	place: ExecutionPlace;
+	commit: string;
 	platform: Omit<Platform, "read"> | undefined;
+	agent: Agent<CoderOutput> | undefined;
 	output: CoderOutput | undefined;
+}
+
+interface Settle {
+	output: CoderOutput | undefined;
+	errorList: KanthordError[];
+}
+
+interface Guard {
+	agent: Agent<CoderOutput>;
+	platform: Omit<Platform, "read">;
+	event: Writable;
+}
+
+interface SendBackCount {
+	output: number;
+	state: number;
 }
 
 const executionDirectory = "execution";
@@ -81,6 +114,7 @@ const errorEvidenceName = "Worker error";
 const errorFile = "error.txt";
 const joinedOutputLine = "exec 2>&1";
 const outputScope = "error.output.";
+const stateKind = StateKind.git;
 const outputColumnByHeading: [string, keyof CoderOutput][] = [
 	["Summary", "summary"],
 	["Decision", "decision"],
@@ -111,16 +145,49 @@ const placeOf = (directory: string, execution: Execution): ExecutionPlace => {
 	return place;
 };
 
-const isOutputError = (error: unknown): boolean =>
-	error instanceof OutputFileError ||
-	(error instanceof AggregateError &&
-		errorListOf(error).every((item) => item.code.startsWith(outputScope)));
+const isSentBack = (error: KanthordError): boolean =>
+	error.code.startsWith(outputScope) &&
+	error.code !== OutputErrorCode.fileMalformedPathname;
 
-const incorrectOf = (error: unknown): KanthordError =>
+const isOutputError = (error: unknown): boolean =>
+	(error instanceof OutputFileError ||
+		(error instanceof AggregateError && error.errors.length > 0)) &&
+	errorListOf(error).every(isSentBack);
+
+const settleOf = (output: CoderOutput): Settle => ({ output, errorList: [] });
+
+const outputErrorOf = (error: unknown): Settle => {
+	if (!isOutputError(error)) {
+		throw error;
+	}
+	return { output: undefined, errorList: errorListOf(error) };
+};
+
+const incorrectOf = (errorList: KanthordError[]): KanthordError =>
 	new OutputFileError(OutputErrorCode.verdictIncorrect, {
-		cause: error,
-		detail: { code: errorListOf(error).map((item) => item.code) },
+		cause: new AggregateError(errorList, OutputErrorCode.verdictIncorrect),
+		detail: { code: errorList.map((item) => item.code) },
 	});
+
+const stateErrorOf = (state: State): KanthordError =>
+	state.reason === undefined
+		? new ClientError(ClientErrorCode.directoryUncommitted, {
+				detail: {
+					file: state.leftList.map((left) => left.path),
+					file_count: state.leftCount,
+				},
+			})
+		: new ClientError(ClientErrorCode.directoryUnreadable, {
+				detail: { reason: state.reason },
+			});
+
+const requireStateCheck = (kind: StateKind): StateCheck => {
+	const check = stateCheckByKind.get(kind);
+	if (check === undefined) {
+		throw new Error(`no state check of the kind ${kind}`);
+	}
+	return check;
+};
 
 const outputTextOf = (output: CoderOutput): string =>
 	[
@@ -184,7 +251,9 @@ export class CoderWorker {
 			execution,
 			kind,
 			place: placeOf(this.#params.directory, execution),
+			commit: "",
 			platform: undefined,
+			agent: undefined,
 			output: undefined,
 		};
 		const error = await this.#attempt(attempt);
@@ -219,6 +288,7 @@ export class CoderWorker {
 		} catch (error) {
 			return executionErrorOf(error);
 		} finally {
+			await attempt.agent?.stop();
 			await attempt.platform?.stop();
 		}
 	}
@@ -235,36 +305,63 @@ export class CoderWorker {
 			session: attempt.place.session,
 		});
 		attempt.platform = platform;
+		attempt.commit = prepared.commit;
 		await platform.start();
-		attempt.output = await this.#runAgent(attempt, platform);
-		const code = verdictErrorCodeByVerdict.get(attempt.output.verdict);
-		if (code !== undefined) {
-			throw new OutputFileError(code);
+		const agent = platform.agent({ output: coderOutputDefinition });
+		attempt.agent = agent;
+		await agent.start();
+		const event = createWriteStream(join(attempt.place.root, eventFile));
+		try {
+			await this.#guard(attempt, { agent, platform, event });
+		} finally {
+			event.end();
+			await finished(event);
 		}
 		for (const [position, command] of attempt.task.verification.entries()) {
 			await this.#verify(attempt, { command, number: position + 1 });
 		}
 	}
 
-	async #runAgent(
-		attempt: Attempt,
-		platform: Omit<Platform, "read">,
-	): Promise<CoderOutput> {
-		const agent = platform.agent({ output: coderOutputDefinition });
-		const event = createWriteStream(join(attempt.place.root, eventFile));
-		try {
-			return await agent.run({
-				prompt: promptOf(attempt.task),
+	async #guard(attempt: Attempt, guard: Guard): Promise<void> {
+		const count: SendBackCount = { output: 0, state: 0 };
+		const check = requireStateCheck(stateKind);
+		let prompt = promptOf(attempt.task);
+		for (;;) {
+			const settle = await this.#settle(guard, prompt);
+			attempt.output = settle.output;
+			if (settle.output === undefined && count.output >= OUTPUT_CHECK_LIMIT) {
+				throw incorrectOf(settle.errorList);
+			}
+			if (settle.output === undefined) {
+				count.output += 1;
+				prompt = outputSendBackOf(settle.errorList);
+				continue;
+			}
+			const code = verdictErrorCodeByVerdict.get(settle.output.verdict);
+			if (code !== undefined) {
+				throw new OutputFileError(code);
+			}
+			const state = await check(guard.platform, attempt.commit);
+			if (isClean(state)) {
+				return;
+			}
+			if (count.state >= STATE_CHECK_LIMIT_GIT) {
+				throw stateErrorOf(state);
+			}
+			count.state += 1;
+			prompt = stateSendBackOf(state, attempt.commit);
+		}
+	}
+
+	#settle(guard: Guard, prompt: string): Promise<Settle> {
+		return guard.agent
+			.run({
+				prompt,
 				output: outputPathname,
 				llm: this.#params.llm,
-				event,
-			});
-		} catch (error) {
-			throw isOutputError(error) ? incorrectOf(error) : error;
-		} finally {
-			event.end();
-			await finished(event);
-		}
+				event: guard.event,
+			})
+			.then(settleOf, outputErrorOf);
 	}
 
 	async #verify(attempt: Attempt, step: VerificationStep): Promise<void> {
