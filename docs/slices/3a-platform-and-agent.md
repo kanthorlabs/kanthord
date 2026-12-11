@@ -1,6 +1,6 @@
 # Slice 3a: platform and agent as code
 
-Status: built, in issue #84. Planned in issue #77. The human ruled D5 to D7 and D9 to D14 as recommended on 2026-12-11, as R46 to R54, and D8 in the form that the human asked for, as R55. In the review of pull request #78, the human renamed `OutputCheck<T>.errorList` to `errors`, as R56. The DbC run of step 1 found F40 to F42, and the build fixes each one. "What the build found" lists where the build left the plan.
+Status: built, in issue #84. Planned in issue #77. The human ruled D5 to D7 and D9 to D14 as recommended on 2026-12-11, as R46 to R54, and D8 in the form that the human asked for, as R55. In the review of pull request #78, the human renamed `OutputCheck<T>.errorList` to `errors`, as R56. In the review of pull request #86, the human ruled that the session entry does not need `endOtherProcess`, as R57. The DbC run of step 1 found F40 to F42, and the build fixes each one. "What the build found" lists where the build left the plan.
 
 `3-worker-and-client.md` holds the rulings of slice 3 (R1 to R45) that this plan names. The contracts that this layer changes are in `2a-agent-in-container.md`, `2b-mount-rule.md` and `2f-message.md`.
 
@@ -269,7 +269,7 @@ No unit test and no integration test is planned in 3a, so `checks/e2e-first.json
 
 ## What the build found
 
-- **R74 holds only if the session entry still ends the other processes before its error line.** The plan removed `endOtherProcess`. With `/proc/$PPID/fd/2`, the standard error of the session entry under `podman exec`, the loop case of `e2e/agent-output.test.ts`, case 8, ended with a forged `error.agent.prompt.stopped` after the true error line: a process that the agent left wrote after it. R74 is one-way. So the session entry keeps a narrower `endOtherProcess`: on a failure only, and only as a process that `podman exec` started in a container, it kills every process of the container but process 1, the main process and itself, and waits up to 1 second, before its error line. The main process is the child of process 1 that started first, which no process of the agent can be. After a settle it ends no process, so R10 holds. Case 8 now writes to `/proc/$PPID/fd/2`, the true standard error of the session entry: with `/proc/1/fd/2` it wrote to `podman-init` and proved nothing.
+- **Without `endOtherProcess`, R74 no longer holds for a process that outlives its command.** With `/proc/$PPID/fd/2`, the standard error of the session entry under `podman exec`, the loop case of `e2e/agent-output.test.ts`, case 8, ended with a forged `error.agent.prompt.stopped` after the true error line. The human ruled that the session entry does not need `endOtherProcess` (R57): the loop case goes, and the limit joins "Known limit". Case 8 now writes to `/proc/$PPID/fd/2`, the true standard error of the session entry: with `/proc/1/fd/2` it wrote to `podman-init` and proved nothing.
 - **A rule of form comes before a rule of the machine.** The target rules moved into `MountList` (F40), which runs before `start()`. So `--mount /:/` gets `error.container.mount.root_target`, and no longer `root_source`, in case 7 of `e2e/agent-mount.test.ts`.
 - **`env.missing` and a name that the image sets** are checked by `run`, after the platform created the container. The container is removed before `agent run` ends, so the cases still leave no container.
 - **The convention check reads the input side of a schema.** `z.toJSONSchema` cannot represent the transform that computes `verdict`, so `checkConvention` and its unit test read the schema with `io: "input"`, the columns of the file. A schema with no transform gives the same columns.
@@ -279,6 +279,7 @@ No unit test and no integration test is planned in 3a, so `checks/e2e-first.json
 
 ## Known limit
 
+- **A process that a command of the agent leaves can forge the error line** of a failed agent run, by a write to `/proc/$PPID/fd/2` after the true error line (R57). A forged line before the true error line, and a line after an exit with 0, never reach the standard error of `agent run`.
 - **A command of the agent can end the session entry** (T44): it runs as root in the same container, and the session entry is no longer the first process, which Linux protects. The worker sees `error.container.command.killed` (D10). The human accepted a forged line of the output for the same reason (R74).
 - **A `SIGKILL` of `agent run` leaves a container that waits forever.** Today the container ends when the session entry ends. Now its main process is `sleep infinity`, so it stays until `agent stop <name>` or `podman rm`. An agent run with no name has no name that `agent stop` takes. Layer 3d ends the containers that a client left, by their label.
 - **When the `podman exec` process on the host dies, the session entry goes on** to its settle (T43), and its events are lost. The next `stop()` ends it.

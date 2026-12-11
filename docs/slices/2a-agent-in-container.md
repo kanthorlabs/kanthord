@@ -93,7 +93,7 @@ Rules of the session entry:
 - The state of pi (`auth.json` and its lock) stays in a directory of the container and goes away with it (T4).
 - The agent loads what R3 allows and nothing else. It makes no start-up call to `pi.dev`.
 - It handles `SIGTERM` and `SIGINT` itself. Before 3a it was the first process of its container, where Linux ignores a signal when the program has no handler (T7). It aborts the session, waits until the session is idle, and ends with an error line.
-- Before its error line it ends every other process of its container but the first process, the main process and itself, and waits up to 1 second (R74). Since 3a it does so only when it runs as a process that `podman exec` started in a container, which `/run/.containerenv` and a parent outside the namespace of the container show. The main process is the child of the first process that started first. After the agent settles, it ends no process, so a process that the agent left runs during the verification (R10 of slice 3).
+- Before 3a, as the first process, it killed every other process of its container before its error line (R74). Since 3a it ends no process: a process that the agent left runs during the verification (R10 of slice 3), and a process that outlives its command can write a line after the error line (R57 of slice 3).
 - A stop that arrives after the agent settled changes nothing.
 - It ends with a status of its own: 0 when the agent settled, and 65 after one error line. `run` turns them into the exit codes below. Any other status of the container means that the entry did not run to its end, and `run` exits with `error.container.engine.unavailable` and the last line that Podman printed (R61). Since 3a it is the status of the exec: 137 is `error.container.command.killed`, and any other status after a stop that `run` asked for is `error.agent.prompt.stopped`.
 
@@ -107,7 +107,7 @@ Output and exit codes, the same as `contract`:
 | Exit code | Meaning | Output |
 | --------- | ------- | ------ |
 | 0 | The agent settled, and its last message ended normally | stdout: the last text of the agent. Since layer 2e, the event lines of pi (`2e-agent-output.md`) |
-| 1 | An error | stderr: one line with the error code and its detail. Since R74 it is the only line, and exit code 0 prints nothing on stderr |
+| 1 | An error | stderr: one line with the error code and its detail. Since R74 it is the only line, and exit code 0 prints nothing on stderr. Since R57 of slice 3 a process that the agent left can forge it, by a write after the true line |
 | 2 | A usage error | stderr: the usage text |
 
 `run` exits with 1 and a `container` error code when the container did not start or was killed.
