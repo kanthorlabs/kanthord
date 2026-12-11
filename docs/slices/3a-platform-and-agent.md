@@ -71,16 +71,15 @@ export interface Runnable<I, O> {
 	stop(): Promise<void>;
 }
 
-export interface Agent<T> extends Runnable<RunInput, T> {
-	readonly output: OutputSource<T> | undefined;
-}
+export interface Agent<T> extends Runnable<RunInput, T> {}
 
 export interface Platform extends Runnable<string, CommandOutput> {
-	agent<T>(params: AgentParams<T>): Agent<T>;
+	agent<T extends Output>(params: AgentParams<T>): Agent<T>;
+	agent(params: AgentParams<never>): Agent<undefined>;
 	read(path: string): Promise<Buffer>;
 }
 
-export interface AgentParams<T> {
+export interface AgentParams<T extends Output> {
 	output?: OutputDefinition<T>;
 }
 
@@ -105,7 +104,7 @@ export interface CommandOutput {
 }
 ```
 
-- An agent with no definition of an output is an `Agent<undefined>`: its `run` resolves with nothing (R8), as the one of `agent run` does.
+- `agent()` has two forms. With a definition it gives an `Agent<T>`, whose `run` resolves with the output that it read. With none it gives an `Agent<undefined>`, whose `run` resolves with nothing (R8), as the one of `agent run` does.
 - `VariableList` is a list of `VariableName`, unique, with no reserved name of R49 and R66 (F40). A name that the image sets is checked by `run`, which knows the image.
 - `RunInput` is a schema too: `prompt` is a text that is not empty, `output` is a `pathname` of R91 of slice 2, and `message` and `event` are streams. A stream is no value for zod, so the schema checks that each one is a stream of Node.
 - `AgentParams<T>` has no other field in 3a. The system prompt joins it with the layer that builds it (R5).
@@ -129,33 +128,37 @@ export const ContainerPlatformParams = z.strictObject({
 
 ## The output (D8, open)
 
-Proposed for `contracts/src/v1/output.ts`, after the question of the human:
+Proposed for `contracts/src/v1/output.ts`, in the form that the human asked for: the verdict is part of the output, and an output source only reads.
 
 ```ts
-export interface OutputDefinition<T> extends RecordDefinition<T> {
-	verdictOf(output: T): OutputVerdict;
+export type ReadVerdict = Exclude<OutputVerdict, "incorrect">;
+
+export interface Output {
+	readonly verdict: ReadVerdict;
 }
 
-export interface OutputCheck<T> {
+export interface OutputDefinition<T extends Output> extends RecordDefinition<T> {}
+
+export interface OutputCheck<T extends Output> {
 	verdict: OutputVerdict;
 	errorList: OutputErrorCode[];
 	output: T | undefined;
 }
 
-export interface OutputSource<T> {
+export interface OutputSource<T extends Output> {
 	read(location: string): Promise<T>;
 	check(location: string): Promise<OutputCheck<T>>;
-	verdictOf(output: T): OutputVerdict;
 }
 ```
 
-- **`read`** gives the output, or throws its error codes when it is missing or breaks its form. `run` uses it (R8), and the worker treats a throw as the verdict `incorrect` (R27 of slice 2).
-- **`check`** never throws for the content: it gives the verdict, the errors and the output, as `checkOutputFile` does since R89. `validate-output` uses it. A `location` that breaks its form still throws, as R92 rules for a pathname.
-- **`verdictOf`** gives the verdict of an output that was read. It reads nothing, so R93 holds: one read and one limit for each kind.
-- **`location`** is the kind's own word for the place: a `pathname` below the trusted directory for `FileOutput` (R91 of slice 2), and a link for `LinkOutput`. It is `RunInput.output`. No interface holds a directory of the host: `FileOutput` gets it from the platform when the agent is created (R12).
-- **`FileOutput<T>`** holds the open of 2g: below a trusted directory, no link at any level, the limit of 1 MiB. `checkOutputFile(directory, pathname)` becomes `new FileOutput(directory, outputDefinition).check(pathname)`.
-- **`outputDefinition`** of 2e gains `verdictOf`, the code of `verdictOfOutput` today. Another kind of work gives its own definition with its own verdict.
-- **`LinkOutput<T>`** is not built. It is named here only to show that the interface holds a second kind.
+- **`Output` is the base of every kind of output.** It holds the verdict. The schema of a kind computes `verdict` from its other columns when it parses the source, once. So the verdict always belongs to the output that was read, and no second call can take the verdict of another value (F39, R93).
+- **An output that was read is never `incorrect`.** `incorrect` means that no output could be read, so `Output.verdict` is `finished`, `blocker` or `remaining`. Only `check` gives `incorrect`, with its errors and no output.
+- **`read`** gives the output, or throws its error codes when the source is missing or breaks its form. `run` uses it (R8), and the worker treats a throw as `incorrect` (R27 of slice 2). The worker reads `output.verdict` of the result.
+- **`check`** never throws for the content: `{ verdict: output.verdict, errorList: [], output }` or `{ verdict: "incorrect", errorList, output: undefined }`. `validate-output` uses it. A `location` that breaks its form still throws, as R92 rules for a pathname.
+- **`location`** is the word of the kind for its place: a `pathname` below the trusted directory for a file (R91 of slice 2), and a link for a link. It is `RunInput.output`. No interface holds a directory of the host: the file source gets it from the platform when the agent is created (R12).
+- **`FileOutputSource<T>`** holds the open of 2g: below a trusted directory, no link at any level, the limit of 1 MiB. `checkOutputFile(directory, pathname)` becomes `new FileOutputSource(directory, coderOutputDefinition).check(pathname)`. **`LinkOutputSource<T>`** is not built. It is named only to show that the interface holds a second kind.
+- **The form of 2e becomes one kind, `CoderOutput extends Output`,** because `Output` is now the base. Its schema keeps the five sections and adds `verdict` by the rule of 2e: a blocker gives `blocker`, else remaining work gives `remaining`, else `finished`. `outputDefinition` becomes `coderOutputDefinition`. The rename touches `contracts/src/v1/output.ts` and its unit test only.
+- **Who binds what.** The worker gives the form in `AgentParams<T>.output`, an `OutputDefinition<T>`. `ContainerAgent` binds it to a `FileOutputSource<T>` on its output directory, and a later platform to its own kind. `run` resolves with `source.read(input.output)`. The agent exposes no source: the worker needs only the `T` that `run` gives, and `validate-output` creates its own file source.
 
 ## The command (R30, R41)
 
@@ -188,7 +191,7 @@ The session entry and the image are no contract (`2a-agent-in-container.md`). Th
 | D5 | How `run` gives the events of its agent to its caller (left to this plan by slice 3) | **Ruled as R46, as recommended.** **`RunInput.event`, an optional `Writable`.** `run` writes each event line to it, as the session entry printed it. `agent run` passes its standard output, and the worker of 3b a file of the execution. With no stream, the lines are dropped. Refused: a callback in `AgentParams<T>`, which fixes the sink for the life of the agent, while the stream of messages is given to each `run` (R33). Refused: a list of events in the result, which holds a whole session in memory and changes `Runnable<RunInput, T>`. | Level 2: a contract. Two-way: no caller but `agent run` yet. |
 | D6 | The type of the stream of messages (R33) | **Ruled as R47, as recommended.** **A `Readable` of bytes, passed to the session entry as it is.** The session entry keeps the reader of 2f, with its line numbers and its two error codes. `agent run --message` passes its standard input, so a test can still send a broken line (R41). The worker of 3g writes JSON lines of R84 into a `PassThrough`. Refused: an `AsyncIterable<string>` of texts. It is easier for the worker, but no broken line can then reach the session entry, and the seven tests of `--message` lose three of their cases. | Level 2: a contract. Two-way. |
 | D7 | The error code of a `run` while a `run` of the same instance is in flight, and of a `run` before `start()` or after `stop()` | **Ruled as R48, as recommended.** **`error.agent.run.busy` for the first, and `error.agent.run.not_started` for the second, each with no detail.** Both are mistakes of the caller, and no program of 3a can make them. So both are built in 3c, where a caller first calls `run` twice (R42, R43), with a unit test listed in `checks/e2e-first.json`. This plan only names them. Refused: one code for both, which a caller cannot tell apart. | Level 2: two error codes. Two-way: no code is written in 3a. |
-| D8 | How the form of an output meets the place where the agent leaves it (R8, R89). Open again: the human asked for `output.read`, `output.check` and `output.verdictOf`, behind an interface, so that an output can later be file-based or link-based. | **An interface `OutputSource<T>` with the three methods, and one implementation for each kind of place.** See "The output" below. The worker gives the form, an `OutputDefinition<T>`, in `AgentParams<T>`. The platform binds the form to its place: `ContainerAgent` creates a `FileOutput<T>` on its output directory, and a later platform creates a `LinkOutput<T>`. The agent exposes the bound source as `agent.output`. `run` resolves with `output.read(input.output)`, the worker takes the verdict with `agent.output.verdictOf(t)`, and `validate-output` calls `check`. `checkOutputFile` becomes `FileOutput.check`, so its rules of 2g stay one door: one open, one limit. 3a writes the types, and 3b builds `FileOutput` (R43). To rule: the name `OutputSource<T>`, because `Output` is already the type of the output file. The other choice renames that type to `OutputFile` and calls the interface `Output<T>`, as `Platform` and `ContainerPlatform` go. Refused before the question: a function `readRecordFile<T>` and an exported `verdictOfOutput`, with no interface. | Level 2: a contract, and a change of `Agent<T>` of R3 and R12. Two-way: no caller yet. |
+| D8 | How the form of an output meets the place where the agent leaves it (R8, R89). Open again, in the form that the human asked for: an interface of an output source, and an `Output` that holds its own verdict. | **`Output` is a base with `verdict`, every kind is a `T extends Output`, and `OutputSource<T>` has `read` and `check`.** See "The output" above. The verdict is computed once, when the source is parsed, and travels with the output, so `output.verdict` gives it. A source is bound to its place by the platform: `FileOutputSource<T>` now, `LinkOutputSource<T>` later. 3a writes the types, and 3b builds the file source (R43). To rule: 1. The form of 2e is renamed from `Output` to `CoderOutput`, and `outputDefinition` to `coderOutputDefinition`, because `Output` becomes the base. The other choice keeps the old name and calls the base `OutputBase`, which spares a rename and reads worse at every use. 2. `Output.verdict` excludes `incorrect`. Refused, in this round: `verdictOf(output)` on the source, which the human found to ask for a value that the source had already read. Refused before: a function `readRecordFile<T>` and an exported `verdictOfOutput`, with no interface. | Level 2: a contract, and a rename of a contract type. Two-way: no caller outside the contract and its tests. |
 | D9 | What a method that is not built yet does when it is called (R43) | **Ruled as R49, as recommended.** **Nothing can call it.** In 3a, `ContainerPlatform` implements `Omit<Platform, "run" \| "read">`, and its `agent()` takes no `output`. The type checker refuses a call of a part that is not built. Layer 3b widens the class with `run` and `output`, and 3e makes it implement `Platform` in full. Refused: a method that throws a new error code, which is a contract that lives for one layer. Refused: a method that throws a plain `Error`, which is a stack trace and no error code. | Two-way: an internal of `agent/`. |
 | D10 | What the exit status 137 of the session entry means, now that it is no longer the first process | **Ruled as R50, as recommended.** **`error.container.command.killed`, with a wider meaning:** "The session entry was killed: by the stop after the limit of 10 seconds, by the memory limit of its container, or by a process of its container." The detail holds the name. A command of the agent can now kill the session entry (T44), and the kernel kills it at the memory limit with the same status. Today the table says "The container did not stop in the limit and was killed". Refused: a new code for a kill that is not part of a stop. The status does not say who killed the entry, so the code cannot either. | Level 2: the meaning of an error code. Two-way. |
 | D11 | The form of `--base-url` and of `llm.base_url` | **Ruled as R51, as recommended.** **`WebUrl` of `contracts/src/v1/url.ts`:** `http://` or `https://`, a host, no whitespace, no control character and no credential. A value that breaks it is the usage text and exit 2, as a malformed `--model` is. The session entry applies it to the provider of `--model`. It takes no path rule of its own: pi joins the paths of its API to the address. | Level 2: the input of a command. Two-way. |
@@ -224,7 +227,7 @@ No unit test and no integration test is planned in 3a, so `checks/e2e-first.json
 | File | Change |
 | ---- | ------ |
 | `contracts/src/v1/platform.ts` | New: the interfaces, `Llm` and `RunInput` (D5, D6, D8, D12 to D14). Its own commit. |
-| `contracts/src/v1/output.ts` | `OutputDefinition<T>`, `OutputCheck<T>` and `OutputSource<T>` as types (D8). `FileOutput<T>` is built in 3b. The same commit. |
+| `contracts/src/v1/output.ts` | `Output`, `ReadVerdict`, `OutputDefinition<T>`, `OutputCheck<T>` and `OutputSource<T>` as types, and the rename of the form of 2e to `CoderOutput` (D8). `FileOutputSource<T>` is built in 3b. The same commit. |
 | `contracts/src/v1/agent.ts` | `ContainerPlatformParams`, with the rules of F40. `--base-url`. The models file goes (R30). The meaning of `error.container.command.killed` (D10) and the names of D7 in the plan only. The same commit. |
 | `checks/singular-name.ts` | `mounts` and `variables` join `exceptionWordSet` (R6). |
 | `e2e/gate.test.ts` | The case of R6. |
