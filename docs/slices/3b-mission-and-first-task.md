@@ -6,7 +6,7 @@ Status: planned in issue #76, against `main` at `e7a8aee`, on 2026-12-11. Every 
 
 ## Result
 
-`node --run client run --config <file>` takes one `available` task of a file-based root through `FileMission`. The coder worker fetches the repository of the task into the repository copy of the client, starts a `ContainerPlatform` whose working directory is a `git clone --shared` of that copy, and runs the agent there with the fake model provider. It runs each command of the verification in the same container by `Platform.run`, adds the evidence, stops the platform, closes the execution and releases the task. The task ends `completed`, and `contract validate` accepts the root. A failing command gives `blocked`. A repository binding whose protocol is not `file://` is refused before the agent starts. Two workers never take the same task.
+`node --run client -- run --config <file>` takes one `available` task of a file-based root through `FileMission`. The coder worker fetches the repository of the task into the repository copy of the client, starts a `ContainerPlatform` whose working directory is a `git clone --shared` of that copy, and runs the agent there with the fake model provider. It runs each command of the verification in the same container by `Platform.run`, adds the evidence, stops the platform, closes the execution and releases the task. The task ends `completed`, and `contract validate` accepts the root. A failing command gives `blocked`. A repository binding whose protocol is not `file://` is refused before the agent starts. Two workers never take the same task.
 
 ## Why
 
@@ -57,7 +57,7 @@ In scope:
 
 - `contracts/src/v1/mission.ts`: the interfaces `Mission`, `MissionExecution` and `MissionEvidence`, and `OpenInput`, `EvidenceInput`, `EvidenceFile`, `CloseInput`, `ReleaseInput` and `PlatformKind`, with their zod schemas (R70).
 - `contracts/src/v1/client.ts`: the schema of `client.json`.
-- The execution record gains `worker_id` and `platform` (R24, R29), with the rules of `validate` and the examples.
+- The execution record gains `worker_id` and `platform` (R24, R76), with the rules of `validate` and the examples.
 - The error codes of the table under "Error codes".
 - The fix of F64 in `contracts/src/v1/repository.ts`, and the examples in the form of R41 (F65), in the same contract commit.
 - `client/`, a new workspace package `@kanthord/client`: the command `client run --config`, the client, the factory of platforms, the coder worker, `FileMission`, the lock of a task, the repository copy and the list of constants.
@@ -155,10 +155,10 @@ export interface Mission {
 }
 ```
 
-- **`Selector`** is the one of `label.ts`, **`Outcome`** the one of `outcome.ts`, and **`Task`** and **`Execution`** are the records. **`Verification`** is the map of an evidence, `command`, `exit_code` and `duration_ms`, which `evidence.ts` exports. **`Pathname`** follows R92 of slice 2: relative, and no part empty, `.` or `..`. `PlatformKind` lives in `contracts/src/v1/platform.ts` (R53 of 3a), so that `execution.ts` and `mission.ts` both import it.
+- **`Selector`** is the one of `label.ts`, **`Outcome`** the one of `outcome.ts`, and **`Task`** and **`Execution`** are the records. **`Verification`** is the map of an evidence, `command`, `exit_code` and `duration_ms`, which `evidence.ts` holds and the contract commit exports. **`Pathname`** follows R91 and R92 of slice 2: relative, and no part empty, `.` or `..`. **`AbsolutePath`** is an absolute path of the host. Both are new schemas of the contract commit: the check of R91 lives today inside `checkOutputFile`. `PlatformKind` lives in `contracts/src/v1/platform.ts` (R53 of 3a), so that `execution.ts` and `mission.ts` both import it.
 - **The order** is `acquire`, `execution.open`, `evidence.add`, `execution.close`, `release` (R70). Each write that reads or writes the status is under the lock of the task, and each write is by a rename (R36 of slice 1).
 - **`acquire(selector)`** gives the next `available` task whose label holds the selector, in the order of the task ids, or `undefined`. Under the lock it reads the root again and moves the task from `available` to `executing` with `moveStatus`. A task that another worker took in between is skipped. The worker calls it only when it is ready (R72).
-- **`execution.open({ taskId, platform })`** writes the execution record under a dot name and renames it: `worker_id` of the worker of this `FileMission` (R24), `started_at` and `platform`. It refuses a task that is not `executing`, for example one that the giver paused after `acquire`, with `error.mission.task.not_executing` (R64 of slice 1).
+- **`execution.open({ taskId, platform })`** writes the execution record under a dot name and renames it: `worker_id` of the worker of this `FileMission` (R24), `started_at` and `platform`. It refuses a task that is not `executing`, for example one that the giver paused after `acquire`, with `error.mission.task.not_executing`, and, by the same rule, a task whose last execution still runs, with `error.mission.execution.running` (R64 of slice 1).
 - **`evidence.add(input)`** copies the file `source`, redacted (D31), to `execution/<id>/file/<pathname>`, writes the evidence record with the link of R80 of slice 1, and then the execution record that lists it (R71). The name is cut to its first 200 characters (F61). When a write fails after the copy, it removes the copy, so that an ended execution never holds a file that no evidence links (the DbC run). It refuses an execution that is closed with `error.mission.execution.unknown`.
 - **`execution.close({ executionId, error })`** lists every evidence of the execution that the root holds, and writes `ended_at` and `## Error` (D32). The end comes before the move of `release` (the DbC run: the other order is refused).
 - **`release({ taskId })`** reads the last execution of the task, computes its outcome with `outcomeOf`, and moves the task: `executing` to the outcome; `paused` to `completed` when the outcome is `completed` (R64 of slice 1); no move for `paused` with `blocked`, nor for any other status. It refuses a task whose last execution still runs with `error.mission.execution.running`, and a task with no execution, or whose last execution another worker opened, with `error.mission.task.not_held` (R70).
@@ -172,7 +172,7 @@ export interface Mission {
 
 ### The execution record (D33, ruled as R76)
 
-`worker_id` and `platform` enter in one contract commit, with the examples (R24, R29, R72). The version stays 1, because no root is published yet (as R40 argues).
+`worker_id` and `platform` enter in one contract commit, with the examples (R24, R72, R76). The version stays 1, because no root is published yet (as R40 argues).
 
 ```markdown
 ---
@@ -221,7 +221,7 @@ Proposed for `contracts/src/v1/client.ts`, as a strict zod schema with names in 
 	"directory": "client",
 	"mission": { "kind": "file", "root": "root" },
 	"llm": {
-		"model": "anthropic/claude-sonnet-4-5",
+		"model": "anthropic/claude-sonnet-4-6",
 		"variables": ["ANTHROPIC_API_KEY"],
 		"base_url": "http://fake:8080"
 	},
@@ -248,7 +248,7 @@ Proposed for `contracts/src/v1/client.ts`, as a strict zod schema with names in 
 ### `client run` (D35, ruled as R78)
 
 ```
-node --run client run --config <file>
+node --run client -- run --config <file>
 ```
 
 - It reads `client.json`, starts each worker, and each worker takes tasks until `acquire` gives nothing. When every worker got nothing, the client stops each worker and exits.
@@ -272,7 +272,7 @@ node --run client run --config <file>
 | `error.client.worker.missing` | `client run` finds no worker in `client.json`. | `{"file":<path>}` |
 | `error.mission.input.invalid` | An input of `Mission` breaks its schema: a bug of the caller. | `{"path":[<keys>]}` |
 | `error.mission.execution.unknown` | `evidence.add` or `execution.close` names an execution that does not run. | `{"execution":<id>}` |
-| `error.mission.execution.running` | `release` finds the last execution of the task still running. | `{"execution":<id>}` |
+| `error.mission.execution.running` | `execution.open` or `release` finds the last execution of the task still running. | `{"execution":<id>}` |
 | `error.mission.task.not_executing` | `execution.open` finds the task in another status than `executing`. | `{"task":<id>,"status":<status>}` |
 | `error.mission.task.not_held` | `release` finds no execution of the task, or one that another worker opened. | `{"task":<id>}` |
 
@@ -306,14 +306,14 @@ The steps of "One execution" of `3-worker-and-client.md` that 3b builds, with wh
 
 1. **Ready.** The factory picks the first platform kind that can run: Podman answers, and the image and the network exist. None: the worker takes no task, and the client reports why (R72).
 2. **Acquire.** `mission.acquire(selector)`. Nothing: the worker returns `undefined`.
-3. **Open.** `mission.execution.open({ taskId, platform: kind })`.
+3. **Open.** `mission.execution.open({ taskId, platform: kind })`. A task that the giver paused after `acquire`: `error.mission.task.not_executing`, and the task stays `paused` with no execution (R79). The worker calls neither `close` nor `release`, and the client prints no line for it.
 4. **Refuse.** No repository binding: `error.repository.binding.missing`. A protocol other than `file`: `error.repository.protocol.refused`. No container is created.
 5. **Fetch.** Under the lock of the copy: clone or fetch, then resolve the position. `error.repository.fetch.failed`, `error.repository.position.missing`.
 6. **Platform.** The factory creates the `ContainerPlatform` of the picked kind with the name, the four mounts and the network, and calls `start()`. The platform clones the working directory in its container: `git clone --quiet --shared --no-checkout /repository /work`, then `git checkout --quiet --detach <commit>` (T61). How a repository gets into a platform is the matter of the platform (R15). The codes of 3a, and `error.repository.clone.failed`. The client does not try another kind (R72).
 7. **Agent.** `platform.agent({ output: coderOutputDefinition })` and `run({ prompt, output: "output.md", llm, event })`, where `event` is a stream of `event.jsonl` (R46 of 3a). `ContainerAgent` binds the definition to a `FileOutputSource` on the output directory, which 3b builds (R55 of 3a).
 8. **Verdict (D42, ruled as R86).** `run` throws the codes of an output file: `error.output.verdict.incorrect`. The output holds a blocker: `error.output.verdict.blocker`. Remaining work: `error.output.verdict.remaining`. Each one ends the execution at once, with no send-back and no verification. Layer 3c adds the send-back of `incorrect`.
 9. **Verification.** For each command, in the order of the task: `platform.run(command)` in `/work`, with the standard error joined to the standard output (D40), then `mission.evidence.add` with its `verification` and its output file. A command that fails does not stop the next one: each command gets its evidence.
-10. **Stop and evidence.** `platform.stop()`, then `mission.evidence.add` for the output file, when it exists (D40). The session file and the events stay in the client directory (R84).
+10. **Stop and evidence.** `platform.stop()`, then `mission.evidence.add` for the output file, when `run` gave an output (D40, R86). The session file and the events stay in the client directory (R84).
 11. **Close.** `mission.execution.close({ executionId, error })`. A failure of steps 4 to 10 comes here, after the stop of the platform and the evidence that exists.
 12. **Release.** `mission.release({ taskId })`, and the client prints its line.
 
@@ -410,10 +410,10 @@ With an empty verification list, the section says: "The task has no command. The
 | D35 | The output and the exit codes of `client run` | **Ruled as R78, as recommended, with exit 1 when no worker was ready.** One line of JSON for each ended execution. Exit 0 when the client ran to its end, whatever the outcomes; 1 when it could not run; 2 for the usage. The outcome of a task is in the root, and the line lets a script follow it (P7). Refused: exit 1 when a task ends `blocked`, which mixes a failure of the client with a result of the work. | one-way: the output of a command |
 | D36 | The error codes of 3b | **Ruled as R79, as recommended.** The fifteen codes of the table under "Error codes". `error.repository.protocol.refused` as R31 proposed, with the protocol in its detail. | one-way: error codes |
 | D37 | How host Git refuses a transport (F64, T64) | **Ruled as R80, as recommended.** Both: `parseRepository` refuses a scheme that is not in lower case (F64), and every host Git runs with `protocol.allow=never`, `protocol.file.allow=always` and no system or global setting. The first keeps the rule of the parser, the second makes Git refuse every transport but `file` behind the check of R31. Layer 4a, which removes the refusal of R31, allows the transport of its remote by the same setting. | one-way: a security boundary |
-| D38 | The lock of a task, and the list of constants (R17, R20) | **Ruled as R82, as recommended. The lock is the file-based form of one atomic change (R81).** The lock of T60: `task/<id>/.lock`, made under `.lock-draft-<token>` with `owner.json` (`token`, `pid`, `at`) and renamed into place; a stale lock is broken under `.lock-break-<token>` after a check of the token; a holder checks its token before it removes the lock. The age of a stale lock is `LOCK_STALE_AGE_SECOND`, 30. A hold is a few milliseconds, so 30 seconds only delays a worker after a crash, and a holder loses its lock only when its machine stalls longer (T60). The constants live in `client/src/constant.ts`, in the form `UPPER_SNAKE_CASE` that R17 names: `LOCK_STALE_AGE_SECOND` and `COMMAND_OUTPUT_LIMIT_BYTE` in 3b, `STATE_CHECK_LIMIT_GIT` in 3c. Every program that writes a root is in `client/`. Refused: the first take-over of T60a, which let two holders in. | two-way: names under dot names, which `validate` ignores, and constants of one package |
+| D38 | The lock of a task, and the list of constants (R17, R20) | **Ruled as R82, as recommended. The lock is the file-based form of one atomic change (R81).** The lock of T60: `task/<id>/.lock`, made under `.lock-draft-<token>` with `owner.json` (`token`, `pid`, `at`) and renamed into place; a stale lock is broken under `.lock-break-<token>` after a check of the token; a holder checks its token before it removes the lock. The age of a stale lock is `LOCK_STALE_AGE_SECOND`, 30. A hold is a few milliseconds, so 30 seconds only delays a worker after a crash, and a holder loses its lock only when its machine stalls longer (T60). The constants live in `client/src/constant.ts`, in the form `UPPER_SNAKE_CASE` that R17 names: `LOCK_STALE_AGE_SECOND` and `COMMAND_OUTPUT_LIMIT_BYTE` in 3b, `STATE_CHECK_LIMIT_GIT` in 3c. Every program that takes the lock of a task is in `client/`. Refused: the first take-over of T60a, which let two holders in. | two-way: names under dot names, which `validate` ignores, and constants of one package |
 | D39 | The name of an agent run, and the mount targets | **Ruled as R83, as recommended.** As under "The name and the mounts": `execution-<ulid>`; `/repository`, `/work`, `/output` and `/session`, with `/repository` and `/output` reserved as system targets. | one-way: a reserved target refuses a mount that a caller can give today |
 | D40 | What becomes an evidence | **Ruled as R84, with the change of the human: the session and the events are no evidence.** For each command: one verification evidence, named by the command cut to 200 characters (F61), with its output in `verification/<n>.txt`, the place of the command from 1, and no file when the output is empty (F22 of slice 1). The worker gives `Platform.run` the line `exec 2>&1` before the command, so the file holds the output in the order in which it was written, and `verification.command` stays the command of the task. When the output was cut, its file starts with the line `[kanthord] the first <n> bytes of the output are cut.` (R71). Then one plain evidence, "Agent output" (`output.md`, written from the output that `run` checked, R89 of slice 2), when it exists. The session file and the file of the events stay in the client directory, never published. | two-way: a layer can add or drop an evidence |
-| D41 | `CommandOutput` and its limit | **Ruled as R85, as recommended.** As under "`Platform.run`": the last 4 MiB of each stream, `cutByteCount`, `durationMs`. Refused: the first bytes, which drop the summary of a test runner; no limit, which lets one command fill the memory of the client. | two-way for the limit; the shape is a contract, after 3a |
+| D41 | `CommandOutput` and its limit | **Ruled as R85, as recommended.** As under "`Platform.run`": the last 4 MiB of each stream, `cutByteCount`, `durationMs`. Refused: the first bytes, which drop the summary of a test runner; no limit, which lets one command fill the memory of the client. | one-way: the shape is a contract (level 2); two-way for the limit, a constant |
 | D42 | A verdict other than `finished` before 3c | **Ruled as R86, as recommended.** End the execution at once with the error code of the verdict, with no verification: `error.output.verdict.incorrect`, `.blocker` and `.remaining`. Layer 3c adds the send-back of `incorrect`. | two-way: 3c changes one branch |
 | D43 | A failed scan of a tool result (R79 of slice 2) | **Ruled as R87: no report in 3b.** The guard of 2d already scanned each tool result before `tool_execution_end`, the session file and the next request, and it leaves its mark in `details` (R79, R80 of slice 2). The worker would only have looked for that mark, and with R84 no reader of 3b needs it: the mark stays in `event.jsonl`, in the client directory. | two-way: a later layer adds a report with its reader |
 | D44 | F66: an empty directory under `file/` after the end | **Ruled as R88, as recommended.** Accept it, with no change. The worker names every path under `file/`, no agent writes there, and the name of an empty directory is no data that a person must review. | none when accepted; one-way to refuse |
@@ -429,11 +429,11 @@ These are level 3 or two-way, and the session settles them. They are listed for 
 - **A position** is resolved on the host to a commit after the fetch of the branches and the tags. A commit that no branch and no tag reaches is `error.repository.position.missing`.
 - **The text of a command output** is decoded as UTF-8, with the replacement character for a byte that is not UTF-8. The evidence holds that text.
 - **The session file and the file of the events** stay in the client directory and are never published (R84). The measurement of slice 4 (P11) reads them there, on the machine of the worker, and only its numbers go to the root: layer 4a rules where.
-- **The vocabulary** gains `mission`, `working directory` and `repository copy` from "New terms" of `3-worker-and-client.md`, and `lock`: "A directory that one process holds around a write of the status of a task. It is not a lease, which gives a task to a worker for the whole execution."
+- **The vocabulary** gains `mission` and `repository copy` from "New terms" of `3-worker-and-client.md`, and `lock`: "A directory that one process holds around a write of the status of a task. It is not a lease, which gives a task to a worker for the whole execution."
 
 ## Tests, written first
 
-`e2e/client.test.ts` runs `node --run client run --config <file>` against a root, a bare repository and a client directory that the test makes under its sandbox, with the fake model provider of slice 2 and real Git and Podman. The repository is a bare repository with one commit on `main`, bound as `file://<sandbox>/remote.git#main`. **After 3a**: the fake is reached by `base_url`, with a model that pi knows.
+`e2e/client.test.ts` runs `node --run client -- run --config <file>` against a root, a bare repository and a client directory that the test makes under its sandbox, with the fake model provider of slice 2 and real Git and Podman. The repository is a bare repository with one commit on `main`, bound as `file://<sandbox>/remote.git#main`. **After 3a**: the fake is reached by `base_url`, with a model that pi knows.
 
 | # | Case | Expected |
 | - | ---- | -------- |
@@ -445,7 +445,7 @@ These are level 3 or two-way, and the session settles them. They are listed for 
 | 6 | Edge case, a verdict other than `finished` ends the execution at once (D42). Three runs: the output holds a blocker, the output holds remaining work, the agent writes no output file. | Each: `"outcome":"blocked"`, `## Error` holds `error.output.verdict.blocker`, `.remaining` or `.incorrect`, and the root holds no verification evidence. |
 | 7 | Edge case, a secret in the output file never reaches the root (R26). The fake writes a finished `/output/output.md` whose summary holds `STRIPE_SECRET: <made-up value>`. | `output.md` in the root holds `redacted.secret.env_file_secret` and not the value, and no file of the root holds the value. |
 | 8 | Edge case, a worker that is not ready takes no task (R72). `platform.container.network` names a network that does not exist. | Exit 1, no line on the standard output, one error line with `error.container.network.unknown`, and the task stays `available` with no execution. |
-| 9 | Edge case, a client that cannot run. `client.json` missing; with an unknown key; with no `variables`; with `{"__proto__":"x"}` as a selector; with no worker; with `platform` empty; with a root that breaks the contract. | Exit 1, one error line each with `error.client.config.missing`, `error.client.config.invalid` or the code of `validate`, and the root is unchanged. |
+| 9 | Edge case, a client that cannot run. `client.json` missing; with an unknown key; with no `variables`; with `{"__proto__":"x"}` as a selector; with no worker; with `platform` empty; with a root that breaks the contract. | Exit 1, one error line each with `error.client.config.missing`, `error.client.config.invalid`, `error.client.worker.missing` or the code of `validate`, and the root is unchanged. |
 
 `e2e/contracts.test.ts` gains: an execution with no `worker_id`, or one of another form, refused; an execution with no `platform`, or another value, refused; a repository binding with `FILE://`, `SSH://` or `HTTPS://`, refused (F64). Case 1, each example root accepted, covers the examples of F65.
 
@@ -466,11 +466,12 @@ No unit test: every case above is reached by a program.
 | `contracts/src/v1/platform.ts` | `PlatformKind`, `Platform.kind`, and `CommandOutput` in the shape of R85. |
 | `contracts/src/v1/output.ts` | `FileOutputSource<T>`, built (R55 of 3a). |
 | `contracts/src/v1/record.ts`, `label.ts` | The check of `__proto__` exported for `client.json` (F67). |
-| `contracts/example/*` | `worker_id` and `platform` in each execution, and the outputs in linked files (D33, F65). |
+| `contracts/src/v1/evidence.ts` | `Verification` exported, for `EvidenceInput` (D30). |
+| `contracts/example/*` | `worker_id` and `platform` in each execution, the outputs in linked files, and "Agent output" in the place of "Agent session" (D33, F65, R84). |
 | `checks/worker-boundary.ts`, `biome.json` | The lint of D45. |
-| `docs/slices/1-file-based-contract.md` | The two columns, the samples (F65), and a note under R54 that `## Error` holds a code and a detail. |
+| `docs/slices/1-file-based-contract.md` | The two columns, the samples (F65) with "Agent output" in the place of "Agent session" (R84), and a note under R54 that `## Error` holds a code and a detail. |
 | `docs/slices/3-worker-and-client.md` | The status of 3b, and the rulings of this plan. |
-| `docs/vocabulary.md` | `mission`, `working directory`, `repository copy` and `lock`. |
+| `docs/vocabulary.md` | `mission`, `repository copy` and `lock`. `working directory` comes with 3a. |
 
 ## Steps
 
