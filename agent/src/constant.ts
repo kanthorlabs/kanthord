@@ -1,0 +1,1 @@
+export const COMMAND_OUTPUT_LIMIT_BYTE = 4 * 1024 * 1024;

@@ -1,0 +1,39 @@
+import { redactSecret } from "@kanthord/contracts/src/v1/secret.ts";
+
+const lineFeed = "\n";
+
+const redactValue = (value: unknown): unknown => {
+	if (typeof value === "string") {
+		return redactSecret(value);
+	}
+	if (Array.isArray(value)) {
+		return value.map(redactValue);
+	}
+	if (typeof value !== "object" || value === null) {
+		return value;
+	}
+	return Object.fromEntries(
+		Object.entries(value).map(([key, item]) => [key, redactValue(item)]),
+	);
+};
+
+const parseLine = (line: string): unknown => {
+	try {
+		return JSON.parse(line);
+	} catch {
+		return undefined;
+	}
+};
+
+const redactLine = (line: string): string => {
+	const value = parseLine(line);
+	return value === undefined || typeof value !== "object" || value === null
+		? redactSecret(line)
+		: JSON.stringify(redactValue(value));
+};
+
+export const redactText = (text: string): string =>
+	text.split(lineFeed).map(redactLine).join(lineFeed);
+
+export const redactDetail = (detail: Record<string, unknown>): unknown =>
+	redactValue(detail);

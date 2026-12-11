@@ -17,6 +17,8 @@ const MountOption = {
 	mount: "mount",
 	directory: "directory",
 	session: "session",
+	repository: "repository",
+	output: "output",
 } as const;
 
 type MountOption = (typeof MountOption)[keyof typeof MountOption];
@@ -48,6 +50,8 @@ const separator = "/";
 const directoryOptionList: MountOption[] = [
 	MountOption.directory,
 	MountOption.session,
+	MountOption.repository,
+	MountOption.output,
 ];
 
 const identityOf = (path: string): string | undefined => {
@@ -201,6 +205,31 @@ const candidateOf = (mount: CheckedMount): Candidate => ({
 	place: placeOf(resolve(mount.source)),
 });
 
+const ownMountListOf = (params: ContainerPlatformParams): CheckedMount[] => [
+	...(params.repository === undefined
+		? []
+		: [
+				{
+					option: MountOption.repository,
+					given: params.repository.copy,
+					source: params.repository.copy,
+					target: MountTarget.repository,
+					mode: MountMode.readOnly,
+				},
+			]),
+	...(params.output === undefined
+		? []
+		: [
+				{
+					option: MountOption.output,
+					given: params.output,
+					source: params.output,
+					target: MountTarget.output,
+					mode: MountMode.readWrite,
+				},
+			]),
+];
+
 const mountListOf = (params: ContainerPlatformParams): CheckedMount[] => [
 	...params.mounts.map((mount) => ({
 		...mount,
@@ -221,6 +250,7 @@ const mountListOf = (params: ContainerPlatformParams): CheckedMount[] => [
 		target: MountTarget.session,
 		mode: MountMode.readWrite,
 	},
+	...ownMountListOf(params),
 ];
 
 const requireCandidate = (candidate: Candidate, params: RuleParams): void => {

@@ -1,0 +1,11 @@
+{
+	"name": "@kanthord/client",
+	"private": true,
+	"license": "Apache-2.0",
+	"type": "module",
+	"dependencies": {
+		"@kanthord/agent": "workspace:*",
+		"@kanthord/contracts": "workspace:*",
+		"zod": "4.6.7"
+	}
+}

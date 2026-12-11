@@ -1,5 +1,6 @@
 packages:
   - agent
+  - client
   - contracts
 allowBuilds:
   protobufjs@7.6.6: true

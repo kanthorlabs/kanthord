@@ -3,15 +3,27 @@ import {
 	ContainerError,
 	ContainerPlatformParams,
 	ErrorCode,
+	MountTarget,
+	type RepositoryCopy,
 	stopLimitSecond,
 } from "@kanthord/contracts/src/v1/agent.ts";
 import {
+	FileOutputSource,
+	type Output,
+} from "@kanthord/contracts/src/v1/output.ts";
+import {
 	type Agent,
 	type AgentParams,
+	type CommandOutput,
 	type Platform,
 	PlatformKind,
 } from "@kanthord/contracts/src/v1/platform.ts";
-import { ContainerAgent } from "./agent.ts";
+import {
+	RepositoryError,
+	RepositoryErrorCode,
+} from "@kanthord/contracts/src/v1/repository.ts";
+import { ContainerAgent, readNothing } from "./agent.ts";
+import { execTail } from "./command-output.ts";
 import { checkedOf } from "./error.ts";
 import {
 	type CheckedMount,
@@ -21,6 +33,7 @@ import {
 import {
 	imageName,
 	labelKey,
+	lastLineOf,
 	podman,
 	removeContainer,
 	requireAnswer,
@@ -45,6 +58,28 @@ const requireImage = async (image: string): Promise<void> => {
 	}
 };
 
+export const requireContainer = async (
+	network: string | undefined,
+): Promise<void> => {
+	await requireImage(imageName());
+	await requireNetwork(network);
+};
+
+const isRunning = async (name: string): Promise<boolean> => {
+	const result = await podman([
+		"inspect",
+		"--format",
+		"{{.State.Running}}",
+		name,
+	]);
+	return result.status === 0 && result.stdout.trim() === "true";
+};
+
+const cloneFailed = (reason: string): RepositoryError =>
+	new RepositoryError(RepositoryErrorCode.cloneFailed, {
+		detail: { reason },
+	});
+
 const requireNetwork = async (network: string | undefined): Promise<void> => {
 	if (network === undefined) {
 		return;
@@ -57,7 +92,7 @@ const requireNetwork = async (network: string | undefined): Promise<void> => {
 	}
 };
 
-export class ContainerPlatform implements Omit<Platform, "run" | "read"> {
+export class ContainerPlatform implements Omit<Platform, "read"> {
 	readonly kind = PlatformKind.container;
 	readonly #params: ContainerPlatformParams;
 	readonly #name: string;
@@ -81,8 +116,53 @@ export class ContainerPlatform implements Omit<Platform, "run" | "read"> {
 		return this.#starting;
 	}
 
-	agent(_params: AgentParams<never>): Agent<undefined> {
-		return new ContainerAgent({ name: this.#name, image: this.#image });
+	agent(params: AgentParams<never>): Agent<undefined>;
+	agent<T extends Output>(params: AgentParams<T>): Agent<T>;
+	agent<T extends Output>(params: AgentParams<T>): Agent<T> | Agent<undefined> {
+		const definition = params.output;
+		if (definition === undefined) {
+			return new ContainerAgent({
+				name: this.#name,
+				image: this.#image,
+				read: readNothing,
+			});
+		}
+		const source = new FileOutputSource(definition, this.#params.output ?? "");
+		return new ContainerAgent({
+			name: this.#name,
+			image: this.#image,
+			read: (location) => source.read(location ?? ""),
+		});
+	}
+
+	async run(command: string): Promise<CommandOutput> {
+		const result = await execTail([
+			"exec",
+			"--workdir",
+			MountTarget.directory,
+			this.#name,
+			"sh",
+			"-c",
+			command,
+		]);
+		const { isMissing, ...output } = result;
+		if (isMissing || output.exitCode < 0) {
+			throw unavailable({
+				status: null,
+				stdout: "",
+				stderr: output.stderr,
+				isMissing,
+			});
+		}
+		if (output.exitCode !== 0 && !(await isRunning(this.#name))) {
+			throw unavailable({
+				status: output.exitCode,
+				stdout: "",
+				stderr: output.stderr,
+				isMissing,
+			});
+		}
+		return output;
 	}
 
 	async stop(): Promise<void> {
@@ -97,6 +177,41 @@ export class ContainerPlatform implements Omit<Platform, "run" | "read"> {
 		await requireNetwork(this.#params.network);
 		await this.#run({ image: this.#image, mountList });
 		this.#isCreated = true;
+		await this.#clone(this.#params.repository);
+	}
+
+	async #clone(repository: RepositoryCopy | undefined): Promise<void> {
+		if (repository === undefined) {
+			return;
+		}
+		const clone = await podman([
+			"exec",
+			this.#name,
+			"git",
+			"clone",
+			"--quiet",
+			"--shared",
+			"--no-checkout",
+			MountTarget.repository,
+			MountTarget.directory,
+		]);
+		if (clone.status !== 0) {
+			throw cloneFailed(lastLineOf(clone.stderr));
+		}
+		const checkout = await podman([
+			"exec",
+			"--workdir",
+			MountTarget.directory,
+			this.#name,
+			"git",
+			"checkout",
+			"--quiet",
+			"--detach",
+			repository.commit,
+		]);
+		if (checkout.status !== 0) {
+			throw cloneFailed(lastLineOf(checkout.stderr));
+		}
 	}
 
 	async #run(params: CreateParams): Promise<void> {
