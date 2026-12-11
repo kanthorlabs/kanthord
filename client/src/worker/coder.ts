@@ -10,6 +10,7 @@ import {
 import type { Execution } from "@kanthord/contracts/src/v1/execution.ts";
 import type { Selector } from "@kanthord/contracts/src/v1/label.ts";
 import {
+	type Heartbeat,
 	type Mission,
 	MissionError,
 	MissionErrorCode,
@@ -29,7 +30,7 @@ import type {
 	PlatformFactory,
 	PlatformKind,
 } from "@kanthord/contracts/src/v1/platform.ts";
-import type { Task } from "@kanthord/contracts/src/v1/task.ts";
+import { type Task, TaskStatus } from "@kanthord/contracts/src/v1/task.ts";
 import { OUTPUT_CHECK_LIMIT, STATE_CHECK_LIMIT_GIT } from "../constant.ts";
 import type { RepositoryStore } from "../repository.ts";
 import {
@@ -38,6 +39,7 @@ import {
 	promptOf,
 	stateSendBackOf,
 } from "./prompt.ts";
+import { Pulse } from "./pulse.ts";
 import {
 	isClean,
 	type State,
@@ -88,6 +90,12 @@ interface Attempt {
 	platform: Omit<Platform, "read"> | undefined;
 	agent: Agent<CoderOutput> | undefined;
 	output: CoderOutput | undefined;
+	abort: AbortController;
+	isStopped: boolean;
+	reason: KanthordError | undefined;
+	lost: Execution | undefined;
+	isSilent: boolean;
+	heartbeatAt: number | undefined;
 }
 
 interface Settle {
@@ -218,18 +226,56 @@ const skippedOf = (error: unknown): undefined => {
 	return undefined;
 };
 
-const executionErrorOf = (error: unknown): unknown => {
-	if (error instanceof MissionError) {
+class StopSignal extends Error {}
+
+const ignore = (): undefined => undefined;
+
+const lostErrorOf = (attempt: Attempt): MissionError =>
+	new MissionError(MissionErrorCode.executionHeartbeatLost, {
+		detail:
+			attempt.heartbeatAt === undefined
+				? { started_at: attempt.execution.started_at }
+				: { heartbeat_at: attempt.heartbeatAt },
+	});
+
+const stopErrorOf = (attempt: Attempt, heartbeat: Heartbeat): KanthordError =>
+	heartbeat.status === TaskStatus.paused
+		? new ClientError(ClientErrorCode.taskPaused)
+		: new MissionError(MissionErrorCode.taskNotExecuting, {
+				detail: { task: attempt.task.id, status: heartbeat.status },
+			});
+
+const executionErrorOf = (attempt: Attempt, error: unknown): unknown => {
+	if (error instanceof MissionError && !attempt.isStopped) {
 		throw error;
 	}
 	return error;
 };
 
+const lineOf = (attempt: Attempt, outcome: Outcome): ExecutionLine => ({
+	taskId: attempt.task.id,
+	executionId: attempt.execution.id,
+	outcome,
+});
+
 export class CoderWorker {
 	readonly #params: CoderWorkerParams;
+	#stopReason: KanthordError | undefined;
+	#current: Attempt | undefined;
 
 	constructor(params: CoderWorkerParams) {
 		this.#params = params;
+	}
+
+	get isStopped(): boolean {
+		return this.#stopReason !== undefined;
+	}
+
+	stop(reason: KanthordError): void {
+		this.#stopReason ??= reason;
+		if (this.#current !== undefined) {
+			this.#stopAttempt(this.#current, reason);
+		}
 	}
 
 	async ready(): Promise<PlatformKind> {
@@ -238,6 +284,9 @@ export class CoderWorker {
 
 	async run(kind: PlatformKind): Promise<WorkerResult> {
 		const mission = this.#params.mission;
+		if (this.isStopped) {
+			return { isAcquired: false, line: undefined };
+		}
 		const task = await mission.acquire(this.#params.selector);
 		if (task === undefined) {
 			return { isAcquired: false, line: undefined };
@@ -255,19 +304,104 @@ export class CoderWorker {
 			platform: undefined,
 			agent: undefined,
 			output: undefined,
+			abort: new AbortController(),
+			isStopped: false,
+			reason: undefined,
+			lost: undefined,
+			isSilent: false,
+			heartbeatAt: undefined,
 		};
+		const pulse = new Pulse({
+			execution: mission.execution,
+			executionId: execution.id,
+			answer: (heartbeat) => this.#hear(attempt, heartbeat),
+			silence: () => this.#silence(attempt),
+		});
+		this.#current = attempt;
+		if (this.#stopReason !== undefined) {
+			this.#stopAttempt(attempt, this.#stopReason);
+		}
+		pulse.start();
+		try {
+			return { isAcquired: true, line: await this.#finish(attempt, pulse) };
+		} finally {
+			pulse.end();
+			this.#current = undefined;
+		}
+	}
+
+	async #finish(attempt: Attempt, pulse: Pulse): Promise<ExecutionLine> {
+		const mission = this.#params.mission;
 		const error = await this.#attempt(attempt);
+		if (attempt.lost !== undefined) {
+			return lineOf(attempt, TaskStatus.blocked);
+		}
+		if (attempt.isSilent) {
+			return this.#endSilent(attempt);
+		}
 		await this.#addOutput(attempt);
 		await this.#addError(attempt, error);
 		await mission.execution.close({
-			executionId: execution.id,
-			error: this.#codeOf(error),
+			executionId: attempt.execution.id,
+			error: attempt.reason ?? this.#codeOf(error),
 		});
-		const outcome = await mission.release({ taskId: task.id });
-		return {
-			isAcquired: true,
-			line: { taskId: task.id, executionId: execution.id, outcome },
-		};
+		pulse.end();
+		const outcome = await mission.release({ taskId: attempt.task.id });
+		return lineOf(attempt, outcome);
+	}
+
+	async #endSilent(attempt: Attempt): Promise<ExecutionLine> {
+		const mission = this.#params.mission;
+		await mission.execution
+			.close({
+				executionId: attempt.execution.id,
+				error: attempt.reason ?? lostErrorOf(attempt),
+			})
+			.catch(ignore);
+		await mission.release({ taskId: attempt.task.id }).catch(ignore);
+		return lineOf(attempt, TaskStatus.blocked);
+	}
+
+	#hear(attempt: Attempt, heartbeat: Heartbeat): void {
+		if (heartbeat.execution.ended_at !== undefined) {
+			attempt.lost = heartbeat.execution;
+			this.#halt(attempt);
+			return;
+		}
+		attempt.heartbeatAt = heartbeat.execution.heartbeat_at;
+		if (heartbeat.status !== TaskStatus.executing) {
+			this.#stopAttempt(attempt, stopErrorOf(attempt, heartbeat));
+		}
+	}
+
+	#silence(attempt: Attempt): void {
+		attempt.isSilent = true;
+		this.#stopAttempt(attempt, lostErrorOf(attempt));
+	}
+
+	#stopAttempt(attempt: Attempt, reason: KanthordError): void {
+		attempt.reason ??= reason;
+		this.#halt(attempt);
+	}
+
+	#halt(attempt: Attempt): void {
+		if (attempt.isStopped) {
+			return;
+		}
+		attempt.isStopped = true;
+		attempt.abort.abort();
+		void this.#end(attempt).catch(ignore);
+	}
+
+	async #end(attempt: Attempt): Promise<void> {
+		await attempt.agent?.stop();
+		await attempt.platform?.stop();
+	}
+
+	#requireGoing(attempt: Attempt): void {
+		if (attempt.isStopped) {
+			throw new StopSignal();
+		}
 	}
 
 	async #open(task: Task, kind: PlatformKind): Promise<Execution | undefined> {
@@ -286,7 +420,7 @@ export class CoderWorker {
 			await this.#work(attempt);
 			return undefined;
 		} catch (error) {
-			return executionErrorOf(error);
+			return executionErrorOf(attempt, error);
 		} finally {
 			await attempt.agent?.stop();
 			await attempt.platform?.stop();
@@ -294,9 +428,12 @@ export class CoderWorker {
 	}
 
 	async #work(attempt: Attempt): Promise<void> {
+		this.#requireGoing(attempt);
 		const prepared = await this.#params.repository.prepare(
 			attempt.task.bindings?.repository,
+			attempt.abort.signal,
 		);
+		this.#requireGoing(attempt);
 		const platform = this.#params.factory.create(attempt.kind, {
 			name: nameOf(attempt.execution),
 			repository: prepared,
@@ -307,6 +444,7 @@ export class CoderWorker {
 		attempt.platform = platform;
 		attempt.commit = prepared.commit;
 		await platform.start();
+		this.#requireGoing(attempt);
 		const agent = platform.agent({ output: coderOutputDefinition });
 		attempt.agent = agent;
 		await agent.start();
@@ -318,6 +456,7 @@ export class CoderWorker {
 			await finished(event);
 		}
 		for (const [position, command] of attempt.task.verification.entries()) {
+			this.#requireGoing(attempt);
 			await this.#verify(attempt, { command, number: position + 1 });
 		}
 	}
@@ -327,6 +466,7 @@ export class CoderWorker {
 		const check = requireStateCheck(stateKind);
 		let prompt = promptOf(attempt.task);
 		for (;;) {
+			this.#requireGoing(attempt);
 			const settle = await this.#settle(guard, prompt);
 			attempt.output = settle.output;
 			if (settle.output === undefined && count.output >= OUTPUT_CHECK_LIMIT) {
@@ -405,7 +545,11 @@ export class CoderWorker {
 	}
 
 	async #addError(attempt: Attempt, error: unknown): Promise<void> {
-		if (error === undefined || error instanceof KanthordError) {
+		if (
+			attempt.isStopped ||
+			error === undefined ||
+			error instanceof KanthordError
+		) {
 			return;
 		}
 		const source = join(attempt.place.evidence, errorFile);

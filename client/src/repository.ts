@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -15,7 +15,10 @@ export interface PreparedRepository {
 }
 
 export interface RepositoryStore {
-	prepare(binding: string | undefined): Promise<PreparedRepository>;
+	prepare(
+		binding: string | undefined,
+		signal: AbortSignal,
+	): Promise<PreparedRepository>;
 }
 
 interface GitResult {
@@ -27,6 +30,10 @@ interface GitResult {
 interface CopyParams {
 	address: string;
 	position: string;
+}
+
+interface UpdateParams extends CopyParams {
+	signal: AbortSignal;
 }
 
 const allowedProtocol = "file";
@@ -55,21 +62,48 @@ const gitEnvironment = (): NodeJS.ProcessEnv => ({
 	GIT_TERMINAL_PROMPT: "0",
 });
 
-const git = (argumentList: string[]): Promise<GitResult> =>
+const stoppedReason = "the fetch was stopped";
+
+const endGroup = (child: ChildProcess): void => {
+	if (child.pid === undefined || child.exitCode !== null) {
+		return;
+	}
+	try {
+		process.kill(-child.pid, "SIGTERM");
+	} catch {
+		return;
+	}
+};
+
+const git = (
+	argumentList: string[],
+	signal?: AbortSignal,
+): Promise<GitResult> =>
 	new Promise((settle) => {
-		execFile(
-			"git",
-			[...gitOptionList, ...argumentList],
-			{ encoding: "utf8", env: gitEnvironment() },
-			(error, stdout, stderr) => {
-				const code = error === null ? 0 : error.code;
-				settle({
-					status: typeof code === "number" ? code : -1,
-					stdout,
-					stderr,
-				});
-			},
+		if (signal?.aborted === true) {
+			settle({ status: -1, stdout: "", stderr: stoppedReason });
+			return;
+		}
+		const child = spawn("git", [...gitOptionList, ...argumentList], {
+			stdio: ["ignore", "pipe", "pipe"],
+			env: gitEnvironment(),
+			detached: true,
+		});
+		let stdout = "";
+		let stderr = "";
+		child.stdout.setEncoding("utf8");
+		child.stderr.setEncoding("utf8");
+		child.stdout.on("data", (chunk: string) => {
+			stdout += chunk;
+		});
+		child.stderr.on("data", (chunk: string) => {
+			stderr += chunk;
+		});
+		child.on("error", () => settle({ status: -1, stdout, stderr }));
+		child.on("close", (status) =>
+			settle({ status: status ?? -1, stdout, stderr }),
 		);
+		signal?.addEventListener("abort", () => endGroup(child), { once: true });
 	});
 
 const lastLineOf = (text: string): string =>
@@ -113,10 +147,18 @@ const configure = async (copy: string): Promise<void> => {
 	}
 };
 
-const createCopy = async (address: string, copy: string): Promise<void> => {
+const createCopy = async (
+	copy: string,
+	params: UpdateParams,
+): Promise<void> => {
 	const draft = `${copy}.draft-${randomUUID()}`;
 	try {
-		requireGit(await git(["clone", "--bare", "--quiet", "--", address, draft]));
+		requireGit(
+			await git(
+				["clone", "--bare", "--quiet", "--", params.address, draft],
+				params.signal,
+			),
+		);
 		await configure(draft);
 		renameSync(draft, copy);
 	} finally {
@@ -124,8 +166,10 @@ const createCopy = async (address: string, copy: string): Promise<void> => {
 	}
 };
 
-const fetchCopy = async (copy: string): Promise<void> => {
-	requireGit(await git(["-C", copy, "fetch", "--quiet", "--tags", "origin"]));
+const fetchCopy = async (copy: string, signal: AbortSignal): Promise<void> => {
+	requireGit(
+		await git(["-C", copy, "fetch", "--quiet", "--tags", "origin"], signal),
+	);
 };
 
 const commitOf = async (copy: string, position: string): Promise<string> => {
@@ -154,8 +198,11 @@ export class FileRepositoryStore implements RepositoryStore {
 		this.#directory = directory;
 	}
 
-	async prepare(binding: string | undefined): Promise<PreparedRepository> {
-		const params = copyParamsOf(binding);
+	async prepare(
+		binding: string | undefined,
+		signal: AbortSignal,
+	): Promise<PreparedRepository> {
+		const params = { ...copyParamsOf(binding), signal };
 		const key = keyOf(params.address);
 		const copy = join(this.#directory, `${key}${copySuffix}`);
 		const before = this.#lockByKey.get(key) ?? Promise.resolve();
@@ -166,12 +213,15 @@ export class FileRepositoryStore implements RepositoryStore {
 		return prepared;
 	}
 
-	async #update(copy: string, params: CopyParams): Promise<PreparedRepository> {
+	async #update(
+		copy: string,
+		params: UpdateParams,
+	): Promise<PreparedRepository> {
 		mkdirSync(this.#directory, { recursive: true });
 		if (!existsSync(copy)) {
-			await createCopy(params.address, copy);
+			await createCopy(copy, params);
 		}
-		await fetchCopy(copy);
+		await fetchCopy(copy, params.signal);
 		return { copy, commit: await commitOf(copy, params.position) };
 	}
 }

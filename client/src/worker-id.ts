@@ -31,5 +31,5 @@ export const workerIdListOf = (directory: string, count: number): string[] => {
 		`${JSON.stringify({ version: contractVersion, worker: idList }, null, indentation)}\n`,
 	);
 	renameSync(draft, path);
-	return idList.slice(0, count);
+	return idList;
 };

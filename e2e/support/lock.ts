@@ -1,0 +1,179 @@
+import { randomUUID } from "node:crypto";
+import {
+	mkdirSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { z } from "zod";
+
+const LOCK_STALE_AGE_SECOND = 30;
+
+const lockName = ".lock";
+const ownerFile = "owner.json";
+const millisecondPerSecond = 1000;
+const waitStep = 5;
+const waitSpread = 10;
+const busyReasonList = ["EEXIST", "ENOTEMPTY", "EISDIR"];
+const goneReason = "ENOENT";
+const staleAgeMs = LOCK_STALE_AGE_SECOND * millisecondPerSecond;
+
+const Owner = z.strictObject({
+	token: z.string(),
+	pid: z.int(),
+	at: z.int(),
+});
+type Owner = z.infer<typeof Owner>;
+
+interface SystemError {
+	code: string;
+}
+
+const isSystemError = (error: unknown): error is SystemError =>
+	error instanceof Error && "code" in error && typeof error.code === "string";
+
+const ownerOf = (directory: string): Owner | undefined => {
+	try {
+		return Owner.parse(
+			JSON.parse(readFileSync(join(directory, lockName, ownerFile), "utf8")),
+		);
+	} catch {
+		return undefined;
+	}
+};
+
+interface LockParams {
+	directory: string;
+	token: string;
+}
+
+const isBusy = (error: unknown): boolean =>
+	isSystemError(error) && busyReasonList.includes(error.code);
+
+const requireBusy = (error: unknown): boolean => {
+	if (!isBusy(error)) {
+		throw error;
+	}
+	return false;
+};
+
+const renameDraft = (draft: string, directory: string): boolean => {
+	try {
+		renameSync(draft, join(directory, lockName));
+		return true;
+	} catch (error) {
+		rmSync(draft, { recursive: true, force: true });
+		return requireBusy(error);
+	}
+};
+
+const tryTake = (params: LockParams): boolean => {
+	const draft = join(params.directory, `${lockName}-draft-${params.token}`);
+	mkdirSync(draft);
+	writeFileSync(
+		join(draft, ownerFile),
+		JSON.stringify({ token: params.token, pid: process.pid, at: Date.now() }),
+	);
+	return renameDraft(draft, params.directory);
+};
+
+const isStale = (owner: Owner): boolean => Date.now() - owner.at > staleAgeMs;
+
+const requireGone = (error: unknown): void => {
+	if (!isSystemError(error) || error.code !== goneReason) {
+		throw error;
+	}
+};
+
+const removeAway = (path: string, away: string): void => {
+	try {
+		renameSync(path, away);
+	} catch (error) {
+		requireGone(error);
+		return;
+	}
+	rmSync(away, { recursive: true, force: true });
+};
+
+const removeStale = (stale: Owner, params: LockParams): void => {
+	if (ownerOf(params.directory)?.token !== stale.token) {
+		return;
+	}
+	removeAway(
+		join(params.directory, lockName),
+		join(params.directory, `${lockName}-dead-${params.token}`),
+	);
+};
+
+const ageMsOf = (path: string): number => {
+	try {
+		return Date.now() - statSync(path).mtimeMs;
+	} catch {
+		return 0;
+	}
+};
+
+const removeDeadBreaker = (breaker: string, params: LockParams): void => {
+	if (ageMsOf(breaker) > staleAgeMs) {
+		removeAway(breaker, `${breaker}-dead-${params.token}`);
+	}
+};
+
+const makeBreaker = (breaker: string, params: LockParams): boolean => {
+	try {
+		mkdirSync(breaker);
+		return true;
+	} catch {
+		removeDeadBreaker(breaker, params);
+		return false;
+	}
+};
+
+const breakStale = (stale: Owner, params: LockParams): void => {
+	const breaker = join(params.directory, `${lockName}-break-${stale.token}`);
+	if (!makeBreaker(breaker, params)) {
+		return;
+	}
+	try {
+		removeStale(stale, params);
+	} finally {
+		rmSync(breaker, { recursive: true, force: true });
+	}
+};
+
+const take = async (params: LockParams): Promise<void> => {
+	while (!tryTake(params)) {
+		const owner = ownerOf(params.directory);
+		if (owner !== undefined && isStale(owner)) {
+			breakStale(owner, params);
+		}
+		await sleep(waitStep + Math.random() * waitSpread);
+	}
+};
+
+const give = (params: LockParams): void => {
+	if (ownerOf(params.directory)?.token !== params.token) {
+		return;
+	}
+	removeAway(
+		join(params.directory, lockName),
+		join(params.directory, `${lockName}-released-${params.token}`),
+	);
+};
+
+export const withLock = async <Result>(
+	directory: string,
+	use: () => Promise<Result>,
+): Promise<Result> => {
+	const params = { directory, token: randomUUID() };
+	await take(params);
+	try {
+		return await use();
+	} finally {
+		give(params);
+	}
+};
