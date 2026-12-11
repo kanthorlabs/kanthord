@@ -60,6 +60,7 @@ const markerCommand = "test -f /tmp/agent-marker";
 const outputPath = "/output/output.md";
 const workerIdLine = /^worker_id: worker_[0-9A-HJKMNP-TV-Z]{26}$/m;
 const keyVariable = "ANTHROPIC_API_KEY";
+const gitIdentity = { name: "KanthorD", email: "kanthord@example.com" };
 const gitOptionList = [
 	"-c",
 	"user.name=kanthord",
@@ -176,6 +177,7 @@ const configOf = (sandbox: Sandbox, params: ConfigParams): string => {
 			base_url: `http://${sandbox.fake}:8080`,
 		},
 		platform: { container: { network: params.network ?? sandbox.network } },
+		git: gitIdentity,
 		worker: [{ kind: "coder", selector: { worker: "coder" } }],
 		...params.override,
 	};
@@ -640,6 +642,26 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 					file,
 					line: `${file}: error.client.platform.missing`,
 				},
+				{
+					override: { git: undefined },
+					file,
+					line: `${file}: error.client.config.invalid {"path":["git"]}`,
+				},
+				...["Kanthor<D", "KanthorD."].map((name) => ({
+					override: { git: { ...gitIdentity, name } },
+					file,
+					line: `${file}: error.client.config.invalid {"path":["git","name"]}`,
+				})),
+				...[
+					"kanthord",
+					"kanthord @example.com",
+					"kanthord@example.com.",
+					"'kanthord@example.com",
+				].map((email) => ({
+					override: { git: { ...gitIdentity, email } },
+					file,
+					line: `${file}: error.client.config.invalid {"path":["git","email"]}`,
+				})),
 			];
 			for (const item of caseList) {
 				writeFileSync(
