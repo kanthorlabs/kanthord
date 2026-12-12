@@ -757,6 +757,12 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 			const before = snapshotOf(setup.root);
 			const file = setup.config;
 			symlinkSync(setup.root, join(dirname(file), "root-link"));
+			symlinkSync(
+				join(setup.root, "task", "client"),
+				join(dirname(file), "dangling-link"),
+			);
+			writeFileSync(join(dirname(file), "plain-file"), "");
+			mkdirSync(join(dirname(file), "read-only"), { mode: 0o555 });
 			const caseList: ConfigCase[] = [
 				{
 					override: {},
@@ -771,17 +777,37 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 				},
 				{
 					override: {},
+					text: '{\r\t"version": 1,\r\n\t"directory": client\r}\r',
+					file,
+					line: `${file}: error.client.config.invalid {"line":3,"column":15}`,
+				},
+				{
+					override: {},
 					text: "",
 					file,
 					line: `${file}: error.client.config.invalid {"line":1,"column":1}`,
 				},
-				...["root", "root/task/client", ".", "root-link/client"].map(
-					(directory) => ({
-						override: { directory },
-						file,
-						line: `${file}: error.client.config.invalid {"path":["directory"]}`,
-					}),
-				),
+				...[
+					"root",
+					"root/task/client",
+					".",
+					"root-link/client",
+					"dangling-link",
+				].map((directory) => ({
+					override: { directory },
+					file,
+					line: `${file}: error.client.config.invalid {"path":["directory"]}`,
+				})),
+				{
+					override: { directory: "plain-file" },
+					file,
+					line: `${join(dirname(file), "plain-file")}: error.client.directory.invalid {"reason":"EEXIST"}`,
+				},
+				{
+					override: { directory: "read-only" },
+					file,
+					line: `${join(dirname(file), "read-only", ".lock")}: error.client.directory.invalid {"reason":"EACCES"}`,
+				},
 				{
 					override: { extra: 1 },
 					file,

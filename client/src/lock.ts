@@ -265,7 +265,7 @@ export class ClientLock {
 
 	async take(): Promise<void> {
 		let goneCount = 0;
-		while (!tryTake(this.#takeParams())) {
+		while (!this.#tryTake()) {
 			const owner = clientLockOwnerOf(this.#lock.directory);
 			goneCount = owner === undefined ? goneCount + 1 : 0;
 			requireFree(owner, { directory: this.#lock.directory, goneCount });
@@ -281,6 +281,20 @@ export class ClientLock {
 	give(): void {
 		clearInterval(this.#timer);
 		give(this.#lock);
+	}
+
+	#tryTake(): boolean {
+		try {
+			return tryTake(this.#takeParams());
+		} catch (cause) {
+			throw new ClientError(ClientErrorCode.directoryInvalid, {
+				cause,
+				detail: {
+					file: join(this.#lock.directory, lockName),
+					reason: reasonOf(cause),
+				},
+			});
+		}
 	}
 
 	#takeParams(): TakeParams {

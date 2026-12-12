@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
 import {
 	closeSync,
-	existsSync,
+	lstatSync,
 	mkdirSync,
 	openSync,
 	readFileSync,
+	readlinkSync,
 	realpathSync,
 	statSync,
 } from "node:fs";
@@ -98,6 +99,7 @@ const stopLimitMs = CLIENT_STOP_LIMIT_SECOND * millisecondPerSecond;
 const pollMs = 100;
 const parentStep = "..";
 const runningReason = "EPERM";
+const linkLimit = 40;
 
 const ignore = (): undefined => undefined;
 
@@ -107,17 +109,55 @@ const configMissingOf = (file: string, cause: unknown): ClientError =>
 		detail: { file, reason: reasonOf(cause) },
 	});
 
+const isEntry = (path: string): boolean => {
+	try {
+		lstatSync(path);
+		return true;
+	} catch {
+		return false;
+	}
+};
+
 const existingOf = (path: string): string => {
 	let existing = path;
-	while (!existsSync(existing) && dirname(existing) !== existing) {
+	while (!isEntry(existing) && dirname(existing) !== existing) {
 		existing = dirname(existing);
 	}
 	return existing;
 };
 
+const realOf = (path: string): string | undefined => {
+	try {
+		return realpathSync.native(path);
+	} catch {
+		return undefined;
+	}
+};
+
+const linkTargetOf = (path: string): string | undefined => {
+	try {
+		return resolve(realpathSync.native(dirname(path)), readlinkSync(path));
+	} catch {
+		return undefined;
+	}
+};
+
 const canonicalOf = (path: string): string => {
-	const existing = existingOf(path);
-	return join(realpathSync.native(existing), relative(existing, path));
+	let current = path;
+	for (let count = 0; count < linkLimit; count += 1) {
+		const existing = existingOf(current);
+		const rest = relative(existing, current);
+		const real = realOf(existing);
+		if (real !== undefined) {
+			return join(real, rest);
+		}
+		const target = linkTargetOf(existing);
+		if (target === undefined) {
+			return current;
+		}
+		current = join(target, rest);
+	}
+	return current;
 };
 
 const isWithin = (inner: string, outer: string): boolean => {
@@ -143,6 +183,17 @@ const requireApart = (file: string, path: ClientPath): void => {
 	if (isWithin(directory, root) || isWithin(root, directory)) {
 		throw new ClientError(ClientErrorCode.configInvalid, {
 			detail: { file, path: ["directory"] },
+		});
+	}
+};
+
+const makeDirectory = (directory: string): void => {
+	try {
+		mkdirSync(directory, { recursive: true });
+	} catch (cause) {
+		throw new ClientError(ClientErrorCode.directoryInvalid, {
+			cause,
+			detail: { file: directory, reason: reasonOf(cause) },
 		});
 	}
 };
@@ -392,7 +443,7 @@ export const runClient = async (
 		throw new ClientError(ClientErrorCode.workerMissing, { detail: { file } });
 	}
 	const path = pathListOf(file, config);
-	mkdirSync(path.directory, { recursive: true });
+	makeDirectory(path.directory);
 	const lock = new ClientLock({
 		directory: path.directory,
 		lose: (error) => lose(clientStop, error),
@@ -486,7 +537,8 @@ export const detachClient = async (
 	const config = readConfig(file);
 	const directory = pathListOf(file, config).directory;
 	const output = join(directory, serveDirectory);
-	mkdirSync(output, { recursive: true });
+	makeDirectory(directory);
+	makeDirectory(output);
 	const errorPath = join(output, errorFile);
 	const start = sizeOf(errorPath);
 	const lineDescriptor = openSync(join(output, lineFile), "a");
