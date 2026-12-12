@@ -186,7 +186,7 @@ No integration or unit test: every case is reached by a command.
 
 ## What the review found
 
-The review of pull request #110 ran on macOS only, as `homelab` did not answer.
+The review of pull request #110 ran on macOS only, as `homelab` did not answer. The human approved the pull request and ruled, on 2026-12-12, that it merges without the run on `homelab`: Linux is covered by GitHub Actions, and step 8 and the Linux part of "Done when" are waived for 3f. The human also approved the contract commits `81677eb` and `b3c4324`, and F106.
 
 - **F104, a carriage return.** `jsonPlaceOf` counted only `\n` as a line break, but `JSON.parse` of Node counts `\r\n`, `\r` and `\n`. A `client.json` with `\r` line breaks got a `line` and a `column` that differ from the place that Node names: 9,145 of 115,420 random texts with `\r` disagreed. Fixed in `contracts/src/json.ts`: 0 of 115,540 disagree.
 - **F105, a link that dangles into the root.** The check of R135 walked up to the nearest part that exists, and a link whose target does not exist yet does not exist for `existsSync`. So a `directory` that is a link to `root/task/client` passed the check: `client stop` printed `not_running`, and `client run` crashed with a stack trace. The check now follows a link that dangles, through `readlink`, to at most 40 links.
