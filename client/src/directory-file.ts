@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import {
 	ClientError,
 	ClientErrorCode,
@@ -30,19 +30,19 @@ const requireGone = (file: string, cause: unknown): undefined => {
 	});
 };
 
-const textOf = (file: string): string | undefined => {
+const textOf = async (file: string): Promise<string | undefined> => {
 	try {
-		return readFileSync(file, "utf8");
+		return await readFile(file, "utf8");
 	} catch (cause) {
 		return requireGone(file, cause);
 	}
 };
 
-export const readDirectoryFile = <Value>(
+export const readDirectoryFile = async <Value>(
 	file: string,
 	schema: z.ZodType<Value>,
-): Value | undefined => {
-	const text = textOf(file);
+): Promise<Value | undefined> => {
+	const text = await textOf(file);
 	if (text === undefined) {
 		return undefined;
 	}

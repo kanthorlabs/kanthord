@@ -1,12 +1,5 @@
 import { randomUUID } from "node:crypto";
-import {
-	mkdirSync,
-	readFileSync,
-	renameSync,
-	rmSync,
-	statSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
@@ -65,23 +58,28 @@ export interface ClientLockParams {
 	lose: (error: ClientError) => void;
 }
 
+const ignore = (): undefined => undefined;
+
 const ownerPathOf = (directory: string): string =>
 	join(directory, lockName, ownerFile);
 
-const ownerOf = (directory: string): Owner | undefined => {
+const ownerOf = async (directory: string): Promise<Owner | undefined> => {
 	try {
 		return Owner.parse(
-			JSON.parse(readFileSync(ownerPathOf(directory), "utf8")),
+			JSON.parse(await readFile(ownerPathOf(directory), "utf8")),
 		);
 	} catch {
 		return undefined;
 	}
 };
 
-export const lockTokenOf = (directory: string): string | undefined => {
+export const lockTokenOf = async (
+	directory: string,
+): Promise<string | undefined> => {
 	try {
-		return Token.parse(JSON.parse(readFileSync(ownerPathOf(directory), "utf8")))
-			.token;
+		return Token.parse(
+			JSON.parse(await readFile(ownerPathOf(directory), "utf8")),
+		).token;
 	} catch {
 		return undefined;
 	}
@@ -94,23 +92,26 @@ const requireBusy = (error: unknown, reasonList: string[]): boolean => {
 	return false;
 };
 
-const renameDraft = (draft: string, params: TakeParams): boolean => {
+const renameDraft = async (
+	draft: string,
+	params: TakeParams,
+): Promise<boolean> => {
 	try {
-		renameSync(draft, join(params.lock.directory, lockName));
+		await rename(draft, join(params.lock.directory, lockName));
 		return true;
 	} catch (error) {
-		rmSync(draft, { recursive: true, force: true });
+		await rm(draft, { recursive: true, force: true });
 		return requireBusy(error, params.busyReasonList);
 	}
 };
 
-const tryTake = (params: TakeParams): boolean => {
+const tryTake = async (params: TakeParams): Promise<boolean> => {
 	const draft = join(
 		params.lock.directory,
 		`${lockName}-draft-${params.lock.token}`,
 	);
-	mkdirSync(draft);
-	writeFileSync(join(draft, ownerFile), JSON.stringify(params.owner));
+	await mkdir(draft);
+	await writeFile(join(draft, ownerFile), JSON.stringify(params.owner));
 	return renameDraft(draft, params);
 };
 
@@ -122,59 +123,71 @@ const requireGone = (error: unknown): void => {
 	}
 };
 
-const removeAway = (path: string, away: string): void => {
+const removeAway = async (path: string, away: string): Promise<void> => {
 	try {
-		renameSync(path, away);
+		await rename(path, away);
 	} catch (error) {
 		requireGone(error);
 		return;
 	}
-	rmSync(away, { recursive: true, force: true });
+	await rm(away, { recursive: true, force: true });
 };
 
-const removeStale = (staleToken: string, params: LockParams): void => {
-	if (lockTokenOf(params.directory) !== staleToken) {
+const removeStale = async (
+	staleToken: string,
+	params: LockParams,
+): Promise<void> => {
+	if ((await lockTokenOf(params.directory)) !== staleToken) {
 		return;
 	}
-	removeAway(
+	await removeAway(
 		join(params.directory, lockName),
 		join(params.directory, `${lockName}-dead-${params.token}`),
 	);
 };
 
-const ageMsOf = (path: string): number => {
+const ageMsOf = async (path: string): Promise<number> => {
 	try {
-		return Date.now() - statSync(path).mtimeMs;
+		return Date.now() - (await stat(path)).mtimeMs;
 	} catch {
 		return 0;
 	}
 };
 
-const removeDeadBreaker = (breaker: string, params: LockParams): void => {
-	if (ageMsOf(breaker) > staleAgeMs) {
-		removeAway(breaker, `${breaker}-dead-${params.token}`);
+const removeDeadBreaker = async (
+	breaker: string,
+	params: LockParams,
+): Promise<void> => {
+	if ((await ageMsOf(breaker)) > staleAgeMs) {
+		await removeAway(breaker, `${breaker}-dead-${params.token}`);
 	}
 };
 
-const makeBreaker = (breaker: string, params: LockParams): boolean => {
+const makeBreaker = async (
+	breaker: string,
+	params: LockParams,
+): Promise<boolean> => {
 	try {
-		mkdirSync(breaker);
+		await mkdir(breaker);
 		return true;
 	} catch {
-		removeDeadBreaker(breaker, params);
+		await removeDeadBreaker(breaker, params);
 		return false;
 	}
 };
 
-const breakStale = (staleToken: string, params: LockParams): void => {
+const breakStale = async (
+	staleToken: string,
+	params: LockParams,
+): Promise<void> => {
 	const breaker = join(params.directory, `${lockName}-break-${staleToken}`);
-	if (!makeBreaker(breaker, params)) {
+	if (!(await makeBreaker(breaker, params))) {
 		return;
 	}
 	try {
-		removeStale(staleToken, params);
+		await removeStale(staleToken, params);
 	} finally {
-		rmSync(breaker, { recursive: true, force: true });
+		await rm(breaker, { recursive: true, force: true });
 	}
 };
 
@@ -188,20 +201,20 @@ const taskTakeOf = (params: LockParams): TakeParams => ({
 });
 
 const take = async (params: LockParams): Promise<void> => {
-	while (!tryTake(taskTakeOf(params))) {
-		const owner = ownerOf(params.directory);
+	while (!(await tryTake(taskTakeOf(params)))) {
+		const owner = await ownerOf(params.directory);
 		if (owner !== undefined && isStale(owner)) {
-			breakStale(owner.token, params);
+			await breakStale(owner.token, params);
 		}
 		await waitShortly();
 	}
 };
 
-const give = (params: LockParams): void => {
-	if (lockTokenOf(params.directory) !== params.token) {
+const give = async (params: LockParams): Promise<void> => {
+	if ((await lockTokenOf(params.directory)) !== params.token) {
 		return;
 	}
-	removeAway(
+	await removeAway(
 		join(params.directory, lockName),
 		join(params.directory, `${lockName}-released-${params.token}`),
 	);
@@ -216,21 +229,23 @@ export const withLock = async <Result>(
 	try {
 		return await use();
 	} finally {
-		give(params);
+		await give(params);
 	}
 };
 
 export const clientLockOwnerOf = (
 	directory: string,
-): ClientLockOwner | undefined =>
+): Promise<ClientLockOwner | undefined> =>
 	readDirectoryFile(ownerPathOf(directory), ClientLockOwner);
 
 export const isLockStale = (owner: ClientLockOwner): boolean =>
 	Date.now() > owner.visible_at;
 
-const looseOwnerOf = (directory: string): ClientLockOwner | undefined => {
+const looseOwnerOf = async (
+	directory: string,
+): Promise<ClientLockOwner | undefined> => {
 	try {
-		return clientLockOwnerOf(directory);
+		return await clientLockOwnerOf(directory);
 	} catch {
 		return undefined;
 	}
@@ -255,7 +270,8 @@ const requireFree = (
 export class ClientLock {
 	readonly #params: ClientLockParams;
 	readonly #lock: LockParams;
-	#timer: NodeJS.Timeout | undefined;
+	readonly #renewal = new AbortController();
+	#keeping: Promise<void> = Promise.resolve();
 	#isLost = false;
 
 	constructor(params: ClientLockParams) {
@@ -265,27 +281,38 @@ export class ClientLock {
 
 	async take(): Promise<void> {
 		let goneCount = 0;
-		while (!this.#tryTake()) {
-			const owner = clientLockOwnerOf(this.#lock.directory);
+		while (!(await this.#tryTake())) {
+			const owner = await clientLockOwnerOf(this.#lock.directory);
 			goneCount = owner === undefined ? goneCount + 1 : 0;
 			requireFree(owner, { directory: this.#lock.directory, goneCount });
 			if (owner !== undefined) {
-				breakStale(owner.token, this.#lock);
+				await breakStale(owner.token, this.#lock);
 			}
 			await waitShortly();
 		}
-		this.#timer = setInterval(() => this.#renew(), renewMs);
-		this.#timer.unref();
+		this.#keeping = this.#keep();
 	}
 
-	give(): void {
-		clearInterval(this.#timer);
-		give(this.#lock);
+	async give(): Promise<void> {
+		this.#renewal.abort();
+		await this.#keeping;
+		await give(this.#lock);
 	}
 
-	#tryTake(): boolean {
+	async #keep(): Promise<void> {
+		const signal = this.#renewal.signal;
+		while (await this.#waitRenewal(signal)) {
+			await this.#renew();
+		}
+	}
+
+	#waitRenewal(signal: AbortSignal): Promise<boolean> {
+		return sleep(renewMs, true, { signal, ref: false }).catch(() => false);
+	}
+
+	async #tryTake(): Promise<boolean> {
 		try {
-			return tryTake(this.#takeParams());
+			return await tryTake(this.#takeParams());
 		} catch (cause) {
 			throw new ClientError(ClientErrorCode.directoryInvalid, {
 				cause,
@@ -313,38 +340,42 @@ export class ClientLock {
 		};
 	}
 
-	#renew(): void {
-		if (lockTokenOf(this.#lock.directory) !== this.#lock.token) {
-			this.#lose();
+	async #renew(): Promise<void> {
+		if (!(await this.#isHeld())) {
+			await this.#lose();
 			return;
 		}
-		this.#write();
-		if (lockTokenOf(this.#lock.directory) !== this.#lock.token) {
-			this.#lose();
+		await this.#write();
+		if (!(await this.#isHeld())) {
+			await this.#lose();
 		}
 	}
 
-	#write(): void {
+	async #isHeld(): Promise<boolean> {
+		return (await lockTokenOf(this.#lock.directory)) === this.#lock.token;
+	}
+
+	async #write(): Promise<void> {
 		const draft = join(
 			this.#lock.directory,
 			lockName,
 			`${ownerFile}-draft-${randomUUID()}`,
 		);
 		try {
-			writeFileSync(draft, JSON.stringify(this.#owner()));
-			renameSync(draft, ownerPathOf(this.#lock.directory));
+			await writeFile(draft, JSON.stringify(this.#owner()));
+			await rename(draft, ownerPathOf(this.#lock.directory));
 		} catch {
-			rmSync(draft, { force: true });
+			await rm(draft, { force: true }).catch(ignore);
 		}
 	}
 
-	#lose(): void {
+	async #lose(): Promise<void> {
 		if (this.#isLost) {
 			return;
 		}
 		this.#isLost = true;
-		clearInterval(this.#timer);
-		const owner = looseOwnerOf(this.#lock.directory);
+		this.#renewal.abort();
+		const owner = await looseOwnerOf(this.#lock.directory);
 		this.#params.lose(
 			new ClientError(ClientErrorCode.lockLost, {
 				detail: owner === undefined ? {} : { pid: owner.pid },

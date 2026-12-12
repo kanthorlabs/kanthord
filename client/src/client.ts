@@ -1,14 +1,14 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import {
-	closeSync,
-	lstatSync,
-	mkdirSync,
-	openSync,
-	readFileSync,
-	readlinkSync,
-	realpathSync,
-	statSync,
-} from "node:fs";
+	type FileHandle,
+	lstat,
+	mkdir,
+	open,
+	readFile,
+	readlink,
+	realpath,
+	stat,
+} from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { errorListOf, KanthordError } from "@kanthord/contracts/src/error.ts";
@@ -64,6 +64,16 @@ interface ServeWatch {
 	reason: string;
 }
 
+interface ServePath {
+	line: string;
+	error: string;
+}
+
+interface ServeParams {
+	file: string;
+	script: string;
+}
+
 interface DetachEnd {
 	isEnded: boolean;
 }
@@ -109,49 +119,49 @@ const configMissingOf = (file: string, cause: unknown): ClientError =>
 		detail: { file, reason: reasonOf(cause) },
 	});
 
-const isEntry = (path: string): boolean => {
+const isEntry = async (path: string): Promise<boolean> => {
 	try {
-		lstatSync(path);
+		await lstat(path);
 		return true;
 	} catch {
 		return false;
 	}
 };
 
-const existingOf = (path: string): string => {
+const existingOf = async (path: string): Promise<string> => {
 	let existing = path;
-	while (!isEntry(existing) && dirname(existing) !== existing) {
+	while (!(await isEntry(existing)) && dirname(existing) !== existing) {
 		existing = dirname(existing);
 	}
 	return existing;
 };
 
-const realOf = (path: string): string | undefined => {
+const realOf = async (path: string): Promise<string | undefined> => {
 	try {
-		return realpathSync.native(path);
+		return await realpath(path);
 	} catch {
 		return undefined;
 	}
 };
 
-const linkTargetOf = (path: string): string | undefined => {
+const linkTargetOf = async (path: string): Promise<string | undefined> => {
 	try {
-		return resolve(realpathSync.native(dirname(path)), readlinkSync(path));
+		return resolve(await realpath(dirname(path)), await readlink(path));
 	} catch {
 		return undefined;
 	}
 };
 
-const canonicalOf = (path: string): string => {
+const canonicalOf = async (path: string): Promise<string> => {
 	let current = path;
 	for (let count = 0; count < linkLimit; count += 1) {
-		const existing = existingOf(current);
+		const existing = await existingOf(current);
 		const rest = relative(existing, current);
-		const real = realOf(existing);
+		const real = await realOf(existing);
 		if (real !== undefined) {
 			return join(real, rest);
 		}
-		const target = linkTargetOf(existing);
+		const target = await linkTargetOf(existing);
 		if (target === undefined) {
 			return current;
 		}
@@ -177,9 +187,9 @@ const pathListOf = (file: string, config: ClientConfig): ClientPath => {
 	};
 };
 
-const requireApart = (file: string, path: ClientPath): void => {
-	const directory = canonicalOf(path.directory);
-	const root = canonicalOf(path.root);
+const requireApart = async (file: string, path: ClientPath): Promise<void> => {
+	const directory = await canonicalOf(path.directory);
+	const root = await canonicalOf(path.root);
 	if (isWithin(directory, root) || isWithin(root, directory)) {
 		throw new ClientError(ClientErrorCode.configInvalid, {
 			detail: { file, path: ["directory"] },
@@ -187,9 +197,9 @@ const requireApart = (file: string, path: ClientPath): void => {
 	}
 };
 
-const makeDirectory = (directory: string): void => {
+const makeDirectory = async (directory: string): Promise<void> => {
 	try {
-		mkdirSync(directory, { recursive: true });
+		await mkdir(directory, { recursive: true });
 	} catch (cause) {
 		throw new ClientError(ClientErrorCode.directoryInvalid, {
 			cause,
@@ -198,15 +208,15 @@ const makeDirectory = (directory: string): void => {
 	}
 };
 
-const readConfig = (file: string): ClientConfig => {
+const readConfig = async (file: string): Promise<ClientConfig> => {
 	let text = "";
 	try {
-		text = readFileSync(file, "utf8");
+		text = await readFile(file, "utf8");
 	} catch (cause) {
 		throw configMissingOf(file, cause);
 	}
 	const config = parseClientConfig(text, file);
-	requireApart(file, pathListOf(file, config));
+	await requireApart(file, pathListOf(file, config));
 	return config;
 };
 
@@ -313,8 +323,11 @@ const serveWorker = async (
 	}
 };
 
-const workerSetOf = (path: ClientPath, config: ClientConfig): WorkerSet => {
-	const idList = workerIdListOf(path.directory, config.worker.length);
+const workerSetOf = async (
+	path: ClientPath,
+	config: ClientConfig,
+): Promise<WorkerSet> => {
+	const idList = await workerIdListOf(path.directory, config.worker.length);
 	const identity = { name: config.git.name, email: config.git.email };
 	const factoryList = idList.map(
 		(workerId) =>
@@ -438,22 +451,25 @@ export const runClient = async (
 		wait: new AbortController(),
 	};
 	listen(clientStop);
-	const config = readConfig(file);
+	const config = await readConfig(file);
 	if (config.worker.length === 0) {
 		throw new ClientError(ClientErrorCode.workerMissing, { detail: { file } });
 	}
 	const path = pathListOf(file, config);
-	makeDirectory(path.directory);
+	await makeDirectory(path.directory);
 	const lock = new ClientLock({
 		directory: path.directory,
 		lose: (error) => lose(clientStop, error),
 	});
 	await lock.take();
 	try {
-		const code = await runWorkerSet(workerSetOf(path, config), clientStop);
+		const code = await runWorkerSet(
+			await workerSetOf(path, config),
+			clientStop,
+		);
 		return exitCodeOf(clientStop, code);
 	} finally {
-		lock.give();
+		await lock.give();
 	}
 };
 
@@ -461,7 +477,7 @@ export const pauseTask = async (
 	file: string,
 	taskId: string,
 ): Promise<PausedTask> => {
-	const config = readConfig(file);
+	const config = await readConfig(file);
 	const giver = new FileGiver({ root: pathListOf(file, config).root });
 	const runtime = await giver.pause({ taskId });
 	return { taskId, status: runtime.status };
@@ -486,9 +502,9 @@ const signalOf = (pid: number): boolean => {
 };
 
 export const stopClient = async (file: string): Promise<StoppedClient> => {
-	const config = readConfig(file);
+	const config = await readConfig(file);
 	const directory = pathListOf(file, config).directory;
-	const owner = clientLockOwnerOf(directory);
+	const owner = await clientLockOwnerOf(directory);
 	const isLive =
 		owner !== undefined && !isLockStale(owner) && isRunning(owner.pid);
 	if (!isLive || !signalOf(owner.pid)) {
@@ -496,7 +512,10 @@ export const stopClient = async (file: string): Promise<StoppedClient> => {
 	}
 	const deadline = Date.now() + stopLimitMs;
 	while (Date.now() < deadline) {
-		if (!isRunning(owner.pid) || lockTokenOf(directory) !== owner.token) {
+		if (
+			!isRunning(owner.pid) ||
+			(await lockTokenOf(directory)) !== owner.token
+		) {
 			return { pid: owner.pid };
 		}
 		await sleep(pollMs);
@@ -506,27 +525,68 @@ export const stopClient = async (file: string): Promise<StoppedClient> => {
 	});
 };
 
-const sizeOf = (path: string): number => {
+const sizeOf = async (path: string): Promise<number> => {
 	try {
-		return statSync(path).size;
+		return (await stat(path)).size;
 	} catch {
 		return 0;
 	}
 };
 
-const tailOf = (path: string, start: number): string => {
+const tailOf = async (path: string, start: number): Promise<string> => {
 	try {
-		return readFileSync(path).subarray(start).toString("utf8");
+		return (await readFile(path)).subarray(start).toString("utf8");
 	} catch {
 		return "";
 	}
 };
 
-const holderPidOf = (directory: string): number | undefined => {
+const holderPidOf = async (directory: string): Promise<number | undefined> => {
 	try {
-		return clientLockOwnerOf(directory)?.pid;
+		return (await clientLockOwnerOf(directory))?.pid;
 	} catch {
 		return undefined;
+	}
+};
+
+const spawnServe = (
+	descriptorList: number[],
+	params: ServeParams,
+): ChildProcess =>
+	spawn(
+		process.execPath,
+		[
+			...process.execArgv,
+			params.script,
+			ClientMode.serve,
+			"--config",
+			resolve(params.file),
+		],
+		{ detached: true, stdio: ["ignore", ...descriptorList] },
+	);
+
+const startServeWith = async (
+	line: FileHandle,
+	path: ServePath,
+	params: ServeParams,
+): Promise<ChildProcess> => {
+	const error = await open(path.error, "a");
+	try {
+		return spawnServe([line.fd, error.fd], params);
+	} finally {
+		await error.close();
+	}
+};
+
+const startServe = async (
+	path: ServePath,
+	params: ServeParams,
+): Promise<ChildProcess> => {
+	const line = await open(path.line, "a");
+	try {
+		return await startServeWith(line, path, params);
+	} finally {
+		await line.close();
 	}
 };
 
@@ -534,22 +594,17 @@ export const detachClient = async (
 	file: string,
 	script: string,
 ): Promise<DetachedClient> => {
-	const config = readConfig(file);
+	const config = await readConfig(file);
 	const directory = pathListOf(file, config).directory;
 	const output = join(directory, serveDirectory);
-	makeDirectory(directory);
-	makeDirectory(output);
-	const errorPath = join(output, errorFile);
-	const start = sizeOf(errorPath);
-	const lineDescriptor = openSync(join(output, lineFile), "a");
-	const errorDescriptor = openSync(errorPath, "a");
-	const child = spawn(
-		process.execPath,
-		[...process.execArgv, script, ClientMode.serve, "--config", resolve(file)],
-		{ detached: true, stdio: ["ignore", lineDescriptor, errorDescriptor] },
-	);
-	closeSync(lineDescriptor);
-	closeSync(errorDescriptor);
+	await makeDirectory(directory);
+	await makeDirectory(output);
+	const path = {
+		line: join(output, lineFile),
+		error: join(output, errorFile),
+	};
+	const start = await sizeOf(path.error);
+	const child = await startServe(path, { file, script });
 	const end: DetachEnd = { isEnded: false };
 	child.on("exit", () => {
 		end.isEnded = true;
@@ -558,10 +613,10 @@ export const detachClient = async (
 		end.isEnded = true;
 	});
 	child.unref();
-	while (!end.isEnded && holderPidOf(directory) !== child.pid) {
+	while (!end.isEnded && (await holderPidOf(directory)) !== child.pid) {
 		await sleep(pollMs);
 	}
 	return end.isEnded
-		? { pid: undefined, error: tailOf(errorPath, start) }
+		? { pid: undefined, error: await tailOf(path.error, start) }
 		: { pid: child.pid, error: "" };
 };
