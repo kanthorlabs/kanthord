@@ -38,7 +38,7 @@ Each layer is one verifiable result on top of the layer before it (`AGENTS.md` r
 
 | # | Layer | What proves it |
 | - | ----- | -------------- |
-| 4a | Real resources | The scenario of slice 3 runs once with a real model provider and a real hosted Git remote. The agent takes its credential from the authentication file of pi (R1), and the worker makes the pull request (R2). `.dev/evals/<run>/` holds the task root and the session file, and the verification of the task decides. An execution that reaches its limit of time ends as `blocked` (R3). This is the slice 4 of the plan before this change. |
+| 4a | Real resources | The scenario of slice 3 runs once with a real model provider, at the thinking level `high` (R9, R21), and a real hosted Git remote. The agent takes its credential from the authentication file of pi (R1), and the worker makes the pull request (R2). `.dev/evals/<run>/` holds the task root and the session file, and the verification of the task decides. An execution that reaches its limit of time ends as `blocked` (R3). This is the slice 4 of the plan before this change. |
 | 4b | Measurement | E2E with the fake model provider: a script with a known usage and a known number of tool calls gives a measurement with exactly these numbers. An execution that reaches its limit of cost ends as `blocked` (R3). |
 | 4c | Scenario and hidden verification | E2E with the fake model provider and real Git: a script that commits the reference change passes the hidden verification, a script that commits nothing fails it, and a script that changes a hidden test gets the test put back. A scenario that fails its admission is refused. The repository of a scenario ends at its position. |
 | 4d | Scenario set and report | E2E with the fake model provider: one evaluation runs each scenario of a set for each arm and each model, three times. The report gives the pass rate, the ratio to the anchor with its interval, and the scenario that got worse between two evaluations. The report of the own set prints no scenario, and each evaluation that reads it is counted. |
@@ -66,10 +66,11 @@ A variant is what an evaluation holds fixed and what a comparison changes:
 - the model provider, the model and its thinking level,
 - the revision of the agent: the commit of `agent/` and the digest of its image,
 - the kind of the worker and its revision,
+- the kind of the platform (R29 of slice 3),
 - the version of pi,
 - the task format and its revision, and the workflow: see "Arms".
 
-The agent asks for the thinking level `off` for each model today (`agent/src/prompt.ts`). R9 makes it a setting. For Opus 5.5 and Sonnet 5.5, pi raises `off` to `low`: see "Read from the code on 2026-12-12".
+The thinking level is no setting today. The agent asks for `off` for each model (`agent/src/prompt.ts`), and for Opus 5.5 and Sonnet 5.5 pi raises `off` to `low`: see "Read from the code on 2026-12-12". Layer 4a builds the setting (R9), and each execution of an evaluation runs at `high` (R21). So no execution of an evaluation runs at the level of today.
 
 Each evaluation names its variant. A comparison is between two evaluations of the same scenario set with two variants.
 
@@ -277,7 +278,7 @@ Ruled by the human on 2026-12-08, and R6 to R30 on 2026-12-12. A ruling of this 
 | R18 | The DeepSWE subset is for the calibration and for the tuning rounds, and its numbers never decide the band. The own set decides the band, and no round reads its executions. It was E16. |
 | R19 | A harness session writes an own scenario from scratch, code admits it, a session that did not write it reviews it, and the human reads a sample. It was E18. |
 | R20 | Ten own scenarios in TypeScript first, and then as many as the noise of the baseline asks for. A scenario is smaller than a task of DeepSWE, and Opus passes between 40% and 80% of the set. It was E19. |
-| R21 | The thinking level is `high` for each model of an evaluation. It was E20. |
+| R21 | The thinking level is `high` for each model of an evaluation. It was E20. The human confirmed it on 2026-12-12, after the review of this plan found that the agent of today thinks at `low` with Opus 5.5 and Sonnet 5.5: the level is `high`, and the setting does not exist yet, so it is built (R9). |
 | R22 | A change of a tuning round is kept only when the cost of a passed execution rises by at most 25 of 100. It was E21. |
 | R23 | The evaluation is ready for Fable and Astra, and for the second run of Opus, when the gate of the baseline passed, one tuning round was kept, and DeepSeek V4 Flash and Luna ran on the own set. It was E22. |
 | R24 | The pass rate of Opus in the baseline, on the arm F1 with W1, is the 100% of each tuning round. Opus runs again on the arm that was kept when the evaluation is ready, and that run gives the band. It was E24. |

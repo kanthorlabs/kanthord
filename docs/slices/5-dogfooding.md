@@ -354,7 +354,7 @@ They enter `docs/vocabulary.md` in the pull request that first builds them.
 | dogfooding | The use of KanthorD to build KanthorD. |
 | orchestrator | A harness session that plans work with the human, gives it to workers as tasks, and reads their outcomes. |
 | scenario | A task and a repository at a position, kept so that an evaluation can run it again. |
-| variant | What an evaluation holds fixed: the model, the revision of the agent, the kind and the revision of the worker. |
+| variant | What an evaluation holds fixed and what a comparison changes: the model provider, the model and its thinking level, the revision of the agent, the kind and the revision of the worker, the kind of the platform, the version of pi, the task format and the workflow (`4-evaluation.md`, "Variant"). |
 | measurement | The numbers of one execution, computed by code. |
 | message | A text that an orchestrator sends to an execution that runs. |
 | limit | The most time or the most cost that one execution may take. |
