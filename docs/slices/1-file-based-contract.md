@@ -1,6 +1,6 @@
 # Slice 1: file-based contract
 
-Status: ruled by the human. Built, in pull request #8. Changed after the DbC check of issue #19: see "Ruled after the DbC check". Changed after the batch quiz of 2026-12-08 (issue #37): see R58. Changed by issue #28: the layout by table, record and column file, and the state machine of the status. See "Ruled with issue #28".
+Status: ruled by the human. Built, in pull request #8. Changed after the DbC check of issue #19: see "Ruled after the DbC check". Changed after the batch quiz of 2026-12-08 (issue #37): see R58. Changed by issue #28: the layout by table, record and column file, and the state machine of the status. See "Ruled with issue #28". Changed by issue #119: the executions and the evidence of a task sit inside the directory of that task. See "Ruled with issue #119".
 
 ## Result
 
@@ -31,7 +31,7 @@ Out of scope:
 
 | # | Ruling |
 | - | ------ |
-| R1 | A record is under the directory of its table: `task/`, `execution/` or `evidence/`. Changed by issue #28 (R57): the first form was `input/` for the task and `output/` for what the client writes. A path depends on the table, and not on who writes the record. |
+| R1 | A record is under the directory of its table: `task/`, `execution/` or `evidence/`. Changed by issue #28 (R57): the first form was `input/` for the task and `output/` for what the client writes. A path depends on the table, and not on who writes the record. Changed by R81: the tables `execution/` and `evidence/` sit inside the record directory that owns them. |
 | R2 | A task matches a worker by label and selector, as in Kubernetes. No kind column exists. Keys and values follow the label syntax of Kubernetes. The selector is equality-based. |
 | R3 | A task has `bindings` for its mandatory resources and `externals` for outside objects that are optional or used at run time. `bindings` is a map from the binding kind to the binding. The first kind is `repository`. |
 | R4 | A task can be executed several times. An evidence holds arbitrary data: a link or a large text. |
@@ -55,7 +55,7 @@ Out of scope:
 | R22 | An execution holds no copy of the command list. The task is the state of what to do, and the execution is the result at run time. |
 | R23 | Every section of a record always appears. An empty section means no value, and it is `NULL` in the database. An empty `## Error` means no error. |
 | R24 | A task does not hold the same command twice. The schema of the task refuses it. |
-| R25 | A root allows several executions of each task. A table directory is flat: `execution/` holds the executions of every task and `evidence/` holds the evidence of every execution, side by side, linked by id. |
+| R25 | A root allows several executions of each task. A table directory is flat: `execution/` holds the executions of every task and `evidence/` holds the evidence of every execution, side by side, linked by id. Changed by R81: the place is `task/<task id>/execution/<execution id>/`. |
 | R26 | From the review of pull request #8: a URL in `link` and in `externals` is an `http` or `https` URL. A link to a file never resolves through a symbolic link. An execution lists an evidence id once and holds at most one verification evidence for each command. A record file uses LF line endings. |
 | R27 | An error is an instance of the `Error` class and of a class that extends it. No second value holds an error. |
 | R28 | The message of an error is a scoped code, for example `error.task.id.malformed_pattern`. A client uses it as the key of its translation. |
@@ -72,7 +72,7 @@ Out of scope:
 | R52 | Ruled by the human on 2026-12-08. A token in the query of a URL is accepted as it is. No check can tell it from another value of a query, and a refusal of every query would break an ordinary link. The giver keeps a credential out of a URL. |
 | R53 | Ruled by the human on 2026-12-08. An integer column takes every form that YAML reads as that integer, for example `1.0` and `0x1` for 1. The value in memory and in the database is the same integer. |
 | R54 | Ruled by the human on 2026-12-08. The `## Error` section of an execution follows the rule of every section: no line that Markdown reads as a level 2 heading. The client replaces such a line before it writes the record, and keeps the text as it was in a file that an evidence links. An execution gets no link of its own. Since R75 of slice 3 the client writes `## Error` as an error code and a detail of one line of JSON, so it never needs the replacement: R54 stays the rule of a reader. |
-| R55 | Ruled by the human on 2026-12-08. A file under `execution/<execution id>/file/` that no evidence links is refused, because every file of an execution is published (plan ruling 47) and a file that no record names is a file that nobody reviewed. The file is accepted while that execution has no `ended_at`: the worker writes the file first, then the evidence record that links it. |
+| R55 | Ruled by the human on 2026-12-08. A file under `execution/<execution id>/file/` that no evidence links is refused, because every file of an execution is published (plan ruling 47) and a file that no record names is a file that nobody reviewed. The file is accepted while that execution has no `ended_at`: the worker writes the file first, then the evidence record that links it. Changed by R81: the place is `task/<task id>/execution/<execution id>/`. |
 | R56 | Ruled by the human on 2026-12-08. A level 1 heading inside the text of a section is accepted. A line that starts with `# ` is common in a real text, for example a comment of a shell script. Only a level 2 heading is refused there. |
 | R57 | Ruled by the human on 2026-12-08. The file-based contract is organized by table, then record, then column file: `<table>/<id>/record.md`, and `runtime.json` for the runtime columns of a task. `status` is in `runtime.json`. Issue #28 built it, and it replaced the layout of `input/` and `output/`. |
 | R58 | Ruled by the human on 2026-12-08, after the batch quiz (issue #37). `completed` and `discarded` are the terminal statuses: no move leaves them. A completed execution is the last execution of its task: `validate` refuses each execution that follows one, with `error.directory.execution.after_completed` on the later execution. A completed task is never reopened: a correction is a new task. `validate` refuses the status `discarded` with a running execution and with a last execution that ended as `completed` (R61). No file holds the time of a move, so `validate` cannot tell an execution that ended as `blocked` before the discard from one after it. |
@@ -88,8 +88,8 @@ The DbC check of issue #19 found clauses of this document that the code did not 
 | R37 | Only the last execution can be without `ended_at`. An execution does not start before the execution before it ended. |
 | R38 | A check reads the text that is stored and used, and not a form that a parser rewrote. This holds for a repository address, for a URL and for a link. Whitespace at both ends is removed first, and the stored text has none (R50). A change of a letter or of a path is not sanitizing: R48 refuses it. |
 | R39 | A URL in `externals` and in `link` holds no user name and no password. |
-| R40 | An evidence links only a file under `execution/<execution id>/file/` of its own execution. A table directory, a record directory and `file/` are not symbolic links, and no symbolic link sits under `file/`. |
-| R41 | A verification evidence needs no link and no content, because its result is in `verification`. The output of a command goes to a file under `execution/<execution id>/file/` that the evidence links. The `content` section is for a short text. |
+| R40 | An evidence links only a file under `execution/<execution id>/file/` of its own execution. A table directory, a record directory and `file/` are not symbolic links, and no symbolic link sits under `file/`. Changed by R81: the place is `task/<task id>/execution/<execution id>/`. |
+| R41 | A verification evidence needs no link and no content, because its result is in `verification`. The output of a command goes to a file under `execution/<execution id>/file/` that the evidence links. The `content` section is for a short text. Changed by R81: the place is `task/<task id>/execution/<execution id>/`. |
 | R42 | `exit_code` is from 0 to 255. A command that a signal killed is recorded as 128 plus the number of the signal. An execution with an error has an `ended_at`. The `evidence` list is in the order of the ids. A time is at most 8640000000000000, the last moment of a date. |
 | R43 | A name and a command are one line with no control character. Whitespace at both ends is removed first (R50), so two commands that differ only there are the same command. |
 | R44 | A section heading is a level 2 heading in the `#` form whose text is the name, with no other markup. Whitespace around it and a closing `##` carry no meaning (R50). A heading in the underline form and a heading with inline code are refused. A byte order mark at the start of a record file is removed (R50). A NUL character is refused. |
@@ -109,7 +109,7 @@ The human ruled R59 to R65 on 2026-12-08, in issue #28, and R76, R78, R79 and R8
 | - | ------ |
 | R59 | A directory under the root is one table. A record directory is one row, and its name is the primary key. A file in a record directory holds a group of columns. A root for one run holds one task, and a full export of the database holds many: one layout serves both. Markdown is used where a column holds a long text, and JSON where a program writes plain values. This changes plan ruling 29 from one Markdown file to one directory for one row of a table. |
 | R60 | The content of `runtime.json` is `version`, `status`, and `worker_id` and `visible_at` while a worker holds the task, for example `{"version": 1, "status": 0}`. `status` is the integer of R30. `version` is the version of the contract. The file holds no `id`: the record directory names the task. An unknown key is refused. Every task has one, and a task without it is refused. It has two writers: the worker writes it for its moves, and the giver for its own. An execution has no `runtime.json`. The time of a heartbeat is `heartbeat_at` of the execution (R81 and R103 of slice 3). Changed by R103 of slice 3, in layer 3d. |
-| R61 | A link of an evidence to a file is a path from the root: `execution/<execution id>/file/<path>`, with the execution of the evidence. The value alone finds the file after an export, with no second column. The rules of R26, R40 and R41 stay. Changed by R79: the link is a `file://` URL, and its path is still the path from the root. |
+| R61 | A link of an evidence to a file is a path from the root: `execution/<execution id>/file/<path>`, with the execution of the evidence. The value alone finds the file after an export, with no second column. The rules of R26, R40 and R41 stay. Changed by R79: the link is a `file://` URL, and its path is still the path from the root. Changed by R81: the place is `task/<task id>/execution/<execution id>/`. |
 | R62 | The status follows a state machine. One table of moves is the rule for a write and the rule for `validate`. A file shows a state and not a move, so `validate` checks that the pair of the status and the executions of the task can be reached by the moves. |
 | R63 | A write of a status calls one move function, and the server calls the same function. The function refuses a move that is not in the table of moves, and a move whose result is a pair that `validate` refuses. So a human cannot resume or discard a paused task while its execution runs, and not after it ended as `completed`. `validate` does not accept `available` with a running execution, because a second worker could then take the task, against plan ruling 18. |
 | R64 | A worker that finds `paused` stops its agent, ends its execution and makes no move. When a pause arrives after the execution ended as `completed`, the finished execution wins: the worker moves `paused` to `completed`. An execution starts only when the status is `executing`, no execution runs, and the last execution did not end as `completed`. |
@@ -128,7 +128,16 @@ The human ruled R59 to R65 on 2026-12-08, in issue #28, and R76, R78, R79 and R8
 | R77 | Proposed. A move has conditions on the task, and the move function checks each one. So it also takes the task record. The first condition: a task with an empty requirement or an empty criterion makes one move only, from `pending` to `discarded` (R78). Every other move of such a task is `error.task.move.not_ready`. This is the precondition that keeps the invariant of R76 and R78. No flag names a task with empty sections: the status and the record say it. A later condition of a move is one more row in the list of conditions, with no new parameter. |
 | R78 | Ruled by the human on 2026-12-08. A pending task with an empty section can be discarded: `discarded` means that the giver no longer needs the task, and the giver can always take that action. So the reader accepts an empty `## Requirement` and an empty `## Criterion` also while the status is `discarded`. This changes R76, which refused them for every status other than `pending`. |
 | R79 | Ruled by the human on 2026-12-08. The link of an evidence is a standard URL: `file://` for a local file, `https://` for a web link, and `s3://` or `r2://` for an object in a store that is compatible with S3. This changes R61, where a link to a file was a bare path. |
-| R80 | Ruled by the human on 2026-12-08. The forms of R79. A link to a local file is `file:///execution/<execution id>/file/<path>`: it has no host, and its path starts at the root and not at the root of the machine, so the value still finds the file after an export and holds no path of a host. Each part of the path is percent-encoded as `encodeURIComponent` writes it, and every other form of the same name is refused, so one file has one link. The package exports the function that writes the link of a file. An `s3://` and an `r2://` link names a bucket and a key and holds no credential, and `validate` does not ask the store for the object. `http://` stays accepted for a web link, as in R26. A link with no scheme and a link of another scheme are refused. |
+| R80 | Ruled by the human on 2026-12-08. The forms of R79. A link to a local file is `file:///execution/<execution id>/file/<path>`: it has no host, and its path starts at the root and not at the root of the machine, so the value still finds the file after an export and holds no path of a host. Each part of the path is percent-encoded as `encodeURIComponent` writes it, and every other form of the same name is refused, so one file has one link. The package exports the function that writes the link of a file. An `s3://` and an `r2://` link names a bucket and a key and holds no credential, and `validate` does not ask the store for the object. `http://` stays accepted for a web link, as in R26. A link with no scheme and a link of another scheme are refused. Changed by R81: the place is `task/<task id>/execution/<execution id>/`. |
+
+## Ruled with issue #119
+
+The human ruled R81 on 2026-12-12, in the review of pull request #118 (issue #112). R82 is proposed with the pull request of issue #119.
+
+| # | Ruling |
+| - | ------ |
+| R81 | Ruled by the human on 2026-12-12, as option C of three. The executions and the evidence of a task sit inside the directory of that task: `task/<task id>/execution/<execution id>/` and `task/<task id>/execution/<execution id>/evidence/<evidence id>/`. A link to a file is `file:///task/<task id>/execution/<execution id>/file/<path>`. The record of an execution keeps `task_id`, and the record of an evidence keeps `execution_id`, so that a record still ports to the database (plan ruling 31). Each must name the directory that holds its record. The reason: a step that holds the lock of a task reads only the directory of that task (R166 of slice 3), and nothing else on disk leads from a task to its executions. Refused: a list of the executions in `runtime.json`, which takes two writes and stores one fact twice, and `execution/<task id>/<execution id>/` with `evidence/<execution id>/<evidence id>/`, which keeps three tables for one tree. The version of the contract stays 1, because no root is published yet (as R40 of slice 3 argues). This changes R1, R25, R40, R41, R55, R61 and R80. One-way: a stored data format. |
+| R82 | Proposed. The error codes of R81. An execution whose `task_id` is not the task of its directory is `error.execution.task_id.directory_mismatch`, and an evidence whose `execution_id` is not the execution of its directory is `error.evidence.execution_id.directory_mismatch`. `error.execution.task_id.unknown`, `error.evidence.execution_id.unknown` and `error.execution.evidence.belongs_to_other` are gone, because the layout cannot hold their case: an evidence that another execution lists is `error.execution.evidence.missing_record` for that execution. A table directory inside a record directory takes the codes of its table: `error.directory.execution.*` and `error.directory.evidence.*`. `validate` reads each task in full and gives its errors in the order of the task ids, and inside a task in the order of the layout. `readDirectoryPart(root, taskIdList)` reads only the named tasks, with the same rules, and ignores a task that does not exist. |
 
 Closed after the DbC check of pull request #41:
 
@@ -142,16 +151,17 @@ Closed after the DbC check of pull request #41:
     task_<ulid>/
       record.md        id, name, label, bindings, externals, verification, requirement, criterion
       runtime.json     version, status, worker_id, visible_at
-  execution/
-    execution_<ulid>/
-      record.md        id, task_id, worker_id, platform, started_at, heartbeat_at, ended_at, evidence, error
-      file/            the files of this execution
-  evidence/
-    evidence_<ulid>/
-      record.md        id, execution_id, name, link, verification, content
+      execution/
+        execution_<ulid>/
+          record.md    id, task_id, worker_id, platform, started_at, heartbeat_at, ended_at, evidence, error
+          file/        the files of this execution
+          evidence/
+            evidence_<ulid>/
+              record.md  id, execution_id, name, link, verification, content
 ```
 
-- A directory under the root is one table. A record directory is one row of its table, and its name is the id of the record. A file in a record directory holds a group of columns.
+- A directory named after a table is one table. A record directory is one row of its table, and its name is the id of the record. A file in a record directory holds a group of columns.
+- The executions of a task sit in the directory of that task, and the evidence of an execution sit in the directory of that execution (R81). The `task_id` of an execution names the task of its directory, and the `execution_id` of an evidence names the execution of its directory.
 - `task/` is required and holds one task or more. `execution/`, `evidence/` and `file/` are optional.
 - A table directory holds only record directories of its table. A record directory holds only the names of the layout above. Every other name is refused.
 - A name that starts with a dot is ignored in a table directory and in a record directory, and not under `file/`. So a writer replaces a file by a rename, and makes a new record directory under a dot name and renames it.
@@ -161,10 +171,10 @@ Closed after the DbC check of pull request #41:
 - The giver writes the task record before a worker starts. The worker writes each execution record and each evidence record (plan ruling 49). An agent writes no record: its container gets its input read-only and one writable place for its output, and no directory of a table (plan ruling 22).
 - For each attempt the worker writes one execution record when the work starts and replaces it when the work ends. An attempt is over when `ended_at` is set.
 - The worker writes an evidence record first, and then replaces the execution record that lists it. A reader accepts an evidence that a running execution does not list yet.
-- A root holds every execution of each task. The rules of the executions hold for each task, and not for the root. At most one execution of a task runs at a time. The order of the ids is the order of the attempts. Only the last execution of a task can run, and an execution does not start before the execution before it ended. No execution follows one that ended as `completed`. The `task_id` of an execution is a task of the root.
+- A root holds every execution of each task. The rules of the executions hold for each task, and not for the root. At most one execution of a task runs at a time. The order of the ids is the order of the attempts. Only the last execution of a task can run, and an execution does not start before the execution before it ended. No execution follows one that ended as `completed`.
 - A worker puts the files of an attempt under `file/` of the record directory of its execution, so that two attempts never write the same file. An evidence links only a file of its own execution.
 - Under `file/` only a regular file and a directory are accepted. A named pipe, for example, is refused.
-- Each file under `file/` is linked by an evidence. A link to a file is `file:///execution/<execution id>/file/<path>`, with each part of the path percent-encoded. Once decoded, a link names its file as the directory lists it, in the same case and in the same Unicode form. The worker writes the file first, then the evidence record that links it, so a file with no evidence yet is accepted while its execution runs.
+- Each file under `file/` is linked by an evidence. A link to a file is `file:///task/<task id>/execution/<execution id>/file/<path>`, with each part of the path percent-encoded. Once decoded, a link names its file as the directory lists it, in the same case and in the same Unicode form. The worker writes the file first, then the evidence record that links it, so a file with no evidence yet is accepted while its execution runs.
 
 ## The record file
 
@@ -366,7 +376,7 @@ version: 1
 id: evidence_01KBTWG4M7A2C9X6V3B8N5K1ZD
 execution_id: execution_01KBTWF0D9S6E3P1R8T4G5QWNB
 name: pnpm run check
-link: file:///execution/execution_01KBTWF0D9S6E3P1R8T4G5QWNB/file/verification/1.txt
+link: file:///task/task_01KBTW6R3YQ4N8Z5M2J7H9XCVA/execution/execution_01KBTWF0D9S6E3P1R8T4G5QWNB/file/verification/1.txt
 verification:
   command: pnpm run check
   exit_code: 0
@@ -386,7 +396,7 @@ version: 1
 id: evidence_01KBTWGF5N1D7S3K9M2X8C4VBA
 execution_id: execution_01KBTWF0D9S6E3P1R8T4G5QWNB
 name: Agent output
-link: file:///execution/execution_01KBTWF0D9S6E3P1R8T4G5QWNB/file/output.md
+link: file:///task/task_01KBTW6R3YQ4N8Z5M2J7H9XCVA/execution/execution_01KBTWF0D9S6E3P1R8T4G5QWNB/file/output.md
 ---
 
 ## Content
@@ -395,9 +405,9 @@ link: file:///execution/execution_01KBTWF0D9S6E3P1R8T4G5QWNB/file/output.md
 | Column | Place | Type in the file | Type in SQLite | Rule |
 | ------ | ----- | ---------------- | -------------- | ---- |
 | `id` | frontmatter | string | `TEXT` primary key | `evidence_<ulid>`, equal to the name of its record directory |
-| `execution_id` | frontmatter | string | `TEXT` | The id of an execution of the root |
+| `execution_id` | frontmatter | string | `TEXT` | The id of the execution whose directory holds the evidence (R81) |
 | `name` | frontmatter | string | `TEXT` | 1 to 200 characters, one line, with no control character. Whitespace at both ends is removed |
-| `link` | frontmatter | string | `TEXT` | Optional. A URL of one of three kinds (R79). A web link: an `http` or `https` URL with no user name and no password. An object in a store: an `s3://` or `r2://` URL with a bucket and a key, and no credential. A local file: a `file://` URL with no host, of a regular file that exists. The path starts with `/execution/<execution id>/file/` of the execution of the evidence, from the root. Each part of the path is percent-encoded as `encodeURIComponent` writes it. No part of the path is a symbolic link, `.` or `..`. A web link can name an object of an external platform, for example the pull request that the worker made (R127 of slice 3) |
+| `link` | frontmatter | string | `TEXT` | Optional. A URL of one of three kinds (R79). A web link: an `http` or `https` URL with no user name and no password. An object in a store: an `s3://` or `r2://` URL with a bucket and a key, and no credential. A local file: a `file://` URL with no host, of a regular file that exists. The path starts with `/task/<task id>/execution/<execution id>/file/` of the execution of the evidence, from the root. Each part of the path is percent-encoded as `encodeURIComponent` writes it. No part of the path is a symbolic link, `.` or `..`. A web link can name an object of an external platform, for example the pull request that the worker made (R127 of slice 3) |
 | `verification` | frontmatter | map | `TEXT` with JSON | Optional. `command`, `exit_code` and `duration_ms` of one command of the task. `exit_code` is from 0 to 255, and a command that a signal killed is recorded as 128 plus the number of the signal. An execution holds at most one verification evidence for each command |
 | `content` | section | text | `TEXT`, can be `NULL` | The text of the evidence. It can be empty. The output of a command goes to a file that the evidence links, because a line that Markdown reads as a level 2 heading cannot be in a section |
 
@@ -460,12 +470,12 @@ The package exports one function that computes the outcome, so that the client, 
 | 9a | A task that holds the same command twice | refused |
 | 10 | A root with several tasks | accepted, with one line for each task and one for each of its executions |
 | 10a | A root with no `task/`, or with no task in it | refused |
-| 11 | An execution whose `task_id` is not a task of the root | refused |
-| 12 | An execution that lists an evidence id with no record in `evidence/`, or an evidence record that the execution does not list | refused |
-| 13 | An evidence whose `execution_id` is not an execution of the root | refused |
+| 11 | An execution whose `task_id` is not the task of its directory | refused |
+| 12 | An execution that lists an evidence id with no record in its `evidence/`, or an evidence record that the execution does not list | refused |
+| 13 | An evidence whose `execution_id` is not the execution of its directory | refused |
 | 13a | Two executions of one task without `ended_at` | refused |
 | 13e | One execution without `ended_at` for each of two tasks | accepted |
-| 13b | An evidence that two executions list | refused |
+| 13b | An evidence that two executions list: the one that does not hold it misses a record | refused |
 | 13c | Two ended executions, the first `blocked` and the last `completed` | accepted, outcome `completed` |
 | 13d | An execution after one that ended as `completed`: the later one `blocked`, running or `completed` | refused |
 | 14 | A verification evidence whose command is not a command of the task | refused |
