@@ -45,7 +45,7 @@ Each layer is one verifiable result on top of the layer before it (`AGENTS.md` r
 | 4e | Baseline | Not an E2E test. With Opus first, which is the anchor, and then with Sonnet (R14): the calibration, the same evaluation twice, and the three arms. The gate under "Baseline" passes. Milestone 1. |
 | 4f | Tuning | Not an E2E test. Each round is one pull request with one change of the task format or of the workflow, and the two evaluations that justify it. Then the models of the lower edge, and at the end the anchor again and the frontier models: the first band. |
 
-R13 rules this cut. Layer 4a also builds the mount of R6 and the thinking level of R9. Layer 4b builds the limit of cost, and R7 sets none for Sonnet.
+R13 rules this cut. Layer 4a also builds the mount of R6 and the thinking level of R9. Layer 4b builds the limit of cost, and R7 and R16 set none for Sonnet and for Opus.
 
 ## Scenario
 
@@ -129,7 +129,7 @@ The pattern of DeepSWE v1.1: see "What DeepSWE v1.1 showed".
 | Set | Source | On the internet | Use |
 | --- | ------ | --------------- | --- |
 | Own set | Written from scratch for KanthorD, on a pinned commit of a public repository with a permissive licence. Its statement, its hidden tests and its reference change are never published. | No | It decides the band (R8). Its report prints numbers and no scenario, and each evaluation that reads it is counted, so that nobody tunes on it. |
-| DeepSWE subset | Tasks of DeepSWE v1.1, fetched into `.dev/` when an evaluation runs. They are never committed: DeepSWE asks that its data stays out of a training corpus, and each upstream repository keeps its licence. | Yes | The calibration against the published numbers, and the set that a tuning round reads. E16 asks the human to confirm this use. |
+| DeepSWE subset | Tasks of DeepSWE v1.1, fetched into `.dev/` when an evaluation runs. They are never committed: DeepSWE asks that its data stays out of a training corpus, and each upstream repository keeps its licence. | Yes | The calibration against the published numbers, and the set that a tuning round reads. Ruled as R18. |
 | Guard set | The three earlier sources: the scenario of slice 3, a merged pull request replayed, and an execution of dogfooding that went wrong. | Yes | A guard against a known failure. It is no part of the band. On 2026-12-12, `main` has 22 commits of the type `feat` or `fix`, and 5 of them touch neither `agent/` nor `client/`, whose tests need Podman (M4 of slice 5). |
 
 A task of DeepSWE has the Harbor format. The runner reads it as it is and writes the task record from it.
@@ -160,7 +160,7 @@ Ruled as R7 and R14.
 | 3 | DeepSeek V4 Flash and Luna, by OpenRouter | After the human gives the key. They are the lower edge of the band. |
 | 4 | Fable and Astra, and Opus again | Only when the evaluation is ready (E22). They give the first band. |
 
-- **The ratio exists from the baseline on.** E24 asks whether the 100% of a tuning round is the number of the baseline or a new run of Opus.
+- **The ratio exists from the baseline on.** The 100% of a tuning round is the number of the baseline, and Opus runs again only when the evaluation is ready (R24).
 - **A free model of OpenRouter** runs for information only. The agent has no retry today (`agent/src/prompt.ts`), so an error of a model provider ends the execution.
 
 ## Measures of the band
@@ -183,7 +183,7 @@ Code computes each one (P11 of the plan).
 
 The steps, in this order, with Opus first and then with Sonnet (R14):
 
-1. **One scenario at a time first.** R7 sets no limit of cost for Sonnet, and no limit is set for Opus yet (E9). DeepSWE lists Opus 5 at its highest thinking level with $11.84 for one execution on average, and Sonnet 5 with $26.40, the highest cost of its table, and 268 steps. Opus 5.5, Sonnet 5.5, another thinking level and a smaller scenario are not measured. So the measurement of the first executions shows the cost before a whole set runs.
+1. **One scenario at a time first.** R7 and R16 set no limit of cost for Sonnet and for Opus. DeepSWE lists Opus 5 at its highest thinking level with $11.84 for one execution on average, and Sonnet 5 with $26.40, the highest cost of its table, and 268 steps. Opus 5.5, Sonnet 5.5, another thinking level and a smaller scenario are not measured. So the measurement of the first executions shows the cost before a whole set runs.
 2. **The calibration.** The arm F0 with W0 on the DeepSWE subset, against the published numbers of the same tasks. A large difference means that our harness or our set-up is wrong. The published models are Opus 5 and Sonnet 5, and ours are Opus 5.5 and Sonnet 5.5, so this is a check of the order of size.
 3. **The same evaluation twice.** The difference between the two is the noise. A change that moves a number by less proves nothing.
 4. **The three arms.**
@@ -253,7 +253,7 @@ At `f48276b`. Each one changes what a baseline means.
 
 ## Ruled so far
 
-Ruled by the human on 2026-12-08, and R6 to R14 on 2026-12-12. A ruling of this slice is recorded here, so that a ruling number is unique in slice 4.
+Ruled by the human on 2026-12-08, and R6 to R26 on 2026-12-12. A ruling of this slice is recorded here, so that a ruling number is unique in slice 4.
 
 | # | Ruling |
 | - | ------ |
@@ -267,10 +267,22 @@ Ruled by the human on 2026-12-08, and R6 to R14 on 2026-12-12. A ruling of this 
 | R8 | No proxy stands between the agent and the model provider: Anthropic does not allow one. The container of an evaluation keeps the network. The band is verified on our own sets, which are not on the internet. It was E12, and it replaces the recommendation of a network that reaches the model provider only. |
 | R9 | The thinking level of the model is built, as a part of `llm`. Its form is ruled in the plan of layer 4a. It changes the contract. It was E13. |
 | R10 | The band. The pass rate is the share of first executions that pass the hidden verification. The anchor is Opus 5.5 at one thinking level, and its pass rate is 100%. A less capable model stays at 80% or above. A frontier model is expected at 120% or below, and this edge is soft. It was E10. |
-| R11 | The DeepSWE subset comes first as a scenario set. It is fetched when an evaluation runs and is never committed. Our own scenarios follow. R8 gives the own set the last word on the band: E16 asks the human to confirm the use of each set. It was E11. |
+| R11 | The DeepSWE subset comes first as a scenario set. It is fetched when an evaluation runs and is never committed. Our own scenarios follow. R8 gives the own set the last word on the band, and R18 rules the use of each set. It was E11. |
 | R12 | The executions of a scenario set push to a `file://` remote and make no pull request. Only the scenario of layer 4a uses the hosted remote. This narrows plan ruling 8. It was E14. |
 | R13 | The layers are 4a to 4f, as the table under "Layers" says. Milestone 1 is the baseline of layer 4e. It was E15. |
 | R14 | Opus runs the baseline first, so that each later number has a baseline to be compared with and to be optimized against. This changes R7: Opus no longer waits until the evaluation is ready. Fable and Astra still wait. |
+| R15 | The scenario of layer 4a binds `git@kanthorlabs.github.com:kanthorlabs/kanthord-verify.git`, a private repository. The client takes its credential from the variables `E2E_GH_TOKEN`, `E2E_GH_REPO` and `E2E_GH_BASE_BRANCH` of the file `.env` of this repository. Git ignores that file by a setting of the machine of the human, and not by `.gitignore` of this repository. It was E8. |
+| R16 | An execution with Opus has no limit of cost for now, as with Sonnet (R7). The limit of time, and the limit of cost of each other model, are still to set. It was a part of E9. |
+| R17 | `evals/` is at level 3 in the table of `AGENTS.md` rule 5. The pull request of layer 4c adds the row, and the human reads it there. It was E23. |
+| R18 | The DeepSWE subset is for the calibration and for the tuning rounds, and its numbers never decide the band. The own set decides the band, and no round reads its executions. It was E16. |
+| R19 | A harness session writes an own scenario from scratch, code admits it, a session that did not write it reviews it, and the human reads a sample. It was E18. |
+| R20 | Ten own scenarios in TypeScript first, and then as many as the noise of the baseline asks for. A scenario is smaller than a task of DeepSWE, and Opus passes between 40% and 80% of the set. It was E19. |
+| R21 | The thinking level is `high` for each model of an evaluation. It was E20. |
+| R22 | A change of a tuning round is kept only when the cost of a passed execution rises by at most 25 of 100. It was E21. |
+| R23 | The evaluation is ready for Fable and Astra, and for the second run of Opus, when the gate of the baseline passed, one tuning round was kept, and DeepSeek V4 Flash and Luna ran on the own set. It was E22. |
+| R24 | The pass rate of Opus in the baseline, on the arm F1 with W1, is the 100% of each tuning round. Opus runs again on the arm that was kept when the evaluation is ready, and that run gives the band. It was E24. |
+| R25 | A scenario runs three times for one variant. An evaluation runs by a command on the machine of a contributor. The summary of an evaluation goes into the pull request of the change that it justifies, and the raw result stays in `.dev/evals/<run>/`. They were E4, E5 and E6. |
+| R26 | The own set lives in a private repository, and a report publishes its numbers only. This is an exception to plan ruling 47. Which repository it is: see E25. It was E17. |
 
 ## Trial T9: the authentication file of pi on a mount
 
@@ -330,20 +342,21 @@ Each one carries a recommendation. The human rules.
 | # | Decision | Recommendation | Door |
 | - | -------- | -------------- | ---- |
 | E7 | How the login of R5 is mounted (T9). | A directory of its own that holds `auth.json` and nothing else, mounted read-write, with a login of its own: `pi --agent-dir <directory>`, and then `/login anthropic`. The option `--credential` names the file in it. So no renewal touches the login of the human on the host, and two executions share the lock of pi. The directory `~/.pi/agent` is never mounted: it holds the sessions and the settings of the human. An API key of another provider stays a file of its own on a read-only mount. This changes one sentence of plan ruling 56, where the run command mounts the file: for a login it mounts the directory of the file. The command of the login is read from `docs/cli.md` and `docs/providers.md` of pi, and not run. | Ruled as R6, as recommended. One-way: a security boundary. Level 1: a credential. |
-| E8 | Which repository a scenario binds, and the credential of the client for it (R2). | A repository of its own under `kanthorlabs`, and a credential that can write to that repository only. A scenario never binds `kanthorlabs/kanthord`, or each evaluation opens pull requests in the public repository. | One-way: a credential. Level 1. |
-| E9 | The numbers of R3: the limit of time and of cost for one execution, and the limit of cost for one evaluation. | The human sets them. The runner stops at the limit of the evaluation. The name of the error code of R4 is ruled with them. With the subscription of Anthropic, pi says that each token is billed (R5), so the limit of cost is a limit of money. | Ruled in part as R7: the order of the models, and no limit of cost for Sonnet for now. The limit of time, and the limit of cost of each other model, are still to set. One-way: a recurring cost. |
-| E4 | How many times a scenario runs for one variant. | Three times to begin with. The first baseline shows whether three is enough. | Two-way |
-| E5 | Where an evaluation runs. | By a command on the machine of a contributor first. A schedule in GitHub Actions comes later, as its own decision. | Two-way now. A schedule is one-way: a recurring cost. |
-| E6 | What is published (plan ruling 47). `.dev/` is ignored by git, so a result is on one machine only. | The summary of an evaluation that justifies a change of the agent or of the worker goes into the pull request of that change. The raw result stays in `.dev/evals/<run>/`. A session file is published only after the scanner of slice 2c passed it. | Two-way |
-| E16 | The use of each scenario set. R11 puts the DeepSWE subset first, and R8 verifies the band on our own sets. | The DeepSWE subset is for the calibration and for the tuning rounds: its answers are public, so its numbers never decide the band. The own set decides the band, and no round reads its executions. | Two-way |
-| E17 | Where the own set lives. This repository is public, and plan ruling 47 publishes each report and each artifact. A scenario that is published once is on the internet for good. | A private repository under `kanthorlabs` holds the statement, the hidden tests and the reference change of each own scenario. A report publishes the numbers of the own set, and never a statement, a test, a reference change, a session file or a file of events of it. The statement still reaches the model provider with each execution. This is an exception to plan ruling 47. | One-way: a publication cannot be undone. |
-| E18 | Who writes an own scenario, and what admits it. | A harness session writes it from scratch, as DeepSWE does: a new behaviour on a pinned commit, tests of the behaviour and not of the names in the code, and a reference change. Code admits it ("Hidden verification"). A session that did not write it reviews it, and the human reads a sample. | Two-way |
-| E19 | The size of an own scenario, and how many there are. | Ten scenarios in TypeScript first, to prove the path. Then as many as the noise of the baseline asks for: about 40 by a first guess. A scenario is smaller than a task of DeepSWE, and Opus passes between 40% and 80% of the set. | Two-way |
-| E20 | The thinking level of each model in an evaluation. | `high` for each model: Sonnet, Opus, DeepSeek V4 Flash and Luna all have it in the list of pi 1.10.0. One level keeps two models comparable, and it costs less than the highest one. | Two-way |
-| E21 | The numbers of a tuning round: how much the cost of a passed execution may rise. | 25 of 100. The noise of the baseline sets the other number. | Two-way |
-| E22 | When the evaluation is ready for Fable and Astra, and for the second run of Opus (R7, R14). | When the gate of the baseline passed, one tuning round was kept, and DeepSeek V4 Flash and Luna ran on the own set. | Two-way. Each run is a cost. |
-| E23 | The level of `evals/` in the table of `AGENTS.md` rule 5. A new top-level directory needs its row. | Level 3 for the runner, as `agent/` and `client/`. The human adds the row. | Level 1: `AGENTS.md`. |
-| E24 | What the 100% of a tuning round is (R10, R14). A change of the task format or of the workflow also changes the pass rate of Opus. | The number of the baseline, on the arm F1 with W1, stays the 100% of each tuning round: one fixed number to optimize against, and no run of Opus for each round. Opus runs again on the arm that was kept when the evaluation is ready (E22), and that run gives the band. | Two-way. Each run of Opus is a cost. |
+| E8 | Which repository a scenario binds, and the credential of the client for it (R2). | A repository of its own under `kanthorlabs`, and a credential that can write to that repository only. A scenario never binds `kanthorlabs/kanthord`, or each evaluation opens pull requests in the public repository. | Ruled as R15. One-way: a credential. Level 1. |
+| E9 | The numbers of R3: the limit of time and of cost for one execution, and the limit of cost for one evaluation. | The human sets them. The runner stops at the limit of the evaluation. The name of the error code of R4 is ruled with them. With the subscription of Anthropic, pi says that each token is billed (R5), so the limit of cost is a limit of money. | Ruled in part as R7 and R16: the order of the models, and no limit of cost for Sonnet and for Opus for now. The limit of time, and the limit of cost of each other model, are still to set. One-way: a recurring cost. |
+| E4 | How many times a scenario runs for one variant. | Three times to begin with. The first baseline shows whether three is enough. | Ruled as R25. Two-way |
+| E5 | Where an evaluation runs. | By a command on the machine of a contributor first. A schedule in GitHub Actions comes later, as its own decision. | Ruled as R25. Two-way now. A schedule is one-way: a recurring cost. |
+| E6 | What is published (plan ruling 47). `.dev/` is ignored by git, so a result is on one machine only. | The summary of an evaluation that justifies a change of the agent or of the worker goes into the pull request of that change. The raw result stays in `.dev/evals/<run>/`. A session file is published only after the scanner of slice 2c passed it. | Ruled as R25. Two-way |
+| E16 | The use of each scenario set. R11 puts the DeepSWE subset first, and R8 verifies the band on our own sets. | The DeepSWE subset is for the calibration and for the tuning rounds: its answers are public, so its numbers never decide the band. The own set decides the band, and no round reads its executions. | Ruled as R18. Two-way |
+| E17 | Where the own set lives. This repository is public, and plan ruling 47 publishes each report and each artifact. A scenario that is published once is on the internet for good. | A private repository under `kanthorlabs` holds the statement, the hidden tests and the reference change of each own scenario. A report publishes the numbers of the own set, and never a statement, a test, a reference change, a session file or a file of events of it. The statement still reaches the model provider with each execution. This is an exception to plan ruling 47. | Ruled as R26. One-way: a publication cannot be undone. |
+| E18 | Who writes an own scenario, and what admits it. | A harness session writes it from scratch, as DeepSWE does: a new behaviour on a pinned commit, tests of the behaviour and not of the names in the code, and a reference change. Code admits it ("Hidden verification"). A session that did not write it reviews it, and the human reads a sample. | Ruled as R19. Two-way |
+| E19 | The size of an own scenario, and how many there are. | Ten scenarios in TypeScript first, to prove the path. Then as many as the noise of the baseline asks for: about 40 by a first guess. A scenario is smaller than a task of DeepSWE, and Opus passes between 40% and 80% of the set. | Ruled as R20. Two-way |
+| E20 | The thinking level of each model in an evaluation. | `high` for each model: Sonnet, Opus, DeepSeek V4 Flash and Luna all have it in the list of pi 1.10.0. One level keeps two models comparable, and it costs less than the highest one. | Ruled as R21. Two-way |
+| E21 | The numbers of a tuning round: how much the cost of a passed execution may rise. | 25 of 100. The noise of the baseline sets the other number. | Ruled as R22. Two-way |
+| E22 | When the evaluation is ready for Fable and Astra, and for the second run of Opus (R7, R14). | When the gate of the baseline passed, one tuning round was kept, and DeepSeek V4 Flash and Luna ran on the own set. | Ruled as R23. Two-way. Each run is a cost. |
+| E23 | The level of `evals/` in the table of `AGENTS.md` rule 5. A new top-level directory needs its row. | Level 3 for the runner, as `agent/` and `client/`. The human adds the row. | Ruled as R17: the pull request of layer 4c adds the row. Level 1: `AGENTS.md`. |
+| E24 | What the 100% of a tuning round is (R10, R14). A change of the task format or of the workflow also changes the pass rate of Opus. | The number of the baseline, on the arm F1 with W1, stays the 100% of each tuning round: one fixed number to optimize against, and no run of Opus for each round. Opus runs again on the arm that was kept when the evaluation is ready (E22), and that run gives the band. | Ruled as R24. Two-way. Each run of Opus is a cost. |
+| E25 | Whether `kanthord-verify` also holds the own set (R15, R26). Read on 2026-12-12: the repository copy fetches each branch and each tag of the repository that a task binds (`client/src/repository.ts`), and the agent reads the copy at `/repository`. So the agent of a task that binds `kanthord-verify` reads all that its branches hold. | No. A second private repository holds the own set, `kanthorlabs/kanthord-scenario`. No task binds it, and no container mounts it. `kanthord-verify` stays the repository that an execution pushes to. The other way is one repository with the own set under refs that the copy does not fetch: one changed line of the fetch then shows the hidden tests to an agent. | One-way: a hidden test that an agent read is spent. |
 
 ## New terms
 
