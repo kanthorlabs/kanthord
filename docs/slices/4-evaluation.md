@@ -253,7 +253,7 @@ At `f48276b`. Each one changes what a baseline means.
 
 ## Ruled so far
 
-Ruled by the human on 2026-12-08, and R6 to R28 on 2026-12-12. A ruling of this slice is recorded here, so that a ruling number is unique in slice 4.
+Ruled by the human on 2026-12-08, and R6 to R30 on 2026-12-12. A ruling of this slice is recorded here, so that a ruling number is unique in slice 4.
 
 | # | Ruling |
 | - | ------ |
@@ -282,9 +282,11 @@ Ruled by the human on 2026-12-08, and R6 to R28 on 2026-12-12. A ruling of this 
 | R23 | The evaluation is ready for Fable and Astra, and for the second run of Opus, when the gate of the baseline passed, one tuning round was kept, and DeepSeek V4 Flash and Luna ran on the own set. It was E22. |
 | R24 | The pass rate of Opus in the baseline, on the arm F1 with W1, is the 100% of each tuning round. Opus runs again on the arm that was kept when the evaluation is ready, and that run gives the band. It was E24. |
 | R25 | A scenario runs three times for one variant. An evaluation runs by a command on the machine of a contributor. The summary of an evaluation goes into the pull request of the change that it justifies, and the raw result stays in `.dev/evals/<run>/`. They were E4, E5 and E6. |
-| R26 | The own set lives in a private repository, and a report publishes its numbers only. This is an exception to plan ruling 47. Which repository it is: see E25. It was E17. |
+| R26 | The own set lives in a private repository, and a report publishes its numbers only. This is an exception to plan ruling 47. Which repository it is: R29. It was E17. |
 | R27 | The limit of time of an execution stays 3600 seconds for the baseline: the deadline of a task that slice 3 built (R73 of slice 3). The measurement counts each execution that ends at the limit, so the baseline shows whether the limit is too short. A longer limit is then a change of a tuning round. It was a part of E9. |
 | R28 | No model has a limit of cost until the evaluation is ready (R23). The human then sets each limit from the cost that was observed. This widens R7 and R16 to each model, and it closes E9. |
+| R29 | A second private repository holds the own set: `kanthorlabs/kanthord-scenario`. No task binds it, no container mounts it and no worker pushes to it. `kanthord-verify` stays the repository that an execution pushes to (R15). Read on 2026-12-12: the token of `E2E_GH_TOKEN` reads both repositories through `gh` and through Git, and it ends on 2027-01-17. A write was not tried. It was E25. |
+| R30 | The `auth.json` of the login directory of R6 also holds the key of OpenRouter, for the models of the lower edge. The human keeps both in one file. So an agent on any model can read both credentials. |
 
 ## Trial T9: the authentication file of pi on a mount
 
@@ -358,7 +360,7 @@ Each one carries a recommendation. The human rules.
 | E22 | When the evaluation is ready for Fable and Astra, and for the second run of Opus (R7, R14). | When the gate of the baseline passed, one tuning round was kept, and DeepSeek V4 Flash and Luna ran on the own set. | Ruled as R23. Two-way. Each run is a cost. |
 | E23 | The level of `evals/` in the table of `AGENTS.md` rule 5. A new top-level directory needs its row. | Level 3 for the runner, as `agent/` and `client/`. The human adds the row. | Ruled as R17: the pull request of layer 4c adds the row. Level 1: `AGENTS.md`. |
 | E24 | What the 100% of a tuning round is (R10, R14). A change of the task format or of the workflow also changes the pass rate of Opus. | The number of the baseline, on the arm F1 with W1, stays the 100% of each tuning round: one fixed number to optimize against, and no run of Opus for each round. Opus runs again on the arm that was kept when the evaluation is ready (E22), and that run gives the band. | Ruled as R24. Two-way. Each run of Opus is a cost. |
-| E25 | Whether `kanthord-verify` also holds the own set (R15, R26). Read on 2026-12-12: the repository copy fetches each branch and each tag of the repository that a task binds (`client/src/repository.ts`), and the agent reads the copy at `/repository`. So the agent of a task that binds `kanthord-verify` reads all that its branches hold. | No. A second private repository holds the own set, `kanthorlabs/kanthord-scenario`. No task binds it, and no container mounts it. `kanthord-verify` stays the repository that an execution pushes to. The other way is one repository with the own set under refs that the copy does not fetch: one changed line of the fetch then shows the hidden tests to an agent. | One-way: a hidden test that an agent read is spent. |
+| E25 | Whether `kanthord-verify` also holds the own set (R15, R26). Read on 2026-12-12: the repository copy fetches each branch and each tag of the repository that a task binds (`client/src/repository.ts`), and the agent reads the copy at `/repository`. So the agent of a task that binds `kanthord-verify` reads all that its branches hold. | No. A second private repository holds the own set, `kanthorlabs/kanthord-scenario`. No task binds it, and no container mounts it. `kanthord-verify` stays the repository that an execution pushes to. The other way is one repository with the own set under refs that the copy does not fetch: one changed line of the fetch then shows the hidden tests to an agent. | Ruled as R29, as recommended. One-way: a hidden test that an agent read is spent. |
 
 ## New terms
 
