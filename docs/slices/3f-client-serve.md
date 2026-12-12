@@ -93,7 +93,7 @@ The client directory gains, beside the layout of 3b:
 | Code | When | Detail |
 | ---- | ---- | ------ |
 | `error.client.directory.busy` | `run`, `serve` or `serve --detach` finds a lock that is not stale (R136). | `{"pid":<n>,"visible_at":<epoch>}` |
-| `error.client.directory.invalid` | `worker.json` or `.lock/owner.json` cannot be read or breaks its form (R134). | `{"file":<path>,"reason":<system code>}`, `{"file":<path>,"line":<n>,"column":<n>}` or `{"file":<path>,"path":[…]}` |
+| `error.client.directory.invalid` | `worker.json` or `.lock/owner.json` cannot be read or breaks its form (R134); the review of pull request #110 added the client directory that cannot be made and the `.lock` that cannot be written, each with `reason`. | `{"file":<path>,"reason":<system code>}`, `{"file":<path>,"line":<n>,"column":<n>}` or `{"file":<path>,"path":[…]}` |
 | `error.client.stop.timeout` | The process of the lock still runs `CLIENT_STOP_LIMIT_SECOND` after the signal (R137). | `{"pid":<n>}` |
 | `error.execution.client.lock_lost` | A renewal found another token in `.lock/owner.json`, or no `.lock`, and the worker stopped the execution (R136). | `{"pid":<n>}`, the `pid` of the new holder; none when `.lock` was gone |
 | `error.client.config.invalid` | A `client.json` that is no JSON (R134), or a `directory` that is the root, inside it or holds it (R135). | `{"file":<path>,"line":<n>,"column":<n>}`, or `{"file":<path>,"path":["directory"]}` |
@@ -183,6 +183,14 @@ No integration or unit test: every case is reached by a command.
 - **An empty `.lock` of the client directory is taken:** the rename of the draft replaces an empty directory. A `.lock` that holds no `owner.json` for three rounds of a take is `error.client.directory.invalid` with `reason` `ENOENT`, and a `.lock` that is a file is the same code with `ENOTDIR`.
 - **The column of R134 counts UTF-16 code units,** as `JSON.parse` of Node names it, and an editor such as VS Code shows it. The scan of `contracts/src/json.ts` agreed with `JSON.parse` on 320,000 random texts, and holds no recursion, so a deep nesting gives a place too.
 - **The check of R135** resolves the nearest part of each path that exists with `realpathSync.native`, which also gives the case of the disk on macOS, and joins the rest. So a `directory` written `ROOT` on a file system that ignores case is refused.
+
+## What the review found
+
+The review of pull request #110 ran on macOS only, as `homelab` did not answer.
+
+- **F104, a carriage return.** `jsonPlaceOf` counted only `\n` as a line break, but `JSON.parse` of Node counts `\r\n`, `\r` and `\n`. A `client.json` with `\r` line breaks got a `line` and a `column` that differ from the place that Node names: 9,145 of 115,420 random texts with `\r` disagreed. Fixed in `contracts/src/json.ts`: 0 of 115,540 disagree.
+- **F105, a link that dangles into the root.** The check of R135 walked up to the nearest part that exists, and a link whose target does not exist yet does not exist for `existsSync`. So a `directory` that is a link to `root/task/client` passed the check: `client stop` printed `not_running`, and `client run` crashed with a stack trace. The check now follows a link that dangles, through `readlinkSync`, to at most 40 links.
+- **F106, a client directory that cannot be used.** A `directory` that is a file, a link to a place that does not exist or a loop of links crashed `run`, `serve` and `serve --detach` with a stack trace at `mkdirSync`, and a client directory that cannot be written crashed them at the take of the lock. Each now gives `error.client.directory.invalid` with the path and the `reason` of the system, and exit 1.
 - **An error that a loop of `serve` throws and that has no code** is printed as `error.worker.execution.unexpected` with the name of its class, so that `serve` stays (R140).
 - **A lost lock prints its line on the standard error,** `error.execution.client.lock_lost {"pid":<n>}`, as well as in each execution that it stopped, so that the exit 1 names its reason.
 - **`e2e/client-stop.test.ts`**, case "a client that starts again after a SIGKILL", writes `visible_at` of the lock into the past before the second start, since R133 refuses a start within the window.
