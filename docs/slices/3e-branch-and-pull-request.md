@@ -190,6 +190,7 @@ No integration or unit test: every case is reached by `client run`. `read` of a 
 - **The detail of `error.repository.secret.found`** holds the path. A path that holds the secret is stored redacted, as every detail of `## Error` is (R75).
 - **`error.repository.branch.malformed`** has the detail `{"branch":…}`. `RepositoryStore.requireBranch` runs `git check-ref-format --branch` in the repository directory of the client, before the copy is fetched.
 - **The bundle** is written to `<directory>/execution/<execution id>/bundle` on the host, which is never mounted.
+- **A stop can kill a push after the remote took the branch.** So before each push the copy records the commit in `refs/kanthord/pushing/<task id>`. At the next push of the task, when the branch that `prepare` fetched holds that commit, `refs/kanthord/task/<task id>` takes it as the lease. A branch that a person or another task pushed never equals it, so the lease of R125 holds.
 - **`GitHost.pr` takes no signal.** A pause or a signal stops the worker before and after the call to `gh`, and `gh` runs to its end.
 - **`GhGitHost`** runs `gh` with the environment of the client, so that `gh` finds its login, and passes the body on the standard input with `--body-file -`.
 - **The pr body** is `## Summary`, `## Decisions` and `## Testing`, each line of a command as `- <command>: passed`, and `None` for an empty list. A summary that is cut ends with the line `The summary is cut here. The whole output is in the evidence "Agent output".`

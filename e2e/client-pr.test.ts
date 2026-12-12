@@ -10,12 +10,14 @@ import {
 import { delimiter, dirname, join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
 import {
+	type AgentProcess,
 	containerListOn,
 	type Run,
 	requestListOf,
-	runClient,
 	type Sandbox,
 	type Step,
+	startClient,
+	waitFor,
 	withSandbox,
 } from "./support/agent.ts";
 import {
@@ -295,8 +297,8 @@ const writePrTask = (setup: ClientSetup, task: PrTask): void => {
 	);
 };
 
-const runPr = (setup: PrSetup, refused = ""): Promise<Run> =>
-	runClient(["run", "--config", setup.config], {
+const startPr = (setup: PrSetup, refused = ""): AgentProcess =>
+	startClient(["run", "--config", setup.config], {
 		env: {
 			PATH: `${setup.gh.bin}${delimiter}${process.env.PATH}`,
 			FAKE_GH_LOG: setup.gh.log,
@@ -305,6 +307,9 @@ const runPr = (setup: PrSetup, refused = ""): Promise<Run> =>
 			FAKE_GH_REFUSED: refused,
 		},
 	});
+
+const runPr = (setup: PrSetup, refused = ""): Promise<Run> =>
+	startPr(setup, refused).result;
 
 const ghCallListOf = (setup: PrSetup): string[][] =>
 	existsSync(setup.gh.log)
@@ -729,6 +734,66 @@ describe("client run: branch and pull request", {
 			assert.deepEqual(branchListOf(hooked), ["main"]);
 			assert.deepEqual(ghCallListOf(setup), []);
 		});
+	});
+
+	test("edge case: a stop that kills the push after the remote took the branch leaves a lease that the next execution of the task holds", async () => {
+		await withSandbox(
+			[
+				...workStepList,
+				{
+					tool: "write",
+					input: { path: "/work/hello.txt", content: "other\n" },
+				},
+				commitStep,
+				outputStepOf(helloOutput),
+				doneStep,
+			],
+			async (sandbox) => {
+				const setup = prSetupOf(sandbox);
+				writePrTask(setup, { id: firstTaskId, github: false });
+				const marker = join(sandbox.directory, "post-receive");
+				const hook = join(setup.remote, "hooks", "post-receive");
+				mkdirSync(dirname(hook), { recursive: true });
+				writeFileSync(
+					hook,
+					`#!/bin/sh\n[ -e "${marker}" ] && exit 0\n: > "${marker}"\nexec sleep 30\n`,
+				);
+				chmodSync(hook, 0o755);
+				const client = startPr(setup);
+				await waitFor(() => existsSync(marker));
+				client.child.kill("SIGTERM");
+				const stopped = await client.result;
+				assert.equal(stopped.status, 0, stopped.stderr);
+				assert.equal(
+					runtimeOf(setup.root, firstTaskId).status,
+					statusByName.blocked,
+				);
+				const branch = `kanthord/${firstTaskId}`;
+				const firstCommit = refOf(setup.remote, branch);
+				assert.notEqual(firstCommit, "");
+				await editUnderLock(setup.root, [
+					{
+						path: runtimePathOf(setup.root, firstTaskId),
+						edit: () =>
+							`${JSON.stringify({ version: 1, status: statusByName.available })}\n`,
+					},
+				]);
+				const second = await runPr(setup);
+				assert.equal(second.status, 0, second.stderr);
+				assert.equal(
+					lineOf(second, firstTaskId).outcome,
+					"completed",
+					errorOf(executionOf(setup, firstTaskId)),
+				);
+				const secondCommit = refOf(setup.remote, branch);
+				assert.notEqual(secondCommit, firstCommit);
+				assert.equal(
+					git(["-C", setup.remote, "show", `${secondCommit}:hello.txt`]),
+					"other\n",
+				);
+				await requireValid(setup.root);
+			},
+		);
 	});
 
 	test("edge case: a pattern that the task cannot fill is refused before the agent starts, and a pattern that client.json cannot hold is refused", async () => {

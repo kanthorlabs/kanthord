@@ -425,10 +425,37 @@ const checkAuthor = async (params: PublishParams): Promise<void> => {
 	}
 };
 
+const leaseRefOf = (params: PublishParams): string =>
+	`refs/kanthord/task/${params.taskId}`;
+
+const pushingRefOf = (params: PublishParams): string =>
+	`refs/kanthord/pushing/${params.taskId}`;
+
+const leaseOf = async (
+	target: string,
+	params: PublishParams,
+): Promise<string> => {
+	const leaseRef = leaseRefOf(params);
+	const pushing = await revisionOf(params.copy, pushingRefOf(params));
+	const remote = await revisionOf(params.copy, target);
+	if (pushing !== undefined && pushing === remote) {
+		requireGit(await git(["-C", params.copy, "update-ref", leaseRef, pushing]));
+	}
+	return (await revisionOf(params.copy, leaseRef)) ?? "";
+};
+
 const push = async (ref: string, params: PublishParams): Promise<void> => {
-	const leaseRef = `refs/kanthord/task/${params.taskId}`;
-	const lease = (await revisionOf(params.copy, leaseRef)) ?? "";
 	const target = `refs/heads/${params.branch}`;
+	const lease = await leaseOf(target, params);
+	requireGit(
+		await git([
+			"-C",
+			params.copy,
+			"update-ref",
+			pushingRefOf(params),
+			params.commit,
+		]),
+	);
 	const result = await git(
 		[
 			"-C",
@@ -449,7 +476,13 @@ const push = async (ref: string, params: PublishParams): Promise<void> => {
 		});
 	}
 	requireGit(
-		await git(["-C", params.copy, "update-ref", leaseRef, params.commit]),
+		await git([
+			"-C",
+			params.copy,
+			"update-ref",
+			leaseRefOf(params),
+			params.commit,
+		]),
 	);
 };
 
