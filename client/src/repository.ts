@@ -114,6 +114,7 @@ const utf16LittleMark = [0xff, 0xfe];
 const utf16BigMark = [0xfe, 0xff];
 const lineFeedByte = 0x0a;
 const missingObject = "missing";
+const missingBlobReason = "a changed blob is missing from the copy";
 
 const endGroup = (child: ChildProcess): void => {
 	if (child.pid === undefined || child.exitCode !== null) {
@@ -162,6 +163,10 @@ const gitByte = (
 	params: GitByteParams,
 ): Promise<GitByteResult> =>
 	new Promise((settle) => {
+		if (params.signal.aborted) {
+			settle({ status: -1, stdout: Buffer.alloc(0), stderr: stoppedReason });
+			return;
+		}
 		const child = spawn("git", [...gitOptionList, ...argumentList], {
 			stdio: ["pipe", "pipe", "pipe"],
 			env: gitEnvironment(),
@@ -343,6 +348,17 @@ const blobByObjectOf = (output: Buffer): Map<string, Buffer> => {
 	return blobByObject;
 };
 
+const requireBlob = (
+	blobByObject: Map<string, Buffer>,
+	blob: ChangedBlob,
+): Buffer => {
+	const content = blobByObject.get(blob.object);
+	if (content === undefined) {
+		throw bundleInvalidOf(missingBlobReason);
+	}
+	return content;
+};
+
 const checkSecret = async (params: PublishParams): Promise<void> => {
 	const diff = await git(
 		[
@@ -373,10 +389,7 @@ const checkSecret = async (params: PublishParams): Promise<void> => {
 	}
 	const blobByObject = blobByObjectOf(batch.stdout);
 	for (const blob of blobList) {
-		secretFoundOf(
-			blob,
-			scanTextOf(blobByObject.get(blob.object) ?? Buffer.alloc(0)),
-		);
+		secretFoundOf(blob, scanTextOf(requireBlob(blobByObject, blob)));
 	}
 };
 
@@ -545,7 +558,7 @@ export class FileRepositoryStore implements RepositoryStore {
 			"--branch",
 			branch,
 		]);
-		if (result.status !== 0) {
+		if (result.status !== 0 || result.stdout.trim() !== branch) {
 			throw new RepositoryError(RepositoryErrorCode.branchMalformed, {
 				detail: { branch },
 			});

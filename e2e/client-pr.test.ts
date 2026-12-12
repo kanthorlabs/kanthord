@@ -7,7 +7,7 @@ import {
 	readFileSync,
 	writeFileSync,
 } from "node:fs";
-import { delimiter, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
 import {
 	containerListOn,
@@ -742,6 +742,15 @@ describe("client run: branch and pull request", {
 				id: secondTaskId,
 				annotation: { ...helloAnnotation, alias: "add..hello" },
 			});
+			writePrTask(setup, {
+				id: thirdTaskId,
+				annotation: { ...helloAnnotation, type: "@{-1}" },
+			});
+			const outer = dirname(setup.config);
+			git(["-C", outer, "init", "--quiet", "--initial-branch", "main"]);
+			git(["-C", outer, "commit", "--quiet", "--allow-empty", "-m", "a"]);
+			git(["-C", outer, "checkout", "--quiet", "-b", "previous"]);
+			git(["-C", outer, "checkout", "--quiet", "main"]);
 			const result = await runPr(setup);
 			assert.equal(result.status, 0, result.stderr);
 			assert.equal(
@@ -751,6 +760,10 @@ describe("client run: branch and pull request", {
 			assert.equal(
 				errorOf(executionOf(setup, secondTaskId)),
 				`error.repository.branch.malformed\n${JSON.stringify({ branch: "feat/#7-add..hello" })}`,
+			);
+			assert.equal(
+				errorOf(executionOf(setup, thirdTaskId)),
+				`error.repository.branch.malformed\n${JSON.stringify({ branch: "@{-1}/#7-add-hello" })}`,
 			);
 			assert.deepEqual(requestListOf(sandbox), []);
 			assert.deepEqual(await containerListOn(sandbox), []);
@@ -786,7 +799,7 @@ describe("client run: branch and pull request", {
 	});
 
 	test("edge case: a body escapes raw HTML, cuts a long summary and keeps every decision whole on one line", async () => {
-		const longSummary = `<details>\n\n${"word ".repeat(14_000)}`;
+		const longSummary = `<details>\n\n${"word ".repeat(11_900)}${`${githubToken} `.repeat(400)}`;
 		await withSandbox(
 			[
 				helloStep,
@@ -811,6 +824,7 @@ describe("client run: branch and pull request", {
 				assert.ok(body.length <= 60_000, String(body.length));
 				assert.ok(body.startsWith("## Summary\n\n&lt;details&gt;\n"));
 				assert.ok(!body.includes("<details>"));
+				assert.ok(!body.includes(githubToken.slice(0, 4)));
 				assert.ok(body.includes('evidence "Agent output"'));
 				assert.ok(
 					body.includes(

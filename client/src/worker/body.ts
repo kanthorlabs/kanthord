@@ -27,6 +27,8 @@ const doorOrder: Door[] = [Door.oneWay, Door.twoWay];
 const escapeHtml = (text: string): string =>
 	text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
+const safeTextOf = (text: string): string => escapeHtml(redactSecret(text));
+
 const isHighSurrogate = (text: string): boolean => {
 	const code = text.charCodeAt(text.length - 1);
 	return code >= 0xd800 && code <= 0xdbff;
@@ -48,7 +50,7 @@ const decisionLineListOf = (output: CoderOutput): string[] => {
 	const lineList = decisionListOf(output.decision ?? "")
 		.toSorted(byDoor)
 		.map(
-			(decision) => `- ${decision.door}: ${toLine(escapeHtml(decision.text))}`,
+			(decision) => `- ${decision.door}: ${toLine(safeTextOf(decision.text))}`,
 		);
 	return lineList.length === 0 ? [noneLine] : lineList;
 };
@@ -56,10 +58,10 @@ const decisionLineListOf = (output: CoderOutput): string[] => {
 const testingLineListOf = (verification: string[]): string[] =>
 	verification.length === 0
 		? [noneLine]
-		: verification.map((command) => `- ${toLine(escapeHtml(command))}: passed`);
+		: verification.map((command) => `- ${toLine(safeTextOf(command))}: passed`);
 
 const summaryOf = (output: CoderOutput, length: number): string => {
-	const summary = escapeHtml(output.summary.trim());
+	const summary = safeTextOf(output.summary.trim());
 	if (summary.length <= length) {
 		return summary;
 	}
