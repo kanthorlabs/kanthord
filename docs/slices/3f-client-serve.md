@@ -1,6 +1,6 @@
 # Slice 3f: client serve
 
-Status: planned in issue #102, against `main` at `789853c`, on 2026-12-12, after layer 3d merged (#100). Every decision is ruled, as recommended: the split of the commands as R132, F101 as R133, F100 as R134, F103 as R135, D85 as R136, D86 as R137, D87 as R138, D88 as R139, D89 as R140 and D90 as R141. The human changed three of them: a visibility window on the lock (R133), an error that shows where a file is broken, also for `client.json` (R134), and the fix of F103 in 3f (R135). Not started. It needs 3d ("Layers" of `3-worker-and-client.md`). Layer 3e is in its build in stream 1: 3e and 3f both change the client, so the second of the two builds rebases on the first.
+Status: built, in issue #106. "What the build found" names where the build differs from this plan. Planned in issue #102, against `main` at `789853c`, on 2026-12-12, after layer 3d merged (#100). Every decision is ruled, as recommended: the split of the commands as R132, F101 as R133, F100 as R134, F103 as R135, D85 as R136, D86 as R137, D87 as R138, D88 as R139, D89 as R140 and D90 as R141. The human changed three of them: a visibility window on the lock (R133), an error that shows where a file is broken, also for `client.json` (R134), and the fix of F103 in 3f (R135). It needs 3d ("Layers" of `3-worker-and-client.md`). Layer 3e is in its build in stream 1: 3e and 3f both change the client, so the second of the two builds rebases on the first.
 
 `3-worker-and-client.md` holds the rulings of slice 3 that this plan builds on: R3, R24, R27, R35, R36, R72, R78, R82, R102, R106, R108 and R110 first. `client run`, `worker.json` and the repository copy are in `3b-mission-and-first-task.md`, the stop path and the cleanup in `3d-stop-pause-heartbeat.md`.
 
@@ -176,6 +176,18 @@ No integration or unit test: every case is reached by a command.
 - The cases of `e2e/client-serve.test.ts` pass on macOS and on Linux.
 - The human approved the contract.
 - The pull request is merged.
+
+## What the build found
+
+- **A root with no task breaks the contract of slice 1** (`error.directory.task.missing`), so `client serve` cannot start on an empty root: the cleanup of R108 reads the root at the start, and exits with 1. Case 1 and case 5 start on a root that holds one `pending` task, which no worker takes, and write the task to take later. A root that a giver creates holds its first task.
+- **An empty `.lock` of the client directory is taken:** the rename of the draft replaces an empty directory. A `.lock` that holds no `owner.json` for three rounds of a take is `error.client.directory.invalid` with `reason` `ENOENT`, and a `.lock` that is a file is the same code with `ENOTDIR`.
+- **The column of R134 counts UTF-16 code units,** as `JSON.parse` of Node names it, and an editor such as VS Code shows it. The scan of `contracts/src/json.ts` agreed with `JSON.parse` on 320,000 random texts, and holds no recursion, so a deep nesting gives a place too.
+- **The check of R135** resolves the nearest part of each path that exists with `realpathSync.native`, which also gives the case of the disk on macOS, and joins the rest. So a `directory` written `ROOT` on a file system that ignores case is refused.
+- **An error that a loop of `serve` throws and that has no code** is printed as `error.worker.execution.unexpected` with the name of its class, so that `serve` stays (R140).
+- **A lost lock prints its line on the standard error,** `error.execution.client.lock_lost {"pid":<n>}`, as well as in each execution that it stopped, so that the exit 1 names its reason.
+- **`e2e/client-stop.test.ts`**, case "a client that starts again after a SIGKILL", writes `visible_at` of the lock into the past before the second start, since R133 refuses a start within the window.
+- **The fake model provider** takes a map of a key to its steps, and answers each request by the key that the first user message holds; case 10 names each task by its id. A list of steps is served by one global turn, as before.
+- **DbC.** `.dev/dbc/slice-3f/probe.ts` ran again on the build: Probes: 46. Held: 46. Clauses: 11. The probes of F100 to F103 turned round to R133 to R135 and R141, and new clauses cover the lock of the client directory, `client stop`, the place of a file that is no JSON, and `directory` against the root through `..`, a link, the case of a letter and the commands `stop` and `pause`.
 
 ## Known limits
 
