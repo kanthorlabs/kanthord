@@ -10,6 +10,7 @@ import {
 } from "./error.ts";
 import { type Evidence, evidenceDefinition } from "./evidence.ts";
 import { type Execution, executionDefinition } from "./execution.ts";
+import { idOf } from "./id.ts";
 import {
 	fileDirectory,
 	fileLinkOf,
@@ -933,6 +934,11 @@ const taskNameListOf = async (params: LayoutParams): Promise<string[]> => {
 	return nameList ?? [];
 };
 
+const taskId = idOf("task");
+
+const isTaskId = (name: string): boolean =>
+	taskId.safeParse(name).data === name;
+
 export const readDirectory = async (root: string): Promise<DirectoryResult> => {
 	const params = { root, errorList: [] };
 	const nameList = await taskNameListOf(params);
@@ -943,9 +949,7 @@ export const readDirectoryPart = async (
 	root: string,
 	taskIdList: string[],
 ): Promise<DirectoryResult> => {
-	const nameList = [...new Set(taskIdList)]
-		.filter((name) => name.startsWith("task_"))
-		.sort();
+	const nameList = [...new Set(taskIdList)].filter(isTaskId).sort();
 	const kindList = await mapInParallel(nameList, (name) =>
 		kindOf(join(root, taskDirectoryOf(name))),
 	);

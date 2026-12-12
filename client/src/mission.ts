@@ -222,6 +222,16 @@ const isPresent = async (path: string): Promise<boolean> => {
 	}
 };
 
+const readExecutionAt = async (
+	path: string,
+): Promise<Execution | undefined> => {
+	try {
+		return readRecord(executionDefinition, await readFile(path, "utf8"));
+	} catch {
+		return undefined;
+	}
+};
+
 const placeOf = (execution: Execution): ExecutionPlace => ({
 	taskId: execution.task_id,
 	executionId: execution.id,
@@ -368,22 +378,17 @@ class FileRoot {
 		if (taskId === undefined) {
 			return undefined;
 		}
-		try {
-			const execution = readRecord(
-				executionDefinition,
-				await readFile(
-					join(
-						this.path,
-						recordFileOf(executionDirectoryOf({ taskId, executionId })),
-					),
-					"utf8",
-				),
-			);
-			this.remember(execution);
-			return execution;
-		} catch {
+		const execution = await readExecutionAt(
+			join(
+				this.path,
+				recordFileOf(executionDirectoryOf({ taskId, executionId })),
+			),
+		);
+		if (execution?.task_id !== taskId) {
 			return undefined;
 		}
+		this.remember(execution);
+		return execution;
 	}
 
 	async #taskIdOf(executionId: string): Promise<string | undefined> {

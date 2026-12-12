@@ -241,7 +241,7 @@ const recordDirectoryListOf = (root: string, table: string): string[] => {
 				.filter((name) => name.startsWith(`${table}_`))
 				.map((name) => join(parent, table, name)),
 		)
-		.sort((first, second) => basename(first).localeCompare(basename(second)));
+		.sort((first, second) => (basename(first) < basename(second) ? -1 : 1));
 };
 
 export const recordPathListOf = (root: string, table: string): string[] =>

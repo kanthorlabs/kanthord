@@ -162,9 +162,7 @@ const recordDirectoryListOf = (directory: string, table: string): string[] => {
 				);
 	return tablePathList
 		.flatMap((tablePath) => recordNameListIn(directory, tablePath))
-		.sort((first, second) =>
-			lastPartOf(first).localeCompare(lastPartOf(second)),
-		);
+		.sort((first, second) => (lastPartOf(first) < lastPartOf(second) ? -1 : 1));
 };
 
 const pathListOf = (directory: string, table: string): string[] =>

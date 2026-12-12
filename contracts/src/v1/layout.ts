@@ -61,11 +61,7 @@ export const partListOf = (link: string): (string | undefined)[] =>
 
 export const placeOf = (link: string): string => partListOf(link).join("/");
 
-const linkTaskPosition = 1;
 const linkExecutionPosition = 3;
-
-export const linkTaskIdOf = (link: string): string | undefined =>
-	partListOf(link)[linkTaskPosition];
 
 export const linkExecutionIdOf = (link: string): string | undefined =>
 	partListOf(link)[linkExecutionPosition];
