@@ -391,8 +391,8 @@ These do not block slice 2. The plan of slice 3 answers each point after its arr
 These do not block slice 2.
 
 - **The credential of the provider is ruled** in #34, as plan ruling 56: the authentication file of pi, by the option `--credential <file>`, an option of `agent run` since R60. Layer 4a adds the option. R20 adds a variable of the environment for CI, which pi reads with no option (T17), and 2b passes it by R32. Trial T9 of #34 adds to T4. The file alone on a read-only mount works for a key that does not change. A login that pi renews needs a read-write mount. The directory on a read-only mount fails, as in T4.
-- **The usage counted outside the container.** A command of the agent can add an event line or break one (R74), so a limit of cost that holds against the agent counts the usage at a proxy of the model provider, the same proxy that keeps the key out.
-- **The credential is inside the container with the model.** In T5 the `bash` tool read the mounted models file and listed the state directory of pi, as root. A key that the agent process can use, the model can read. A proxy on the host that adds the key is the only form that keeps it out. Pull request #34 records this with plan ruling 56, as a security boundary: the agent can read what it can use.
+- **The usage counted outside the container.** A command of the agent can add an event line or break one (R74), so a limit of cost that holds against the agent counts the usage at a proxy of the model provider, the same proxy that keeps the key out. R8 of slice 4 rules that no proxy exists, so the limit of cost of slice 4 counts the event lines.
+- **The credential is inside the container with the model.** In T5 the `bash` tool read the mounted models file and listed the state directory of pi, as root. A key that the agent process can use, the model can read. A proxy on the host that adds the key is the only form that keeps it out. Pull request #34 records this with plan ruling 56, as a security boundary: the agent can read what it can use. R8 of slice 4 rules that no proxy exists, so the credential stays inside the container.
 
 ## Open for slice 5
 
