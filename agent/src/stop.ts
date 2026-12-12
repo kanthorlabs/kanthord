@@ -1,5 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
+import { mapInParallel } from "@kanthord/contracts/src/parallel.ts";
 import { stopLimitSecond } from "@kanthord/contracts/src/v1/agent.ts";
 import { sessionEntry } from "./entry.ts";
 
@@ -36,13 +37,13 @@ const isAlive = async (id: number): Promise<boolean> =>
 	!endedStateList.includes(await stateOf(id));
 
 const aliveListOf = async (idList: number[]): Promise<number[]> => {
-	const aliveList = await Promise.all(idList.map(isAlive));
+	const aliveList = await mapInParallel(idList, isAlive);
 	return idList.filter((_, position) => aliveList[position]);
 };
 
 const sessionIdListOf = async (): Promise<number[]> => {
 	const nameList = await readdir(processDirectory);
-	const matchList = await Promise.all(nameList.map(isSessionEntry));
+	const matchList = await mapInParallel(nameList, isSessionEntry);
 	return nameList.filter((_, position) => matchList[position]).map(Number);
 };
 
