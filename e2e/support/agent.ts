@@ -391,6 +391,30 @@ const useSandbox = async (
 	}
 };
 
+const turnRoot = join(tmpdir(), "kanthord-agent-turn");
+const turnWaitLimit = 1_200_000;
+
+export const takeTurn = async (name: string): Promise<void> => {
+	mkdirSync(turnRoot, { recursive: true });
+	const turn = join(turnRoot, name);
+	const deadline = Date.now() + turnWaitLimit;
+	while (!takeSlot(turn)) {
+		if (Date.now() > deadline) {
+			throw new Error(
+				`no turn ${name} after ${turnWaitLimit} ms, held by the process ${ownerOf(turn)}`,
+			);
+		}
+		await sleep(waitStep);
+	}
+};
+
+export const releaseTurn = (name: string): void => {
+	const turn = join(turnRoot, name);
+	if (ownerOf(turn) === process.pid) {
+		rmSync(turn, { recursive: true, force: true });
+	}
+};
+
 export const withSandbox = async (
 	stepList: Step[],
 	use: (sandbox: Sandbox) => Promise<void>,

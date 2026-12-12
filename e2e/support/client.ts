@@ -9,11 +9,14 @@ import {
 import { join, relative } from "node:path";
 import {
 	type AgentProcess,
+	buildImage,
 	type Run,
+	releaseTurn,
 	runContract,
 	type Sandbox,
 	type Step,
 	startClient,
+	takeTurn,
 	waitFor,
 } from "./agent.ts";
 import { withLock } from "./lock.ts";
@@ -49,6 +52,7 @@ export interface FileEdit {
 }
 
 export const keyVariable = "ANTHROPIC_API_KEY";
+const busyClientTurn = "busy-client";
 export const gitIdentity = {
 	name: "KanthorD",
 	email: "kanthord@example.com",
@@ -291,3 +295,10 @@ export const editUnderLock = async (
 		}
 	});
 };
+
+export const takeBusyClientTurn = async (): Promise<void> => {
+	await buildImage();
+	await takeTurn(busyClientTurn);
+};
+
+export const releaseBusyClientTurn = (): void => releaseTurn(busyClientTurn);

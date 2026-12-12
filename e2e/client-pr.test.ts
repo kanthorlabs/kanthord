@@ -8,9 +8,8 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
-import { before, describe, test } from "node:test";
+import { after, before, describe, test } from "node:test";
 import {
-	buildImage,
 	containerListOn,
 	type Run,
 	requestListOf,
@@ -34,9 +33,11 @@ import {
 	outcomeListOf,
 	outputPath,
 	recordListOf,
+	releaseBusyClientTurn,
 	runtimeOf,
 	runtimePathOf,
 	setupOf,
+	takeBusyClientTurn,
 	validate,
 } from "./support/client.ts";
 import { githubToken } from "./support/secret-case.ts";
@@ -353,7 +354,8 @@ const secretStepListOf = (write: Step): Step[] => [
 describe("client run: branch and pull request", {
 	concurrency: clientRunLimit,
 }, () => {
-	before(buildImage);
+	before(takeBusyClientTurn);
+	after(releaseBusyClientTurn);
 
 	test("happy case: pushes the commit of the agent to the branch of the pattern and makes the pr with the short body", async () => {
 		await withSandbox(workStepList, async (sandbox) => {
