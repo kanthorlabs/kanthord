@@ -42,8 +42,8 @@ Each layer is one verifiable result on top of the layer before it (`AGENTS.md` r
 | 4b | Measurement | E2E with the fake model provider: a script with a known usage and a known number of tool calls gives a measurement with exactly these numbers. An execution that reaches its limit of cost ends as `blocked` (R3). |
 | 4c | Scenario and hidden verification | E2E with the fake model provider and real Git: a script that commits the reference change passes the hidden verification, a script that commits nothing fails it, and a script that changes a hidden test gets the test put back. A scenario that fails its admission is refused. The repository of a scenario ends at its position. |
 | 4d | Scenario set and report | E2E with the fake model provider: one evaluation runs each scenario of a set for each arm and each model, three times. The report gives the pass rate, the ratio to the anchor with its interval, and the scenario that got worse between two evaluations. The report of the own set prints no scenario, and each evaluation that reads it is counted. |
-| 4e | Baseline | Not an E2E test. With Sonnet (R7): the calibration, the same evaluation twice, and the three arms. The gate under "Baseline" passes. Milestone 1. |
-| 4f | Tuning | Not an E2E test. Each round is one pull request with one change of the task format or of the workflow, and the two evaluations that justify it. Then the models of the lower edge, and at the end the anchor and the frontier models: the first band. |
+| 4e | Baseline | Not an E2E test. With Opus first, which is the anchor, and then with Sonnet (R14): the calibration, the same evaluation twice, and the three arms. The gate under "Baseline" passes. Milestone 1. |
+| 4f | Tuning | Not an E2E test. Each round is one pull request with one change of the task format or of the workflow, and the two evaluations that justify it. Then the models of the lower edge, and at the end the anchor again and the frontier models: the first band. |
 
 R13 rules this cut. Layer 4a also builds the mount of R6 and the thinking level of R9. Layer 4b builds the limit of cost, and R7 sets none for Sonnet.
 
@@ -151,15 +151,16 @@ The baseline has three arms. F0 with W0 is the nearest to the harness of DeepSWE
 
 ## Models
 
-Ruled as R7.
+Ruled as R7 and R14.
 
 | Order | Model | When |
 | ----- | ----- | ---- |
-| 1 | Sonnet 5.5, by the subscription of Anthropic | The build, the baseline and each tuning round. It has no limit of cost for now. |
-| 2 | DeepSeek V4 Flash and Luna, by OpenRouter | After the human gives the key. They are the lower edge of the band. |
-| 3 | Opus 5.5, which is the anchor, and Fable and Astra | Only when the evaluation is ready (E22). They give the first band. |
+| 1 | Opus 5.5, which is the anchor, by the subscription of Anthropic | The baseline, first. Its pass rate is the 100% that each later number is compared with. |
+| 2 | Sonnet 5.5, by the same subscription | The build, the baseline after Opus, and each tuning round. It has no limit of cost for now. |
+| 3 | DeepSeek V4 Flash and Luna, by OpenRouter | After the human gives the key. They are the lower edge of the band. |
+| 4 | Fable and Astra, and Opus again | Only when the evaluation is ready (E22). They give the first band. |
 
-- **Until the anchor runs, there is no ratio.** A tuning round is judged by the pass rate of the models that ran.
+- **The ratio exists from the baseline on.** E24 asks whether the 100% of a tuning round is the number of the baseline or a new run of Opus.
 - **A free model of OpenRouter** runs for information only. The agent has no retry today (`agent/src/prompt.ts`), so an error of a model provider ends the execution.
 
 ## Measures of the band
@@ -180,10 +181,10 @@ Code computes each one (P11 of the plan).
 
 ## Baseline
 
-The steps, in this order, with Sonnet:
+The steps, in this order, with Opus first and then with Sonnet (R14):
 
-1. **One scenario at a time first.** R7 sets no limit of cost for Sonnet. DeepSWE lists Sonnet 5 at its highest thinking level with $26.40 for one execution on average, the highest cost of its table, and 268 steps. Sonnet 5.5, another thinking level and a smaller scenario are not measured. So the measurement of the first executions shows the cost before a whole set runs.
-2. **The calibration.** The arm F0 with W0 on the DeepSWE subset, against the published numbers of the same tasks. A large difference means that our harness or our set-up is wrong. The published model is Sonnet 5 and ours is Sonnet 5.5, so this is a check of the order of size.
+1. **One scenario at a time first.** R7 sets no limit of cost for Sonnet, and no limit is set for Opus yet (E9). DeepSWE lists Opus 5 at its highest thinking level with $11.84 for one execution on average, and Sonnet 5 with $26.40, the highest cost of its table, and 268 steps. Opus 5.5, Sonnet 5.5, another thinking level and a smaller scenario are not measured. So the measurement of the first executions shows the cost before a whole set runs.
+2. **The calibration.** The arm F0 with W0 on the DeepSWE subset, against the published numbers of the same tasks. A large difference means that our harness or our set-up is wrong. The published models are Opus 5 and Sonnet 5, and ours are Opus 5.5 and Sonnet 5.5, so this is a check of the order of size.
 3. **The same evaluation twice.** The difference between the two is the noise. A change that moves a number by less proves nothing.
 4. **The three arms.**
 
@@ -191,7 +192,7 @@ The gate of the baseline. No tuning starts before it passes:
 
 - the noise is measured, and the size of the set follows from it,
 - the executions left out by "Validity" are under 2 of 100,
-- Sonnet passes between 40% and 80% on the set that a tuning round reads. It stands in for the anchor until the anchor runs.
+- Opus, the anchor, passes between 40% and 80% on each scenario set that it ran.
 
 What to expect, from the table of DeepSWE v1.1 below. Each line is a guess until our own numbers exist:
 
@@ -252,7 +253,7 @@ At `f48276b`. Each one changes what a baseline means.
 
 ## Ruled so far
 
-Ruled by the human on 2026-12-08, and R6 to R13 on 2026-12-12. A ruling of this slice is recorded here, so that a ruling number is unique in slice 4.
+Ruled by the human on 2026-12-08, and R6 to R14 on 2026-12-12. A ruling of this slice is recorded here, so that a ruling number is unique in slice 4.
 
 | # | Ruling |
 | - | ------ |
@@ -269,6 +270,7 @@ Ruled by the human on 2026-12-08, and R6 to R13 on 2026-12-12. A ruling of this 
 | R11 | The DeepSWE subset comes first as a scenario set. It is fetched when an evaluation runs and is never committed. Our own scenarios follow. R8 gives the own set the last word on the band: E16 asks the human to confirm the use of each set. It was E11. |
 | R12 | The executions of a scenario set push to a `file://` remote and make no pull request. Only the scenario of layer 4a uses the hosted remote. This narrows plan ruling 8. It was E14. |
 | R13 | The layers are 4a to 4f, as the table under "Layers" says. Milestone 1 is the baseline of layer 4e. It was E15. |
+| R14 | Opus runs the baseline first, so that each later number has a baseline to be compared with and to be optimized against. This changes R7: Opus no longer waits until the evaluation is ready. Fable and Astra still wait. |
 
 ## Trial T9: the authentication file of pi on a mount
 
@@ -336,11 +338,12 @@ Each one carries a recommendation. The human rules.
 | E16 | The use of each scenario set. R11 puts the DeepSWE subset first, and R8 verifies the band on our own sets. | The DeepSWE subset is for the calibration and for the tuning rounds: its answers are public, so its numbers never decide the band. The own set decides the band, and no round reads its executions. | Two-way |
 | E17 | Where the own set lives. This repository is public, and plan ruling 47 publishes each report and each artifact. A scenario that is published once is on the internet for good. | A private repository under `kanthorlabs` holds the statement, the hidden tests and the reference change of each own scenario. A report publishes the numbers of the own set, and never a statement, a test, a reference change, a session file or a file of events of it. The statement still reaches the model provider with each execution. This is an exception to plan ruling 47. | One-way: a publication cannot be undone. |
 | E18 | Who writes an own scenario, and what admits it. | A harness session writes it from scratch, as DeepSWE does: a new behaviour on a pinned commit, tests of the behaviour and not of the names in the code, and a reference change. Code admits it ("Hidden verification"). A session that did not write it reviews it, and the human reads a sample. | Two-way |
-| E19 | The size of an own scenario, and how many there are. | Ten scenarios in TypeScript first, to prove the path. Then as many as the noise of the baseline asks for: about 40 by a first guess. A scenario is smaller than a task of DeepSWE, and Sonnet passes between 40% and 80% of the set. | Two-way |
+| E19 | The size of an own scenario, and how many there are. | Ten scenarios in TypeScript first, to prove the path. Then as many as the noise of the baseline asks for: about 40 by a first guess. A scenario is smaller than a task of DeepSWE, and Opus passes between 40% and 80% of the set. | Two-way |
 | E20 | The thinking level of each model in an evaluation. | `high` for each model: Sonnet, Opus, DeepSeek V4 Flash and Luna all have it in the list of pi 1.10.0. One level keeps two models comparable, and it costs less than the highest one. | Two-way |
 | E21 | The numbers of a tuning round: how much the cost of a passed execution may rise. | 25 of 100. The noise of the baseline sets the other number. | Two-way |
-| E22 | When the evaluation is ready for Opus, Fable and Astra (R7). | When the gate of the baseline passed, one tuning round was kept, and DeepSeek V4 Flash and Luna ran on the own set. | Two-way. Each run is a cost. |
+| E22 | When the evaluation is ready for Fable and Astra, and for the second run of Opus (R7, R14). | When the gate of the baseline passed, one tuning round was kept, and DeepSeek V4 Flash and Luna ran on the own set. | Two-way. Each run is a cost. |
 | E23 | The level of `evals/` in the table of `AGENTS.md` rule 5. A new top-level directory needs its row. | Level 3 for the runner, as `agent/` and `client/`. The human adds the row. | Level 1: `AGENTS.md`. |
+| E24 | What the 100% of a tuning round is (R10, R14). A change of the task format or of the workflow also changes the pass rate of Opus. | The number of the baseline, on the arm F1 with W1, stays the 100% of each tuning round: one fixed number to optimize against, and no run of Opus for each round. Opus runs again on the arm that was kept when the evaluation is ready (E22), and that run gives the band. | Two-way. Each run of Opus is a cost. |
 
 ## New terms
 
