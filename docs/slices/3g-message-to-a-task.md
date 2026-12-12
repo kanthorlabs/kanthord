@@ -1,6 +1,6 @@
 # Slice 3g: message to a task
 
-Status: planned in issue #105, against `main` at `9844cf0`, on 2026-12-12, after layer 3e merged (#103). Every decision but D112 is ruled by the human on 2026-12-12, in issue #105: D100 as R149, D102 as R150, D103 as R151, D104 as R152, D105 as R153, D106 as R154, D107 as R155, D108 as R156, D110 as R157 and D111 as R158; D101 by the table of R159, which the human asked for in the place of the recommendation; the terminal state of a pull request as R160, the counts of a round as R161 and the cost of a round as R162. D109 is ruled: F110 is fixed in a pull request of its own, issue #107, which records R148. The review of pull request #109 found F112 to F116, and opened D112. Not started. It needs 3d and 3e ("Layers" of `3-worker-and-client.md`), which are merged (#100, #103), and the fix of F110. The plan of 3f merged in #104, and its build has not started: 3f and 3g both change the client, so the second of the two builds rebases on the first.
+Status: planned in issue #105, against `main` at `9844cf0`, on 2026-12-12, after layer 3e merged (#103). Every decision is ruled by the human on 2026-12-12, in issue #105: D100 as R149, D102 as R150, D103 as R151, D104 as R152, D105 as R153, D106 as R154, D107 as R155, D108 as R156, D110 as R157 and D111 as R158; D101 by the table of R159, which the human asked for in the place of the recommendation; the terminal state of a pull request as R160, the counts of a round as R161 and the cost of a round as R162. D109 is ruled: F110 is fixed in a pull request of its own, issue #107, which records R148. The review of pull request #109 found F112 to F116: the human approved the fixes of F112, F113 and F116, and ruled D112 as an amendment of R160, as recommended, on 2026-12-12. Not started. It needs 3d and 3e ("Layers" of `3-worker-and-client.md`), which are merged (#100, #103), and the fix of F110, which is merged (#108). The plan of 3f merged in #104, and its build has not started: 3f and 3g both change the client, so the second of the two builds rebases on the first.
 
 `3-worker-and-client.md` holds the rulings of slice 3 that this plan builds on: R33 to R41 first, then R44, R70, R74, R81, R82, R91, R100, R101, R102, R104, R118, R125, R128 and R131. The message line, the stream and the end of the session entry are in `2f-message.md`, the heartbeat, `Giver` and the stop path in `3d-stop-pause-heartbeat.md`, the push and the pull request in `3e-branch-and-pull-request.md`, and `runtime.json` in `1-file-based-contract.md`.
 
@@ -36,11 +36,11 @@ The review read the plan against `main` at `9844cf0` and against `gh` 2.88.1.
 
 | # | Finding | Severity | Door of the fix | Where it is settled |
 | - | ------- | -------- | --------------- | ------------------- |
-| F112 | The prompt of a `run` is one argument of the session entry, `podman exec … node <entry> … -- <prompt>`. Measured with Podman on macOS: `podman exec` refuses one argument of 131,072 bytes with `Argument list too long`, and takes 131,071, as Linux does (T112). A round whose prompt holds every waiting message fails with two texts of 64 KiB. | breach | two-way: an internal of the worker | Fixed in this plan: the prompt of a round holds a short frame and the first waiting message, and the worker writes the others into the stream of that `run` first (step 6). It narrows the words "the waiting messages as its prompt" of R159. |
-| F113 | The redaction can make a text longer: `password="abcdefgh"`, 19 bytes, becomes 43. A text of 65,519 bytes became 144,143. A limit checked before the redaction stores a text that `validate` refuses. | gap | one-way, with R152 | Fixed in this plan: `Giver.message.add` checks `MESSAGE_TEXT_LIMIT_BYTE` on the redacted text, the text that it stores, as step 1 orders. `MessageInput.text` is the trimmed text, not empty. |
-| F114 | `gh pr view <head>` gives the open pull request of the branch first, else the newest closed or merged one (`findForRefs` of `gh`), and exits with 1 both on a failure and on "no pull requests found". So `view({ repository, head })` cannot tell the pull request of this execution from an earlier one of the same branch, which R160 says must not stop a new execution. | gap | one-way: a contract of `GitHost` | Open: D112 |
+| F112 | The prompt of a `run` is one argument of the session entry, `podman exec … node <entry> … -- <prompt>`. Measured with Podman on macOS: `podman exec` refuses one argument of 131,072 bytes with `Argument list too long`, and takes 131,071, as Linux does (T112). A round whose prompt holds every waiting message fails with two texts of 64 KiB. | breach | two-way: an internal of the worker | Fixed in this plan: the prompt of a round holds a short frame and the first waiting message, and the worker writes the others into the stream of that `run` first (step 6). It narrows the words "the waiting messages as its prompt" of R159, approved by the human. |
+| F113 | The redaction can make a text longer: `password="abcdefgh"`, 19 bytes, becomes 43. A text of 65,519 bytes became 144,143. A limit checked before the redaction stores a text that `validate` refuses. | gap | one-way, with R152 | Fixed in this plan: `Giver.message.add` checks `MESSAGE_TEXT_LIMIT_BYTE` on the redacted text, the text that it stores, as step 1 orders. `MessageInput.text` is the trimmed text, not empty. R152 says it, approved by the human. |
+| F114 | `gh pr view <head>` gives the open pull request of the branch first, else the newest closed or merged one (`findForRefs` of `gh`), and exits with 1 both on a failure and on "no pull requests found". So `view({ repository, head })` cannot tell the pull request of this execution from an earlier one of the same branch, which R160 says must not stop a new execution. | gap | one-way: a contract of `GitHost` | Ruled: D112 amends R160, `view({ link })` |
 | F115 | The worker stops the agent and the platform before it calls `close` (`#attempt` of `client/src/worker/coder.ts`). A `close` that refuses with `error.mission.message.waiting` then finds no agent for its round. | gap | two-way: an internal of the worker | Fixed in this plan: the platform stays until a `close` that is not refused ("Settled in this plan") |
-| F116 | When the judge ends the execution at a heartbeat, at the deadline or for a lost heartbeat, the worker learns it from the answer, and `evidence.add` refuses an ended execution (R70). A message that the worker took and holds, for example during the verification, then gets neither `Message` nor `Undelivered message`. S9 said that it becomes `Undelivered message`. | gap | two-way: accepting a limit | Fixed in this plan: S9 says it, and "Known limits" lists it, as R149 accepts for a client that dies |
+| F116 | When the judge ends the execution at a heartbeat, at the deadline or for a lost heartbeat, the worker learns it from the answer, and `evidence.add` refuses an ended execution (R70). A message that the worker took and holds, for example during the verification, then gets neither `Message` nor `Undelivered message`. S9 said that it becomes `Undelivered message`. | gap | two-way: accepting a limit | Fixed in this plan: S9 says it, and "Known limits" lists it, as R149 accepts for a client that dies. R159 says it, approved by the human |
 
 ## Trials
 
@@ -123,7 +123,7 @@ A message with the evidence `Message` was given to an agent of its execution. A 
 
 ## The pull request in a terminal state (R160)
 
-S8 holds for the pull request that this execution made or updated. An earlier pull request of the same branch in a terminal state does not stop a new execution, which makes a new pull request as 3e does.
+S8 holds for the pull request that this execution made or updated: the worker reads it by its link (D112), and before its first pull request the state is "no pull request yet". An earlier pull request of the same branch in a terminal state does not stop a new execution, which makes a new pull request as 3e does.
 
 | State seen by `GitHost.view` | Before a round | At the publish of a round |
 | ---------------------------- | -------------- | ------------------------- |
@@ -206,11 +206,16 @@ export interface PrView {
 export interface GitHost {
 	readonly kind: GitHostKind;
 	pr(input: PrInput): Promise<Pr>;
-	view(input: PrViewInput): Promise<PrView | undefined>;
+	view(input: PrViewInput): Promise<PrView>;
 }
+
+export const PrViewInput = z.strictObject({
+	link: WebUrl,
+});
+export type PrViewInput = z.infer<typeof PrViewInput>;
 ```
 
-`PrViewInput` is `{ repository, head }`, until D112 is ruled. `GhGitHost.view` runs `gh pr view <head> --repo <repository> --json state,url`, with no shell, and gives nothing when no pull request exists. A failure is `error.git_host.pr.failed`, as `pr` (R128).
+`PrViewInput` is `{ link }`, the link that `pr` gave in this execution (D112). `GhGitHost.view` runs `gh pr view <link> --json state,url`, with no shell. The worker calls it only when its execution has a link, so it never asks for a pull request that does not exist. A failure is `error.git_host.pr.failed`, as `pr` (R128).
 
 ## The command
 
@@ -270,7 +275,7 @@ The form of a column, a missing key and an unknown key keep the codes of the rea
 | — | **The pull request in a terminal state.** | **Ruled as R160:** S8 holds for the pull request of this execution; `GitHost.view` and `error.git_host.pr.terminal`. | one-way |
 | — | **The counts of the guardrails in a round.** | **Ruled as R161:** each round starts with fresh counts. This changes R91. | two-way |
 | — | **The cost of a round.** | **Ruled as R162:** a known limit until the limit of cost of plan ruling 58. | two-way: accepting a limit |
-| D112 | **Which pull request `GitHost.view` reads (F114).** | **Open.** Recommendation: `view({ link })`, with the link that `pr` gave in this execution; `GhGitHost.view` runs `gh pr view <link> --json state,url`, and gives `{ link, state }`. The worker calls it only when its execution has a link, so "no pull request yet" needs no call, and the result is never nothing. Refused: `{ repository, head }` as R160 rules it, with a worker that compares the link, because `gh` picks the pull request of a branch by its own order and reads "none" from the standard error. | one-way: a contract of `GitHost` |
+| D112 | **Which pull request `GitHost.view` reads (F114).** | **Ruled as an amendment of R160, as recommended.** `view({ link })`, with the link that `pr` gave in this execution; `GhGitHost.view` runs `gh pr view <link> --json state,url`, and gives `{ link, state }`. The worker calls it only when its execution has a link, so "no pull request yet" needs no call, and the result is never nothing. Refused: `{ repository, head }` as R160 rules it, with a worker that compares the link, because `gh` picks the pull request of a branch by its own order and reads "none" from the standard error. | one-way: a contract of `GitHost` |
 
 ## Settled in this plan
 
@@ -324,8 +329,8 @@ The pull request of this plan changes `docs/plan.md` (plan ruling 55), `docs/sli
 
 1. Run the `dbc` skill on the contracts that 3g builds on. → Done: F110 and F111.
 2. Run the trials. → Done on macOS and Linux: T110 to T112.
-3. The human rules the decisions. → Done: R149 to R162, and D109. D112, from the review of pull request #109, is open.
-4. Wait for the fix of F110 (issue #107). Open the issue, and the branch `feat/#<issue>-message-to-a-task` in a worktree under `.dev/`, on `main` after 3f if 3f merged first.
+3. The human rules the decisions. → Done: R149 to R162, and D109. D112, from the review of pull request #109, amends R160.
+4. Wait for the fix of F110 (issue #107). → Done: merged in #108. Open the issue, and the branch `feat/#<issue>-message-to-a-task` in a worktree under `.dev/`, on `main` after 3f if 3f merged first.
 5. Write `e2e/client-message.test.ts`, the new cases of `e2e/contracts.test.ts`, the change of the fake `gh`, and the unit tests of R158. They fail. Commit nothing yet.
 6. Change the contract and every `runtime.json` of the examples and the tests. Commit it on its own, so that it is green.
 7. Build the take, the two rules of `close`, the worker side with the round, `GitHost.view`, `client message` and the fix of F111, until every case passes. Commit the tests with the code that makes them pass.
