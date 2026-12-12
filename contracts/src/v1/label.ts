@@ -30,7 +30,7 @@ const isKey = (text: string): boolean => {
 
 const isValue = (text: string): boolean => text === "" || isName(text);
 
-const LabelKey = z.string().refine(isKey, "malformed_key");
+export const LabelKey = z.string().refine(isKey, "malformed_key");
 
 const LabelValue = z.string().trim().refine(isValue, "malformed_value");
 

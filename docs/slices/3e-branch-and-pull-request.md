@@ -1,6 +1,6 @@
 # Slice 3e: branch and pull request
 
-Status: planned in issue #97, against `main` at `39ab6fd`, on 2026-12-11, after layer 3c merged (#96). Ruled as recommended: D70 as R117, D71 as R118, D73 as R126, D75 as R120, D76 as R121, D80 as R122, D81 as R123 and D82 as R124. Ruled in the form of the human: D72 as R125, D74 as R119, D77 as R128, D78 as R129 and D79 as R127. Every decision is ruled. Not started. It needs 3b ("Layers" of `3-worker-and-client.md`), and it is built after 3c in stream 1. 3d is planned and not built: 3d and 3e both change the worker, so the second of the two builds rebases on the first. The trials ran on macOS only: `homelab` did not answer (R45), and "Not tried" names what waits for it.
+Status: built, in issue #101. "What the build found" names where the build differs from this plan, with R130, R131 and R147 that the human ruled during the build. Planned in issue #97, against `main` at `39ab6fd`, on 2026-12-11, after layer 3c merged (#96). Ruled as recommended: D70 as R117, D71 as R118, D73 as R126, D75 as R120, D76 as R121, D80 as R122, D81 as R123 and D82 as R124. Ruled in the form of the human: D72 as R125, D74 as R119, D77 as R128, D78 as R129 and D79 as R127. Every decision is ruled. Not started. It needs 3b ("Layers" of `3-worker-and-client.md`), and it is built after 3c in stream 1. 3d is planned and not built: 3d and 3e both change the worker, so the second of the two builds rebases on the first. The trials ran on macOS only: `homelab` did not answer (R45), and "Not tried" names what waits for it.
 
 `3-worker-and-client.md` holds the rulings of slice 3 that this plan builds on: R15, R16, R31, R43, R49, R71, R78, R80, R84 and R107 first, and its "Left to the layer plans". The repository copy, `Mission` and `client run` are in `3b-mission-and-first-task.md`, the state check in `3c-the-guardrails.md` with its "Notes for layer 3e", and `ContainerPlatform` in `3a-platform-and-agent.md`.
 
@@ -166,12 +166,12 @@ No integration or unit test: every case is reached by `client run`. `read` of a 
 1. Run the `dbc` skill on the contracts that 3e builds on. → Done: F90 to F95.
 2. Run the trials. → Done on macOS: T90 to T96.
 3. The human rules D70 to D82. → Done: R117 to R129.
-4. Open the issue, and the branch `feat/#<issue>-branch-and-pull-request` in a worktree under `.dev/`, on `main` after 3d if 3d merged first.
-5. Write `e2e/client-pr.test.ts` and the commands of the fake `gh`. They fail. Commit nothing yet.
-6. Run T90 to T95 on `homelab`. A result that differs from this plan goes to the human before step 7.
-7. Change the contract: `annotation`, `repository` and `git.host` of `client.json`, `GitHost`, `EvidenceInput.link`, `READ_LIMIT_BYTE`, `PlatformFactory`, the error codes, the examples and the docs of slice 1. Commit it on its own, so that it is green.
-8. Build `read`, the commit of the state check, the pattern of the branch, the bundle, `publish`, the check, the push, `GhGitHost` and the body, until every case passes. Commit the tests with the code that makes them pass.
-9. Run `.dev/dbc/slice-3e/probe.ts` again: the probes of F90 to F94 turn round to the rulings.
+4. Open the issue, and the branch `feat/#<issue>-branch-and-pull-request` in a worktree under `.dev/`, on `main` after 3d if 3d merged first. → Done: issue #101, on `main` at `789853c`, after 3d.
+5. Write `e2e/client-pr.test.ts` and the commands of the fake `gh`. They fail. Commit nothing yet. → Done: the 10 cases fail on the contract commit alone.
+6. Run T90 to T95 on `homelab`. A result that differs from this plan goes to the human before step 7. → Done: each result matches.
+7. Change the contract: `annotation`, `repository` and `git.host` of `client.json`, `GitHost`, `EvidenceInput.link`, `READ_LIMIT_BYTE`, `PlatformFactory`, the error codes, the examples and the docs of slice 1. Commit it on its own, so that it is green. → Done.
+8. Build `read`, the commit of the state check, the pattern of the branch, the bundle, `publish`, the check, the push, `GhGitHost` and the body, until every case passes. Commit the tests with the code that makes them pass. → Done.
+9. Run `.dev/dbc/slice-3e/probe.ts` again: the probes of F90 to F94 turn round to the rulings. → Done: 71 of 71 held on macOS.
 10. Report in the shape of rule 8, and open the pull request. Its first line says that it touches a contract.
 
 ## Done when
@@ -180,6 +180,23 @@ No integration or unit test: every case is reached by `client run`. `read` of a 
 - The cases of `e2e/client-pr.test.ts` pass on macOS and on Linux.
 - The human approved the contract.
 - The pull request is merged.
+
+## What the build found
+
+- **Three rulings of the human during the build, in issue #101.** R130: `git.host` stays optional, and `github` with no entry uses `gh`. R131: the title of a pr is `name` of the task, not redacted again, since whatever enters the system is redacted at its entry or kept in a secure storage behind a reference. R147: `github.repository` takes the SSH form only, `git@github.com:<owner>/<repo>.git` or `ssh://git@github.com/<owner>/<repo>.git`, so that no token can sit in it, and changes R121. The task contract refuses another form with `error.task.externals.malformed_github_repository`. A personal access token comes later, with a git platform that needs one. R147 is the first number after every approved range, since R132 to R146 belong to 3f.
+- **The contract commit holds `ContainerPlatform.read`,** since `PlatformFactory.create` now gives a `Platform` and the commit must pass `tsc` on its own.
+- **A tree entry `.git` never reaches the bundle:** `read-tree` of the state check refuses it, and the agent gets the send-back of `error.execution.directory.unreadable`. Case 5 uses the entry `.g\u200cit`, which Git on Linux in the container accepts and `fetch.fsckObjects` on the host refuses as `hasDotgit`, so it reaches `error.repository.bundle.invalid`.
+- **A second execution of a task follows a `blocked` one only:** a `completed` task cannot move back to `available` (R30 of slice 1). Case 6 makes the first execution `blocked` by a `gh pr create` that fails, which also covers `error.git_host.pr.failed` of case 7; the giver then opens the pr, and the second execution finds it with `pr list` and runs `pr edit`.
+- **The detail of `error.repository.secret.found`** holds the path. A path that holds the secret is stored redacted, as every detail of `## Error` is (R75).
+- **`error.repository.branch.malformed`** has the detail `{"branch":…}`. `RepositoryStore.requireBranch` runs `git check-ref-format --branch` in the repository directory of the client, before the copy is fetched.
+- **The bundle** is written to `<directory>/execution/<execution id>/bundle` on the host, which is never mounted.
+- **A stop can kill a push after the remote took the branch.** So before each push the copy records the commit in `refs/kanthord/pushing/<task id>`. At the next push of the task, when the branch that `prepare` fetched holds that commit, `refs/kanthord/task/<task id>` takes it as the lease. A branch that a person or another task pushed never equals it, so the lease of R125 holds.
+- **`GitHost.pr` takes no signal.** A pause or a signal stops the worker before and after the call to `gh`, and `gh` runs to its end.
+- **`GhGitHost`** runs `gh` with the environment of the client, so that `gh` finds its login, and passes the body on the standard input with `--body-file -`.
+- **The pr body** is `## Summary`, `## Decisions` and `## Testing`, each line of a command as `- <command>: passed`, and `None` for an empty list. A summary that is cut ends with the line `The summary is cut here. The whole output is in the evidence "Agent output".`
+- **Step 6, the trials on `homelab`** (Debian 13, Podman 6.1.3, Git 2.47.2): T90 to T95 gave the answers of the plan (`.run/trial-slice-3e/*-linux.txt`).
+- **DbC.** `.dev/dbc/slice-3e/probe.ts` ran again on the build: 71 of 71 held, in 21 clauses. The probes of F90 to F94 moved to the operation of each fix: the state check names its clean commit, the check before a push of `publish` finds the token in UTF-16 with and without a byte order mark, in a binary blob, in a path and in the target of a link, and `prBodyOf` escapes raw HTML, cuts a long summary and keeps each decision on one line. New clauses cover `read`, the identity of a new commit, a bundle of another commit, `EvidenceInput.link`, `BranchPattern` and `github.repository`. On `homelab` 70 of 71 held: the probe of F95 with the path in upper case needs a file system that ignores case, and on Linux the path is missing.
+- **Linux.** `node --run check` passes on `homelab`, 243 tests, the 10 cases of `e2e/client-pr.test.ts` included.
 
 ## Known limits
 
@@ -190,3 +207,4 @@ No integration or unit test: every case is reached by `client run`. `read` of a 
 - **A hook of the remote runs on the host** at each push (T93). The remote belongs to the giver.
 - **Two addresses of one repository give two copies** (F95, D82).
 - **A synchronous scan of one blob of 100 MiB takes 1.5 seconds** (T94), under half of the grace of 3d.
+- **The check before a push holds every changed blob in memory at once,** from one `git cat-file --batch`.

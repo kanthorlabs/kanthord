@@ -1,9 +1,12 @@
 import { z } from "zod";
 import { KanthordError } from "../error.ts";
 import { GitIdentity, NetworkName, OptionText } from "./agent.ts";
+import { BranchPattern } from "./branch.ts";
+import { GitHostConfig } from "./git-host.ts";
 import { Selector } from "./label.ts";
 import { Llm } from "./platform.ts";
 import { contractVersion, forbiddenKeyPathListOf } from "./record.ts";
+import { isRepositoryAddress } from "./repository.ts";
 
 export class ClientError extends KanthordError {}
 
@@ -47,6 +50,20 @@ export const WorkerConfig = z.strictObject({
 });
 export type WorkerConfig = z.infer<typeof WorkerConfig>;
 
+export const ClientGit = GitIdentity.extend({
+	host: GitHostConfig.optional(),
+});
+export type ClientGit = z.infer<typeof ClientGit>;
+
+export const RepositoryConfig = z.strictObject({
+	branch: BranchPattern,
+});
+export type RepositoryConfig = z.infer<typeof RepositoryConfig>;
+
+const RepositoryAddress = z
+	.string()
+	.refine(isRepositoryAddress, "malformed_address");
+
 export const ClientConfig = z.strictObject({
 	version: z.literal(contractVersion),
 	directory: OptionText,
@@ -56,7 +73,8 @@ export const ClientConfig = z.strictObject({
 	}),
 	llm: Llm,
 	platform: PlatformConfig,
-	git: GitIdentity,
+	git: ClientGit,
+	repository: z.record(RepositoryAddress, RepositoryConfig).optional(),
 	worker: z.array(WorkerConfig),
 });
 export type ClientConfig = z.infer<typeof ClientConfig>;

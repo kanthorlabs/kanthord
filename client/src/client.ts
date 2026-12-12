@@ -8,6 +8,7 @@ import {
 } from "@kanthord/contracts/src/v1/client.ts";
 import type { PlatformKind } from "@kanthord/contracts/src/v1/platform.ts";
 import type { TaskStatus } from "@kanthord/contracts/src/v1/task.ts";
+import { gitHostMapOf } from "./git-host.ts";
 import { FileGiver, FileMission } from "./mission.ts";
 import { report, writeLine } from "./output.ts";
 import { ClientPlatformFactory } from "./platform.ts";
@@ -110,11 +111,12 @@ const workerSetOf = (file: string, config: ClientConfig): WorkerSet => {
 	const path = pathListOf(file, config);
 	mkdirSync(path.directory, { recursive: true });
 	const idList = workerIdListOf(path.directory, config.worker.length);
+	const identity = { name: config.git.name, email: config.git.email };
 	const factoryList = idList.map(
 		(workerId) =>
 			new ClientPlatformFactory({
 				config: config.platform,
-				git: config.git,
+				git: identity,
 				workerId,
 			}),
 	);
@@ -124,6 +126,7 @@ const workerSetOf = (file: string, config: ClientConfig): WorkerSet => {
 	const missionList = idList.map(
 		(workerId) => new FileMission({ root: path.root, workerId }),
 	);
+	const gitHostMap = gitHostMapOf();
 	const workerList = config.worker.flatMap((item, position) => {
 		const mission = missionList[position];
 		const factory = factoryList[position];
@@ -137,6 +140,9 @@ const workerSetOf = (file: string, config: ClientConfig): WorkerSet => {
 						repository,
 						llm: config.llm,
 						directory: path.directory,
+						repositoryConfig: config.repository ?? {},
+						identity,
+						gitHostMap,
 					}),
 				];
 	});

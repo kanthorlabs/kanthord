@@ -38,6 +38,8 @@ export const ErrorCode = {
 	nameTaken: "error.container.name.taken",
 	nameUnknown: "error.container.name.unknown",
 	commandKilled: "error.container.command.killed",
+	readNotAFile: "error.container.read.not_a_file",
+	readTooLarge: "error.container.read.too_large",
 	containerRequired: "error.agent.container.required",
 	modelUnknown: "error.agent.model.unknown",
 	promptFailed: "error.agent.prompt.failed",

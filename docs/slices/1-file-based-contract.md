@@ -187,10 +187,13 @@ name: Add a health endpoint
 label:
   worker: coder
   language: typescript
+annotation:
+  issue: "12"
 bindings:
   repository: git@github.com:kanthorlabs/example.git#main
 externals:
   github.issue: https://github.com/kanthorlabs/example/issues/12
+  github.repository: git@github.com:kanthorlabs/example.git
 verification:
   - pnpm run check
   - pnpm run test:health
@@ -210,8 +213,9 @@ The endpoint needs no token. The existing endpoints keep their behaviour.
 | `id` | frontmatter | string | `TEXT` primary key | `task_<ulid>`, equal to the name of its record directory |
 | `name` | frontmatter | string | `TEXT` | 1 to 200 characters, one line, with no control character. Whitespace at both ends is removed |
 | `label` | frontmatter | map of string to string | `TEXT` with JSON | Optional |
+| `annotation` | frontmatter | map of string to string | `TEXT` with JSON | Optional. Metadata that no selector matches, for example the number of an issue (R125 of slice 3). A key follows the syntax of a key of a label. A value is 1 to 200 characters, one line, with no control character. Whitespace at both ends is removed |
 | `bindings` | frontmatter | map of binding kind to binding | `TEXT` with JSON | Optional. The only kind is `repository`. Its value is a repository address, then `#`, then a branch, a tag or a commit. See below |
-| `externals` | frontmatter | map of string to URL | `TEXT` with JSON | Optional. A key names an outside object, for example `jira`, `github.issue`, `github.pr`. A value is an `http` or `https` URL with no user name and no password. Whitespace at both ends is removed, and the rest is checked as it is written. A token in a query is not detected, so the giver keeps it out |
+| `externals` | frontmatter | map of string to URL | `TEXT` with JSON | Optional. A key names an outside object, for example `jira`, `github.issue`, `github.pr`. A value is an `http` or `https` URL with no user name and no password. Whitespace at both ends is removed, and the rest is checked as it is written. A token in a query is not detected, so the giver keeps it out. The key `github.repository` names the GitHub repository of the pull request of the task (R121 and R147 of slice 3), and takes the SSH form only: `git@github.com:<owner>/<repo>.git` or `ssh://git@github.com/<owner>/<repo>.git`, `.git` optional. Another form is `error.task.externals.malformed_github_repository`, and an `https` URL with a credential is `error.task.externals.credential_in_url` |
 | `verification` | frontmatter | array of string | `TEXT` with JSON | Each item is one command: one line with no control character. Whitespace at both ends is removed. The array can be empty |
 | `requirement` | section | text | `TEXT`, can be `NULL` | Empty only while the status of the task is `pending` or `discarded` (R76, R78) |
 | `criterion` | section | text | `TEXT`, can be `NULL` | Empty only while the status of the task is `pending` or `discarded` (R76, R78) |
@@ -393,7 +397,7 @@ link: file:///execution/execution_01KBTWF0D9S6E3P1R8T4G5QWNB/file/output.md
 | `id` | frontmatter | string | `TEXT` primary key | `evidence_<ulid>`, equal to the name of its record directory |
 | `execution_id` | frontmatter | string | `TEXT` | The id of an execution of the root |
 | `name` | frontmatter | string | `TEXT` | 1 to 200 characters, one line, with no control character. Whitespace at both ends is removed |
-| `link` | frontmatter | string | `TEXT` | Optional. A URL of one of three kinds (R79). A web link: an `http` or `https` URL with no user name and no password. An object in a store: an `s3://` or `r2://` URL with a bucket and a key, and no credential. A local file: a `file://` URL with no host, of a regular file that exists. The path starts with `/execution/<execution id>/file/` of the execution of the evidence, from the root. Each part of the path is percent-encoded as `encodeURIComponent` writes it. No part of the path is a symbolic link, `.` or `..` |
+| `link` | frontmatter | string | `TEXT` | Optional. A URL of one of three kinds (R79). A web link: an `http` or `https` URL with no user name and no password. An object in a store: an `s3://` or `r2://` URL with a bucket and a key, and no credential. A local file: a `file://` URL with no host, of a regular file that exists. The path starts with `/execution/<execution id>/file/` of the execution of the evidence, from the root. Each part of the path is percent-encoded as `encodeURIComponent` writes it. No part of the path is a symbolic link, `.` or `..`. A web link can name an object of an external platform, for example the pull request that the worker made (R127 of slice 3) |
 | `verification` | frontmatter | map | `TEXT` with JSON | Optional. `command`, `exit_code` and `duration_ms` of one command of the task. `exit_code` is from 0 to 255, and a command that a signal killed is recorded as 128 plus the number of the signal. An execution holds at most one verification evidence for each command |
 | `content` | section | text | `TEXT`, can be `NULL` | The text of the evidence. It can be empty. The output of a command goes to a file that the evidence links, because a line that Markdown reads as a level 2 heading cannot be in a section |
 

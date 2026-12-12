@@ -37,7 +37,7 @@ export class ClientPlatformFactory implements PlatformFactory {
 		return PlatformKind.container;
 	}
 
-	create(_kind: PlatformKind, value: PlatformParams): Omit<Platform, "read"> {
+	create(_kind: PlatformKind, value: PlatformParams): Platform {
 		const params = PlatformParams.parse(value);
 		return new ContainerPlatform({
 			name: params.name,

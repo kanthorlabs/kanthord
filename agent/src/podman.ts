@@ -55,6 +55,46 @@ export const podman = (argumentList: string[]): Promise<PodmanResult> =>
 		);
 	});
 
+export interface PodmanByteResult {
+	status: number | null;
+	stdout: Buffer;
+	stderr: string;
+	isMissing: boolean;
+}
+
+export const podmanByte = (argumentList: string[]): Promise<PodmanByteResult> =>
+	new Promise((settle) => {
+		const child = spawn("podman", argumentList, {
+			stdio: ["ignore", "pipe", "pipe"],
+			detached: true,
+		});
+		const chunkList: Buffer[] = [];
+		let stderr = "";
+		child.stderr.setEncoding("utf8");
+		child.stdout.on("data", (chunk: Buffer) => {
+			chunkList.push(chunk);
+		});
+		child.stderr.on("data", (chunk: string) => {
+			stderr += chunk;
+		});
+		child.on("error", (error) =>
+			settle({
+				status: null,
+				stdout: Buffer.concat(chunkList),
+				stderr,
+				isMissing: isSystemError(error) && error.code === missingReason,
+			}),
+		);
+		child.on("close", (status) =>
+			settle({
+				status,
+				stdout: Buffer.concat(chunkList),
+				stderr,
+				isMissing: false,
+			}),
+		);
+	});
+
 export const lastLineOf = (text: string): string =>
 	text.trim().split("\n").at(-1) ?? "";
 

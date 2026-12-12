@@ -22,6 +22,13 @@ export const RepositoryErrorCode = {
 	fetchFailed: "error.repository.fetch.failed",
 	positionMissing: "error.repository.position.missing",
 	cloneFailed: "error.repository.clone.failed",
+	branchAnnotationMissing: "error.repository.branch.annotation_missing",
+	branchMalformed: "error.repository.branch.malformed",
+	bundleFailed: "error.repository.bundle.failed",
+	bundleInvalid: "error.repository.bundle.invalid",
+	secretFound: "error.repository.secret.found",
+	authorUnexpected: "error.repository.author.unexpected",
+	pushFailed: "error.repository.push.failed",
 } as const;
 export type RepositoryErrorCode =
 	(typeof RepositoryErrorCode)[keyof typeof RepositoryErrorCode];
@@ -31,6 +38,7 @@ const protocolList = ["ssh:", "https:", "file:"];
 const forbiddenInPosition = ["..", "@{", "~", "^", ":", "?", "*", "[", "\\"];
 const authoritySeparator = "://";
 const helperSeparator = "::";
+const positionSeparator = "#";
 
 const fail = (reason: string): never => {
 	throw new RepositoryAddressError(`${scope}.${reason}`);
@@ -158,7 +166,7 @@ const checkUrl = (url: URL, address: string): void => {
 
 export const parseRepository = (text: string): Repository => {
 	const binding = text.trim();
-	const hash = binding.indexOf("#");
+	const hash = binding.indexOf(positionSeparator);
 	if (hash === -1) {
 		fail("missing_position");
 	}
@@ -195,3 +203,10 @@ const refusalReasonOf: ReasonOf = (text) => {
 };
 
 export const RepositoryBinding = withReason(trimmed(), refusalReasonOf);
+
+const anyPosition = "main";
+
+export const isRepositoryAddress = (text: string): boolean =>
+	text.trim() === text &&
+	!text.includes(positionSeparator) &&
+	refusalReasonOf(`${text}${positionSeparator}${anyPosition}`) === undefined;

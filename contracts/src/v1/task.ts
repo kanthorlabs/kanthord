@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { digit, isEvery, lowerLetter } from "../text.ts";
 import { Epoch } from "./execution.ts";
+import { githubRepositoryKey, githubRepositoryReasonOf } from "./git-host.ts";
 import { idOf } from "./id.ts";
-import { Label } from "./label.ts";
-import { asLine, trimmed } from "./reason.ts";
+import { Label, LabelKey } from "./label.ts";
+import { asLine, type ReasonOf, trimmed } from "./reason.ts";
 import type { ColumnFileDefinition, RecordDefinition } from "./record.ts";
 import { RepositoryBinding } from "./repository.ts";
 import { SectionText } from "./section.ts";
-import { WebUrl } from "./url.ts";
+import { webUrlReasonOf } from "./url.ts";
 
 export const TaskStatus = {
 	discarded: -3,
@@ -35,6 +36,31 @@ const isExternalKey = (text: string): boolean =>
 
 const ExternalKey = z.string().refine(isExternalKey, "malformed_key");
 
+const reasonOfExternal = (key: string): ReasonOf =>
+	key === githubRepositoryKey ? githubRepositoryReasonOf : webUrlReasonOf;
+
+const External = z.record(ExternalKey, trimmed()).check((context) => {
+	for (const [key, value] of Object.entries(context.value)) {
+		const reason = reasonOfExternal(key)(value);
+		if (reason !== undefined) {
+			context.issues.push({
+				code: "custom",
+				message: reason,
+				input: value,
+				path: [key],
+			});
+		}
+	}
+});
+
+const annotationLengthLimit = 200;
+
+export const Annotation = z.record(
+	LabelKey,
+	asLine(trimmed().min(1).max(annotationLengthLimit)),
+);
+export type Annotation = z.infer<typeof Annotation>;
+
 const Command = asLine(trimmed().min(1));
 
 const Name = asLine(trimmed().min(1).max(200));
@@ -43,10 +69,11 @@ export const Task = z.strictObject({
 	id: idOf("task"),
 	name: Name,
 	label: Label.optional(),
+	annotation: Annotation.optional(),
 	bindings: z
 		.strictObject({ repository: RepositoryBinding.optional() })
 		.optional(),
-	externals: z.record(ExternalKey, WebUrl).optional(),
+	externals: External.optional(),
 	verification: z
 		.array(Command)
 		.refine((commandList) => new Set(commandList).size === commandList.length, {

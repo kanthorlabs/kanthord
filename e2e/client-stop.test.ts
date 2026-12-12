@@ -11,11 +11,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { before, describe, test } from "node:test";
+import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
 	type AgentProcess,
-	buildImage,
 	containerListOn,
 	type Run,
 	runClient,
@@ -39,11 +38,13 @@ import {
 	outputStep,
 	recordListOf,
 	recordPathListOf,
+	releaseBusyClientTurn,
 	runtimeOf,
 	runtimePathOf,
 	sessionFileListIn,
 	setupOf,
 	startRun,
+	takeBusyClientTurn,
 	textOf,
 	validate,
 	waitForMarker,
@@ -233,7 +234,8 @@ const onlyTaskIdOf = (root: string): string =>
 	"";
 
 describe("client run stops", { concurrency: clientRunLimit }, () => {
-	before(buildImage);
+	before(takeBusyClientTurn);
+	after(releaseBusyClientTurn);
 
 	test("happy case: a heartbeat marks the execution while the agent works, and the lease leaves the task when it completes", async () => {
 		await withSandbox(

@@ -26,6 +26,7 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | criterion | The text of a task that says what the result must respect. | acceptance criteria |
 | verification | The list of commands of a task. Each command passes when it exits with 0. | check, test |
 | label | A key and a value on a task. It describes the task for the match. | tag |
+| annotation | Metadata of a task that no selector matches, for example the number of an issue. It is not a label. | tag, metadata |
 | selector | The keys and values that a worker sends. A task matches when it holds every pair. | filter |
 | bindings | The mandatory resources of a task, by kind. The first kind is `repository`. | resources |
 | externals | The outside objects of a task that are optional or used at run time, for example a Jira link. | links |
@@ -60,6 +61,9 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | platform | The place that we control where an agent runs and where its worker runs the verification, behind the interface `Platform`. `ContainerPlatform` is the first kind: one container whose main process waits. An external platform is a system that we do not control. A platform is real in an E2E test, unless it is also an external platform (R13 of slice 3). | workplace, environment |
 | working directory | The directory where the agent works: `--directory` of `agent run` and `directory` of `ContainerPlatformParams`, at `/work` in its container (R7 of slice 3). | workspace |
 | repository copy | The bare clone of one repository that a client keeps under `repository/` of its directory and shares between its tasks. Git on the host fetches into it, and it never deletes an object (R15 of slice 3). A working directory is a `git clone --shared` of it, at `/repository` in its container. | cache, mirror |
+| bundle | The file in which the commits of an agent leave its platform. | patch, archive |
+| git host | The external platform that hosts a repository and its prs, for example GitHub. It is not Git, the program. | forge, provider |
+| pr | A pull request. The short name is the name in code and in data. | merge request, PR |
 | fake | A program in `e2e/fake/` that takes the place of an external platform in an E2E test. | mock, stub |
 | prompt | The text that the agent receives as the user message of one session. | query, instruction |
 | message | A text that a worker sends to an agent run while it runs, one JSON line on the standard input of `agent run --message`. It enters after the current tool call, or as a new turn when the agent settled. | steering message, follow-up, input |
