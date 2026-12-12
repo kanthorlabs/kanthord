@@ -569,6 +569,14 @@ class FileStore {
 			const heartbeat = this.#judge({ execution: last.execution, error, now });
 			return [this.#endedExecutionOf(heartbeat.execution)];
 		}
+		if (last?.outcome === TaskStatus.completed) {
+			this.#move({
+				result,
+				to: this.#releaseStatusOf(result, last.outcome),
+				lease: noLease,
+			});
+			return [];
+		}
 		if (result.status !== TaskStatus.executing) {
 			this.#move({ result, to: result.status, lease: noLease });
 			return [];

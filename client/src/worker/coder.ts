@@ -339,15 +339,37 @@ export class CoderWorker {
 		if (attempt.isSilent) {
 			return this.#endSilent(attempt);
 		}
-		await this.#addOutput(attempt);
-		await this.#addError(attempt, error);
-		await mission.execution.close({
-			executionId: attempt.execution.id,
-			error: attempt.reason ?? this.#codeOf(error),
-		});
+		const isClosed = await this.#close(attempt, error).catch((closeError) =>
+			this.#requireJudged(attempt, closeError),
+		);
+		if (!isClosed) {
+			return lineOf(attempt, TaskStatus.blocked);
+		}
 		pulse.end();
 		const outcome = await mission.release({ taskId: attempt.task.id });
 		return lineOf(attempt, outcome);
+	}
+
+	async #close(attempt: Attempt, error: unknown): Promise<boolean> {
+		await this.#addOutput(attempt);
+		await this.#addError(attempt, error);
+		await this.#params.mission.execution.close({
+			executionId: attempt.execution.id,
+			error: attempt.reason ?? this.#codeOf(error),
+		});
+		return true;
+	}
+
+	async #requireJudged(attempt: Attempt, error: unknown): Promise<boolean> {
+		const heartbeat = await this.#params.mission.execution
+			.heartbeat({ executionId: attempt.execution.id })
+			.catch(() => {
+				throw error;
+			});
+		if (heartbeat.execution.ended_at === undefined) {
+			throw error;
+		}
+		return false;
 	}
 
 	async #endSilent(attempt: Attempt): Promise<ExecutionLine> {

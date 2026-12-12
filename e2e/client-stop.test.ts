@@ -521,4 +521,44 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 			assert.deepEqual(await containerListOn(sandbox), []);
 		});
 	});
+
+	test("edge case: a client that starts again after it closed a completed execution but before it released the task moves the task to completed, and writes no execution after it", async () => {
+		await withSandbox(workStepList, async (sandbox) => {
+			const stopCase = startCase(sandbox, [helloCommand]);
+			const first = await stopCase.client.result;
+			assert.equal(first.status, 0, first.stderr);
+			const completed = executionOf(stopCase.setup, firstTaskId);
+			const runtimePath = runtimePathOf(stopCase.setup.root, firstTaskId);
+			for (const status of [statusByName.executing, statusByName.paused]) {
+				await editUnderLock(dirname(runtimePath), [
+					{
+						path: runtimePath,
+						edit: () =>
+							JSON.stringify({
+								version: 1,
+								status,
+								worker_id: textOf(completed, "worker_id"),
+								visible_at: Date.now() + leaseLimit,
+							}),
+					},
+				]);
+				const again = await startRun(stopCase.setup).result;
+				assert.equal(again.status, 0, `${status}: ${again.stderr}`);
+				assert.deepEqual(outcomeListOf(again), [], String(status));
+				assert.equal(
+					runtimeOf(stopCase.setup.root, firstTaskId).status,
+					statusByName.completed,
+					String(status),
+				);
+				assertNoLease(stopCase.setup, firstTaskId);
+				assert.deepEqual(
+					recordListOf(stopCase.setup.root, "execution"),
+					[completed],
+					String(status),
+				);
+				const validated = await validate(stopCase.setup.root);
+				assert.equal(validated.status, 0, `${status}: ${validated.stdout}`);
+			}
+		});
+	});
 });
