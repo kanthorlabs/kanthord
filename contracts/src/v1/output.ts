@@ -285,13 +285,13 @@ const openOutputFileByPlatform: ReadonlyMap<string, OpenOutputFile> = new Map([
 ]);
 
 const openOutputFileOf = (): OpenOutputFile => {
-	const open = openOutputFileByPlatform.get(process.platform);
-	if (open === undefined) {
+	const openOutputFile = openOutputFileByPlatform.get(process.platform);
+	if (openOutputFile === undefined) {
 		throw new Error(
 			`the output file is read only on macOS and Linux, not on ${process.platform}`,
 		);
 	}
-	return open;
+	return openOutputFile;
 };
 
 const partListOf = (pathname: string): string[] => {
