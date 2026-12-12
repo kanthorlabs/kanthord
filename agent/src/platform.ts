@@ -21,6 +21,7 @@ import {
 	type CommandOutput,
 	type Platform,
 	PlatformKind,
+	READ_LIMIT_BYTE,
 } from "@kanthord/contracts/src/v1/platform.ts";
 import {
 	RepositoryError,
@@ -39,6 +40,7 @@ import {
 	labelKey,
 	lastLineOf,
 	podman,
+	podmanByte,
 	removeContainer,
 	removeLabeled,
 	requireAnswer,
@@ -58,6 +60,8 @@ const waitCommand = ["--entrypoint", "sleep"];
 const waitArgument = "infinity";
 const identityNameKey = "user.name";
 const identityEmailKey = "user.email";
+const readScript = `test -f "$1" && test ! -L "$1" && exec head -c ${READ_LIMIT_BYTE + 1} "$1"`;
+const readScriptName = "read";
 
 const requireImage = async (image: string): Promise<void> => {
 	const result = requireAnswer(await podman(["image", "exists", image]));
@@ -117,7 +121,7 @@ const requireNetwork = async (network: string | undefined): Promise<void> => {
 	}
 };
 
-export class ContainerPlatform implements Omit<Platform, "read"> {
+export class ContainerPlatform implements Platform {
 	readonly kind = PlatformKind.container;
 	readonly #params: ContainerPlatformParams;
 	readonly #name: string;
@@ -191,6 +195,31 @@ export class ContainerPlatform implements Omit<Platform, "read"> {
 			});
 		}
 		return output;
+	}
+
+	async read(path: string): Promise<Buffer> {
+		const result = await podmanByte([
+			"exec",
+			this.#name,
+			"sh",
+			"-c",
+			readScript,
+			readScriptName,
+			path,
+		]);
+		if (result.isMissing || result.status === null) {
+			throw unavailable({ ...result, stdout: "" });
+		}
+		if (result.status !== 0 && !(await isRunning(this.#name))) {
+			throw unavailable({ ...result, stdout: "" });
+		}
+		if (result.status !== 0) {
+			throw new ContainerError(ErrorCode.readNotAFile, { detail: { path } });
+		}
+		if (result.stdout.length > READ_LIMIT_BYTE) {
+			throw new ContainerError(ErrorCode.readTooLarge);
+		}
+		return result.stdout;
 	}
 
 	async stop(): Promise<void> {

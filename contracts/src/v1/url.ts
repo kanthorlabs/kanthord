@@ -50,7 +50,7 @@ const hasParsedCredential = (text: string): boolean => {
 export const hasCredential = (text: string): boolean =>
 	authorityOf(text).includes("@") || hasParsedCredential(text);
 
-const webUrlReasonOf: ReasonOf = (text) => {
+export const webUrlReasonOf: ReasonOf = (text) => {
 	if (!isWebUrl(text)) {
 		return "not_web_url";
 	}

@@ -10,6 +10,7 @@ import { AbsolutePath } from "./path.ts";
 import { PlatformKind } from "./platform.ts";
 import { asLine, trimmed } from "./reason.ts";
 import type { Task, TaskRuntime, TaskStatus } from "./task.ts";
+import { WebUrl } from "./url.ts";
 
 export class MissionError extends KanthordError {}
 
@@ -44,11 +45,19 @@ export const EvidenceInput = z
 		name: asLine(trimmed().min(1)),
 		verification: Verification.optional(),
 		file: EvidenceFile.optional(),
+		link: WebUrl.optional(),
 	})
 	.refine(
-		(input) => input.verification !== undefined || input.file !== undefined,
+		(input) =>
+			input.verification !== undefined ||
+			input.file !== undefined ||
+			input.link !== undefined,
 		{ message: "missing_without_link", path: ["file"] },
-	);
+	)
+	.refine((input) => input.file === undefined || input.link === undefined, {
+		message: "file_with_link",
+		path: ["link"],
+	});
 export type EvidenceInput = z.infer<typeof EvidenceInput>;
 
 export const CloseInput = z.strictObject({

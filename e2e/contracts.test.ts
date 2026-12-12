@@ -81,6 +81,9 @@ const taskIdLine = "id: task_01M97XEYRA9D1B7D0JV2Y94545";
 const nameLine = "name: Add a health endpoint";
 const endLine = "ended_at: 1765095240000\n";
 const address = "git@github.com:kanthorlabs/example.git#main";
+const githubRepositoryKeyText = "  github.repository: ";
+const githubRepositoryLine = `${githubRepositoryKeyText}git@github.com:kanthorlabs/example.git`;
+const annotationLine = '  issue: "12"';
 const workerId = "worker_01M97XEYR9ZQ8N5M2J7H9XCVAB";
 const verification =
 	"verification:\n  - pnpm run check\n  - pnpm run test:health";
@@ -477,6 +480,20 @@ describe("validate a task", { concurrency: true }, () => {
 			{
 				name: "a repository binding with spaces around it",
 				change: editTask(address, `' ${address} '`),
+			},
+			{
+				name: "a github.repository in the form ssh:// with no .git",
+				change: editTask(
+					githubRepositoryLine,
+					`${githubRepositoryKeyText}ssh://git@github.com/kanthorlabs/example`,
+				),
+			},
+			{
+				name: "an annotation of a key with a prefix and a value of 200 characters",
+				change: editTask(
+					annotationLine,
+					`  kanthord.io/alias: '${"a".repeat(200)}'`,
+				),
 			},
 			{
 				name: "an id with a space after it",
@@ -918,6 +935,47 @@ describe("validate a task", { concurrency: true }, () => {
 				),
 				reason:
 					/task\/task_\w+\/record\.md: error\.task\.externals\.not_web_url/,
+			},
+			...[
+				"https://github.com/kanthorlabs/example",
+				"git@github.com:kanthorlabs/example/extra.git",
+				"git@gitlab.com:kanthorlabs/example.git",
+				"git@github.com:kanthorlabs/..",
+			].map((value) => ({
+				name: `the github.repository ${value}`,
+				change: editTask(
+					githubRepositoryLine,
+					`${githubRepositoryKeyText}${value}`,
+				),
+				reason:
+					/task\/task_\w+\/record\.md: error\.task\.externals\.malformed_github_repository \{"path":"externals.github.repository"\}/,
+			})),
+			{
+				name: "a github.repository with a token",
+				change: editTask(
+					githubRepositoryLine,
+					`${githubRepositoryKeyText}https://ghp_token@github.com/kanthorlabs/example.git`,
+				),
+				reason:
+					/task\/task_\w+\/record\.md: error\.task\.externals\.credential_in_url \{"path":"externals.github.repository"\}/,
+			},
+			{
+				name: "an annotation value on two lines",
+				change: editTask(annotationLine, '  issue: "1\\n2"'),
+				reason:
+					/task\/task_\w+\/record\.md: error\.task\.annotation\.not_single_line \{"path":"annotation.issue"\}/,
+			},
+			{
+				name: "an empty annotation value",
+				change: editTask(annotationLine, '  issue: " "'),
+				reason:
+					/task\/task_\w+\/record\.md: error\.task\.annotation\.too_small \{"path":"annotation.issue"\}/,
+			},
+			{
+				name: "an annotation key that starts with a dash",
+				change: editTask(annotationLine, '  -issue: "12"'),
+				reason:
+					/task\/task_\w+\/record\.md: error\.task\.annotation\.malformed_key/,
 			},
 			{
 				name: "an external key that is __proto__",

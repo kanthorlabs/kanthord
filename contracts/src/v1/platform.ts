@@ -68,7 +68,9 @@ export const PlatformParams = z.strictObject({
 });
 export type PlatformParams = z.infer<typeof PlatformParams>;
 
+export const READ_LIMIT_BYTE = 100 * 1024 * 1024;
+
 export interface PlatformFactory {
 	ready(): Promise<PlatformKind>;
-	create(kind: PlatformKind, params: PlatformParams): Omit<Platform, "read">;
+	create(kind: PlatformKind, params: PlatformParams): Platform;
 }

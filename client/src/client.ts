@@ -114,7 +114,7 @@ const workerSetOf = (file: string, config: ClientConfig): WorkerSet => {
 		(workerId) =>
 			new ClientPlatformFactory({
 				config: config.platform,
-				git: config.git,
+				git: { name: config.git.name, email: config.git.email },
 				workerId,
 			}),
 	);
