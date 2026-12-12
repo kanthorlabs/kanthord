@@ -41,7 +41,7 @@ They ran on 2026-12-12. macOS: Podman 5.5.2, Git 2.50.1, Node 24.15. Linux, on `
 | - | ----- | ------ |
 | T100 | **A process that outlives the step of a harness.** In the bash tool of pi 1.8.0: `cmd &`, `nohup cmd &`, a Node child in the same process group, and a Node child with `detached: true`. Then the same four in a group that a script kills with `kill -TERM -<group>`, on both machines. | **After a normal end of the tool call, all four lived on.** **After the tool call was ended by its timeout, and after the kill of the group, only the child with `detached: true` lived,** in a session of its own. `setsid` is no program on macOS, and is one on Linux. |
 | T101 | **A lock with a visibility window,** the lock of R82 with `visible_at` that the holder renews: 16 takers at once, 10 rounds of each part, a window of 2 seconds and a renewal every 0.5 seconds. | **A free lock: one winner in every round.** **A holder killed by `SIGKILL`: one winner in every round,** 1.97 to 2.0 seconds after the kill. **A holder that renews: no winner in 5 seconds.** **A holder whose main thread is blocked 3 seconds: one winner, and the holder found the loss at its next renewal, 1.5 seconds after the take.** The same on both machines. |
-| T102 | **A container reads the repository copy while the host fetches into it.** The copy mounted read-only at `/repository`, a `git clone --shared` in `/work`; 30 rounds of 20 commits and a branch pushed to the remote and fetched into the copy; in the container, at the same time, `git log --all`, `git status` and `git fsck --connectivity-only` in `/work`, and new shared clones with a checkout. | **No fetch failed, and no read or clone in the container failed:** 147 and 47 on macOS, 651 and 171 on Linux. It closes "Two fetches into one copy at the same time" of "Not tried" of 3b for one process. |
+| T102 | **A container reads the repository copy while the host fetches into it.** The copy mounted read-only at `/repository`, a `git clone --shared` in `/work`; 30 rounds of 20 commits and a branch pushed to the remote and fetched into the copy; in the container, at the same time, `git log --all`, `git status` and `git fsck --connectivity-only` in `/work`, and new shared clones with a checkout. | **No fetch failed, and no read or clone in the container failed:** 147 and 47 on macOS, 651 and 171 on Linux. It closes "a container reads the copy while a fetch writes it". "Two fetches into one copy at the same time" of "Not tried" of 3b closes by the DbC run, where the lock of the copy in memory put in order 10 rounds of fetches of one process, and by R133, which keeps a second process off. |
 | T103 | **The cost of asking again:** one `acquire` that matches nothing, on a root of 1, 100, 1,000 and 5,000 tasks, half of them with an ended execution. | macOS: 1, 38, 306 and 2,082 ms. Linux, under load: 10, 241, 1,915 and 11,007 ms. `readDirectory` alone takes the same time: `acquire` is the read of the whole root (T82 measured 3.0 seconds for 5,000 tasks on the same machine with no load). |
 
 ### Not tried
@@ -88,6 +88,16 @@ The client directory gains, beside the layout of 3b:
     serve/error.log              the error lines of a detached serve, appended (R138)
 ```
 
+## Error codes
+
+| Code | When | Detail |
+| ---- | ---- | ------ |
+| `error.client.directory.busy` | `run`, `serve` or `serve --detach` finds a lock that is not stale (R136). | `{"pid":<n>,"visible_at":<epoch>}` |
+| `error.client.directory.invalid` | `worker.json` or `.lock/owner.json` cannot be read or breaks its form (R134). | `{"file":<path>,"reason":<system code>}`, `{"file":<path>,"line":<n>,"column":<n>}` or `{"file":<path>,"path":[…]}` |
+| `error.client.stop.timeout` | The process of the lock still runs `CLIENT_STOP_LIMIT_SECOND` after the signal (R137). | `{"pid":<n>}` |
+| `error.execution.client.lock_lost` | A renewal found another token in `.lock/owner.json`, and the worker stopped the execution (R136). | none |
+| `error.client.config.invalid` | A `client.json` that is no JSON (R134), or a `directory` that is the root, inside it or holds it (R135). | `{"file":<path>,"line":<n>,"column":<n>}`, or `{"file":<path>,"path":["directory"]}` |
+
 ## Decisions, all ruled
 
 | # | Decision | Ruling | Door |
@@ -108,8 +118,10 @@ The client directory gains, beside the layout of 3b:
 Level 3 or two-way, listed for the report.
 
 - **The lock is one module.** `client/src/lock.ts` gains a lock that its holder keeps and renews, beside `withLock` of R82, and both share the take, the breaker and the check of the token. The lock is taken before `workerIdListOf`, and given back after the last line.
+- **The renewal writes `owner.json` whole.** It checks its token, writes the new `owner.json` under a draft name inside `.lock`, renames it into place, and checks its token again, as T101 did. So a reader never sees a part of the file, and a lock that is no JSON is never a race of a renewal. A reader that finds `.lock` gone between two reads, because a breaker or a holder at its end removed it, reads it as no lock.
+- **The place of a file that is no JSON** comes from a scan of the text by the client, one function for `client.json`, `worker.json` and `.lock/owner.json`. `JSON.parse` of Node 24.15 names a place only for some errors: none for an unexpected token, as in `{"a":tru}`, or for an empty file (measured), and its message holds a part of the text, which R134 keeps out of the detail. The line and the column count from 1, and an empty file is line 1, column 1.
 - **The constants** join `client/src/constant.ts`: `CLIENT_LOCK_WINDOW_SECOND` (60), `CLIENT_LOCK_RENEW_SECOND` (10), `CLIENT_STOP_LIMIT_SECOND` (60) and `ACQUIRE_PERIOD_SECOND` (10). No constant becomes a parameter: an E2E test reaches a stale lock by a write of `visible_at` under the lock, as R102 does.
-- **`--detach`** starts `process.execPath` with `serve --config <absolute path>` and `detached: true`, the two files of R138 opened for append, and `unref`. It waits until `.lock/owner.json` names the `pid` of the new process, or until the process ended.
+- **`--detach`** starts `process.execPath` with its own `process.execArgv`, the script of the command, `serve --config <absolute path>` and `detached: true`, the two files of R138 opened for append, and `unref`. It keeps the size of `serve/error.log` before the start, and waits until `.lock/owner.json` names the `pid` of the new process, or until the process ended; then it prints the part of `serve/error.log` after that size.
 - **The check of R135** resolves `directory` and `mission.root` with `realpathSync` when they exist, and with `resolve` when they do not.
 - **The fake model provider** answers two agents at once by the task id of the prompt, so that the case of two workers on one copy runs: `e2e/fake/model-provider.ts` serves its steps by one global turn today.
 
@@ -126,7 +138,7 @@ Level 3 or two-way, listed for the report.
 | 5 | Edge case, `client serve --detach`, then a kill of the process group of the caller. | It prints `{"pid":…}`; the process lives on, writes its lines to `serve/line.jsonl`, and `client stop` ends it. A second `--detach` gives the error of the busy lock and exit 1. |
 | 6 | Edge case, a holder that lost its lock: the test writes another token into `owner.json` while an agent runs. | The execution ends with `error.execution.client.lock_lost`, no container is left, and `serve` exits with 1. |
 | 7 | Edge case, a worker that is not ready, then ready: the network of the platform is created after the start. | `serve` prints the reason once, then takes the task. |
-| 8 | Edge case, a file of the client directory that it cannot use: `worker.json` and `.lock/owner.json` as no JSON, in the wrong form and as a directory (F100). | `error.client.directory.invalid` with `line` and `column`, `path`, or `reason`, exit 1, for `run`, `serve` and `stop`, and no stack trace. |
+| 8 | Edge case, a file of the client directory that it cannot use: `worker.json` and `.lock/owner.json` as no JSON, in the wrong form and as a directory (F100). | `error.client.directory.invalid` with `line` and `column`, `path`, or `reason`, exit 1, and no stack trace: for `run` and `serve` with each file, and for `stop` with `.lock/owner.json`, the only file that it reads. |
 | 9 | Edge case, a reader of the standard output that is gone (F102). | `client run` ends every task, and exits with 0. |
 | 10 | Edge case, two workers of one `serve` and two tasks of one repository. | Both run at once on one copy, and both complete. |
 | 11 | Edge case, a client that does not end after `SIGTERM`: the lock names a process that the test starts and that ignores the signal. | `client stop` gives `error.client.stop.timeout` after 60 seconds, exit 1, and sends no `SIGKILL`. |
@@ -140,7 +152,8 @@ No integration or unit test: every case is reached by a command.
 | File | Change |
 | ---- | ------ |
 | `contracts/src/v1/client.ts` | `error.client.directory.invalid`, `error.client.directory.busy`, `error.client.stop.timeout` and `error.execution.client.lock_lost`; `line` and `column` in the detail of `error.client.config.invalid` for a file that is no JSON (R134). |
-| `docs/slices/3-worker-and-client.md` | The status of 3f; the row 3f of "Layers"; the rulings R132 to R141; the rows of this plan in "What this plan changes in earlier plans". |
+| `docs/slices/3-worker-and-client.md` | The status of 3f; the row 3f of "Layers"; the rulings R132 to R141; the rows of this plan in "What this plan changes in earlier plans"; the repository copy in "Not tried" (T102). |
+| `docs/plan.md` | The name of layer 3f in the row of slice 3: client serve. |
 | `docs/slices/5-dogfooding.md` | The row "The client runs in the background from a command, and a second command stops it" names `client serve --detach` and `client stop`. |
 
 `AGENTS.md`, `package.json` and the workflows do not change. No dependency is added: the lock, the session of `--detach` and the signal are built into Node (`AGENTS.md` rule 9).

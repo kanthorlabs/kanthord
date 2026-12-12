@@ -261,7 +261,7 @@ The plan of the layer that depends on a point tries it first.
 - **Linux.** Every trial above ran on macOS, where `podman` is a remote client. → Done for T32 and T36 by T39 and T40 of `3a-platform-and-agent.md`, on `homelab` (R45): the same results. GitHub Actions runs them in the gate.
 - **The real session entry:** a start by `podman exec`, `SessionManager.open` on its own session file, and `registerProvider` inside the container. → Done by T41 and T45 of `3a-platform-and-agent.md`, on both machines.
 - **A stream through `podman exec --interactive`.** T31 of slice 2 tried `podman start --attach` on a container created with `--interactive`. → Done by T43 of `3a-platform-and-agent.md`.
-- **The repository copy:** the guard against a deleted object, two fetches into one copy at the same time, and a remote over a network. Layers 3b and 3f.
+- **The repository copy:** the guard against a deleted object, two fetches into one copy at the same time, and a remote over a network. Layers 3b and 3f. → Two fetches into one copy: closed by the DbC run of `3f-client-serve.md`, where the lock of the copy in memory put them in order in one process, and by R133, which keeps a second process off. A container that reads the copy while a fetch writes it: done by T102 of `3f-client-serve.md`, on both machines. A remote over a network stays for layer 4a.
 - **A lock whose holder died,** and a network file system. Layer 3b.
 - **A real request with a model that pi knows by itself.** Layer 4a.
 - **What Cloudflare offers.** `Platform` assumes only that a remote place can run a command and return a file.
