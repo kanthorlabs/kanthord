@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import {
-	mkdirSync,
-	readdirSync,
-	readFileSync,
-	renameSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+	mkdir,
+	readdir,
+	readFile,
+	rename,
+	rm,
+	writeFile,
+} from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { KanthordError } from "@kanthord/contracts/src/error.ts";
 import { toLine } from "@kanthord/contracts/src/text.ts";
@@ -152,9 +152,9 @@ const refusedTargetOf = (error: unknown): unknown =>
 		? inputInvalidOf(pathnamePath, error)
 		: error;
 
-const readSource = (source: string): string => {
+const readSource = async (source: string): Promise<string> => {
 	try {
-		return readFileSync(source, "utf8");
+		return await readFile(source, "utf8");
 	} catch (error) {
 		throw isSystemError(error) && refusedSourceReasonList.includes(error.code)
 			? inputInvalidOf(sourcePath, error)
@@ -162,15 +162,17 @@ const readSource = (source: string): string => {
 	}
 };
 
-const removeDirectory = (directory: string | undefined): void => {
+const removeDirectory = async (
+	directory: string | undefined,
+): Promise<void> => {
 	if (directory !== undefined) {
-		rmSync(directory, { recursive: true, force: true });
+		await rm(directory, { recursive: true, force: true });
 	}
 };
 
-const makeParent = (target: string): string | undefined => {
+const makeParent = async (target: string): Promise<string | undefined> => {
 	try {
-		return mkdirSync(dirname(target), { recursive: true });
+		return await mkdir(dirname(target), { recursive: true });
 	} catch (error) {
 		throw refusedTargetOf(error);
 	}
@@ -184,23 +186,23 @@ const foldOf = (name: string): string =>
 		.toLowerCase()
 		.normalize("NFC");
 
-const nameListOf = (directory: string): string[] => {
+const nameListOf = async (directory: string): Promise<string[]> => {
 	try {
-		return readdirSync(directory);
+		return await readdir(directory);
 	} catch {
 		return [];
 	}
 };
 
-const refuseFoldedPart = (directory: string, pathname: string): void => {
+const refuseFoldedPart = async (
+	directory: string,
+	pathname: string,
+): Promise<void> => {
 	let parent = directory;
 	for (const part of pathname.split(pathnameSeparator)) {
 		const folded = foldOf(part);
-		if (
-			nameListOf(parent).some(
-				(name) => name !== part && foldOf(name) === folded,
-			)
-		) {
+		const nameList = await nameListOf(parent);
+		if (nameList.some((name) => name !== part && foldOf(name) === folded)) {
 			throw inputInvalidOf(pathnamePath);
 		}
 		parent = join(parent, part);
@@ -245,10 +247,10 @@ const errorTextOf = (error: KanthordError | undefined): string | null => {
 		: `${code}${lineFeed}${toLine(JSON.stringify(redactDetail(error.detail)))}`;
 };
 
-const replaceFile = (path: string, text: string): void => {
+const replaceFile = async (path: string, text: string): Promise<void> => {
 	const draft = join(dirname(path), `.${randomUUID()}`);
-	writeFileSync(draft, text);
-	renameSync(draft, path);
+	await writeFile(draft, text);
+	await rename(draft, path);
 };
 
 const millisecondPerSecond = 1000;
@@ -304,7 +306,7 @@ class FileRoot {
 		this.path = path;
 	}
 
-	read(): DirectoryResult {
+	read(): Promise<DirectoryResult> {
 		return readDirectory(this.path);
 	}
 
@@ -312,28 +314,31 @@ class FileRoot {
 		return directory.taskResultList.find((item) => item.taskId === taskId);
 	}
 
-	runtimeOf(taskId: string): TaskRuntime {
+	async runtimeOf(taskId: string): Promise<TaskRuntime> {
 		return readRuntime(
-			readFileSync(join(this.path, runtimeFileOf(taskId)), "utf8"),
+			await readFile(join(this.path, runtimeFileOf(taskId)), "utf8"),
 		);
 	}
 
-	writeRuntime(taskId: string, runtime: TaskRuntime): void {
-		replaceFile(join(this.path, runtimeFileOf(taskId)), writeRuntime(runtime));
+	writeRuntime(taskId: string, runtime: TaskRuntime): Promise<void> {
+		return replaceFile(
+			join(this.path, runtimeFileOf(taskId)),
+			writeRuntime(runtime),
+		);
 	}
 
-	writeExecution(execution: Execution): void {
-		replaceFile(
+	writeExecution(execution: Execution): Promise<void> {
+		return replaceFile(
 			join(this.path, recordFileOf("execution", execution.id)),
 			writeRecord(executionDefinition, execution),
 		);
 	}
 
-	executionOf(executionId: string): Execution | undefined {
+	async executionOf(executionId: string): Promise<Execution | undefined> {
 		try {
 			return readRecord(
 				executionDefinition,
-				readFileSync(
+				await readFile(
 					join(this.path, recordFileOf("execution", executionId)),
 					"utf8",
 				),
@@ -343,12 +348,12 @@ class FileRoot {
 		}
 	}
 
-	writeNew(write: RecordWrite): void {
+	async writeNew(write: RecordWrite): Promise<void> {
 		const table = join(this.path, write.table);
 		const draft = join(table, `.${write.id}`);
-		mkdirSync(draft, { recursive: true });
-		writeFileSync(join(draft, recordFile), write.text);
-		renameSync(draft, join(table, write.id));
+		await mkdir(draft, { recursive: true });
+		await writeFile(join(draft, recordFile), write.text);
+		await rename(draft, join(table, write.id));
 	}
 
 	underLock<Result>(
@@ -369,9 +374,8 @@ class FileStore {
 	}
 
 	async acquire(selector: Selector): Promise<Task | undefined> {
-		const candidateList = this.#root
-			.read()
-			.taskResultList.filter(
+		const candidateList = (await this.#root.read()).taskResultList
+			.filter(
 				(result) =>
 					result.status === TaskStatus.available &&
 					matchSelector(selector, result.task.label ?? {}),
@@ -390,7 +394,7 @@ class FileStore {
 	async release(value: ReleaseInput): Promise<Outcome> {
 		const input = checkedOf(ReleaseInput, value);
 		return this.#root.underLock(input.taskId, async () => {
-			const result = this.#heldOf(input.taskId);
+			const result = await this.#heldOf(input.taskId);
 			const last = lastOf(result);
 			if (last === undefined || last.execution.worker_id !== this.#workerId) {
 				throw taskNotHeldOf(input.taskId);
@@ -400,7 +404,7 @@ class FileStore {
 					detail: { execution: last.executionId },
 				});
 			}
-			this.#move({
+			await this.#move({
 				result,
 				to: this.#releaseStatusOf(result, last.outcome),
 				lease: noLease,
@@ -421,11 +425,11 @@ class FileStore {
 
 	async #take(taskId: string): Promise<Task | undefined> {
 		return this.#root.underLock(taskId, async () => {
-			const result = this.#resultOf(taskId);
+			const result = await this.#resultOf(taskId);
 			if (result.status !== TaskStatus.available) {
 				return undefined;
 			}
-			this.#move({
+			await this.#move({
 				result,
 				to: TaskStatus.executing,
 				lease: {
@@ -440,7 +444,7 @@ class FileStore {
 	async open(value: OpenInput): Promise<Execution> {
 		const input = checkedOf(OpenInput, value);
 		return this.#root.underLock(input.taskId, async () => {
-			const result = this.#resultOf(input.taskId);
+			const result = await this.#resultOf(input.taskId);
 			if (result.status !== TaskStatus.executing) {
 				throw new MissionError(MissionErrorCode.taskNotExecuting, {
 					detail: { task: input.taskId, status: result.status },
@@ -454,7 +458,7 @@ class FileStore {
 				});
 			}
 			const execution = this.#newExecution(result, input.platform);
-			this.#root.writeNew({
+			await this.#root.writeNew({
 				table: "execution",
 				id: execution.id,
 				text: writeRecord(executionDefinition, execution),
@@ -465,9 +469,9 @@ class FileStore {
 
 	async add(value: EvidenceInput): Promise<void> {
 		const input = checkedOf(EvidenceInput, value);
-		const execution = this.#runningOf(input.executionId);
+		const execution = await this.#runningOf(input.executionId);
 		await this.#root.underLock(execution.task_id, async () => {
-			const current = this.#runningOf(input.executionId);
+			const current = await this.#runningOf(input.executionId);
 			const place =
 				input.file === undefined
 					? undefined
@@ -475,9 +479,9 @@ class FileStore {
 			const created =
 				input.file === undefined
 					? undefined
-					: this.#copy(input.file, current.id);
+					: await this.#copy(input.file, current.id);
 			try {
-				this.#writeEvidence(current, {
+				await this.#writeEvidence(current, {
 					id: newId("evidence"),
 					execution_id: current.id,
 					name: nameOf(input.name),
@@ -486,8 +490,8 @@ class FileStore {
 					content: null,
 				});
 			} catch (error) {
-				this.#removeCopy(place);
-				removeDirectory(created);
+				await this.#removeCopy(place);
+				await removeDirectory(created);
 				throw error;
 			}
 		});
@@ -495,28 +499,28 @@ class FileStore {
 
 	async close(value: CloseInput): Promise<Execution> {
 		const input = checkedOf(CloseInput, value);
-		const execution = this.#runningOf(input.executionId);
+		const execution = await this.#runningOf(input.executionId);
 		return this.#root.underLock(execution.task_id, async () => {
-			const current = this.#runningOf(input.executionId);
-			const ended = this.#endedOf({
+			const current = await this.#runningOf(input.executionId);
+			const ended = await this.#endedOf({
 				execution: current,
 				error: input.error,
 				now: Date.now(),
 			});
-			this.#root.writeExecution(ended);
+			await this.#root.writeExecution(ended);
 			return ended;
 		});
 	}
 
 	async heartbeat(value: HeartbeatInput): Promise<Heartbeat> {
 		const input = checkedOf(HeartbeatInput, value);
-		const execution = this.#knownOf(input.executionId);
+		const execution = await this.#knownOf(input.executionId);
 		return this.#root.underLock(execution.task_id, async () => {
-			const current = this.#knownOf(input.executionId);
+			const current = await this.#knownOf(input.executionId);
 			if (current.worker_id !== this.#workerId) {
 				throw taskNotHeldOf(current.task_id);
 			}
-			const runtime = this.#root.runtimeOf(current.task_id);
+			const runtime = await this.#root.runtimeOf(current.task_id);
 			if (current.ended_at !== undefined) {
 				return { execution: current, status: runtime.status };
 			}
@@ -529,17 +533,14 @@ class FileStore {
 				...current,
 				heartbeat_at: Math.max(now, current.started_at),
 			};
-			this.#root.writeExecution(beaten);
+			await this.#root.writeExecution(beaten);
 			return { execution: beaten, status: runtime.status };
 		});
 	}
 
 	async endLeft(): Promise<EndedExecution[]> {
-		const taskIdList = this.#root
-			.read()
-			.taskResultList.filter(
-				(result) => result.runtime.worker_id === this.#workerId,
-			)
+		const taskIdList = (await this.#root.read()).taskResultList
+			.filter((result) => result.runtime.worker_id === this.#workerId)
 			.map((result) => result.taskId)
 			.sort();
 		const endedList: EndedExecution[] = [];
@@ -553,8 +554,8 @@ class FileStore {
 		return endedList;
 	}
 
-	#endLeftOf(taskId: string): EndedExecution[] {
-		const result = this.#resultOf(taskId);
+	async #endLeftOf(taskId: string): Promise<EndedExecution[]> {
+		const result = await this.#resultOf(taskId);
 		if (result.runtime.worker_id !== this.#workerId) {
 			return [];
 		}
@@ -566,11 +567,15 @@ class FileStore {
 				runtime: result.runtime,
 				now,
 			});
-			const heartbeat = this.#judge({ execution: last.execution, error, now });
+			const heartbeat = await this.#judge({
+				execution: last.execution,
+				error,
+				now,
+			});
 			return [this.#endedExecutionOf(heartbeat.execution)];
 		}
 		if (last?.outcome === TaskStatus.completed) {
-			this.#move({
+			await this.#move({
 				result,
 				to: this.#releaseStatusOf(result, last.outcome),
 				lease: noLease,
@@ -578,22 +583,22 @@ class FileStore {
 			return [];
 		}
 		if (result.status !== TaskStatus.executing) {
-			this.#move({ result, to: result.status, lease: noLease });
+			await this.#move({ result, to: result.status, lease: noLease });
 			return [];
 		}
 		const opened = this.#newExecution(result, PlatformKind.container);
-		const ended = this.#endedOf({
+		const ended = await this.#endedOf({
 			execution: opened,
 			error: leftErrorOf({ execution: opened, runtime: result.runtime, now }),
 			now,
 		});
-		this.#root.writeNew({
+		await this.#root.writeNew({
 			table: "execution",
 			id: ended.id,
 			text: writeRecord(executionDefinition, ended),
 		});
-		this.#move({
-			result: this.#resultOf(taskId),
+		await this.#move({
+			result: await this.#resultOf(taskId),
 			to: TaskStatus.blocked,
 			lease: noLease,
 		});
@@ -608,11 +613,11 @@ class FileStore {
 		};
 	}
 
-	#judge(params: EndParams): Heartbeat {
-		const ended = this.#endedOf(params);
-		this.#root.writeExecution(ended);
-		const result = this.#resultOf(ended.task_id);
-		const status = this.#move({
+	async #judge(params: EndParams): Promise<Heartbeat> {
+		const ended = await this.#endedOf(params);
+		await this.#root.writeExecution(ended);
+		const result = await this.#resultOf(ended.task_id);
+		const status = await this.#move({
 			result,
 			to: this.#releaseStatusOf(result, TaskStatus.blocked),
 			lease: noLease,
@@ -636,11 +641,10 @@ class FileStore {
 		};
 	}
 
-	#endedOf(params: EndParams): Execution {
+	async #endedOf(params: EndParams): Promise<Execution> {
 		const execution = params.execution;
-		const evidenceIdList = this.#root
-			.read()
-			.evidenceList.filter((evidence) => evidence.execution_id === execution.id)
+		const evidenceIdList = (await this.#root.read()).evidenceList
+			.filter((evidence) => evidence.execution_id === execution.id)
 			.map((evidence) => evidence.id)
 			.sort();
 		return {
@@ -655,19 +659,22 @@ class FileStore {
 		};
 	}
 
-	#writeEvidence(execution: Execution, evidence: Evidence): void {
-		this.#root.writeNew({
+	async #writeEvidence(
+		execution: Execution,
+		evidence: Evidence,
+	): Promise<void> {
+		await this.#root.writeNew({
 			table: "evidence",
 			id: evidence.id,
 			text: writeRecord(evidenceDefinition, evidence),
 		});
 		try {
-			this.#root.writeExecution({
+			await this.#root.writeExecution({
 				...execution,
 				evidence: [...execution.evidence, evidence.id].sort(),
 			});
 		} catch (error) {
-			rmSync(
+			await rm(
 				join(this.#root.path, recordDirectoryOf("evidence", evidence.id)),
 				{
 					recursive: true,
@@ -678,29 +685,32 @@ class FileStore {
 		}
 	}
 
-	#copy(file: EvidenceFile, executionId: string): string | undefined {
+	async #copy(
+		file: EvidenceFile,
+		executionId: string,
+	): Promise<string | undefined> {
 		const directory = join(this.#root.path, fileDirectoryOf(executionId));
-		refuseFoldedPart(directory, file.pathname);
-		const text = redactText(readSource(file.source));
+		await refuseFoldedPart(directory, file.pathname);
+		const text = redactText(await readSource(file.source));
 		const target = join(directory, file.pathname);
-		const created = makeParent(target);
+		const created = await makeParent(target);
 		try {
-			writeFileSync(target, text, { flag: "wx" });
+			await writeFile(target, text, { flag: "wx" });
 		} catch (error) {
-			removeDirectory(created);
+			await removeDirectory(created);
 			throw refusedTargetOf(error);
 		}
 		return created;
 	}
 
-	#removeCopy(place: string | undefined): void {
+	async #removeCopy(place: string | undefined): Promise<void> {
 		if (place !== undefined) {
-			rmSync(join(this.#root.path, place), { force: true });
+			await rm(join(this.#root.path, place), { force: true });
 		}
 	}
 
-	#knownOf(executionId: string): Execution {
-		const execution = this.#root.executionOf(executionId);
+	async #knownOf(executionId: string): Promise<Execution> {
+		const execution = await this.#root.executionOf(executionId);
 		if (execution === undefined) {
 			throw new MissionError(MissionErrorCode.executionUnknown, {
 				detail: { execution: executionId },
@@ -709,8 +719,8 @@ class FileStore {
 		return execution;
 	}
 
-	#runningOf(executionId: string): Execution {
-		const execution = this.#root.executionOf(executionId);
+	async #runningOf(executionId: string): Promise<Execution> {
+		const execution = await this.#root.executionOf(executionId);
 		if (execution === undefined || execution.ended_at !== undefined) {
 			throw new MissionError(MissionErrorCode.executionUnknown, {
 				detail: { execution: executionId },
@@ -719,7 +729,7 @@ class FileStore {
 		return execution;
 	}
 
-	#move(params: MoveParams): TaskStatus {
+	async #move(params: MoveParams): Promise<TaskStatus> {
 		const result = params.result;
 		const status =
 			params.to === result.status
@@ -733,7 +743,7 @@ class FileStore {
 					});
 		const runtime: TaskRuntime = { status, ...params.lease };
 		if (!isSameRuntime(runtime, result.runtime)) {
-			this.#root.writeRuntime(result.taskId, runtime);
+			await this.#root.writeRuntime(result.taskId, runtime);
 		}
 		return status;
 	}
@@ -744,14 +754,14 @@ class FileStore {
 		}
 	}
 
-	#heldOf(taskId: string): TaskResult {
-		const result = this.#resultOf(taskId);
+	async #heldOf(taskId: string): Promise<TaskResult> {
+		const result = await this.#resultOf(taskId);
 		this.#requireHolder(result);
 		return result;
 	}
 
-	#resultOf(taskId: string): TaskResult {
-		const result = this.#root.resultOf(this.#root.read(), taskId);
+	async #resultOf(taskId: string): Promise<TaskResult> {
+		const result = this.#root.resultOf(await this.#root.read(), taskId);
 		if (result === undefined) {
 			throw taskNotHeldOf(taskId);
 		}
@@ -824,9 +834,9 @@ export class FileGiver implements Giver {
 
 	async pause(value: PauseInput): Promise<TaskRuntime> {
 		const input = checkedOf(PauseInput, value);
-		this.#requireTask(input.taskId);
+		await this.#requireTask(input.taskId);
 		return this.#root.underLock(input.taskId, async () => {
-			const result = this.#requireTask(input.taskId);
+			const result = await this.#requireTask(input.taskId);
 			if (result.status === TaskStatus.paused) {
 				return result.runtime;
 			}
@@ -838,13 +848,13 @@ export class FileGiver implements Giver {
 				task: result.task,
 			});
 			const runtime: TaskRuntime = { ...result.runtime, status };
-			this.#root.writeRuntime(result.taskId, runtime);
+			await this.#root.writeRuntime(result.taskId, runtime);
 			return runtime;
 		});
 	}
 
-	#requireTask(taskId: string): TaskResult {
-		const result = this.#root.resultOf(this.#root.read(), taskId);
+	async #requireTask(taskId: string): Promise<TaskResult> {
+		const result = this.#root.resultOf(await this.#root.read(), taskId);
 		if (result === undefined) {
 			throw new MissionError(MissionErrorCode.taskUnknown, {
 				detail: { task: taskId },

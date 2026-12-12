@@ -1,11 +1,5 @@
-import {
-	closeSync,
-	constants,
-	fstatSync,
-	openSync,
-	readSync,
-	realpathSync,
-} from "node:fs";
+import { constants } from "node:fs";
+import { type FileHandle, open, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { z } from "zod";
@@ -98,13 +92,16 @@ interface SystemError {
 }
 
 interface HeldPart {
-	descriptor: number;
+	handle: FileHandle;
 	name: string;
 }
 
-type OpenOutputFile = (directory: string, partList: string[]) => number;
+type OpenOutputFile = (
+	directory: string,
+	partList: string[],
+) => Promise<FileHandle>;
 
-type OpenPath = (path: string) => number;
+type OpenPath = (path: string) => Promise<FileHandle>;
 
 const doorSeparator = ":";
 const symbolicLinkReason = "ELOOP";
@@ -214,30 +211,33 @@ const fileErrorOf = (cause: unknown): OutputFileError => {
 	);
 };
 
-const openFile = (path: string, flag: number): number => {
+const openFile = async (path: string, flag: number): Promise<FileHandle> => {
 	try {
-		return openSync(path, flag);
+		return await open(path, flag);
 	} catch (cause) {
 		throw fileErrorOf(cause);
 	}
 };
 
-const realPathOf = (directory: string): string => {
+const realPathOf = async (directory: string): Promise<string> => {
 	try {
-		return realpathSync(directory);
+		return await realpath(directory);
 	} catch (cause) {
 		throw fileErrorOf(cause);
 	}
 };
 
-const descriptorPathOf = (descriptor: number, part: string): string =>
-	join("/proc/self/fd", String(descriptor), part);
+const descriptorPathOf = (handle: FileHandle, part: string): string =>
+	join("/proc/self/fd", String(handle.fd), part);
 
-const openLinuxFile = (path: string): number => openFile(path, linuxPartFlag);
+const openLinuxFile = (path: string): Promise<FileHandle> =>
+	openFile(path, linuxPartFlag);
 
-const directoryErrorOf = (descriptor: number): OutputFileError | undefined => {
+const directoryErrorOf = async (
+	handle: FileHandle,
+): Promise<OutputFileError | undefined> => {
 	try {
-		return fstatSync(descriptor).isDirectory()
+		return (await handle.stat()).isDirectory()
 			? undefined
 			: new OutputFileError(OutputErrorCode.fileMissing, {
 					detail: { reason: notADirectoryReason },
@@ -247,33 +247,36 @@ const directoryErrorOf = (descriptor: number): OutputFileError | undefined => {
 	}
 };
 
-const openDirectoryPart = (path: string): number => {
-	const partDescriptor = openLinuxFile(path);
-	const error = directoryErrorOf(partDescriptor);
+const openDirectoryPart = async (path: string): Promise<FileHandle> => {
+	const partHandle = await openLinuxFile(path);
+	const error = await directoryErrorOf(partHandle);
 	if (error !== undefined) {
-		closeSync(partDescriptor);
+		await partHandle.close();
 		throw error;
 	}
-	return partDescriptor;
+	return partHandle;
 };
 
-const openOnDarwin: OpenOutputFile = (directory, partList) =>
-	openFile(join(realPathOf(directory), ...partList), darwinOpenFlag);
+const openOnDarwin: OpenOutputFile = async (directory, partList) =>
+	openFile(join(await realPathOf(directory), ...partList), darwinOpenFlag);
 
-const openBelow = (open: OpenPath, part: HeldPart): number => {
+const openBelow = async (
+	openPath: OpenPath,
+	part: HeldPart,
+): Promise<FileHandle> => {
 	try {
-		return open(descriptorPathOf(part.descriptor, part.name));
+		return await openPath(descriptorPathOf(part.handle, part.name));
 	} finally {
-		closeSync(part.descriptor);
+		await part.handle.close();
 	}
 };
 
-const openOnLinux: OpenOutputFile = (directory, partList) => {
-	let descriptor = openFile(realPathOf(directory), linuxDirectoryFlag);
+const openOnLinux: OpenOutputFile = async (directory, partList) => {
+	let handle = await openFile(await realPathOf(directory), linuxDirectoryFlag);
 	for (const name of partList.slice(0, -1)) {
-		descriptor = openBelow(openDirectoryPart, { descriptor, name });
+		handle = await openBelow(openDirectoryPart, { handle, name });
 	}
-	return openBelow(openLinuxFile, { descriptor, name: partList.at(-1) ?? "" });
+	return openBelow(openLinuxFile, { handle, name: partList.at(-1) ?? "" });
 };
 
 const openOutputFileByPlatform: ReadonlyMap<string, OpenOutputFile> = new Map([
@@ -282,13 +285,13 @@ const openOutputFileByPlatform: ReadonlyMap<string, OpenOutputFile> = new Map([
 ]);
 
 const openOutputFileOf = (): OpenOutputFile => {
-	const open = openOutputFileByPlatform.get(process.platform);
-	if (open === undefined) {
+	const openOutputFile = openOutputFileByPlatform.get(process.platform);
+	if (openOutputFile === undefined) {
 		throw new Error(
 			`the output file is read only on macOS and Linux, not on ${process.platform}`,
 		);
 	}
-	return open;
+	return openOutputFile;
 };
 
 const partListOf = (pathname: string): string[] => {
@@ -303,8 +306,8 @@ const tooLarge = (): OutputFileError =>
 		detail: { limit: outputFileByteLimit },
 	});
 
-const readDescriptor = (descriptor: number): string => {
-	const stat = fstatSync(descriptor);
+const readHandle = async (handle: FileHandle): Promise<string> => {
+	const stat = await handle.stat();
 	if (!stat.isFile()) {
 		throw new OutputFileError(OutputErrorCode.fileNotAFile);
 	}
@@ -315,7 +318,8 @@ const readDescriptor = (descriptor: number): string => {
 	let length = 0;
 	let count = -1;
 	while (count !== 0 && length < buffer.length) {
-		count = readSync(descriptor, buffer, length, buffer.length - length, null);
+		count = (await handle.read(buffer, length, buffer.length - length, null))
+			.bytesRead;
 		length += count;
 	}
 	if (length > outputFileByteLimit) {
@@ -335,11 +339,11 @@ export class FileOutputSource<T extends Output> implements OutputSource<T> {
 
 	async read(location: string): Promise<T> {
 		const partList = partListOf(location);
-		const descriptor = openOutputFileOf()(this.#directory, partList);
+		const handle = await openOutputFileOf()(this.#directory, partList);
 		try {
-			return readRecord(this.#definition, readDescriptor(descriptor));
+			return readRecord(this.#definition, await readHandle(handle));
 		} finally {
-			closeSync(descriptor);
+			await handle.close();
 		}
 	}
 

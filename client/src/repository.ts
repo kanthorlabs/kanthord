@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { access, mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { GitIdentity } from "@kanthord/contracts/src/v1/agent.ts";
 import {
@@ -535,9 +535,18 @@ const createCopy = async (
 			),
 		);
 		await configure(draft);
-		renameSync(draft, copy);
+		await rename(draft, copy);
 	} finally {
-		rmSync(draft, { recursive: true, force: true });
+		await rm(draft, { recursive: true, force: true });
+	}
+};
+
+const isPresent = async (path: string): Promise<boolean> => {
+	try {
+		await access(path);
+		return true;
+	} catch {
+		return false;
 	}
 };
 
@@ -583,7 +592,7 @@ export class FileRepositoryStore implements RepositoryStore {
 	}
 
 	async requireBranch(branch: string): Promise<void> {
-		mkdirSync(this.#directory, { recursive: true });
+		await mkdir(this.#directory, { recursive: true });
 		const result = await git([
 			"-C",
 			this.#directory,
@@ -622,8 +631,8 @@ export class FileRepositoryStore implements RepositoryStore {
 		copy: string,
 		params: UpdateParams,
 	): Promise<PreparedRepository> {
-		mkdirSync(this.#directory, { recursive: true });
-		if (!existsSync(copy)) {
+		await mkdir(this.#directory, { recursive: true });
+		if (!(await isPresent(copy))) {
 			await createCopy(copy, params);
 		}
 		await fetchCopy(copy, params.signal);

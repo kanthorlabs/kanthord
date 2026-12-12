@@ -63,11 +63,17 @@ const partListOf = (
 	}
 };
 
-export const runnerImportListOf = (root: JsModule | JsScript): RunnerImport[] =>
+export const moduleImportListOf = (
+	root: JsModule | JsScript,
+	isModule: (name: string) => boolean,
+): RunnerImport[] =>
 	root.descendants(importKindSet).flatMap((declaration) => {
 		const clause = declaration.importClause;
-		const isRunner = textOf(clause?.source).slice(1, -1) === runnerModule;
-		return clause !== undefined && isRunner
+		const isMatch = isModule(textOf(clause?.source).slice(1, -1));
+		return clause !== undefined && isMatch
 			? partListOf(clause).flatMap(importListOf)
 			: [];
 	});
+
+export const runnerImportListOf = (root: JsModule | JsScript): RunnerImport[] =>
+	moduleImportListOf(root, (name) => name === runnerModule);

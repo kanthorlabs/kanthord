@@ -1,4 +1,5 @@
-import { createWriteStream, mkdirSync, writeFileSync } from "node:fs";
+import { createWriteStream } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Writable } from "node:stream";
 import { finished } from "node:stream/promises";
@@ -159,7 +160,10 @@ const outputColumnByHeading: [string, keyof CoderOutput][] = [
 
 const nameOf = (execution: Execution): string => execution.id.replace("_", "-");
 
-const placeOf = (directory: string, execution: Execution): ExecutionPlace => {
+const placeOf = async (
+	directory: string,
+	execution: Execution,
+): Promise<ExecutionPlace> => {
 	const root = join(directory, executionDirectory, execution.id);
 	const place = {
 		root,
@@ -174,7 +178,7 @@ const placeOf = (directory: string, execution: Execution): ExecutionPlace => {
 		place.session,
 		place.evidence,
 	]) {
-		mkdirSync(path, { recursive: true });
+		await mkdir(path, { recursive: true });
 	}
 	return place;
 };
@@ -334,7 +338,7 @@ export class CoderWorker {
 			task,
 			execution,
 			kind,
-			place: placeOf(this.#params.directory, execution),
+			place: await placeOf(this.#params.directory, execution),
 			commit: "",
 			branch: "",
 			prepared: undefined,
@@ -551,7 +555,7 @@ export class CoderWorker {
 		});
 		this.#requireGoing(attempt);
 		const bundle = join(attempt.place.root, bundleFile);
-		writeFileSync(
+		await writeFile(
 			bundle,
 			await bundleOf(step.platform, { clean, position: attempt.commit }),
 		);
@@ -642,10 +646,10 @@ export class CoderWorker {
 		const pathname = `${verificationDirectory}/${step.number}.txt`;
 		const source = join(attempt.place.evidence, pathname);
 		if (text !== "") {
-			mkdirSync(join(attempt.place.evidence, verificationDirectory), {
+			await mkdir(join(attempt.place.evidence, verificationDirectory), {
 				recursive: true,
 			});
-			writeFileSync(source, text);
+			await writeFile(source, text);
 		}
 		await this.#params.mission.evidence.add({
 			executionId: attempt.execution.id,
@@ -665,7 +669,7 @@ export class CoderWorker {
 			return;
 		}
 		const source = join(attempt.place.evidence, outputPathname);
-		writeFileSync(source, outputTextOf(attempt.output));
+		await writeFile(source, outputTextOf(attempt.output));
 		await this.#params.mission.evidence.add({
 			executionId: attempt.execution.id,
 			name: outputEvidenceName,
@@ -682,7 +686,7 @@ export class CoderWorker {
 			return;
 		}
 		const source = join(attempt.place.evidence, errorFile);
-		writeFileSync(
+		await writeFile(
 			source,
 			error instanceof Error ? (error.stack ?? String(error)) : String(error),
 		);

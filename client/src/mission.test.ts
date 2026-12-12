@@ -188,7 +188,7 @@ test("edge case: a pathname whose part names a held file or directory in another
 			assert.equal(fileOf(opened, item.pathname), item.text);
 		}
 		assert.equal(evidenceCountOf(opened), heldList.length + 1);
-		assert.ok(readDirectory(join(opened.directory, "root")));
+		assert.ok(await readDirectory(join(opened.directory, "root")));
 	});
 });
 

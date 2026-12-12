@@ -1,4 +1,4 @@
-import { realpathSync, statSync } from "node:fs";
+import { realpath, stat } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -42,7 +42,10 @@ interface RuleParams {
 	position: number;
 }
 
-type Rule = (candidate: Candidate, params: RuleParams) => string | undefined;
+type Rule = (
+	candidate: Candidate,
+	params: RuleParams,
+) => Promise<string | undefined>;
 
 const rootPath = "/";
 const separator = "/";
@@ -54,35 +57,48 @@ const directoryOptionList: MountOption[] = [
 	MountOption.output,
 ];
 
-const identityOf = (path: string): string | undefined => {
+const someOf = async <Item>(
+	itemList: Item[],
+	isMatch: (item: Item, position: number) => Promise<boolean>,
+): Promise<boolean> => {
+	for (const [position, item] of itemList.entries()) {
+		if (await isMatch(item, position)) {
+			return true;
+		}
+	}
+	return false;
+};
+
+const identityOf = async (path: string): Promise<string | undefined> => {
 	try {
-		const stat = statSync(path, { bigint: true });
-		return `${stat.dev}:${stat.ino}`;
+		const found = await stat(path, { bigint: true });
+		return `${found.dev}:${found.ino}`;
 	} catch {
 		return undefined;
 	}
 };
 
-const realPathOf = (path: string): string | undefined => {
+const realPathOf = async (path: string): Promise<string | undefined> => {
 	try {
-		return realpathSync(path);
+		return await realpath(path);
 	} catch {
 		return undefined;
 	}
 };
 
-const placeOf = (path: string): Place | undefined => {
-	const realPath = realPathOf(path);
-	const identity = realPath === undefined ? undefined : identityOf(realPath);
+const placeOf = async (path: string): Promise<Place | undefined> => {
+	const realPath = await realPathOf(path);
+	const identity =
+		realPath === undefined ? undefined : await identityOf(realPath);
 	if (realPath === undefined || identity === undefined) {
 		return undefined;
 	}
 	return { path: realPath, identity };
 };
 
-const isDirectory = (path: string): boolean => {
+const isDirectory = async (path: string): Promise<boolean> => {
 	try {
-		return statSync(path).isDirectory();
+		return (await stat(path)).isDirectory();
 	} catch {
 		return false;
 	}
@@ -91,46 +107,64 @@ const isDirectory = (path: string): boolean => {
 const partListOf = (path: string): string[] =>
 	path.split(separator).filter((part) => part !== "");
 
-const chainOf = (path: string): (string | undefined)[] => {
+const chainOf = (path: string): Promise<(string | undefined)[]> => {
 	const partList = partListOf(path);
-	return partList
-		.map((_, position) =>
+	return Promise.all([
+		...partList.map((_, position) =>
 			identityOf(
 				`${separator}${partList.slice(0, position + 1).join(separator)}`,
 			),
-		)
-		.concat(identityOf(rootPath));
+		),
+		identityOf(rootPath),
+	]);
 };
 
-const isInside = (place: Place, protectedPlace: Place): boolean =>
-	chainOf(place.path).includes(protectedPlace.identity);
+const isInside = async (
+	place: Place,
+	protectedPlace: Place,
+): Promise<boolean> =>
+	(await chainOf(place.path)).includes(protectedPlace.identity);
 
-const identityUnder = (place: Place, path: string): string | undefined => {
-	const realPath = realPathOf(path) ?? "";
+const identityUnder = async (
+	place: Place,
+	path: string,
+): Promise<string | undefined> => {
+	const realPath = (await realPathOf(path)) ?? "";
 	return isWithin(realPath, place.path) ? identityOf(realPath) : undefined;
 };
 
-const isAncestorOf = (place: Place, protectedPlace: Place): boolean => {
+const isAncestorOf = async (
+	place: Place,
+	protectedPlace: Place,
+): Promise<boolean> => {
 	const partList = partListOf(protectedPlace.path);
 	return (
 		place.identity === protectedPlace.identity ||
-		partList.some(
-			(_, position) =>
-				identityUnder(place, join(place.path, ...partList.slice(position))) ===
-				protectedPlace.identity,
+		someOf(
+			partList,
+			async (_, position) =>
+				(await identityUnder(
+					place,
+					join(place.path, ...partList.slice(position)),
+				)) === protectedPlace.identity,
 		)
 	);
 };
 
-const homePlaceListOf = (): Place[] =>
-	[(process.env.HOME ?? "").trim(), userInfo().homedir]
-		.filter((path) => path !== "")
-		.flatMap((path) => placeOf(path) ?? []);
+const placeListOf = async (pathList: string[]): Promise<Place[]> =>
+	(await Promise.all(pathList.map(placeOf))).flatMap((place) => place ?? []);
 
-const credentialPlaceListOf = (homeList: Place[]): Place[] =>
-	homeList.flatMap((home) =>
-		credentialDirectoryList.flatMap(
-			(name) => placeOf(join(home.path, name)) ?? [],
+const homePlaceListOf = (): Promise<Place[]> =>
+	placeListOf(
+		[(process.env.HOME ?? "").trim(), userInfo().homedir].filter(
+			(path) => path !== "",
+		),
+	);
+
+const credentialPlaceListOf = (homeList: Place[]): Promise<Place[]> =>
+	placeListOf(
+		homeList.flatMap((home) =>
+			credentialDirectoryList.map((name) => join(home.path, name)),
 		),
 	);
 
@@ -140,50 +174,56 @@ const sourceDetailOf = (candidate: Candidate): Record<string, string> => ({
 	realPath: candidate.place?.path ?? "",
 });
 
-const requireDirectory: Rule = (candidate) =>
+const requireDirectory: Rule = async (candidate) =>
 	directoryOptionList.includes(candidate.option) &&
-	!isDirectory(candidate.place?.path ?? "")
+	!(await isDirectory(candidate.place?.path ?? ""))
 		? ErrorCode.mountSourceNotDirectory
 		: undefined;
 
-const requireNoRoot: Rule = (candidate) =>
-	candidate.place?.identity === identityOf(rootPath)
+const requireNoRoot: Rule = async (candidate) =>
+	candidate.place?.identity === (await identityOf(rootPath))
 		? ErrorCode.mountRootSource
 		: undefined;
 
-const requireNoHome: Rule = (candidate) => {
+const requireNoHome: Rule = async (candidate) => {
 	const place = candidate.place;
 	return place !== undefined &&
-		homePlaceListOf().some((home) => isAncestorOf(place, home))
+		(await someOf(await homePlaceListOf(), (home) => isAncestorOf(place, home)))
 		? ErrorCode.mountHomeSource
 		: undefined;
 };
 
-const requireNoCredential: Rule = (candidate) => {
+const requireNoCredential: Rule = async (candidate) => {
 	const place = candidate.place;
-	if (place === undefined || !isDirectory(place.path)) {
+	if (place === undefined || !(await isDirectory(place.path))) {
 		return undefined;
 	}
-	return credentialPlaceListOf(homePlaceListOf()).some(
-		(credential) =>
-			isInside(place, credential) || isAncestorOf(place, credential),
-	)
+	const credentialList = await credentialPlaceListOf(await homePlaceListOf());
+	return (await someOf(
+		credentialList,
+		async (credential) =>
+			(await isInside(place, credential)) || isAncestorOf(place, credential),
+	))
 		? ErrorCode.mountCredentialSource
 		: undefined;
 };
 
-const requireNoWritable: Rule = (candidate: Candidate, params: RuleParams) => {
+const requireNoWritable: Rule = async (
+	candidate: Candidate,
+	params: RuleParams,
+) => {
 	const place = candidate.place;
 	if (place === undefined || candidate.mode !== MountMode.readOnly) {
 		return undefined;
 	}
-	return params.candidateList.some(
-		(other, position) =>
+	return (await someOf(
+		params.candidateList,
+		async (other, position) =>
 			position !== params.position &&
 			other.mode === MountMode.readWrite &&
 			other.place !== undefined &&
 			isInside(place, other.place),
-	)
+	))
 		? ErrorCode.mountWritableSource
 		: undefined;
 };
@@ -196,13 +236,13 @@ const sourceRuleList: Rule[] = [
 	requireNoWritable,
 ];
 
-const candidateOf = (mount: CheckedMount): Candidate => ({
+const candidateOf = async (mount: CheckedMount): Promise<Candidate> => ({
 	...mount,
 	target:
 		mount.option === MountOption.mount
 			? mountTargetOf(mount.target)
 			: mount.target,
-	place: placeOf(resolve(mount.source)),
+	place: await placeOf(resolve(mount.source)),
 });
 
 const ownMountListOf = (params: ContainerPlatformParams): CheckedMount[] => [
@@ -253,26 +293,29 @@ const mountListOf = (params: ContainerPlatformParams): CheckedMount[] => [
 	...ownMountListOf(params),
 ];
 
-const requireCandidate = (candidate: Candidate, params: RuleParams): void => {
+const requireCandidate = async (
+	candidate: Candidate,
+	params: RuleParams,
+): Promise<void> => {
 	if (candidate.place === undefined) {
 		throw new ContainerError(ErrorCode.mountSourceMissing, {
 			detail: { option: candidate.option, source: candidate.given },
 		});
 	}
 	for (const rule of sourceRuleList) {
-		const code = rule(candidate, params);
+		const code = await rule(candidate, params);
 		if (code !== undefined) {
 			throw new ContainerError(code, { detail: sourceDetailOf(candidate) });
 		}
 	}
 };
 
-export const checkedMountListOf = (
+export const checkedMountListOf = async (
 	params: ContainerPlatformParams,
-): CheckedMount[] => {
-	const candidateList = mountListOf(params).map(candidateOf);
+): Promise<CheckedMount[]> => {
+	const candidateList = await Promise.all(mountListOf(params).map(candidateOf));
 	for (const [position, candidate] of candidateList.entries()) {
-		requireCandidate(candidate, { candidateList, position });
+		await requireCandidate(candidate, { candidateList, position });
 	}
 	return candidateList.map((candidate) => ({
 		option: candidate.option,

@@ -1,11 +1,5 @@
-import {
-	lstatSync,
-	mkdirSync,
-	readdirSync,
-	renameSync,
-	type Stats,
-	writeFileSync,
-} from "node:fs";
+import type { Stats } from "node:fs";
+import { lstat, mkdir, readdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { errorListOf } from "./error.ts";
@@ -76,8 +70,8 @@ const report = (error: unknown): number => {
 	return 1;
 };
 
-const validate = (root: string): number => {
-	const result = readDirectory(root);
+const validate = async (root: string): Promise<number> => {
+	const result = await readDirectory(root);
 	const lineList = result.taskResultList.flatMap((taskResult) => [
 		`${taskResult.taskId}: ${nameOfStatus(taskResult.status)}`,
 		...taskResult.executionOutcomeList.map(
@@ -111,9 +105,9 @@ const isSystemError = (error: unknown): error is SystemError =>
 const reasonOf = (error: unknown): string =>
 	isSystemError(error) ? error.code : "";
 
-const statOf = (path: string): Stats | undefined => {
+const statOf = async (path: string): Promise<Stats | undefined> => {
 	try {
-		return lstatSync(path, { throwIfNoEntry: false });
+		return await lstat(path);
 	} catch {
 		return undefined;
 	}
@@ -131,26 +125,26 @@ const refusalCodeOf = (stat: Stats | undefined): string | undefined => {
 		: "error.directory.task.not_a_directory";
 };
 
-const makeTable = (tableDirectory: string): unknown => {
+const makeTable = async (tableDirectory: string): Promise<unknown> => {
 	try {
-		mkdirSync(tableDirectory, { recursive: true });
+		await mkdir(tableDirectory, { recursive: true });
 		return undefined;
 	} catch (cause) {
 		return cause;
 	}
 };
 
-const createTable = (root: string): string => {
+const createTable = async (root: string): Promise<string> => {
 	const tableDirectory = join(root, taskTable);
-	const cause = makeTable(tableDirectory);
-	const code = refusalCodeOf(statOf(tableDirectory));
+	const cause = await makeTable(tableDirectory);
+	const code = refusalCodeOf(await statOf(tableDirectory));
 	if (code !== undefined) {
 		throw new DirectoryLayoutError(code, {
 			cause,
 			detail: { file: taskTable, reason: reasonOf(cause) },
 		});
 	}
-	if (!readdirSync(root).includes(taskTable)) {
+	if (!(await readdir(root)).includes(taskTable)) {
 		throw new DirectoryLayoutError("error.directory.task.not_created", {
 			detail: { file: taskTable, reason: existingNameReason },
 		});
@@ -158,18 +152,21 @@ const createTable = (root: string): string => {
 	return tableDirectory;
 };
 
-const writeTask = (tableDirectory: string, draft: Draft): string => {
+const writeTask = async (
+	tableDirectory: string,
+	draft: Draft,
+): Promise<string> => {
 	const draftDirectory = join(tableDirectory, `.${draft.id}`);
 	const recordDirectory = join(tableDirectory, draft.id);
-	mkdirSync(draftDirectory);
-	writeFileSync(join(draftDirectory, recordFile), draft.record);
-	writeFileSync(join(draftDirectory, runtimeFile), draft.runtime);
-	renameSync(draftDirectory, recordDirectory);
+	await mkdir(draftDirectory);
+	await writeFile(join(draftDirectory, recordFile), draft.record);
+	await writeFile(join(draftDirectory, runtimeFile), draft.runtime);
+	await rename(draftDirectory, recordDirectory);
 	return join(recordDirectory, recordFile);
 };
 
-const newTask = (root: string): number => {
-	const tableDirectory = createTable(root);
+const newTask = async (root: string): Promise<number> => {
+	const tableDirectory = await createTable(root);
 	const id = newId("task");
 	const draft = {
 		id,
@@ -183,7 +180,7 @@ const newTask = (root: string): number => {
 		runtime: writeRuntime({ status: TaskStatus.pending }),
 	};
 	try {
-		console.log(writeTask(tableDirectory, draft));
+		console.log(await writeTask(tableDirectory, draft));
 		return 0;
 	} catch (cause) {
 		throw new DirectoryLayoutError("error.directory.record.not_created", {
@@ -193,7 +190,7 @@ const newTask = (root: string): number => {
 	}
 };
 
-const handle = (argument: Argument): number | Promise<number> => {
+const handle = (argument: Argument): Promise<number> => {
 	if (argument[0] === "validate") {
 		return validate(argument[1]);
 	}
