@@ -77,6 +77,10 @@ const importReason = "An E2E test imports nothing from outside `e2e/`";
 const mockReason = "An E2E test does not use `mock` of `node:test`";
 const workerReason =
 	"A worker imports nothing from `agent/` or `@kanthord/agent`";
+const syncReason =
+	"A method that blocks the main thread is forbidden in a program";
+const wholeReason =
+	"A program imports `node:fs` and `node:child_process` by name, never whole";
 const elseReason = "An `else` is forbidden";
 const nestedBranchReason = "A branch sits inside no other branch";
 const nestedFunctionReason =
@@ -1021,6 +1025,85 @@ describe("worker boundary", { concurrency: true }, () => {
 			}),
 			{ "agent/src/platform.ts": platform },
 		);
+	});
+});
+
+describe("sync method", { concurrency: true }, () => {
+	const asyncSource = lineListOf(
+		'import { spawn } from "node:child_process";',
+		'import { constants } from "node:fs";',
+		'import { readFile } from "node:fs/promises";',
+		"export const used = [constants, readFile, spawn];",
+	);
+	const syncSource = lineListOf(
+		'import { readFileSync } from "node:fs";',
+		'export const read = (): string => readFileSync("answer.txt", "utf8");',
+	);
+
+	test("happy case: accepts the async methods of node:fs and node:child_process in each program", async () => {
+		accept(
+			await gate({
+				"agent/src/extra.ts": asyncSource,
+				"client/src/extra.ts": asyncSource,
+				"contracts/src/extra.ts": asyncSource,
+			}),
+		);
+	});
+
+	test("edge case: accepts a sync method in e2e, in checks, outside the programs and in a test file of a program", async () => {
+		accept(
+			await gate({
+				"e2e/extra.ts": syncSource,
+				"checks/extra.ts": syncSource,
+				"src/extra.ts": syncSource,
+				"client/src/extra.test.ts": lineListOf(
+					assertImport,
+					'import { readFileSync } from "node:fs";',
+					testImport,
+					"",
+					'test("happy case: the file is read", () => {',
+					'	assert.equal(typeof readFileSync, "function");',
+					"});",
+				),
+				[listPath]: listOf([
+					{
+						path: "client/src/extra.test.ts",
+						kind: "unit",
+						reason: "No program reads the file.",
+					},
+				]),
+			}),
+		);
+	});
+
+	test("edge case: refuses each sync method and each whole import of node:fs or node:child_process in a program", async () => {
+		await refuseEach([
+			...refusalListOf(syncReason, {
+				"client/src/named.ts": syncSource,
+				"contracts/src/renamed.ts": lineListOf(
+					'import { readFileSync as read } from "fs";',
+					"export const used = read;",
+				),
+				"agent/src/child.ts": lineListOf(
+					'import { execFileSync } from "child_process";',
+					"export const used = execFileSync;",
+				),
+			}),
+			...refusalListOf(wholeReason, {
+				"client/src/default.ts": lineListOf(
+					'import fs from "node:fs";',
+					"export const used = fs;",
+				),
+				"client/src/namespace.ts": lineListOf(
+					'import * as child from "node:child_process";',
+					"export const used = child;",
+				),
+				"agent/src/dynamic.ts":
+					'export const load = () => import("node:fs");\n',
+				"contracts/src/builtin.ts":
+					'export const load = () => process.getBuiltinModule("fs");\n',
+			}),
+		]);
 	});
 });
 

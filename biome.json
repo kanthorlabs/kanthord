@@ -20,6 +20,10 @@
 		"./checks/linear-branch.ts",
 		{ "path": "./checks/e2e-boundary.ts", "includes": ["e2e/**"] },
 		{
+			"path": "./checks/no-sync.ts",
+			"includes": ["agent/src/**", "client/src/**", "contracts/src/**"]
+		},
+		{
 			"path": "./checks/worker-boundary.ts",
 			"includes": ["client/src/worker/**"]
 		}
