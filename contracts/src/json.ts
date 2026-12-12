@@ -20,6 +20,8 @@ const firstPrintableCode = 0x20;
 const literalList = ["true", "false", "null"];
 const closerByOpener: Record<Opener, string> = { "{": "}", "[": "]" };
 const lineFeed = "\n";
+const carriageReturn = "\r";
+const lineBreakList = [`${carriageReturn}${lineFeed}`, carriageReturn];
 
 const isOpener = (character: string): character is Opener =>
 	character === "{" || character === "[";
@@ -230,7 +232,10 @@ class JsonScanner {
 export const jsonPlaceOf = (text: string): JsonPlace => {
 	const scanner = new JsonScanner(text);
 	scanner.scan();
-	const before = text.slice(0, scanner.at);
+	const before = lineBreakList.reduce(
+		(part, lineBreak) => part.replaceAll(lineBreak, lineFeed),
+		text.slice(0, scanner.at),
+	);
 	const lineStart = before.lastIndexOf(lineFeed) + 1;
 	return {
 		line: before.split(lineFeed).length,
