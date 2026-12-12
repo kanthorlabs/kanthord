@@ -7,3 +7,7 @@ export const HEARTBEAT_PERIOD_SECOND = 10;
 export const HEARTBEAT_GRACE_SECOND = 60;
 export const HEARTBEAT_RETRY_SECOND = 1;
 export const PR_BODY_LIMIT = 60_000;
+export const CLIENT_LOCK_WINDOW_SECOND = 60;
+export const CLIENT_LOCK_RENEW_SECOND = 10;
+export const CLIENT_STOP_LIMIT_SECOND = 60;
+export const ACQUIRE_PERIOD_SECOND = 10;

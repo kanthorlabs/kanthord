@@ -1,6 +1,6 @@
 # Slice 3f: client serve
 
-Status: planned in issue #102, against `main` at `789853c`, on 2026-12-12, after layer 3d merged (#100). Every decision is ruled, as recommended: the split of the commands as R132, F101 as R133, F100 as R134, F103 as R135, D85 as R136, D86 as R137, D87 as R138, D88 as R139, D89 as R140 and D90 as R141. The human changed three of them: a visibility window on the lock (R133), an error that shows where a file is broken, also for `client.json` (R134), and the fix of F103 in 3f (R135). Not started. It needs 3d ("Layers" of `3-worker-and-client.md`). Layer 3e is in its build in stream 1: 3e and 3f both change the client, so the second of the two builds rebases on the first.
+Status: built, in issue #106. "What the build found" names where the build differs from this plan. Planned in issue #102, against `main` at `789853c`, on 2026-12-12, after layer 3d merged (#100). Every decision is ruled, as recommended: the split of the commands as R132, F101 as R133, F100 as R134, F103 as R135, D85 as R136, D86 as R137, D87 as R138, D88 as R139, D89 as R140 and D90 as R141. The human changed three of them: a visibility window on the lock (R133), an error that shows where a file is broken, also for `client.json` (R134), and the fix of F103 in 3f (R135). It needs 3d ("Layers" of `3-worker-and-client.md`). Layer 3e is in its build in stream 1: 3e and 3f both change the client, so the second of the two builds rebases on the first.
 
 `3-worker-and-client.md` holds the rulings of slice 3 that this plan builds on: R3, R24, R27, R35, R36, R72, R78, R82, R102, R106, R108 and R110 first. `client run`, `worker.json` and the repository copy are in `3b-mission-and-first-task.md`, the stop path and the cleanup in `3d-stop-pause-heartbeat.md`.
 
@@ -93,7 +93,7 @@ The client directory gains, beside the layout of 3b:
 | Code | When | Detail |
 | ---- | ---- | ------ |
 | `error.client.directory.busy` | `run`, `serve` or `serve --detach` finds a lock that is not stale (R136). | `{"pid":<n>,"visible_at":<epoch>}` |
-| `error.client.directory.invalid` | `worker.json` or `.lock/owner.json` cannot be read or breaks its form (R134). | `{"file":<path>,"reason":<system code>}`, `{"file":<path>,"line":<n>,"column":<n>}` or `{"file":<path>,"path":[…]}` |
+| `error.client.directory.invalid` | `worker.json` or `.lock/owner.json` cannot be read or breaks its form (R134); the review of pull request #110 added the client directory that cannot be made and the `.lock` that cannot be written, each with `reason`. | `{"file":<path>,"reason":<system code>}`, `{"file":<path>,"line":<n>,"column":<n>}` or `{"file":<path>,"path":[…]}` |
 | `error.client.stop.timeout` | The process of the lock still runs `CLIENT_STOP_LIMIT_SECOND` after the signal (R137). | `{"pid":<n>}` |
 | `error.execution.client.lock_lost` | A renewal found another token in `.lock/owner.json`, or no `.lock`, and the worker stopped the execution (R136). | `{"pid":<n>}`, the `pid` of the new holder; none when `.lock` was gone |
 | `error.client.config.invalid` | A `client.json` that is no JSON (R134), or a `directory` that is the root, inside it or holds it (R135). | `{"file":<path>,"line":<n>,"column":<n>}`, or `{"file":<path>,"path":["directory"]}` |
@@ -176,6 +176,27 @@ No integration or unit test: every case is reached by a command.
 - The cases of `e2e/client-serve.test.ts` pass on macOS and on Linux.
 - The human approved the contract.
 - The pull request is merged.
+
+## What the build found
+
+- **A root with no task breaks the contract of slice 1** (`error.directory.task.missing`), so `client serve` cannot start on an empty root: the cleanup of R108 reads the root at the start, and exits with 1. Case 1 and case 5 start on a root that holds one `pending` task, which no worker takes, and write the task to take later. A root that a giver creates holds its first task.
+- **An empty `.lock` of the client directory is taken:** the rename of the draft replaces an empty directory. A `.lock` that holds no `owner.json` for three rounds of a take is `error.client.directory.invalid` with `reason` `ENOENT`, and a `.lock` that is a file is the same code with `ENOTDIR`.
+- **The column of R134 counts UTF-16 code units,** as `JSON.parse` of Node names it, and an editor such as VS Code shows it. The scan of `contracts/src/json.ts` agreed with `JSON.parse` on 320,000 random texts, and holds no recursion, so a deep nesting gives a place too.
+- **The check of R135** resolves the nearest part of each path that exists with `realpath` of `node:fs/promises`, the native one, which also gives the case of the disk on macOS, and joins the rest. So a `directory` written `ROOT` on a file system that ignores case is refused.
+
+## What the review found
+
+The review of pull request #110 ran on macOS only, as `homelab` did not answer. The human approved the pull request and ruled, on 2026-12-12, that it merges without the run on `homelab`: Linux is covered by GitHub Actions, and step 8 and the Linux part of "Done when" are waived for 3f. The human also approved the contract commits `81677eb` and `b3c4324`, and F106.
+
+- **F104, a carriage return.** `jsonPlaceOf` counted only `\n` as a line break, but `JSON.parse` of Node counts `\r\n`, `\r` and `\n`. A `client.json` with `\r` line breaks got a `line` and a `column` that differ from the place that Node names: 9,145 of 115,420 random texts with `\r` disagreed. Fixed in `contracts/src/json.ts`: 0 of 115,540 disagree.
+- **F105, a link that dangles into the root.** The check of R135 walked up to the nearest part that exists, and a link whose target does not exist yet does not exist for `existsSync`. So a `directory` that is a link to `root/task/client` passed the check: `client stop` printed `not_running`, and `client run` crashed with a stack trace. The check now follows a link that dangles, through `readlink`, to at most 40 links.
+- **F106, a client directory that cannot be used.** A `directory` that is a file, a link to a place that does not exist or a loop of links crashed `run`, `serve` and `serve --detach` with a stack trace at `mkdirSync`, and a client directory that cannot be written crashed them at the take of the lock. Each now gives `error.client.directory.invalid` with the path and the `reason` of the system, and exit 1.
+- **The human ruled, in the review: use the async methods, never a method that blocks the main thread.** The code of 3f reads and writes `client.json`, the client directory, `worker.json` and the lock with `node:fs/promises`. The renewal of the lock is a loop that awaits a timer that does not keep the process alive, and `give` awaits a renewal in flight before it removes the lock. The rest of the code of the repository still has calls that block: see the pull request.
+- **An error that a loop of `serve` throws and that has no code** is printed as `error.worker.execution.unexpected` with the name of its class, so that `serve` stays (R140).
+- **A lost lock prints its line on the standard error,** `error.execution.client.lock_lost {"pid":<n>}`, as well as in each execution that it stopped, so that the exit 1 names its reason.
+- **`e2e/client-stop.test.ts`**, case "a client that starts again after a SIGKILL", writes `visible_at` of the lock into the past before the second start, since R133 refuses a start within the window.
+- **The fake model provider** takes a map of a key to its steps, and answers each request by the key that the first user message holds; case 10 names each task by its id. A list of steps is served by one global turn, as before.
+- **DbC.** `.dev/dbc/slice-3f/probe.ts` ran again on the build: Probes: 46. Held: 46. Clauses: 11. The probes of F100 to F103 turned round to R133 to R135 and R141, and new clauses cover the lock of the client directory, `client stop`, the place of a file that is no JSON, and `directory` against the root through `..`, a link, the case of a letter and the commands `stop` and `pause`.
 
 ## Known limits
 

@@ -5,10 +5,11 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	symlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { before, describe, test } from "node:test";
 import {
 	buildImage,
@@ -49,6 +50,13 @@ interface ClientSetup {
 interface ConfigParams {
 	network?: string;
 	override?: Record<string, unknown>;
+}
+
+interface ConfigCase {
+	override: Record<string, unknown>;
+	text?: string;
+	file: string;
+	line: string;
 }
 
 interface OutputText {
@@ -748,11 +756,57 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 			});
 			const before = snapshotOf(setup.root);
 			const file = setup.config;
-			const caseList = [
+			symlinkSync(setup.root, join(dirname(file), "root-link"));
+			symlinkSync(
+				join(setup.root, "task", "client"),
+				join(dirname(file), "dangling-link"),
+			);
+			writeFileSync(join(dirname(file), "plain-file"), "");
+			mkdirSync(join(dirname(file), "read-only"), { mode: 0o555 });
+			const caseList: ConfigCase[] = [
 				{
 					override: {},
 					file: join(sandbox.directory, "missing.json"),
 					line: `${join(sandbox.directory, "missing.json")}: error.client.config.missing {"reason":"ENOENT"}`,
+				},
+				{
+					override: {},
+					text: '{\n\t"version": 1,\n\t"directory": client\n}\n',
+					file,
+					line: `${file}: error.client.config.invalid {"line":3,"column":15}`,
+				},
+				{
+					override: {},
+					text: '{\r\t"version": 1,\r\n\t"directory": client\r}\r',
+					file,
+					line: `${file}: error.client.config.invalid {"line":3,"column":15}`,
+				},
+				{
+					override: {},
+					text: "",
+					file,
+					line: `${file}: error.client.config.invalid {"line":1,"column":1}`,
+				},
+				...[
+					"root",
+					"root/task/client",
+					".",
+					"root-link/client",
+					"dangling-link",
+				].map((directory) => ({
+					override: { directory },
+					file,
+					line: `${file}: error.client.config.invalid {"path":["directory"]}`,
+				})),
+				{
+					override: { directory: "plain-file" },
+					file,
+					line: `${join(dirname(file), "plain-file")}: error.client.directory.invalid {"reason":"EEXIST"}`,
+				},
+				{
+					override: { directory: "read-only" },
+					file,
+					line: `${join(dirname(file), "read-only", ".lock")}: error.client.directory.invalid {"reason":"EACCES"}`,
 				},
 				{
 					override: { extra: 1 },
@@ -807,7 +861,7 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 			for (const item of caseList) {
 				writeFileSync(
 					setup.config,
-					configOf(sandbox, { override: item.override }),
+					item.text ?? configOf(sandbox, { override: item.override }),
 				);
 				const result = await runClient(["run", "--config", item.file]);
 				assert.equal(result.status, 1, item.line);

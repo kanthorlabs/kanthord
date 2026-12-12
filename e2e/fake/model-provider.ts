@@ -36,6 +36,22 @@ type Step = TextStep | ToolStep | ToolListStep | ErrorStep;
 
 type AnswerStep = TextStep | ToolStep | ToolListStep;
 
+interface StepMap {
+	[key: string]: Step[];
+}
+
+type Script = Step[] | StepMap;
+
+interface UserBlock {
+	type?: string;
+	text?: string;
+}
+
+interface UserMessage {
+	role?: string;
+	content?: string | UserBlock[];
+}
+
 interface Reply {
 	response: ServerResponse;
 	turn: number;
@@ -66,8 +82,41 @@ const option = parseArgs({
 
 const scriptPath = option.script ?? "";
 const logPath = option.log ?? "";
-const stepList: Step[] = JSON.parse(readFileSync(scriptPath, "utf8"));
+const script: Script = JSON.parse(readFileSync(scriptPath, "utf8"));
+const turnByKey = new Map<string, number>();
 let turn = 0;
+
+const messageKey = "messages";
+
+const messageListOf = (body: string): UserMessage[] => {
+	const parsed: Record<string, unknown> = JSON.parse(body);
+	const messageList = parsed[messageKey];
+	return Array.isArray(messageList) ? messageList : [];
+};
+
+const firstUserTextOf = (body: string): string => {
+	const content = messageListOf(body).find(
+		(message) => message.role === "user",
+	)?.content;
+	if (typeof content === "string") {
+		return content;
+	}
+	return (content ?? []).map((block) => block.text ?? "").join("");
+};
+
+const keyedStepOf = (map: StepMap, body: string): Step | undefined => {
+	const text = firstUserTextOf(body);
+	const key = Object.keys(map).find((item) => text.includes(item));
+	if (key === undefined) {
+		return undefined;
+	}
+	const keyTurn = (turnByKey.get(key) ?? 0) + 1;
+	turnByKey.set(key, keyTurn);
+	return map[key]?.[keyTurn - 1];
+};
+
+const stepOf = (body: string): Step | undefined =>
+	Array.isArray(script) ? script[turn - 1] : keyedStepOf(script, body);
 
 const send = (
 	response: ServerResponse,
@@ -180,7 +229,7 @@ const stream = (step: AnswerStep, reply: Reply): void => {
 const answer = (body: string, response: ServerResponse): void => {
 	appendFileSync(logPath, `${JSON.stringify(JSON.parse(body))}\n`);
 	turn += 1;
-	const step = stepList[turn - 1];
+	const step = stepOf(body);
 	if (step === undefined) {
 		sendError(response, outOfScriptStatus);
 		return;

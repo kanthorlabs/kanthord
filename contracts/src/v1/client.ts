@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { KanthordError } from "../error.ts";
+import { jsonPlaceOf } from "../json.ts";
 import { GitIdentity, NetworkName, OptionText } from "./agent.ts";
 import { BranchPattern } from "./branch.ts";
 import { GitHostConfig } from "./git-host.ts";
@@ -15,10 +16,14 @@ export const ClientErrorCode = {
 	configInvalid: "error.client.config.invalid",
 	platformMissing: "error.client.platform.missing",
 	workerMissing: "error.client.worker.missing",
+	directoryInvalid: "error.client.directory.invalid",
+	directoryBusy: "error.client.directory.busy",
+	stopTimeout: "error.client.stop.timeout",
 	executionUnexpected: "error.worker.execution.unexpected",
 	directoryUncommitted: "error.execution.directory.uncommitted",
 	directoryUnreadable: "error.execution.directory.unreadable",
 	clientStopped: "error.execution.client.stopped",
+	lockLost: "error.execution.client.lock_lost",
 	taskPaused: "error.execution.task.paused",
 } as const;
 export type ClientErrorCode =
@@ -87,7 +92,16 @@ const invalid = (file: string, path: PropertyKey[]): ClientError =>
 		detail: { file, path: path.map(String) },
 	});
 
-const pathOf = (issue: z.core.$ZodIssue | undefined): PropertyKey[] => {
+export const ClientLockOwner = z.strictObject({
+	token: z.string().min(1),
+	pid: z.int().positive(),
+	visible_at: z.int(),
+});
+export type ClientLockOwner = z.infer<typeof ClientLockOwner>;
+
+export const issuePathOf = (
+	issue: z.core.$ZodIssue | undefined,
+): PropertyKey[] => {
 	if (issue === undefined) {
 		return [];
 	}
@@ -96,19 +110,30 @@ const pathOf = (issue: z.core.$ZodIssue | undefined): PropertyKey[] => {
 		: issue.path;
 };
 
-const parseJson = (text: string, file: string): unknown => {
+export interface JsonTextParams {
+	file: string;
+	code: ClientErrorCode;
+}
+
+export const parseJsonText = (
+	text: string,
+	params: JsonTextParams,
+): unknown => {
 	try {
 		return JSON.parse(text);
 	} catch (cause) {
-		throw new ClientError(ClientErrorCode.configInvalid, {
+		throw new ClientError(params.code, {
 			cause,
-			detail: { file, path: [] },
+			detail: { file: params.file, ...jsonPlaceOf(text) },
 		});
 	}
 };
 
 export const parseClientConfig = (text: string, file: string): ClientConfig => {
-	const value = parseJson(text, file);
+	const value = parseJsonText(text, {
+		file,
+		code: ClientErrorCode.configInvalid,
+	});
 	if (!isMap(value)) {
 		throw invalid(file, []);
 	}
@@ -118,7 +143,7 @@ export const parseClientConfig = (text: string, file: string): ClientConfig => {
 	}
 	const parsed = ClientConfig.safeParse(value);
 	if (!parsed.success) {
-		throw invalid(file, pathOf(parsed.error.issues[0]));
+		throw invalid(file, issuePathOf(parsed.error.issues[0]));
 	}
 	if (Object.keys(parsed.data.platform).length === 0) {
 		throw new ClientError(ClientErrorCode.platformMissing, {

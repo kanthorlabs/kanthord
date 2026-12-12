@@ -25,6 +25,7 @@ export interface TaskDraft {
 	id: string;
 	binding: string;
 	verification: string[];
+	name?: string;
 }
 
 export interface ClientSetup {
@@ -137,7 +138,7 @@ const taskRecordOf = (draft: TaskDraft): string =>
 		"---",
 		"version: 1",
 		`id: ${draft.id}`,
-		`name: Task ${draft.id.slice(-2)}`,
+		`name: ${draft.name ?? `Task ${draft.id.slice(-2)}`}`,
 		"label:",
 		"  worker: coder",
 		"bindings:",
