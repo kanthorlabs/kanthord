@@ -81,6 +81,8 @@ const syncReason =
 	"A method that blocks the main thread is forbidden in a program";
 const wholeReason =
 	"A program imports `node:fs` and `node:child_process` by name, never whole";
+const reExportReason =
+	"A program never re-exports from `node:fs` or `node:child_process`";
 const elseReason = "An `else` is forbidden";
 const nestedBranchReason = "A branch sits inside no other branch";
 const nestedFunctionReason =
@@ -1102,6 +1104,11 @@ describe("sync method", { concurrency: true }, () => {
 					'export const load = () => import("node:fs");\n',
 				"contracts/src/builtin.ts":
 					'export const load = () => process.getBuiltinModule("fs");\n',
+			}),
+			...refusalListOf(reExportReason, {
+				"client/src/re-export.ts": 'export { readFileSync } from "node:fs";\n',
+				"agent/src/re-export-all.ts": 'export * from "child_process";\n',
+				"contracts/src/re-export-whole.ts": 'export * as fs from "node:fs";\n',
 			}),
 		]);
 	});

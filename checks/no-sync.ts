@@ -25,6 +25,8 @@ const importMessage =
 	"A method that blocks the main thread is forbidden in a program. Use the async method of `node:fs/promises` or of `node:child_process`.";
 const wholeMessage =
 	"A program imports `node:fs` and `node:child_process` by name, never whole, so that no method that blocks the main thread passes by. Import the async method by name, or use `node:fs/promises`.";
+const reExportMessage =
+	"A program never re-exports from `node:fs` or `node:child_process`, so that no method that blocks the main thread passes by another module. Import the async method by name where it is used.";
 
 const isBlockingModule = (name: string): boolean => blockingModuleSet.has(name);
 
@@ -78,6 +80,17 @@ export const noSyncLoad = defineRule({
 			isQuotedModule(node.arguments?.args[0]);
 		if (isRefused) {
 			registerDiagnostic(node, "error", wholeMessage);
+		}
+	},
+});
+
+export const noSyncReExport = defineRule({
+	query: ast("JS_EXPORT_FROM_CLAUSE", "JS_EXPORT_NAMED_FROM_CLAUSE"),
+	run(node, context) {
+		const isRefused =
+			!context.filePath.endsWith(testFileEnding) && isQuotedModule(node.source);
+		if (isRefused) {
+			registerDiagnostic(node, "error", reExportMessage);
 		}
 	},
 });
