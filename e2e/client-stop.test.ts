@@ -5,6 +5,7 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	statSync,
 	writeFileSync,
@@ -227,6 +228,19 @@ const withPauseRoot = async (
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 	}
+};
+
+const expireClientLock = (setup: ClientSetup): void => {
+	const owner = join(setup.client, ".lock", "owner.json");
+	const draft = `${owner}.test`;
+	writeFileSync(
+		draft,
+		JSON.stringify({
+			...JSON.parse(readFileSync(owner, "utf8")),
+			visible_at: Date.now() - 1000,
+		}),
+	);
+	renameSync(draft, owner);
 };
 
 const onlyTaskIdOf = (root: string): string =>
@@ -499,6 +513,7 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 			await stopCase.client.result;
 			await sleep(1000);
 			assert.equal((await containerListOn(sandbox)).length, 1);
+			expireClientLock(stopCase.setup);
 			const second = await startRun(stopCase.setup).result;
 			assert.equal(second.status, 0, second.stderr);
 			assert.equal(second.stderr, "");

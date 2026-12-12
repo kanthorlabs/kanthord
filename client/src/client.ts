@@ -1,5 +1,16 @@
-import { mkdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { spawn } from "node:child_process";
+import {
+	closeSync,
+	existsSync,
+	mkdirSync,
+	openSync,
+	readFileSync,
+	realpathSync,
+	statSync,
+} from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { errorListOf, KanthordError } from "@kanthord/contracts/src/error.ts";
 import {
 	type ClientConfig,
 	ClientError,
@@ -8,12 +19,20 @@ import {
 } from "@kanthord/contracts/src/v1/client.ts";
 import type { PlatformKind } from "@kanthord/contracts/src/v1/platform.ts";
 import type { TaskStatus } from "@kanthord/contracts/src/v1/task.ts";
+import { ACQUIRE_PERIOD_SECOND, CLIENT_STOP_LIMIT_SECOND } from "./constant.ts";
+import { reasonOf } from "./directory-file.ts";
 import { gitHostMapOf } from "./git-host.ts";
+import {
+	ClientLock,
+	clientLockOwnerOf,
+	isLockStale,
+	lockTokenOf,
+} from "./lock.ts";
 import { FileGiver, FileMission } from "./mission.ts";
 import { report, writeLine } from "./output.ts";
 import { ClientPlatformFactory } from "./platform.ts";
 import { FileRepositoryStore } from "./repository.ts";
-import { CoderWorker } from "./worker/coder.ts";
+import { CoderWorker, type WorkerResult } from "./worker/coder.ts";
 import { workerIdListOf } from "./worker-id.ts";
 
 interface WorkerEnd {
@@ -28,8 +47,24 @@ interface WorkerSet {
 }
 
 interface ClientStop {
-	signal: NodeJS.Signals | undefined;
+	mode: ClientMode;
+	reason: KanthordError | undefined;
+	lost: KanthordError | undefined;
 	workerList: CoderWorker[];
+	wait: AbortController;
+}
+
+interface ClientPath {
+	directory: string;
+	root: string;
+}
+
+interface ServeWatch {
+	reason: string;
+}
+
+interface DetachEnd {
+	isEnded: boolean;
 }
 
 export interface PausedTask {
@@ -37,27 +72,91 @@ export interface PausedTask {
 	status: TaskStatus;
 }
 
-interface SystemError {
-	code: string;
+export interface StoppedClient {
+	pid: number | undefined;
 }
 
-const repositoryDirectory = "repository";
-const stopSignalList: NodeJS.Signals[] = ["SIGTERM", "SIGINT", "SIGHUP"];
+export interface DetachedClient {
+	pid: number | undefined;
+	error: string;
+}
 
-const isSystemError = (error: unknown): error is SystemError =>
-	error instanceof Error && "code" in error && typeof error.code === "string";
+export const ClientMode = {
+	run: "run",
+	serve: "serve",
+} as const;
+export type ClientMode = (typeof ClientMode)[keyof typeof ClientMode];
+
+const repositoryDirectory = "repository";
+const serveDirectory = "serve";
+const lineFile = "line.jsonl";
+const errorFile = "error.log";
+const stopSignalList: NodeJS.Signals[] = ["SIGTERM", "SIGINT", "SIGHUP"];
+const millisecondPerSecond = 1000;
+const acquirePeriodMs = ACQUIRE_PERIOD_SECOND * millisecondPerSecond;
+const stopLimitMs = CLIENT_STOP_LIMIT_SECOND * millisecondPerSecond;
+const pollMs = 100;
+const parentStep = "..";
+const runningReason = "EPERM";
+
+const ignore = (): undefined => undefined;
+
+const configMissingOf = (file: string, cause: unknown): ClientError =>
+	new ClientError(ClientErrorCode.configMissing, {
+		cause,
+		detail: { file, reason: reasonOf(cause) },
+	});
+
+const existingOf = (path: string): string => {
+	let existing = path;
+	while (!existsSync(existing) && dirname(existing) !== existing) {
+		existing = dirname(existing);
+	}
+	return existing;
+};
+
+const canonicalOf = (path: string): string => {
+	const existing = existingOf(path);
+	return join(realpathSync.native(existing), relative(existing, path));
+};
+
+const isWithin = (inner: string, outer: string): boolean => {
+	const step = relative(outer, inner);
+	return (
+		step !== parentStep &&
+		!step.startsWith(`${parentStep}${sep}`) &&
+		!isAbsolute(step)
+	);
+};
+
+const pathListOf = (file: string, config: ClientConfig): ClientPath => {
+	const base = dirname(resolve(file));
+	return {
+		directory: resolve(base, config.directory),
+		root: resolve(base, config.mission.root),
+	};
+};
+
+const requireApart = (file: string, path: ClientPath): void => {
+	const directory = canonicalOf(path.directory);
+	const root = canonicalOf(path.root);
+	if (isWithin(directory, root) || isWithin(root, directory)) {
+		throw new ClientError(ClientErrorCode.configInvalid, {
+			detail: { file, path: ["directory"] },
+		});
+	}
+};
 
 const readConfig = (file: string): ClientConfig => {
 	let text = "";
 	try {
 		text = readFileSync(file, "utf8");
 	} catch (cause) {
-		throw new ClientError(ClientErrorCode.configMissing, {
-			cause,
-			detail: { file, reason: isSystemError(cause) ? cause.code : "" },
-		});
+		throw configMissingOf(file, cause);
 	}
-	return parseClientConfig(text, file);
+	const config = parseClientConfig(text, file);
+	requireApart(file, pathListOf(file, config));
+	return config;
 };
 
 const readyKindOf = async (
@@ -99,17 +198,71 @@ const runWorker = async (worker: CoderWorker): Promise<WorkerEnd> => {
 	return end;
 };
 
-const pathListOf = (file: string, config: ClientConfig) => {
-	const base = dirname(resolve(file));
-	return {
-		directory: resolve(base, config.directory),
-		root: resolve(base, config.mission.root),
-	};
+const reportedOf = (error: unknown): KanthordError | AggregateError =>
+	error instanceof KanthordError || error instanceof AggregateError
+		? error
+		: new ClientError(ClientErrorCode.executionUnexpected, {
+				cause: error,
+				detail: {
+					name: error instanceof Error ? error.constructor.name : typeof error,
+				},
+			});
+
+const reasonTextOf = (error: KanthordError | AggregateError): string =>
+	errorListOf(error)
+		.map((item) => `${item.code} ${JSON.stringify(item.detail)}`)
+		.join("\n");
+
+const reportChanged = (watch: ServeWatch, error: unknown): void => {
+	const reported = reportedOf(error);
+	const reason = reasonTextOf(reported);
+	if (reason === watch.reason) {
+		return;
+	}
+	watch.reason = reason;
+	report(reported);
 };
 
-const workerSetOf = (file: string, config: ClientConfig): WorkerSet => {
-	const path = pathListOf(file, config);
-	mkdirSync(path.directory, { recursive: true });
+const writtenOf = (result: WorkerResult): boolean => {
+	if (result.line !== undefined) {
+		writeLine(result.line);
+	}
+	return result.isAcquired;
+};
+
+const serveOnce = async (
+	worker: CoderWorker,
+	watch: ServeWatch,
+): Promise<boolean> => {
+	try {
+		const kind = await worker.ready();
+		watch.reason = "";
+		return writtenOf(await worker.run(kind));
+	} catch (error) {
+		reportChanged(watch, error);
+		return false;
+	}
+};
+
+const waitPeriod = (clientStop: ClientStop): Promise<void> =>
+	sleep(acquirePeriodMs, undefined, { signal: clientStop.wait.signal }).catch(
+		ignore,
+	);
+
+const serveWorker = async (
+	worker: CoderWorker,
+	clientStop: ClientStop,
+): Promise<void> => {
+	const watch = { reason: "" };
+	while (!worker.isStopped) {
+		const isAcquired = await serveOnce(worker, watch);
+		if (!isAcquired && !worker.isStopped) {
+			await waitPeriod(clientStop);
+		}
+	}
+};
+
+const workerSetOf = (path: ClientPath, config: ClientConfig): WorkerSet => {
 	const idList = workerIdListOf(path.directory, config.worker.length);
 	const identity = { name: config.git.name, email: config.git.email };
 	const factoryList = idList.map(
@@ -158,14 +311,20 @@ const endLeft = async (workerSet: WorkerSet): Promise<void> => {
 	}
 };
 
-const stopOf = (clientStop: ClientStop, signal: NodeJS.Signals): void => {
-	if (clientStop.signal !== undefined) {
+const halt = (clientStop: ClientStop, reason: KanthordError): void => {
+	if (clientStop.reason !== undefined) {
 		return;
 	}
-	clientStop.signal = signal;
+	clientStop.reason = reason;
+	clientStop.wait.abort();
 	for (const worker of clientStop.workerList) {
-		worker.stop(stoppedErrorOf(signal));
+		worker.stop(reason);
 	}
+};
+
+const lose = (clientStop: ClientStop, error: ClientError): void => {
+	clientStop.lost = error;
+	halt(clientStop, error);
 };
 
 const stoppedErrorOf = (signal: NodeJS.Signals): ClientError =>
@@ -173,34 +332,78 @@ const stoppedErrorOf = (signal: NodeJS.Signals): ClientError =>
 
 const listen = (clientStop: ClientStop): void => {
 	for (const signal of stopSignalList) {
-		process.on(signal, () => stopOf(clientStop, signal));
+		process.on(signal, () => halt(clientStop, stoppedErrorOf(signal)));
 	}
 };
 
-const runWorkerList = async (
-	file: string,
-	clientStop: ClientStop,
-): Promise<number> => {
-	const config = readConfig(file);
-	if (config.worker.length === 0) {
-		throw new ClientError(ClientErrorCode.workerMissing, { detail: { file } });
-	}
-	const workerSet = workerSetOf(file, config);
-	await endLeft(workerSet);
-	clientStop.workerList.push(...workerSet.workerList);
-	if (clientStop.signal !== undefined) {
-		return 0;
-	}
-	const endList = await Promise.all(workerSet.workerList.map(runWorker));
+const runList = async (workerList: CoderWorker[]): Promise<number> => {
+	const endList = await Promise.all(workerList.map(runWorker));
 	const isFailed =
 		endList.some((end) => end.isFailed) || !endList.some((end) => end.isReady);
 	return isFailed ? 1 : 0;
 };
 
-export const runClient = async (file: string): Promise<number> => {
-	const clientStop: ClientStop = { signal: undefined, workerList: [] };
+const serveList = async (
+	workerList: CoderWorker[],
+	clientStop: ClientStop,
+): Promise<number> => {
+	await Promise.all(
+		workerList.map((worker) => serveWorker(worker, clientStop)),
+	);
+	return 0;
+};
+
+const runWorkerSet = async (
+	workerSet: WorkerSet,
+	clientStop: ClientStop,
+): Promise<number> => {
+	await endLeft(workerSet);
+	clientStop.workerList.push(...workerSet.workerList);
+	if (clientStop.reason !== undefined) {
+		return 0;
+	}
+	return clientStop.mode === ClientMode.run
+		? runList(workerSet.workerList)
+		: serveList(workerSet.workerList, clientStop);
+};
+
+const exitCodeOf = (clientStop: ClientStop, code: number): number => {
+	if (clientStop.lost === undefined) {
+		return code;
+	}
+	report(clientStop.lost);
+	return 1;
+};
+
+export const runClient = async (
+	file: string,
+	mode: ClientMode,
+): Promise<number> => {
+	const clientStop: ClientStop = {
+		mode,
+		reason: undefined,
+		lost: undefined,
+		workerList: [],
+		wait: new AbortController(),
+	};
 	listen(clientStop);
-	return runWorkerList(file, clientStop);
+	const config = readConfig(file);
+	if (config.worker.length === 0) {
+		throw new ClientError(ClientErrorCode.workerMissing, { detail: { file } });
+	}
+	const path = pathListOf(file, config);
+	mkdirSync(path.directory, { recursive: true });
+	const lock = new ClientLock({
+		directory: path.directory,
+		lose: (error) => lose(clientStop, error),
+	});
+	await lock.take();
+	try {
+		const code = await runWorkerSet(workerSetOf(path, config), clientStop);
+		return exitCodeOf(clientStop, code);
+	} finally {
+		lock.give();
+	}
 };
 
 export const pauseTask = async (
@@ -211,4 +414,102 @@ export const pauseTask = async (
 	const giver = new FileGiver({ root: pathListOf(file, config).root });
 	const runtime = await giver.pause({ taskId });
 	return { taskId, status: runtime.status };
+};
+
+const isRunning = (pid: number): boolean => {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (error) {
+		return reasonOf(error) === runningReason;
+	}
+};
+
+const signalOf = (pid: number): boolean => {
+	try {
+		process.kill(pid, "SIGTERM");
+		return true;
+	} catch {
+		return false;
+	}
+};
+
+export const stopClient = async (file: string): Promise<StoppedClient> => {
+	const config = readConfig(file);
+	const directory = pathListOf(file, config).directory;
+	const owner = clientLockOwnerOf(directory);
+	const isLive =
+		owner !== undefined && !isLockStale(owner) && isRunning(owner.pid);
+	if (!isLive || !signalOf(owner.pid)) {
+		return { pid: undefined };
+	}
+	const deadline = Date.now() + stopLimitMs;
+	while (Date.now() < deadline) {
+		if (!isRunning(owner.pid) || lockTokenOf(directory) !== owner.token) {
+			return { pid: owner.pid };
+		}
+		await sleep(pollMs);
+	}
+	throw new ClientError(ClientErrorCode.stopTimeout, {
+		detail: { pid: owner.pid },
+	});
+};
+
+const sizeOf = (path: string): number => {
+	try {
+		return statSync(path).size;
+	} catch {
+		return 0;
+	}
+};
+
+const tailOf = (path: string, start: number): string => {
+	try {
+		return readFileSync(path).subarray(start).toString("utf8");
+	} catch {
+		return "";
+	}
+};
+
+const holderPidOf = (directory: string): number | undefined => {
+	try {
+		return clientLockOwnerOf(directory)?.pid;
+	} catch {
+		return undefined;
+	}
+};
+
+export const detachClient = async (
+	file: string,
+	script: string,
+): Promise<DetachedClient> => {
+	const config = readConfig(file);
+	const directory = pathListOf(file, config).directory;
+	const output = join(directory, serveDirectory);
+	mkdirSync(output, { recursive: true });
+	const errorPath = join(output, errorFile);
+	const start = sizeOf(errorPath);
+	const lineDescriptor = openSync(join(output, lineFile), "a");
+	const errorDescriptor = openSync(errorPath, "a");
+	const child = spawn(
+		process.execPath,
+		[...process.execArgv, script, ClientMode.serve, "--config", resolve(file)],
+		{ detached: true, stdio: ["ignore", lineDescriptor, errorDescriptor] },
+	);
+	closeSync(lineDescriptor);
+	closeSync(errorDescriptor);
+	const end: DetachEnd = { isEnded: false };
+	child.on("exit", () => {
+		end.isEnded = true;
+	});
+	child.on("error", () => {
+		end.isEnded = true;
+	});
+	child.unref();
+	while (!end.isEnded && holderPidOf(directory) !== child.pid) {
+		await sleep(pollMs);
+	}
+	return end.isEnded
+		? { pid: undefined, error: tailOf(errorPath, start) }
+		: { pid: child.pid, error: "" };
 };

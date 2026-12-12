@@ -2,7 +2,16 @@ import { parseArgs } from "node:util";
 import { KanthordError } from "@kanthord/contracts/src/error.ts";
 import { TaskStatus } from "@kanthord/contracts/src/v1/task.ts";
 import { z } from "zod";
-import { type PausedTask, pauseTask, runClient } from "./client.ts";
+import {
+	ClientMode,
+	type DetachedClient,
+	detachClient,
+	type PausedTask,
+	pauseTask,
+	runClient,
+	type StoppedClient,
+	stopClient,
+} from "./client.ts";
 import { report } from "./output.ts";
 
 const ExitCode = {
@@ -14,21 +23,38 @@ const ExitCode = {
 const usage = [
 	"Usage:",
 	"  client run --config <file>",
+	"  client serve --config <file> [--detach]",
+	"  client stop --config <file>",
 	"  client pause --config <file> <task>",
 ].join("\n");
 
 const Config = z.string().trim().min(1);
+const NoDetach = z.undefined();
 
 const Argument = z.discriminatedUnion("name", [
 	z.strictObject({
 		name: z.literal("run"),
 		command: z.tuple([z.literal("run")]),
 		config: Config,
+		detach: NoDetach,
+	}),
+	z.strictObject({
+		name: z.literal("serve"),
+		command: z.tuple([z.literal("serve")]),
+		config: Config,
+		detach: z.boolean().optional(),
+	}),
+	z.strictObject({
+		name: z.literal("stop"),
+		command: z.tuple([z.literal("stop")]),
+		config: Config,
+		detach: NoDetach,
 	}),
 	z.strictObject({
 		name: z.literal("pause"),
 		command: z.tuple([z.literal("pause"), z.string().trim().min(1)]),
 		config: Config,
+		detach: NoDetach,
 	}),
 ]);
 type Argument = z.infer<typeof Argument>;
@@ -37,11 +63,16 @@ const statusNameByValue = new Map<number, string>(
 	Object.entries(TaskStatus).map(([name, value]) => [value, name]),
 );
 
+const ignore = (): undefined => undefined;
+
 const parsedOf = (argumentList: string[]): unknown => {
 	try {
 		const { values: option, positionals: positionalList } = parseArgs({
 			args: argumentList,
-			options: { config: { type: "string" } },
+			options: {
+				config: { type: "string" },
+				detach: { type: "boolean" },
+			},
 			strict: true,
 			allowPositionals: true,
 		});
@@ -49,6 +80,7 @@ const parsedOf = (argumentList: string[]): unknown => {
 			name: positionalList[0],
 			command: positionalList,
 			config: option.config,
+			detach: option.detach,
 		};
 	} catch {
 		return undefined;
@@ -63,24 +95,59 @@ const reportedOf = (error: unknown): number => {
 	return ExitCode.error;
 };
 
+const writeJson = (value: Record<string, unknown>): void => {
+	process.stdout.write(`${JSON.stringify(value)}\n`);
+};
+
 const writePaused = (paused: PausedTask): number => {
-	process.stdout.write(
-		`${JSON.stringify({
-			task_id: paused.taskId,
-			status: statusNameByValue.get(paused.status),
-		})}\n`,
+	writeJson({
+		task_id: paused.taskId,
+		status: statusNameByValue.get(paused.status),
+	});
+	return ExitCode.done;
+};
+
+const writeStopped = (stopped: StoppedClient): number => {
+	writeJson(
+		stopped.pid === undefined
+			? { status: "not_running" }
+			: { pid: stopped.pid, status: "stopped" },
 	);
 	return ExitCode.done;
 };
 
+const writeDetached = (detached: DetachedClient): number => {
+	if (detached.pid === undefined) {
+		process.stderr.write(detached.error);
+		return ExitCode.error;
+	}
+	writeJson({ pid: detached.pid });
+	return ExitCode.done;
+};
+
+const serve = async (config: string, isDetached: boolean): Promise<number> => {
+	if (!isDetached) {
+		return runClient(config, ClientMode.serve);
+	}
+	return writeDetached(await detachClient(config, process.argv[1] ?? ""));
+};
+
 const run = async (argument: Argument): Promise<number> => {
 	if (argument.name === "run") {
-		return runClient(argument.config);
+		return runClient(argument.config, ClientMode.run);
+	}
+	if (argument.name === "serve") {
+		return serve(argument.config, argument.detach === true);
+	}
+	if (argument.name === "stop") {
+		return writeStopped(await stopClient(argument.config));
 	}
 	return writePaused(await pauseTask(argument.config, argument.command[1]));
 };
 
 const main = async (): Promise<number> => {
+	process.stdout.on("error", ignore);
+	process.stderr.on("error", ignore);
 	const argument = Argument.safeParse(parsedOf(process.argv.slice(2)));
 	if (!argument.success) {
 		process.stderr.write(`${usage}\n`);

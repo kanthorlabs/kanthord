@@ -22,6 +22,7 @@ export interface Run {
 
 export interface AgentOutput {
 	stdout: string;
+	stderr: string;
 }
 
 export interface AgentProcess {
@@ -32,6 +33,7 @@ export interface AgentProcess {
 
 export interface AgentParams {
 	env?: NodeJS.ProcessEnv;
+	isGroup?: boolean;
 }
 
 export interface StepUsage {
@@ -60,6 +62,12 @@ export interface ErrorStep {
 }
 
 export type Step = TextStep | ToolStep | ToolListStep | ErrorStep;
+
+export interface StepMap {
+	[key: string]: Step[];
+}
+
+export type Script = Step[] | StepMap;
 
 export interface Sandbox {
 	id: string;
@@ -141,12 +149,29 @@ const slotWaitLimit = 300_000;
 export const uniqueId = (): string =>
 	Math.random().toString(36).slice(2, 10).padEnd(8, "0");
 
+const groupScript = '"$0" "$@"; sleep 600';
+
+const commandListOf = (
+	file: string,
+	argumentList: string[],
+	params: AgentParams,
+): string[] =>
+	params.isGroup === true
+		? ["sh", "-c", groupScript, process.execPath, file, ...argumentList]
+		: [process.execPath, file, ...argumentList];
+
 const start = (
 	file: string,
 	argumentList: string[],
 	params: AgentParams = {},
 ): AgentProcess => {
-	const child = spawn(process.execPath, [file, ...argumentList], {
+	const [command = "", ...commandArgumentList] = commandListOf(
+		file,
+		argumentList,
+		params,
+	);
+	const child = spawn(command, commandArgumentList, {
+		detached: params.isGroup === true,
 		env: {
 			...process.env,
 			[imageVariable]: testImage,
@@ -154,8 +179,7 @@ const start = (
 			...params.env,
 		},
 	});
-	const output: AgentOutput = { stdout: "" };
-	let stderr = "";
+	const output: AgentOutput = { stdout: "", stderr: "" };
 	child.stdout.setEncoding("utf8");
 	child.stderr.setEncoding("utf8");
 	child.stdin.on("error", () => undefined);
@@ -163,11 +187,11 @@ const start = (
 		output.stdout += chunk;
 	});
 	child.stderr.on("data", (chunk: string) => {
-		stderr += chunk;
+		output.stderr += chunk;
 	});
 	const result = new Promise<Run>((settle) => {
 		child.on("close", (status) =>
-			settle({ status, stdout: output.stdout, stderr }),
+			settle({ status, stdout: output.stdout, stderr: output.stderr }),
 		);
 	});
 	return { child, result, output };
@@ -241,10 +265,10 @@ export const buildImage = async (): Promise<Run> => {
 	return run;
 };
 
-const startFake = async (sandbox: Sandbox, stepList: Step[]): Promise<void> => {
+const startFake = async (sandbox: Sandbox, script: Script): Promise<void> => {
 	const data = join(sandbox.directory, "fake");
 	mkdirSync(data);
-	writeFileSync(join(data, "script.json"), JSON.stringify(stepList));
+	writeFileSync(join(data, "script.json"), JSON.stringify(script));
 	const run = await podman([
 		"run",
 		"--detach",
@@ -364,7 +388,7 @@ const takeAgentSlot = async (): Promise<string> => {
 };
 
 const useSandbox = async (
-	stepList: Step[],
+	script: Script,
 	use: (sandbox: Sandbox) => Promise<void>,
 ): Promise<void> => {
 	const id = uniqueId();
@@ -384,7 +408,7 @@ const useSandbox = async (
 	}
 	try {
 		await podman(["network", "create", "--internal", sandbox.network]);
-		await startFake(sandbox, stepList);
+		await startFake(sandbox, script);
 		await use(sandbox);
 	} finally {
 		await removeSandbox(sandbox);
@@ -416,12 +440,12 @@ export const releaseTurn = (name: string): void => {
 };
 
 export const withSandbox = async (
-	stepList: Step[],
+	script: Script,
 	use: (sandbox: Sandbox) => Promise<void>,
 ): Promise<void> => {
 	const slot = await takeAgentSlot();
 	try {
-		await useSandbox(stepList, use);
+		await useSandbox(script, use);
 	} finally {
 		rmSync(slot, { recursive: true, force: true });
 	}
