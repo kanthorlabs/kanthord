@@ -279,7 +279,7 @@ Proposed. Each one becomes a check in the layer that builds it, where code can d
 | 2 | The output of an agent: the events, the end and the output file (R7). | Layer 2e of slice 2 (R8, and R16 of slice 2). Its plan file is `docs/slices/2e-agent-output.md`. |
 | 2 | `agent prompt` opens a session file that is there and continues it. | Layer 5b adds the option. It changes the contract of 2a: one session file then holds more than one agent run. |
 | 2a | `agent run` passes its standard input to the container, behind an option. `agent prompt` reads a message from it. | Layer 2f of slice 2 adds it, before slice 3 (R24 of slice 2). The message record and the worker part stay in layer 5a (R2). |
-| 3 | The client runs in the background from a command, and a second command stops it. | Layer 3f of slice 3. |
+| 3 | The client runs in the background from a command, and a second command stops it. | Layer 3f of slice 3: `client serve --detach` and `client stop` (R137, R138 of slice 3). |
 | 3 | A worker has an id that stays the same after a restart of its client, and an execution names its worker (R9). | Ruled as R24 of slice 3: `worker_<ulid>`, kept in the directory of the client, and `worker_id` on the execution record. Layer 3b builds it. |
 | 3 | The worker writes each event of its agent run to a file under `file/` of its execution, and an evidence links it. | Layer 3b of slice 3, by `mission.evidence.add` (R23, R26 and R44 of slice 3). |
 | 3 | The worker pushes the branch and makes the pull request (R5). Its body comes from the output file. GitHub is an external platform, and `e2e/fake/gh.ts` is its fake today. | Layer 3e of slice 3, to a `file://` remote and the fake (R15 and R31 of slice 3). |
