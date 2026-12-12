@@ -3,11 +3,18 @@ import { join } from "node:path";
 import type { Writable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { errorListOf, KanthordError } from "@kanthord/contracts/src/error.ts";
+import type { GitIdentity } from "@kanthord/contracts/src/v1/agent.ts";
 import {
 	ClientError,
 	ClientErrorCode,
 } from "@kanthord/contracts/src/v1/client.ts";
 import type { Execution } from "@kanthord/contracts/src/v1/execution.ts";
+import {
+	type GitHost,
+	GitHostKind,
+	githubRepositoryKey,
+	hostRepositoryOf,
+} from "@kanthord/contracts/src/v1/git-host.ts";
 import type { Selector } from "@kanthord/contracts/src/v1/label.ts";
 import {
 	type Heartbeat,
@@ -32,7 +39,10 @@ import type {
 } from "@kanthord/contracts/src/v1/platform.ts";
 import { type Task, TaskStatus } from "@kanthord/contracts/src/v1/task.ts";
 import { OUTPUT_CHECK_LIMIT, STATE_CHECK_LIMIT_GIT } from "../constant.ts";
-import type { RepositoryStore } from "../repository.ts";
+import type { PreparedRepository, RepositoryStore } from "../repository.ts";
+import { prBodyOf } from "./body.ts";
+import { branchOf, type RepositoryConfigMap } from "./branch.ts";
+import { bundleOf } from "./bundle.ts";
 import {
 	outputPathname,
 	outputSendBackOf,
@@ -55,12 +65,16 @@ export interface CoderWorkerParams {
 	repository: RepositoryStore;
 	llm: Llm;
 	directory: string;
+	repositoryConfig: RepositoryConfigMap;
+	identity: GitIdentity;
+	gitHostMap: ReadonlyMap<GitHostKind, GitHost>;
 }
 
 export interface ExecutionLine {
 	taskId: string;
 	executionId: string;
 	outcome: Outcome;
+	pr?: string;
 }
 
 export interface WorkerResult {
@@ -87,7 +101,10 @@ interface Attempt {
 	kind: PlatformKind;
 	place: ExecutionPlace;
 	commit: string;
-	platform: Omit<Platform, "read"> | undefined;
+	branch: string;
+	prepared: PreparedRepository | undefined;
+	pr: string | undefined;
+	platform: Platform | undefined;
 	agent: Agent<CoderOutput> | undefined;
 	output: CoderOutput | undefined;
 	abort: AbortController;
@@ -105,8 +122,15 @@ interface Settle {
 
 interface Guard {
 	agent: Agent<CoderOutput>;
-	platform: Omit<Platform, "read">;
+	platform: Platform;
 	event: Writable;
+}
+
+interface PublishStep {
+	platform: Platform;
+	prepared: PreparedRepository;
+	state: State;
+	isPassed: boolean;
 }
 
 interface SendBackCount {
@@ -119,6 +143,8 @@ const eventFile = "event.jsonl";
 const verificationDirectory = "verification";
 const outputEvidenceName = "Agent output";
 const errorEvidenceName = "Worker error";
+const prEvidenceName = "Pull request";
+const bundleFile = "bundle";
 const errorFile = "error.txt";
 const joinedOutputLine = "exec 2>&1";
 const outputScope = "error.output.";
@@ -256,7 +282,16 @@ const lineOf = (attempt: Attempt, outcome: Outcome): ExecutionLine => ({
 	taskId: attempt.task.id,
 	executionId: attempt.execution.id,
 	outcome,
+	pr: attempt.pr,
 });
+
+const hostRepositoryOfTask = (task: Task): string | undefined => {
+	const externalMap = task.externals ?? {};
+	const external = Object.hasOwn(externalMap, githubRepositoryKey)
+		? externalMap[githubRepositoryKey]
+		: undefined;
+	return external === undefined ? undefined : hostRepositoryOf(external);
+};
 
 export class CoderWorker {
 	readonly #params: CoderWorkerParams;
@@ -301,6 +336,9 @@ export class CoderWorker {
 			kind,
 			place: placeOf(this.#params.directory, execution),
 			commit: "",
+			branch: "",
+			prepared: undefined,
+			pr: undefined,
 			platform: undefined,
 			agent: undefined,
 			output: undefined,
@@ -451,6 +489,9 @@ export class CoderWorker {
 
 	async #work(attempt: Attempt): Promise<void> {
 		this.#requireGoing(attempt);
+		attempt.branch = branchOf(attempt.task, this.#params.repositoryConfig);
+		await this.#params.repository.requireBranch(attempt.branch);
+		this.#requireGoing(attempt);
 		const prepared = await this.#params.repository.prepare(
 			attempt.task.bindings?.repository,
 			attempt.abort.signal,
@@ -458,12 +499,13 @@ export class CoderWorker {
 		this.#requireGoing(attempt);
 		const platform = this.#params.factory.create(attempt.kind, {
 			name: nameOf(attempt.execution),
-			repository: prepared,
+			repository: { copy: prepared.copy, commit: prepared.commit },
 			directory: attempt.place.work,
 			output: attempt.place.output,
 			session: attempt.place.session,
 		});
 		attempt.platform = platform;
+		attempt.prepared = prepared;
 		attempt.commit = prepared.commit;
 		await platform.start();
 		this.#requireGoing(attempt);
@@ -471,19 +513,83 @@ export class CoderWorker {
 		attempt.agent = agent;
 		await agent.start();
 		const event = createWriteStream(join(attempt.place.root, eventFile));
+		let state: State | undefined;
 		try {
-			await this.#guard(attempt, { agent, platform, event });
+			state = await this.#guard(attempt, { agent, platform, event });
 		} finally {
 			event.end();
 			await finished(event);
 		}
+		let isPassed = true;
 		for (const [position, command] of attempt.task.verification.entries()) {
 			this.#requireGoing(attempt);
-			await this.#verify(attempt, { command, number: position + 1 });
+			const exitCode = await this.#verify(attempt, {
+				command,
+				number: position + 1,
+			});
+			isPassed = isPassed && exitCode === 0;
 		}
+		await this.#publish(attempt, { platform, prepared, state, isPassed });
 	}
 
-	async #guard(attempt: Attempt, guard: Guard): Promise<void> {
+	async #publish(attempt: Attempt, step: PublishStep): Promise<void> {
+		const clean = step.state.clean;
+		const output = attempt.output;
+		const isPublished =
+			step.isPassed &&
+			clean !== undefined &&
+			output !== undefined &&
+			clean.commit !== attempt.commit;
+		if (!isPublished) {
+			return;
+		}
+		const body = prBodyOf({
+			output,
+			verification: attempt.task.verification,
+			taskId: attempt.task.id,
+			executionId: attempt.execution.id,
+		});
+		this.#requireGoing(attempt);
+		const bundle = join(attempt.place.root, bundleFile);
+		writeFileSync(
+			bundle,
+			await bundleOf(step.platform, { clean, position: attempt.commit }),
+		);
+		this.#requireGoing(attempt);
+		const published = await this.#params.repository.publish({
+			copy: step.prepared.copy,
+			bundle,
+			position: step.prepared.position,
+			positionCommit: attempt.commit,
+			commit: clean.commit,
+			executionId: attempt.execution.id,
+			taskId: attempt.task.id,
+			branch: attempt.branch,
+			identity: this.#params.identity,
+			signal: attempt.abort.signal,
+		});
+		const repository = hostRepositoryOfTask(attempt.task);
+		const host = this.#params.gitHostMap.get(GitHostKind.github);
+		if (repository === undefined || host === undefined) {
+			return;
+		}
+		this.#requireGoing(attempt);
+		const pr = await host.pr({
+			repository,
+			base: published.base,
+			head: attempt.branch,
+			title: attempt.task.name,
+			body,
+		});
+		attempt.pr = pr.link;
+		await this.#params.mission.evidence.add({
+			executionId: attempt.execution.id,
+			name: prEvidenceName,
+			link: pr.link,
+		});
+	}
+
+	async #guard(attempt: Attempt, guard: Guard): Promise<State> {
 		const count: SendBackCount = { output: 0, state: 0 };
 		const check = requireStateCheck(stateKind);
 		let prompt = promptOf(attempt.task);
@@ -505,7 +611,7 @@ export class CoderWorker {
 			}
 			const state = await check(guard.platform, attempt.commit);
 			if (isClean(state)) {
-				return;
+				return state;
 			}
 			if (count.state >= STATE_CHECK_LIMIT_GIT) {
 				throw stateErrorOf(state);
@@ -526,10 +632,10 @@ export class CoderWorker {
 			.then(settleOf, outputErrorOf);
 	}
 
-	async #verify(attempt: Attempt, step: VerificationStep): Promise<void> {
+	async #verify(attempt: Attempt, step: VerificationStep): Promise<number> {
 		const platform = attempt.platform;
 		if (platform === undefined) {
-			return;
+			throw new Error("the verification ran with no platform");
 		}
 		const result = await platform.run(`${joinedOutputLine}\n${step.command}`);
 		const text = `${cutLineOf(result.cutByteCount)}${result.stdout}${result.stderr}`;
@@ -551,6 +657,7 @@ export class CoderWorker {
 			},
 			file: text === "" ? undefined : { source, pathname },
 		});
+		return result.exitCode;
 	}
 
 	async #addOutput(attempt: Attempt): Promise<void> {

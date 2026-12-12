@@ -15,6 +15,7 @@ export const writeLine = (line: ExecutionLine): void => {
 			task_id: line.taskId,
 			execution_id: line.executionId,
 			outcome: outcomeNameByStatus[line.outcome],
+			pr: line.pr,
 		})}\n`,
 	);
 };

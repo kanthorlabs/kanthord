@@ -1,3 +1,5 @@
+import { isEvery } from "@kanthord/contracts/src/text.ts";
+import { Commit } from "@kanthord/contracts/src/v1/agent.ts";
 import type {
 	CommandOutput,
 	Platform,
@@ -17,10 +19,16 @@ export interface LeftEntry {
 	rule: string;
 }
 
+export interface CleanCommit {
+	commit: string;
+	check: string;
+}
+
 export interface State {
 	leftList: LeftEntry[];
 	leftCount: number;
 	reason: string | undefined;
+	clean: CleanCommit | undefined;
 }
 
 export type StateCheck = (
@@ -28,7 +36,10 @@ export type StateCheck = (
 	commit: string,
 ) => Promise<State>;
 
-const cleanHead = "clean";
+const cleanHead = "clean ";
+const checkPrefix = "/tmp/kanthord-state.";
+const checkCharacter =
+	"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 const leftHead = "left ";
 const unreadableHead = "unreadable";
 const fieldSeparator = "\0";
@@ -50,6 +61,7 @@ const gitScriptOf = (commit: string): string =>
 		'echo /repository/objects > "$check/objects/info/alternates"',
 		'out=$(git --git-dir="$check" fetch --quiet --no-tags /work +HEAD:refs/kanthord/head 2>&1) || unreadable "$(last "$out")"',
 		'git --git-dir="$check" symbolic-ref HEAD refs/kanthord/head',
+		'head=$(git --git-dir="$check" rev-parse --verify --quiet refs/kanthord/head) || unreadable head',
 		`git --git-dir="$check" merge-base --is-ancestor "$position" HEAD 2>/dev/null || unreadable ${notADescendantReason}`,
 		'export GIT_DIR="$check" GIT_WORK_TREE=/work GIT_INDEX_FILE="$check/index"',
 		"set -- -c core.bare=false -c core.fsmonitor=false -c core.untrackedCache=false -c core.excludesFile=/dev/null -c core.quotePath=false -c status.renames=false",
@@ -63,15 +75,33 @@ const gitScriptOf = (commit: string): string =>
 		'[ $? -le 1 ] || unreadable "$(last "$out")"',
 		`xargs -0 -r -n 4 sh -c 'git -c core.bare=false -c core.fsmonitor=false -c core.excludesFile=/dev/null --literal-pathspecs ls-files --error-unmatch -- "$0" > /dev/null 2>&1 || env printf "!! %s\\0%s\\0" "$3" "$0"' < "$check/rule" >> "$check/entry"`,
 		'count=$(( $(tr -cd "\\000" < "$check/entry" | wc -c) / 2 ))',
-		'[ "$count" -eq 0 ] && { printf clean; exit 0; }',
+		'[ "$count" -eq 0 ] && { trap - EXIT; printf \'clean %s %s\' "$head" "$check"; exit 0; }',
 		"printf 'left %s\\n' \"$count\"",
 		'head -z -n $(( limit * 2 )) "$check/entry"',
 	].join("\n");
 
-const cleanState: State = { leftList: [], leftCount: 0, reason: undefined };
+const noState: State = {
+	leftList: [],
+	leftCount: 0,
+	reason: undefined,
+	clean: undefined,
+};
 
-export const isClean = (state: State): boolean =>
-	state.leftCount === 0 && state.reason === undefined;
+export const isClean = (state: State): boolean => state.clean !== undefined;
+
+const isCheck = (text: string): boolean =>
+	text.startsWith(checkPrefix) &&
+	text.length > checkPrefix.length &&
+	isEvery(text.slice(checkPrefix.length), checkCharacter);
+
+const cleanOf = (text: string): CleanCommit | undefined => {
+	const [commit = "", check = "", ...rest] = text
+		.slice(cleanHead.length)
+		.split(" ");
+	return rest.length === 0 && Commit.safeParse(commit).success && isCheck(check)
+		? { commit, check }
+		: undefined;
+};
 
 const entryListOf = (body: string): LeftEntry[] => {
 	const fieldList = body.split(fieldSeparator).slice(0, -1);
@@ -98,14 +128,15 @@ const stateOf = (output: CommandOutput): State => {
 	if (output.exitCode !== 0) {
 		throw unexpected(output);
 	}
-	if (text === cleanHead) {
-		return cleanState;
+	const clean = text.startsWith(cleanHead) ? cleanOf(text) : undefined;
+	if (clean !== undefined) {
+		return { ...noState, clean };
 	}
 	const lineEnd = text.indexOf("\n");
 	const head = text.slice(0, lineEnd);
 	const body = text.slice(lineEnd + 1);
 	if (lineEnd !== -1 && head === unreadableHead) {
-		return { ...cleanState, reason: body };
+		return { ...noState, reason: body };
 	}
 	const count = Number(head.slice(leftHead.length));
 	const isLeft =
@@ -116,7 +147,7 @@ const stateOf = (output: CommandOutput): State => {
 	if (!isLeft) {
 		throw unexpected(output);
 	}
-	return { leftList: entryListOf(body), leftCount: count, reason: undefined };
+	return { ...noState, leftList: entryListOf(body), leftCount: count };
 };
 
 const checkGit: StateCheck = async (platform, commit) =>

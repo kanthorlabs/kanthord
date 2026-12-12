@@ -1,10 +1,30 @@
-import { appendFileSync, copyFileSync, cpSync } from "node:fs";
+import {
+	appendFileSync,
+	copyFileSync,
+	cpSync,
+	existsSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
+
+interface FakePr {
+	repository: string;
+	head: string;
+	link: string;
+}
 
 const argumentList = process.argv.slice(2);
 const command = argumentList.slice(0, 2).join(" ");
+const stdinFile = 0;
+const repositoryPartCountList = [2, 3];
 
-const optionOf = (option: string): string =>
-	argumentList[argumentList.indexOf(option) + 1] ?? "";
+const optionOf = (option: string): string => {
+	const joined = argumentList.find((item) => item.startsWith(`${option}=`));
+	if (joined !== undefined) {
+		return joined.slice(option.length + 1);
+	}
+	return argumentList[argumentList.indexOf(option) + 1] ?? "";
+};
 
 const refuse = (): number => {
 	console.error(`gh: ${command} is refused`);
@@ -41,12 +61,86 @@ const askApi = (): number =>
 
 const accept = (): number => 0;
 
+const isRepository = (text: string): boolean => {
+	const partList = text.split("/");
+	return (
+		repositoryPartCountList.includes(partList.length) &&
+		partList.every((part) => part !== "" && !part.includes(":"))
+	);
+};
+
+const prFile = (): string => process.env.FAKE_GH_PR ?? "";
+
+const prListOf = (): FakePr[] =>
+	existsSync(prFile()) ? JSON.parse(readFileSync(prFile(), "utf8")) : [];
+
+const ownerRepositoryOf = (repository: string): string =>
+	repository.split("/").slice(-2).join("/");
+
+const requireRepository = (): string | undefined => {
+	const repository = optionOf("--repo");
+	if (isRepository(repository)) {
+		return repository;
+	}
+	console.error(`expected the "[HOST/]OWNER/REPO" format, got "${repository}"`);
+	return undefined;
+};
+
+const keepBody = (): void => {
+	const body = optionOf("--body-file");
+	const text =
+		body === "-" ? readFileSync(stdinFile, "utf8") : readFileSync(body, "utf8");
+	writeFileSync(process.env.FAKE_GH_BODY ?? "", text);
+};
+
+const listPr = (): number => {
+	const repository = requireRepository();
+	if (repository === undefined) {
+		return 1;
+	}
+	const head = optionOf("--head");
+	const found = prListOf().filter(
+		(pr) => pr.repository === repository && pr.head === head,
+	);
+	console.log(JSON.stringify(found.map((pr) => ({ url: pr.link }))));
+	return 0;
+};
+
+const createPr = (): number => {
+	const repository = requireRepository();
+	if (repository === undefined) {
+		return 1;
+	}
+	keepBody();
+	const prList = prListOf();
+	const link = `https://github.com/${ownerRepositoryOf(repository)}/pull/${prList.length + 1}`;
+	writeFileSync(
+		prFile(),
+		JSON.stringify([...prList, { repository, head: optionOf("--head"), link }]),
+	);
+	console.log(link);
+	return 0;
+};
+
+const editPr = (): number => {
+	const repository = requireRepository();
+	if (repository === undefined) {
+		return 1;
+	}
+	keepBody();
+	console.log(argumentList[2] ?? "");
+	return 0;
+};
+
 const handlerByCommand: Record<string, () => number> = {
 	"run list": listRun,
 	"run download": downloadRun,
 	"issue list": listIssue,
 	"issue create": createIssue,
 	"label create": accept,
+	"pr list": listPr,
+	"pr create": createPr,
+	"pr edit": editPr,
 };
 
 const main = (): number => {

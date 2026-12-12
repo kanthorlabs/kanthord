@@ -481,7 +481,7 @@ class FileStore {
 					id: newId("evidence"),
 					execution_id: current.id,
 					name: nameOf(input.name),
-					link: place === undefined ? undefined : fileLinkOf(place),
+					link: place === undefined ? input.link : fileLinkOf(place),
 					verification: input.verification,
 					content: null,
 				});

@@ -6,3 +6,4 @@ export const LEASE_LIMIT_SECOND = 3600;
 export const HEARTBEAT_PERIOD_SECOND = 10;
 export const HEARTBEAT_GRACE_SECOND = 60;
 export const HEARTBEAT_RETRY_SECOND = 1;
+export const PR_BODY_LIMIT = 60_000;

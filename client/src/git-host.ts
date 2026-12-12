@@ -1,0 +1,142 @@
+import { spawn } from "node:child_process";
+import {
+	type GitHost,
+	GitHostError,
+	GitHostErrorCode,
+	GitHostKind,
+	type Pr,
+	PrInput,
+} from "@kanthord/contracts/src/v1/git-host.ts";
+import { redactSecret } from "@kanthord/contracts/src/v1/secret.ts";
+import { isWebUrl } from "@kanthord/contracts/src/v1/url.ts";
+import { z } from "zod";
+
+interface GhResult {
+	status: number;
+	stdout: string;
+	stderr: string;
+}
+
+interface GhParams {
+	input?: string;
+}
+
+const missingReason = "gh is not on the path";
+const linkReason = "gh gave no link of a pr";
+
+const OpenPrList = z.array(z.looseObject({ url: z.string() }));
+
+const lastLineOf = (text: string): string =>
+	text.trim().split("\n").at(-1) ?? "";
+
+const gh = (argumentList: string[], params: GhParams = {}): Promise<GhResult> =>
+	new Promise((settle) => {
+		const child = spawn("gh", argumentList, {
+			stdio: ["pipe", "pipe", "pipe"],
+			detached: true,
+		});
+		let stdout = "";
+		let stderr = "";
+		child.stdout.setEncoding("utf8");
+		child.stderr.setEncoding("utf8");
+		child.stdin.on("error", () => undefined);
+		child.stdout.on("data", (chunk: string) => {
+			stdout += chunk;
+		});
+		child.stderr.on("data", (chunk: string) => {
+			stderr += chunk;
+		});
+		child.on("error", () =>
+			settle({ status: -1, stdout, stderr: missingReason }),
+		);
+		child.on("close", (status) =>
+			settle({ status: status ?? -1, stdout, stderr }),
+		);
+		child.stdin.end(params.input ?? "");
+	});
+
+const failedOf = (reason: string): GitHostError =>
+	new GitHostError(GitHostErrorCode.prFailed, {
+		detail: { reason: redactSecret(reason) },
+	});
+
+const requireGh = (result: GhResult): GhResult => {
+	if (result.status !== 0) {
+		throw failedOf(lastLineOf(result.stderr) || lastLineOf(result.stdout));
+	}
+	return result;
+};
+
+const linkOf = (text: string): string => {
+	const link = lastLineOf(text);
+	if (!isWebUrl(link)) {
+		throw failedOf(linkReason);
+	}
+	return link;
+};
+
+const jsonOf = (text: string): unknown => {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return undefined;
+	}
+};
+
+const openLinkOf = (text: string): string | undefined => {
+	const parsed = OpenPrList.safeParse(jsonOf(text));
+	if (!parsed.success) {
+		throw failedOf(linkReason);
+	}
+	return parsed.data[0]?.url;
+};
+
+export class GhGitHost implements GitHost {
+	readonly kind = GitHostKind.github;
+
+	async pr(value: PrInput): Promise<Pr> {
+		const input = PrInput.parse(value);
+		const listed = requireGh(
+			await gh([
+				"pr",
+				"list",
+				"--repo",
+				input.repository,
+				"--head",
+				input.head,
+				"--state",
+				"open",
+				"--json",
+				"url",
+				"--limit",
+				"1",
+			]),
+		);
+		const open = openLinkOf(listed.stdout);
+		const common = [
+			"--repo",
+			input.repository,
+			"--base",
+			input.base,
+			"--title",
+			input.title,
+			"--body-file",
+			"-",
+		];
+		if (open !== undefined) {
+			requireGh(
+				await gh(["pr", "edit", open, ...common], { input: input.body }),
+			);
+			return { link: linkOf(open) };
+		}
+		const created = requireGh(
+			await gh(["pr", "create", ...common, "--head", input.head], {
+				input: input.body,
+			}),
+		);
+		return { link: linkOf(created.stdout) };
+	}
+}
+
+export const gitHostMapOf = (): ReadonlyMap<GitHostKind, GitHost> =>
+	new Map([[GitHostKind.github, new GhGitHost()]]);
