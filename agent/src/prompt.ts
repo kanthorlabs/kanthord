@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync } from "node:fs";
+import { access, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
@@ -127,8 +127,10 @@ const requestStop = (): void => {
 	void promptState.session?.abort();
 };
 
-const requireContainer = (): void => {
-	if (!existsSync(containerFile)) {
+const requireContainer = async (): Promise<void> => {
+	try {
+		await access(containerFile);
+	} catch {
 		throw new AgentError(ErrorCode.containerRequired);
 	}
 };
@@ -146,7 +148,7 @@ const ownContextFileOf = (
 
 const openSession = async (input: SessionInput): Promise<AgentSession> => {
 	const directory = resolve(input.directory);
-	const state = mkdtempSync(join(tmpdir(), stateDirectoryPrefix));
+	const state = await mkdtemp(join(tmpdir(), stateDirectoryPrefix));
 	const part = modelPartOf(input.model);
 	const modelRuntime = await ModelRuntime.create({
 		authPath: join(state, "auth.json"),
@@ -317,7 +319,7 @@ export const failed = (cause: unknown): AgentError =>
 			});
 
 export const runPrompt = async (input: SessionInput): Promise<number> => {
-	requireContainer();
+	await requireContainer();
 	process.env[offlineVariable] ??= "1";
 	process.on("SIGTERM", requestStop);
 	process.on("SIGINT", requestStop);

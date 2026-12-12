@@ -229,7 +229,7 @@ export class ContainerPlatform implements Platform {
 	}
 
 	async #create(): Promise<void> {
-		const mountList = checkedMountListOf(this.#params);
+		const mountList = await checkedMountListOf(this.#params);
 		await requireImage(this.#image);
 		await requireNetwork(this.#params.network);
 		await this.#run({ image: this.#image, mountList });

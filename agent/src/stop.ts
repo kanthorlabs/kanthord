@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { stopLimitSecond } from "@kanthord/contracts/src/v1/agent.ts";
 import { sessionEntry } from "./entry.ts";
@@ -11,27 +11,40 @@ const goneState = "X";
 const waitStep = 50;
 const millisecondPerSecond = 1000;
 
-const textOf = (path: string): string => {
+const textOf = async (path: string): Promise<string> => {
 	try {
-		return readFileSync(path, "utf8");
+		return await readFile(path, "utf8");
 	} catch {
 		return "";
 	}
 };
 
-const isSessionEntry = (id: string): boolean =>
+const isSessionEntry = async (id: string): Promise<boolean> =>
 	Number.isInteger(Number(id)) &&
-	textOf(`${processDirectory}/${id}/cmdline`).split(argumentSeparator)[1] ===
-		sessionEntry;
+	(await textOf(`${processDirectory}/${id}/cmdline`)).split(
+		argumentSeparator,
+	)[1] === sessionEntry;
 
-const stateOf = (id: number): string => {
-	const stat = textOf(`${processDirectory}/${id}/stat`);
+const stateOf = async (id: number): Promise<string> => {
+	const stat = await textOf(`${processDirectory}/${id}/stat`);
 	return stat === ""
 		? goneState
 		: stat.charAt(stat.lastIndexOf(stateMarker) + stateMarker.length);
 };
 
-const isAlive = (id: number): boolean => !endedStateList.includes(stateOf(id));
+const isAlive = async (id: number): Promise<boolean> =>
+	!endedStateList.includes(await stateOf(id));
+
+const aliveListOf = async (idList: number[]): Promise<number[]> => {
+	const aliveList = await Promise.all(idList.map(isAlive));
+	return idList.filter((_, position) => aliveList[position]);
+};
+
+const sessionIdListOf = async (): Promise<number[]> => {
+	const nameList = await readdir(processDirectory);
+	const matchList = await Promise.all(nameList.map(isSessionEntry));
+	return nameList.filter((_, position) => matchList[position]).map(Number);
+};
 
 const signal = (id: number, name: NodeJS.Signals): void => {
 	try {
@@ -42,20 +55,18 @@ const signal = (id: number, name: NodeJS.Signals): void => {
 };
 
 const endSession = async (): Promise<void> => {
-	const idList = readdirSync(processDirectory)
-		.filter(isSessionEntry)
-		.map(Number);
+	const idList = await sessionIdListOf();
 	for (const id of idList) {
 		signal(id, "SIGTERM");
 	}
 	const start = Date.now();
 	while (
-		idList.some(isAlive) &&
+		(await aliveListOf(idList)).length > 0 &&
 		Date.now() - start < stopLimitSecond * millisecondPerSecond
 	) {
 		await sleep(waitStep);
 	}
-	for (const id of idList.filter(isAlive)) {
+	for (const id of await aliveListOf(idList)) {
 		signal(id, "SIGKILL");
 	}
 };
