@@ -488,7 +488,11 @@ describe("client run: branch and pull request", {
 			const result = await runPr(setup);
 			assert.equal(result.status, 0, result.stderr);
 			for (const taskId of [firstTaskId, secondTaskId]) {
-				assert.equal(lineOf(result, taskId).outcome, "completed", taskId);
+				assert.equal(
+					lineOf(result, taskId).outcome,
+					"completed",
+					`${taskId} ${errorOf(executionOf(setup, taskId))} ${JSON.stringify(recordListOf(setup.root, "evidence"))}`,
+				);
 				const pushed = `kanthord/${taskId}`;
 				assert.equal(
 					showOf(setup.remote, { format: "%s", commit: pushed }),
