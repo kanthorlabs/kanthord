@@ -6,7 +6,7 @@ Status: planned. Ruled in part by the human on 2026-12-08 and on 2026-12-12: see
 
 ## Result
 
-One command runs a set of scenarios with the worker of slice 3, a real model provider and a real hosted Git remote. Code writes one measurement for each execution. A report compares two evaluations, so that a change of the agent or of the worker is judged by numbers. The report also gives the band: how far the pass rate of a model is from the pass rate of the anchor (R10). Milestone 1 is the baseline of layer 4e.
+One command runs a set of scenarios with the worker of slice 3 and a real model provider. The scenario of layer 4a pushes to a real hosted Git remote, and the executions of a scenario set push to a `file://` remote (R12). Code writes one measurement for each execution. A report compares two evaluations, so that a change of the agent or of the worker is judged by numbers. The report also gives the band: how far the pass rate of a model is from the pass rate of the anchor (R10). Milestone 1 is the baseline of layer 4e.
 
 ## The goal: a band
 
@@ -49,7 +49,7 @@ R13 rules this cut. Layer 4a also builds the mount of R6 and the thinking level 
 
 ## Scenario
 
-A scenario is a task (requirement, criterion, verification, label) and a repository at a position. It lives in `evals/scenario/<name>/`, in the layout of the file-based contract, so that the worker takes it as any other task.
+A scenario is a task (requirement, criterion, verification, label) and a repository at a position. It has the layout of the file-based contract, so that the worker takes it as any other task. A scenario of the guard set lives in `evals/scenario/<name>/`. A scenario of the own set lives in the private repository of R29, and a task of the DeepSWE subset is fetched into `.dev/` (R11): neither one is ever in this repository.
 
 Three sources came first, on 2026-12-08. Since R8 and R11 they fill the guard set, and two more sets exist: see "Scenario sets".
 
@@ -69,7 +69,7 @@ A variant is what an evaluation holds fixed and what a comparison changes:
 - the version of pi,
 - the task format and its revision, and the workflow: see "Arms".
 
-The thinking level is `off` for each model today (`agent/src/prompt.ts`). R9 makes it a setting.
+The agent asks for the thinking level `off` for each model today (`agent/src/prompt.ts`). R9 makes it a setting. For Opus 5.5 and Sonnet 5.5, pi raises `off` to `low`: see "Read from the code on 2026-12-12".
 
 Each evaluation names its variant. A comparison is between two evaluations of the same scenario set with two variants.
 
@@ -130,11 +130,11 @@ The pattern of DeepSWE v1.1: see "What DeepSWE v1.1 showed".
 | --- | ------ | --------------- | --- |
 | Own set | Written from scratch for KanthorD, on a pinned commit of a public repository with a permissive licence. Its statement, its hidden tests and its reference change are never published. | No | It decides the band (R8). Its report prints numbers and no scenario, and each evaluation that reads it is counted, so that nobody tunes on it. |
 | DeepSWE subset | Tasks of DeepSWE v1.1, fetched into `.dev/` when an evaluation runs. They are never committed: DeepSWE asks that its data stays out of a training corpus, and each upstream repository keeps its licence. | Yes | The calibration against the published numbers, and the set that a tuning round reads. Ruled as R18. |
-| Guard set | The three earlier sources: the scenario of slice 3, a merged pull request replayed, and an execution of dogfooding that went wrong. | Yes | A guard against a known failure. It is no part of the band. On 2026-12-12, `main` has 22 commits of the type `feat` or `fix`, and 5 of them touch neither `agent/` nor `client/`, whose tests need Podman (M4 of slice 5). |
+| Guard set | The three earlier sources: the scenario of slice 3, a merged pull request replayed, and an execution of dogfooding that went wrong. | Yes | A guard against a known failure. It is no part of the band. On 2026-12-12, `main` has 22 commits of the type `feat` or `fix`, and 6 of them touch neither `agent/` nor `client/`, whose tests need Podman (M4 of slice 5). One of the 6, `48801e6`, changes E2E tests of the agent, which need Podman too. So 5 are left. |
 
 A task of DeepSWE has the Harbor format. The runner reads it as it is and writes the task record from it.
 
-A scenario names its image: the image of its environment, with the agent on top. `KANTHORD_AGENT_IMAGE` selects the image for one client process (`agent/src/image.ts`).
+A scenario names its image: the image of its environment, with the agent on top. `KANTHORD_AGENT_IMAGE` selects the image for one client process (`imageName` of `agent/src/podman.ts`).
 
 ## Arms
 
@@ -158,7 +158,7 @@ Ruled as R7 and R14.
 | 1 | Opus 5.5, which is the anchor, by the subscription of Anthropic | The baseline, first. Its pass rate is the 100% that each later number is compared with. |
 | 2 | Sonnet 5.5, by the same subscription | The build, the baseline after Opus, and each tuning round. It has no limit of cost for now. |
 | 3 | DeepSeek V4 Flash and Luna, by OpenRouter | After the human gives the key. They are the lower edge of the band. |
-| 4 | Fable and Astra, and Opus again | Only when the evaluation is ready (E22). They give the first band. |
+| 4 | Fable and Astra, and Opus again | Only when the evaluation is ready (R23). They give the first band. |
 
 - **The ratio exists from the baseline on.** The 100% of a tuning round is the number of the baseline, and Opus runs again only when the evaluation is ready (R24).
 - **A free model of OpenRouter** runs for information only. The agent has no retry today (`agent/src/prompt.ts`), so an error of a model provider ends the execution.
@@ -196,7 +196,7 @@ The gate of the baseline. No tuning starts before it passes:
 
 What to expect, from the table of DeepSWE v1.1 below. Each line is a guess until our own numbers exist:
 
-- **Luna is inside the band already, and DeepSeek V4 Flash is not.** With a harness that has one tool and one prompt, Luna 5.6 is at 91% of the best model, and DeepSeek V4 Flash at 72%. These are older revisions than the ones in the list of pi 1.10.0.
+- **Luna is inside the band already, and DeepSeek V4 Flash is not.** With a harness that has one tool and one prompt, Luna 5.6 is at 91% of the best model, and DeepSeek V4 Flash at 72%. These are older revisions than the ones in the list of pi 1.8.0, the version that `agent/package.json` pins.
 - **The workflow of today adds little to the pass rate.** Its two guardrails repair the output file and the Git state. A verification that fails is not sent back to the agent: the task becomes `blocked` (`client/src/worker/coder.ts`).
 - **A missed requirement is the first cause of a failure.** DeepSWE tags about two of three failed executions of Claude so.
 
@@ -207,7 +207,7 @@ One round:
 1. Each failed execution of the tuning set gets a cause, one of the five of `5-dogfooding.md`: the task, the agent, the worker, the image or a check.
 2. One change answers the most frequent cause.
 3. The tuning set runs again, with the same models.
-4. The change is kept when the pass rate of the least capable model that ran rises by more than the noise, no model falls by more than the noise, and the cost of a passed execution stays inside a limit (E21).
+4. The change is kept when the pass rate of the least capable model that ran rises by more than the noise, no model falls by more than the noise, and the cost of a passed execution stays inside a limit (R22).
 5. A change that helps a less capable model more than a more capable one is preferred: it narrows the band.
 
 What a round can change:
@@ -245,7 +245,7 @@ Read on 2026-12-12 from `https://deepswe.datacurve.ai/blog/deepswe-v1-1`, from t
 
 At `f48276b`. Each one changes what a baseline means.
 
-- **The thinking level is `off`,** fixed in `agent/src/prompt.ts`. `Llm` holds `model`, `variables` and `base_url` (`contracts/src/v1/platform.ts`). Each number of DeepSWE is at a high level. R9 builds the setting.
+- **The thinking level is `off`,** fixed in `agent/src/prompt.ts`. `Llm` holds `model`, `variables` and `base_url` (`contracts/src/v1/platform.ts`). Each number of DeepSWE is at a high level. R9 builds the setting. Read from pi 1.8.0, which `agent/package.json` pins, and not run: its list gives `claude-opus-5-5` and `claude-sonnet-5-5` no level `off`, and `createAgentSession` raises a level that a model does not have to the next one that it has (`clampThinkingLevel`). So with the two models of the baseline the agent of today thinks at `low`, and not at `off`. Both have `high` (R21).
 - **Compaction and retry are off** in the same file.
 - **The worker sends the work back for two causes only:** the output file and the Git state, at most twice each (`client/src/constant.ts`). The verification runs once.
 - **A task is held for 3600 seconds** (`LEASE_LIMIT_SECOND`).
@@ -259,11 +259,11 @@ Ruled by the human on 2026-12-08, and R6 to R30 on 2026-12-12. A ruling of this 
 | - | ------ |
 | R1 | The agent uses the authentication file of pi as the credential of the model provider (plan ruling 56). The run command mounts the file, and `agent prompt` takes its path by an option. The human proposed `--credentials-path` and left the name open. It is `--credential <file>`: a name is singular (plan ruling 32), and the option has the form `--<name> <file>` of `--models <file>` of slice 2a. `--models` itself is a plural name, and the human named it as an exception, because it is the name of the file `models.json` of pi (R17 of slice 2). It was E1. |
 | R2 | The worker pushes the branch and makes the pull request, on the repository that the task binds (plan ruling 57). It was E2. |
-| R3 | An execution has a limit of time and a limit of cost. At a limit the worker stops its agent, the execution ends with an error, and the task becomes `blocked` (plan ruling 58). It was E3. The numbers are still to set. |
+| R3 | An execution has a limit of time and a limit of cost. At a limit the worker stops its agent, the execution ends with an error, and the task becomes `blocked` (plan ruling 58). It was E3. The numbers are still to set. R27 and R28 set them. |
 | R4 | A limit of cost needs a price. The worker refuses to start an execution with a limit of cost when the models file gives its model no price, with an error code. Such a model reports a cost of 0, so the limit would never stop it (T11). It was a part of E9. |
 | R5 | The authentication file holds a subscription login or an API key. It depends on the model provider that the human uses. The first one is the subscription of Anthropic, which is a login that pi renews. It was a part of E7. |
 | R6 | The login of R5 is mounted as E7 recommended: a directory of its own that holds `auth.json` and nothing else, mounted read-write, with a login of its own. `~/.pi/agent` is never mounted. This changes one sentence of plan ruling 56. It was E7. |
-| R7 | The order of the models: Sonnet first, DeepSeek V4 Flash and Luna later, and Opus, Fable and Astra only when the evaluation is ready. An execution with Sonnet has no limit of cost for now: the human observes the cost, and sets the limit after the evaluation is ready. It was a part of E9. |
+| R7 | The order of the models: Sonnet first, DeepSeek V4 Flash and Luna later, and Opus, Fable and Astra only when the evaluation is ready. An execution with Sonnet has no limit of cost for now: the human observes the cost, and sets the limit after the evaluation is ready. It was a part of E9. R14 changes the place of Opus, and R28 widens the limit of cost to each model. |
 | R8 | No proxy stands between the agent and the model provider: Anthropic does not allow one. The container of an evaluation keeps the network. The band is verified on our own sets, which are not on the internet. It was E12, and it replaces the recommendation of a network that reaches the model provider only. |
 | R9 | The thinking level of the model is built, as a part of `llm`. Its form is ruled in the plan of layer 4a. It changes the contract. It was E13. |
 | R10 | The band. The pass rate is the share of first executions that pass the hidden verification. The anchor is Opus 5.5 at one thinking level, and its pass rate is 100%. A less capable model stays at 80% or above. A frontier model is expected at 120% or below, and this edge is soft. It was E10. |
@@ -323,25 +323,25 @@ Ruled as R5. Read from pi 1.8.0 on 2026-12-08. Nothing below was run with a real
 | Slice | Need | State |
 | ----- | ---- | ----- |
 | 2 | The option `--credential` of `agent prompt` (R1). | Layer 4a adds it, with an E2E test in the form of T9: the fake receives the key of the mounted file. |
-| 2 | The agent reports the usage of each turn while it runs. Without it the worker cannot stop an execution at its limit of cost (R3). | Layer 2e of slice 2 builds it, as the event part of the output of an agent (plan ruling 59, and R16 of slice 2). Its plan asks whether the usage holds a cost: see T11. |
-| 2b | The mount rule accepts the authentication file of pi as a file, and for a login the directory that holds it (R5, E7). The plan of 2b asks whether `~/.pi` is refused as a directory. | Ruled in the plan of 2b. The file is accepted by its exact path, read-only or read-write (R20 of slice 2). The login directory of E7 is accepted as a directory of its own outside the listed ones, mounted read-write. `~/.pi` and what is inside it are refused as a directory (R23 of slice 2). |
+| 2 | The agent reports the usage of each turn while it runs. Without it the worker cannot stop an execution at its limit of cost (R3). | Layer 2e of slice 2 builds it, as the event part of the output of an agent (plan ruling 59, and R16 of slice 2). Its plan asks whether the usage holds a cost: see T11. `2-agent.md` names a proxy of the model provider as the one place that counts the usage against the agent ("Open for slice 4"), and R8 rules that no proxy exists. So the limit of cost counts the event lines, which a command of the agent can add or break (R74 of slice 2). |
+| 2b | The mount rule accepts the authentication file of pi as a file, and for a login the directory that holds it (R5, R6). The plan of 2b asks whether `~/.pi` is refused as a directory. | Ruled in the plan of 2b. The file is accepted by its exact path, read-only or read-write (R20 of slice 2). The login directory of R6 is accepted as a directory of its own outside the listed ones, mounted read-write. `~/.pi` and what is inside it are refused as a directory (R23 of slice 2). |
 | 3 | An execution names its variant: the model, the image of the agent and the kind of the worker. | Layer 4a adds the variant to the execution record itself, in the form that its measurement needs (R25 of slice 3). The record names its platform already (R29 of slice 3). |
 | 3 | An execution has a limit of time, and the worker stops its agent at the limit, by the stop of plan ruling 52. The error of the execution names the limit, for example `error.execution.limit.time`. | Layer 3d of slice 3. The plan of that layer settles the number and the error code. |
 | 3 | The session file of an execution is kept with its evidence. | Layer 3b of slice 3: the worker adds it by `mission.evidence.add`, which redacts it once (R26 and R44 of slice 3). The original stays in the directory of the client. R84 of slice 3 changes it: the session file is no evidence. It stays in the directory of the client, where the measurement reads it, and layer 4a rules where its numbers go. |
-| 3 | The client holds the credential that pushes and that makes the pull request (R2). | Slice 3 uses no credential and pushes to a `file://` address only (R31 of slice 3). Layer 4a removes that refusal, with the ruling of E8. |
+| 3 | The client holds the credential that pushes and that makes the pull request (R2). | Slice 3 uses no credential and pushes to a `file://` address only (R31 of slice 3). Layer 4a removes that refusal, with R15. |
 
 ## What the plan of slice 3 changes
 
 The plan of slice 3 is `3-worker-and-client.md`, in issue #66, ruled by the human on 2026-12-10. A ruling number below is a number of slice 3.
 
 - **No models file exists** (R30). pi brings its own list of models and their prices (T37 of slice 3). Where this plan says "the prices of the models file", read "the prices of the list of pi". So R4 refuses a limit of cost for a model that has no price in that list. The three cases of T11 came from a models file, and layer 4a tries a real request with a model that pi knows by itself.
-- **The settings of the model are one property, `llm`** (R30). A key in a variable is named in `llm.variables` (plan ruling 56). The authentication file of R1 and the mount of E7 are still for layer 4a to rule: `ContainerPlatform` gets no variable, and 4a says where the file goes.
+- **The settings of the model are one property, `llm`** (R30). A key in a variable is named in `llm.variables` (plan ruling 56). R6 rules the mount of the authentication file of R1. Where the file goes is still for the plan of layer 4a: `ContainerPlatform` gets no variable.
 - **A variant gains the platform kind** (R11, R29). With more than one platform in `client.json`, one evaluation can mix two platforms (R28). An evaluation lists one platform, so that its executions can be compared.
 - **The command of an evaluation is the command of the client:** `client run --config <file>` (R27), with a root that holds the scenarios.
 
 ## To rule when this slice starts
 
-Each one carries a recommendation. The human rules.
+Each one carried a recommendation. The human ruled each one: the last column names its ruling.
 
 | # | Decision | Recommendation | Door |
 | - | -------- | -------------- | ---- |
@@ -355,7 +355,7 @@ Each one carries a recommendation. The human rules.
 | E17 | Where the own set lives. This repository is public, and plan ruling 47 publishes each report and each artifact. A scenario that is published once is on the internet for good. | A private repository under `kanthorlabs` holds the statement, the hidden tests and the reference change of each own scenario. A report publishes the numbers of the own set, and never a statement, a test, a reference change, a session file or a file of events of it. The statement still reaches the model provider with each execution. This is an exception to plan ruling 47. | Ruled as R26. One-way: a publication cannot be undone. |
 | E18 | Who writes an own scenario, and what admits it. | A harness session writes it from scratch, as DeepSWE does: a new behaviour on a pinned commit, tests of the behaviour and not of the names in the code, and a reference change. Code admits it ("Hidden verification"). A session that did not write it reviews it, and the human reads a sample. | Ruled as R19. Two-way |
 | E19 | The size of an own scenario, and how many there are. | Ten scenarios in TypeScript first, to prove the path. Then as many as the noise of the baseline asks for: about 40 by a first guess. A scenario is smaller than a task of DeepSWE, and Opus passes between 40% and 80% of the set. | Ruled as R20. Two-way |
-| E20 | The thinking level of each model in an evaluation. | `high` for each model: Sonnet, Opus, DeepSeek V4 Flash and Luna all have it in the list of pi 1.10.0. One level keeps two models comparable, and it costs less than the highest one. | Ruled as R21. Two-way |
+| E20 | The thinking level of each model in an evaluation. | `high` for each model: Sonnet, Opus, DeepSeek V4 Flash and Luna all have it in the list of pi 1.8.0, which the agent pins, and of pi 1.10.0. One level keeps two models comparable, and it costs less than the highest one. | Ruled as R21. Two-way |
 | E21 | The numbers of a tuning round: how much the cost of a passed execution may rise. | 25 of 100. The noise of the baseline sets the other number. | Ruled as R22. Two-way |
 | E22 | When the evaluation is ready for Fable and Astra, and for the second run of Opus (R7, R14). | When the gate of the baseline passed, one tuning round was kept, and DeepSeek V4 Flash and Luna ran on the own set. | Ruled as R23. Two-way. Each run is a cost. |
 | E23 | The level of `evals/` in the table of `AGENTS.md` rule 5. A new top-level directory needs its row. | Level 3 for the runner, as `agent/` and `client/`. The human adds the row. | Ruled as R17: the pull request of layer 4c adds the row. Level 1: `AGENTS.md`. |
