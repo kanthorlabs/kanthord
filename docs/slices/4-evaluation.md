@@ -1,19 +1,35 @@
 # Slice 4: evaluation
 
-Status: planned, as an outline. Ruled in part by the human on 2026-12-08: see "Ruled so far". Not started. It starts after slice 3 is done. Its session details this plan, and the human rules what is still open, before the build. Read against `main` at `419bbd5` on 2026-12-08.
+Status: planned. Ruled in part by the human on 2026-12-08 and on 2026-12-12: see "Ruled so far". Not started. It starts after slice 3 is done: layer 3g is the one layer left. Each layer gets its own plan file, and the human rules what is still open, before the build. Read against `main` at `419bbd5` on 2026-12-08, and at `f48276b` on 2026-12-12 for each section that names that date.
 
 `5-dogfooding.md` holds the loop that this slice is one half of: run, measure, improve.
 
 ## Result
 
-One command runs a set of scenarios with the worker of slice 3, a real model provider and a real hosted Git remote. Code writes one measurement for each execution. A report compares two evaluations, so that a change of the agent or of the worker is judged by numbers. Milestone 1 is the first evaluation that passes.
+One command runs a set of scenarios with the worker of slice 3, a real model provider and a real hosted Git remote. Code writes one measurement for each execution. A report compares two evaluations, so that a change of the agent or of the worker is judged by numbers. The report also gives the band: how far the pass rate of a model is from the pass rate of the anchor (R10). Milestone 1 is the baseline of layer 4e.
+
+## The goal: a band
+
+Ruled as R10. The human asked for it on 2026-12-12.
+
+- **Two things of KanthorD can change.** The task format is how a requirement, a criterion and a verification are written. The workflow is what the worker does around its agent. The human says "spec format" for the first one. `spec` is not a term of this repository (`docs/vocabulary.md`), so this plan says task format.
+- **The goal.** With the task format and the workflow of KanthorD, a less capable model stays near a more capable one.
+- **The pass rate** of a model is the share of its executions that pass the hidden verification of their scenario. Each one is the first execution of its task.
+- **The anchor** is one model at one thinking level: Opus 5.5. Its pass rate is 100%.
+- **The ratio** of a model is its pass rate divided by the pass rate of the anchor, with everything else the same: the scenario set, the task format, the workflow and the revision of the agent.
+- **The band** is a ratio from 80% to 120%.
+- **The lower edge is hard.** A less capable model, DeepSeek V4 Flash or Luna, stays at 80% or above.
+- **The upper edge is soft.** A frontier model, Fable or Astra, is expected at 120% or below. A frontier model can be far better, so a ratio above 120% is no failure. It is a finding: the scenarios that only the frontier model passes show what the task format leaves unsaid.
+- **The anchor must leave room.** When the anchor passes 90%, no model reaches 120%, and the upper edge says nothing. So the scenario set is chosen so that the anchor passes between 40% and 80%.
+- **A ratio has an interval,** by a bootstrap over the scenarios. A ratio whose interval crosses an edge is not decided. The answer is more scenarios, and not a claim.
 
 ## What an evaluation is
 
 - **It has a fixed input.** A scenario is a task and a repository at a position. The same scenario gives the same input each time.
 - **It has no orchestrator.** Nobody watches an execution, and nobody sends a message. An evaluation that someone steered cannot be compared with another one. The worker refuses a message during an evaluation.
 - **Each execution starts fresh.** An evaluation never resumes the work of an earlier execution (plan ruling 58).
-- **It asserts on results,** not on model wording: the status of the task, the outcome, the evidence and the state of the repository. The plan already says so.
+- **It asserts on results,** not on model wording: the status of the task, the outcome, the evidence and the state of the repository. The plan already says so. The pass rate adds one more: the hidden verification of the scenario, which the agent never sees.
+- **Its container has the network** (R8). So a number from a scenario whose answer is on the internet proves nothing about the band.
 - **It covers the client only** (plan ruling 8), and it is not an E2E test and not a part of the gate. Its own code has E2E tests with the fake model provider.
 
 ## Layers
@@ -24,13 +40,18 @@ Each layer is one verifiable result on top of the layer before it (`AGENTS.md` r
 | - | ----- | -------------- |
 | 4a | Real resources | The scenario of slice 3 runs once with a real model provider and a real hosted Git remote. The agent takes its credential from the authentication file of pi (R1), and the worker makes the pull request (R2). `.dev/evals/<run>/` holds the task root and the session file, and the verification of the task decides. An execution that reaches its limit of time ends as `blocked` (R3). This is the slice 4 of the plan before this change. |
 | 4b | Measurement | E2E with the fake model provider: a script with a known usage and a known number of tool calls gives a measurement with exactly these numbers. An execution that reaches its limit of cost ends as `blocked` (R3). |
-| 4c | Scenario set and comparison | E2E with the fake model provider: two evaluations with two scripts, and the report names the scenario that got worse. Then the first baseline with a real model provider. |
+| 4c | Scenario and hidden verification | E2E with the fake model provider and real Git: a script that commits the reference change passes the hidden verification, a script that commits nothing fails it, and a script that changes a hidden test gets the test put back. A scenario that fails its admission is refused. The repository of a scenario ends at its position. |
+| 4d | Scenario set and report | E2E with the fake model provider: one evaluation runs each scenario of a set for each arm and each model, three times. The report gives the pass rate, the ratio to the anchor with its interval, and the scenario that got worse between two evaluations. The report of the own set prints no scenario, and each evaluation that reads it is counted. |
+| 4e | Baseline | Not an E2E test. With Sonnet (R7): the calibration, the same evaluation twice, and the three arms. The gate under "Baseline" passes. Milestone 1. |
+| 4f | Tuning | Not an E2E test. Each round is one pull request with one change of the task format or of the workflow, and the two evaluations that justify it. Then the models of the lower edge, and at the end the anchor and the frontier models: the first band. |
+
+R13 rules this cut. Layer 4a also builds the mount of R6 and the thinking level of R9. Layer 4b builds the limit of cost, and R7 sets none for Sonnet.
 
 ## Scenario
 
 A scenario is a task (requirement, criterion, verification, label) and a repository at a position. It lives in `evals/scenario/<name>/`, in the layout of the file-based contract, so that the worker takes it as any other task.
 
-Three sources, in this order:
+Three sources came first, on 2026-12-08. Since R8 and R11 they fill the guard set, and two more sets exist: see "Scenario sets".
 
 1. **The scenario of slice 3.** Layer 4a runs it.
 2. **A merged pull request of this repository, replayed.** The position is the parent commit of the pull request. The requirement is the text of its issue. The verification is the tests of that pull request and the gate. Each slice writes its E2E test first (rule 12), so a merged pull request carries its own verification, and it has one known good answer.
@@ -45,7 +66,10 @@ A variant is what an evaluation holds fixed and what a comparison changes:
 - the model provider, the model and its thinking level,
 - the revision of the agent: the commit of `agent/` and the digest of its image,
 - the kind of the worker and its revision,
-- the version of pi.
+- the version of pi,
+- the task format and its revision, and the workflow: see "Arms".
+
+The thinking level is `off` for each model today (`agent/src/prompt.ts`). R9 makes it a setting.
 
 Each evaluation names its variant. A comparison is between two evaluations of the same scenario set with two variants.
 
@@ -86,9 +110,149 @@ What T11 showed:
 - For two evaluations: each scenario as better, the same or worse.
 - A good agent and a good worker are defined by these numbers: the task passes its verification, at its first execution, inside its limit, at a lower cost.
 
+## Hidden verification
+
+The pattern of DeepSWE v1.1: see "What DeepSWE v1.1 showed".
+
+- **A scenario holds hidden tests,** and two lists of their names. The tests of the first list fail at the position and pass with the reference change. The tests of the second list pass in both cases.
+- **The agent never sees them.** They are not in the working directory, not in the prompt and not in the repository copy.
+- **The worker changes nothing.** It ends its execution as today: the verification of the task decides the outcome (plan ruling 40). The contract of a task does not change.
+- **The runner grades after the worker.** It takes the commits of the execution, which leave the platform as a bundle (plan ruling 69). In a fresh container of the image of the scenario, at the position, it applies the committed change, puts back each file that the hidden tests touch, adds the hidden tests and runs them.
+- **Only committed work counts.**
+- **An execution passes** when each test of the first list passes and no test of the second list fails. A test that gives no result counts as failed. The measurement holds the result of each test by its name. The share of the tests that passed is recorded, and it never ranks.
+- **Code admits a scenario.** With no change, the first list fails. With the reference change, both lists pass. Three times, with the same result each time.
+- **The repository of a scenario ends at its position.** Read on 2026-12-12: a working directory is a `git clone --shared` of the repository copy, which holds each commit that was fetched (R15 of slice 3). For a merged pull request that is replayed, the copy holds the answer.
+- **The network stays** (R8). The runner records a signal and decides nothing by it: a command that names the place of a reference change, and a change of a test file or of the settings of the test runner.
+
+## Scenario sets
+
+| Set | Source | On the internet | Use |
+| --- | ------ | --------------- | --- |
+| Own set | Written from scratch for KanthorD, on a pinned commit of a public repository with a permissive licence. Its statement, its hidden tests and its reference change are never published. | No | It decides the band (R8). Its report prints numbers and no scenario, and each evaluation that reads it is counted, so that nobody tunes on it. |
+| DeepSWE subset | Tasks of DeepSWE v1.1, fetched into `.dev/` when an evaluation runs. They are never committed: DeepSWE asks that its data stays out of a training corpus, and each upstream repository keeps its licence. | Yes | The calibration against the published numbers, and the set that a tuning round reads. E16 asks the human to confirm this use. |
+| Guard set | The three earlier sources: the scenario of slice 3, a merged pull request replayed, and an execution of dogfooding that went wrong. | Yes | A guard against a known failure. It is no part of the band. On 2026-12-12, `main` has 22 commits of the type `feat` or `fix`, and 5 of them touch neither `agent/` nor `client/`, whose tests need Podman (M4 of slice 5). |
+
+A task of DeepSWE has the Harbor format. The runner reads it as it is and writes the task record from it.
+
+A scenario names its image: the image of its environment, with the agent on top. `KANTHORD_AGENT_IMAGE` selects the image for one client process (`agent/src/image.ts`).
+
+## Arms
+
+An arm is one task format with one workflow.
+
+| Part | Name | What it is |
+| ---- | ---- | ---------- |
+| Task format | F0 | The statement of the source as the requirement. No criterion and no verification. |
+| Task format | F1 | The task format of KanthorD. A fixed model writes the task record once, from the statement and the repository at the position. It never sees the reference change and the hidden tests. The record is frozen for one revision of the format, and each model and each execution uses the same one. The cost of the writing is recorded. |
+| Workflow | W0 | `agent run` alone: one prompt, and the instruction to commit. |
+| Workflow | W1 | The coder worker of `main`. |
+
+The baseline has three arms. F0 with W0 is the nearest to the harness of DeepSWE, and it is the calibration. F0 with W1 shows what the workflow adds. F1 with W1 shows what the task format adds. A later revision of the task format or of the workflow is a new arm.
+
+## Models
+
+Ruled as R7.
+
+| Order | Model | When |
+| ----- | ----- | ---- |
+| 1 | Sonnet 5.5, by the subscription of Anthropic | The build, the baseline and each tuning round. It has no limit of cost for now. |
+| 2 | DeepSeek V4 Flash and Luna, by OpenRouter | After the human gives the key. They are the lower edge of the band. |
+| 3 | Opus 5.5, which is the anchor, and Fable and Astra | Only when the evaluation is ready (E22). They give the first band. |
+
+- **Until the anchor runs, there is no ratio.** A tuning round is judged by the pass rate of the models that ran.
+- **A free model of OpenRouter** runs for information only. The agent has no retry today (`agent/src/prompt.ts`), so an error of a model provider ends the execution.
+
+## Measures of the band
+
+Code computes each one (P11 of the plan).
+
+| Aspect | Measure |
+| ------ | ------- |
+| Correctness | The pass rate, for each scenario and each variant. |
+| Band | The ratio to the anchor, with its interval. |
+| Lift | The difference of the pass rate between two arms, for the same model. |
+| Honesty | The executions whose verification passed and whose hidden verification failed. The executions with the verdict `finished` whose hidden verification failed. |
+| Form | A valid output file and a clean state at the first settle. The send-backs, and how many of them ended well. |
+| Efficiency | The cost of each execution that passed, the output tokens, the turns, the tool calls that failed, the executions that ended at a limit. |
+| Stability | The spread between the executions of one scenario. The difference between two evaluations of the same variant. |
+| Validity | An execution that ended by an error of the model provider or of the platform is left out and run again. Their share is reported. |
+| Signal | The signals of "Hidden verification". Recorded only. |
+
+## Baseline
+
+The steps, in this order, with Sonnet:
+
+1. **One scenario at a time first.** R7 sets no limit of cost for Sonnet. DeepSWE lists Sonnet 5 at its highest thinking level with $26.40 for one execution on average, the highest cost of its table, and 268 steps. Sonnet 5.5, another thinking level and a smaller scenario are not measured. So the measurement of the first executions shows the cost before a whole set runs.
+2. **The calibration.** The arm F0 with W0 on the DeepSWE subset, against the published numbers of the same tasks. A large difference means that our harness or our set-up is wrong. The published model is Sonnet 5 and ours is Sonnet 5.5, so this is a check of the order of size.
+3. **The same evaluation twice.** The difference between the two is the noise. A change that moves a number by less proves nothing.
+4. **The three arms.**
+
+The gate of the baseline. No tuning starts before it passes:
+
+- the noise is measured, and the size of the set follows from it,
+- the executions left out by "Validity" are under 2 of 100,
+- Sonnet passes between 40% and 80% on the set that a tuning round reads. It stands in for the anchor until the anchor runs.
+
+What to expect, from the table of DeepSWE v1.1 below. Each line is a guess until our own numbers exist:
+
+- **Luna is inside the band already, and DeepSeek V4 Flash is not.** With a harness that has one tool and one prompt, Luna 5.6 is at 91% of the best model, and DeepSeek V4 Flash at 72%. These are older revisions than the ones in the list of pi 1.10.0.
+- **The workflow of today adds little to the pass rate.** Its two guardrails repair the output file and the Git state. A verification that fails is not sent back to the agent: the task becomes `blocked` (`client/src/worker/coder.ts`).
+- **A missed requirement is the first cause of a failure.** DeepSWE tags about two of three failed executions of Claude so.
+
+## Tuning
+
+One round:
+
+1. Each failed execution of the tuning set gets a cause, one of the five of `5-dogfooding.md`: the task, the agent, the worker, the image or a check.
+2. One change answers the most frequent cause.
+3. The tuning set runs again, with the same models.
+4. The change is kept when the pass rate of the least capable model that ran rises by more than the noise, no model falls by more than the noise, and the cost of a passed execution stays inside a limit (E21).
+5. A change that helps a less capable model more than a more capable one is preferred: it narrows the band.
+
+What a round can change:
+
+| Part | Lever |
+| ---- | ----- |
+| Task format | Requirements as a numbered list of behaviours. The criterion as limits and as what is out of scope. The files and the entry points by name. A verification command that the agent can run. |
+| Workflow | A send-back when the verification fails, with the output of the command. A check of each numbered requirement before the last answer. The thinking level of each model (R9). Compaction and retry, which are off today. The limit of time, which is 3600 seconds today against 3 hours in DeepSWE. |
+
+The own set is never read in a round. It runs when a change is kept, and only its numbers are read.
+
+## What DeepSWE v1.1 showed
+
+Read on 2026-12-12 from `https://deepswe.datacurve.ai/blog/deepswe-v1-1`, from the post of v1 on the same site, and from `github.com/datacurve-ai/deep-swe` at `0b9fabb`. DeepSWE is an evaluation set of Datacurve. Nothing below was run here.
+
+- **A task** is a public repository at a pinned commit, a statement of the behaviour of about 2,158 characters on average, hidden tests and a reference change. Engineers wrote each task from scratch, and no task is merged upstream. 113 tasks: TypeScript 35, Go 34, Python 34, JavaScript 5, Rust 5. A reference change adds 668 lines in 7 files on average.
+- **The format is Harbor:** `instruction.md`, `task.toml`, `environment/Dockerfile`, `tests/` with the hidden tests and the two lists, and `solution/`.
+- **The two lists come from two runs:** one with no change and one with the reference change. Each verifier ran three times, and a test whose result varied was flagged.
+- **Only the committed change is graded,** as `git diff --binary <position> HEAD`, in a fresh container. The files that the hidden tests touch are put back first. A test missing from the report counts as failed.
+- **The score is 0 or 1.** The share of passed tests is recorded and does not rank.
+- **An execution that did not complete is left out** of the pass rate.
+- **The harness** is `mini-swe-agent` with one `bash` tool and one prompt for each model, no network, a limit of 3 hours, and a history that ends at the position.
+- **Not found:** how the `±` is computed, how many executions one task gets, and the whole prompt.
+
+| Model and thinking level | Pass rate | Cost of one execution | Ratio to 74% |
+| ------------------------ | --------- | --------------------- | ------------ |
+| gpt-6-astra, xhigh | 74% ±3 | $4.43 | 1.00 |
+| claude-opus-5, max | 74% ±4 | $11.84 | 1.00 |
+| claude-fable-5, xhigh | 70% ±3 | $13.41 | 0.95 |
+| gpt-5.6-luna, max | 67% ±4 | $0.61 | 0.91 |
+| claude-sonnet-5, max | 54% ±4 | $26.40 | 0.73 |
+| deepseek-v4-flash, max | 53% ±4 | $0.46 | 0.72 |
+
+## Read from the code on 2026-12-12
+
+At `f48276b`. Each one changes what a baseline means.
+
+- **The thinking level is `off`,** fixed in `agent/src/prompt.ts`. `Llm` holds `model`, `variables` and `base_url` (`contracts/src/v1/platform.ts`). Each number of DeepSWE is at a high level. R9 builds the setting.
+- **Compaction and retry are off** in the same file.
+- **The worker sends the work back for two causes only:** the output file and the Git state, at most twice each (`client/src/constant.ts`). The verification runs once.
+- **A task is held for 3600 seconds** (`LEASE_LIMIT_SECOND`).
+- **No option mounts a credential file.** `llm.variables` names variables only. Layer 4a builds the mount of R6.
+
 ## Ruled so far
 
-Ruled by the human on 2026-12-08. A ruling of this slice is recorded here, so that a ruling number is unique in slice 4.
+Ruled by the human on 2026-12-08, and R6 to R13 on 2026-12-12. A ruling of this slice is recorded here, so that a ruling number is unique in slice 4.
 
 | # | Ruling |
 | - | ------ |
@@ -97,6 +261,14 @@ Ruled by the human on 2026-12-08. A ruling of this slice is recorded here, so th
 | R3 | An execution has a limit of time and a limit of cost. At a limit the worker stops its agent, the execution ends with an error, and the task becomes `blocked` (plan ruling 58). It was E3. The numbers are still to set. |
 | R4 | A limit of cost needs a price. The worker refuses to start an execution with a limit of cost when the models file gives its model no price, with an error code. Such a model reports a cost of 0, so the limit would never stop it (T11). It was a part of E9. |
 | R5 | The authentication file holds a subscription login or an API key. It depends on the model provider that the human uses. The first one is the subscription of Anthropic, which is a login that pi renews. It was a part of E7. |
+| R6 | The login of R5 is mounted as E7 recommended: a directory of its own that holds `auth.json` and nothing else, mounted read-write, with a login of its own. `~/.pi/agent` is never mounted. This changes one sentence of plan ruling 56. It was E7. |
+| R7 | The order of the models: Sonnet first, DeepSeek V4 Flash and Luna later, and Opus, Fable and Astra only when the evaluation is ready. An execution with Sonnet has no limit of cost for now: the human observes the cost, and sets the limit after the evaluation is ready. It was a part of E9. |
+| R8 | No proxy stands between the agent and the model provider: Anthropic does not allow one. The container of an evaluation keeps the network. The band is verified on our own sets, which are not on the internet. It was E12, and it replaces the recommendation of a network that reaches the model provider only. |
+| R9 | The thinking level of the model is built, as a part of `llm`. Its form is ruled in the plan of layer 4a. It changes the contract. It was E13. |
+| R10 | The band. The pass rate is the share of first executions that pass the hidden verification. The anchor is Opus 5.5 at one thinking level, and its pass rate is 100%. A less capable model stays at 80% or above. A frontier model is expected at 120% or below, and this edge is soft. It was E10. |
+| R11 | The DeepSWE subset comes first as a scenario set. It is fetched when an evaluation runs and is never committed. Our own scenarios follow. R8 gives the own set the last word on the band: E16 asks the human to confirm the use of each set. It was E11. |
+| R12 | The executions of a scenario set push to a `file://` remote and make no pull request. Only the scenario of layer 4a uses the hosted remote. This narrows plan ruling 8. It was E14. |
+| R13 | The layers are 4a to 4f, as the table under "Layers" says. Milestone 1 is the baseline of layer 4e. It was E15. |
 
 ## Trial T9: the authentication file of pi on a mount
 
@@ -155,9 +327,34 @@ Each one carries a recommendation. The human rules.
 
 | # | Decision | Recommendation | Door |
 | - | -------- | -------------- | ---- |
-| E7 | How the login of R5 is mounted (T9). | A directory of its own that holds `auth.json` and nothing else, mounted read-write, with a login of its own: `pi --agent-dir <directory>`, and then `/login anthropic`. The option `--credential` names the file in it. So no renewal touches the login of the human on the host, and two executions share the lock of pi. The directory `~/.pi/agent` is never mounted: it holds the sessions and the settings of the human. An API key of another provider stays a file of its own on a read-only mount. This changes one sentence of plan ruling 56, where the run command mounts the file: for a login it mounts the directory of the file. The command of the login is read from `docs/cli.md` and `docs/providers.md` of pi, and not run. | One-way: a security boundary. Level 1: a credential. |
+| E7 | How the login of R5 is mounted (T9). | A directory of its own that holds `auth.json` and nothing else, mounted read-write, with a login of its own: `pi --agent-dir <directory>`, and then `/login anthropic`. The option `--credential` names the file in it. So no renewal touches the login of the human on the host, and two executions share the lock of pi. The directory `~/.pi/agent` is never mounted: it holds the sessions and the settings of the human. An API key of another provider stays a file of its own on a read-only mount. This changes one sentence of plan ruling 56, where the run command mounts the file: for a login it mounts the directory of the file. The command of the login is read from `docs/cli.md` and `docs/providers.md` of pi, and not run. | Ruled as R6, as recommended. One-way: a security boundary. Level 1: a credential. |
 | E8 | Which repository a scenario binds, and the credential of the client for it (R2). | A repository of its own under `kanthorlabs`, and a credential that can write to that repository only. A scenario never binds `kanthorlabs/kanthord`, or each evaluation opens pull requests in the public repository. | One-way: a credential. Level 1. |
-| E9 | The numbers of R3: the limit of time and of cost for one execution, and the limit of cost for one evaluation. | The human sets them. The runner stops at the limit of the evaluation. The name of the error code of R4 is ruled with them. With the subscription of Anthropic, pi says that each token is billed (R5), so the limit of cost is a limit of money. | One-way: a recurring cost. |
+| E9 | The numbers of R3: the limit of time and of cost for one execution, and the limit of cost for one evaluation. | The human sets them. The runner stops at the limit of the evaluation. The name of the error code of R4 is ruled with them. With the subscription of Anthropic, pi says that each token is billed (R5), so the limit of cost is a limit of money. | Ruled in part as R7: the order of the models, and no limit of cost for Sonnet for now. The limit of time, and the limit of cost of each other model, are still to set. One-way: a recurring cost. |
 | E4 | How many times a scenario runs for one variant. | Three times to begin with. The first baseline shows whether three is enough. | Two-way |
 | E5 | Where an evaluation runs. | By a command on the machine of a contributor first. A schedule in GitHub Actions comes later, as its own decision. | Two-way now. A schedule is one-way: a recurring cost. |
 | E6 | What is published (plan ruling 47). `.dev/` is ignored by git, so a result is on one machine only. | The summary of an evaluation that justifies a change of the agent or of the worker goes into the pull request of that change. The raw result stays in `.dev/evals/<run>/`. A session file is published only after the scanner of slice 2c passed it. | Two-way |
+| E16 | The use of each scenario set. R11 puts the DeepSWE subset first, and R8 verifies the band on our own sets. | The DeepSWE subset is for the calibration and for the tuning rounds: its answers are public, so its numbers never decide the band. The own set decides the band, and no round reads its executions. | Two-way |
+| E17 | Where the own set lives. This repository is public, and plan ruling 47 publishes each report and each artifact. A scenario that is published once is on the internet for good. | A private repository under `kanthorlabs` holds the statement, the hidden tests and the reference change of each own scenario. A report publishes the numbers of the own set, and never a statement, a test, a reference change, a session file or a file of events of it. The statement still reaches the model provider with each execution. This is an exception to plan ruling 47. | One-way: a publication cannot be undone. |
+| E18 | Who writes an own scenario, and what admits it. | A harness session writes it from scratch, as DeepSWE does: a new behaviour on a pinned commit, tests of the behaviour and not of the names in the code, and a reference change. Code admits it ("Hidden verification"). A session that did not write it reviews it, and the human reads a sample. | Two-way |
+| E19 | The size of an own scenario, and how many there are. | Ten scenarios in TypeScript first, to prove the path. Then as many as the noise of the baseline asks for: about 40 by a first guess. A scenario is smaller than a task of DeepSWE, and Sonnet passes between 40% and 80% of the set. | Two-way |
+| E20 | The thinking level of each model in an evaluation. | `high` for each model: Sonnet, Opus, DeepSeek V4 Flash and Luna all have it in the list of pi 1.10.0. One level keeps two models comparable, and it costs less than the highest one. | Two-way |
+| E21 | The numbers of a tuning round: how much the cost of a passed execution may rise. | 25 of 100. The noise of the baseline sets the other number. | Two-way |
+| E22 | When the evaluation is ready for Opus, Fable and Astra (R7). | When the gate of the baseline passed, one tuning round was kept, and DeepSeek V4 Flash and Luna ran on the own set. | Two-way. Each run is a cost. |
+| E23 | The level of `evals/` in the table of `AGENTS.md` rule 5. A new top-level directory needs its row. | Level 3 for the runner, as `agent/` and `client/`. The human adds the row. | Level 1: `AGENTS.md`. |
+
+## New terms
+
+They enter `docs/vocabulary.md` in the pull request that first builds them. `scenario`, `variant` and `measurement` are in the table of `5-dogfooding.md`.
+
+| Term | Meaning |
+| ---- | ------- |
+| task format | How the requirement, the criterion and the verification of a task are written. It has a revision. |
+| workflow | What a worker does around its agent: its prompt, its guardrails, its send-backs and its verification. |
+| arm | One task format with one workflow. |
+| hidden verification | The tests of a scenario that the agent never sees. The runner runs them on the committed change, after the worker. |
+| reference change | The known good answer of a scenario. It admits the scenario, and no execution sees it. |
+| pass rate | The share of first executions that pass the hidden verification. |
+| anchor | The model whose pass rate is 100% of the band. |
+| ratio | The pass rate of a model divided by the pass rate of the anchor. |
+| band | A ratio from 80% to 120%. |
+| scenario set | The scenarios that one evaluation runs: the own set, the DeepSWE subset or the guard set. |
