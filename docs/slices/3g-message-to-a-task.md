@@ -1,8 +1,8 @@
 # Slice 3g: message to a task
 
-Status: planned in issue #105, against `main` at `9844cf0`, on 2026-12-12, after layer 3e merged (#103). Every decision is ruled by the human on 2026-12-12, in issue #105: D100 as R149, D102 as R150, D103 as R151, D104 as R152, D105 as R153, D106 as R154, D107 as R155, D108 as R156, D110 as R157 and D111 as R158; D101 by the table of R159, which the human asked for in the place of the recommendation; the terminal state of a pull request as R160, the counts of a round as R161 and the cost of a round as R162. D109 is ruled: F110 is fixed in a pull request of its own, issue #107, which records R148. Not started. It needs 3d ("Layers" of `3-worker-and-client.md`), which is merged (#100), and the fix of F110. The plan of 3f merged in #104, and its build has not started: 3f and 3g both change the client, so the second of the two builds rebases on the first.
+Status: planned in issue #105, against `main` at `9844cf0`, on 2026-12-12, after layer 3e merged (#103). Every decision but D112 is ruled by the human on 2026-12-12, in issue #105: D100 as R149, D102 as R150, D103 as R151, D104 as R152, D105 as R153, D106 as R154, D107 as R155, D108 as R156, D110 as R157 and D111 as R158; D101 by the table of R159, which the human asked for in the place of the recommendation; the terminal state of a pull request as R160, the counts of a round as R161 and the cost of a round as R162. D109 is ruled: F110 is fixed in a pull request of its own, issue #107, which records R148. The review of pull request #109 found F112 to F116, and opened D112. Not started. It needs 3d and 3e ("Layers" of `3-worker-and-client.md`), which are merged (#100, #103), and the fix of F110. The plan of 3f merged in #104, and its build has not started: 3f and 3g both change the client, so the second of the two builds rebases on the first.
 
-`3-worker-and-client.md` holds the rulings of slice 3 that this plan builds on: R33 to R41 first, then R34, R44, R70, R74, R81, R82, R91, R100, R101, R102, R104, R118, R125, R128 and R131. The message line, the stream and the end of the session entry are in `2f-message.md`, the heartbeat, `Giver` and the stop path in `3d-stop-pause-heartbeat.md`, the push and the pull request in `3e-branch-and-pull-request.md`, and `runtime.json` in `1-file-based-contract.md`.
+`3-worker-and-client.md` holds the rulings of slice 3 that this plan builds on: R33 to R41 first, then R44, R70, R74, R81, R82, R91, R100, R101, R102, R104, R118, R125, R128 and R131. The message line, the stream and the end of the session entry are in `2f-message.md`, the heartbeat, `Giver` and the stop path in `3d-stop-pause-heartbeat.md`, the push and the pull request in `3e-branch-and-pull-request.md`, and `runtime.json` in `1-file-based-contract.md`.
 
 ## Result
 
@@ -11,7 +11,7 @@ A person or a skill changes the direction of an execution that runs, with one co
 1. `client message --config <file> <task> <text>` adds one message to the key `message` of `runtime.json` of an `executing` task, under the lock of R82, with the id of the execution that runs (R35, R37 to R40). It prints the id of the message and exits.
 2. The next heartbeat of the worker takes the message out of `runtime.json` in the same write, and gives it to the worker (R38, R101).
 3. While the agent works, the worker writes the message as one JSON line into the stream of its `run`, and pi takes it after the current tool call (R33). After the agent settled, the message starts a **round**: one more `run` of the same session with the message as its prompt, then the guardrails, the verification and the publish again (R159). The worker keeps each message that it wrote as the evidence `Message` (R149).
-4. Only three points end the handling of a message (R159): a stop of the agent, after which each waiting message is kept as the evidence `Undelivered message` (R150); the close of the execution, after which `client message` refuses the task (R35); and a pull request of the execution that is merged or closed, after which the agent can answer and no new commit is published (R160).
+4. Only three points end the handling of a message (R159): a stop of the agent, after which each waiting message is kept as the evidence `Undelivered message` (R150, with the limit of F116); the close of the execution, after which `client message` refuses the task (R35); and a pull request of the execution that is merged or closed, after which the agent can answer and no new commit is published (R160).
 
 ## Why
 
@@ -29,6 +29,18 @@ Step 1 of the issue ran the `dbc` skill on the contracts that 3g builds on: `Con
 What held: a line written during a tool call enters the next request, and `run` resolves only when the stream ended and the agent settled; the event `agent_settled` reaches the event stream of the caller before `run` resolves, while the message stream is still open, so the worker can close it at the settle; a line after `agent_settled` and before the end starts a new turn, so only the moment at which the worker ends the stream decides when a message needs a round; `stop()` while the stream is open ends `run` with `error.agent.prompt.stopped` in 0.2 seconds and leaves no container; a text of 200,000 bytes whose JSON line is over 1 MiB ends the `run` with `error.agent.message.too_large`; a heartbeat leaves `runtime.json` as it was, and only the judge writes it; `runtime.json` refuses the key `message` by the reader, the writer and `validate`, so 3g needs its contract commit; a pause keeps every other key; the root is valid between `execution.close` and `release`; two evidences named `Message` of one execution are accepted; `client pause --config <file> -- <task>` takes the argument after `--`.
 
 Each finding is a file under `.dev/findings/`, and `.dev/findings/README.md` lists them.
+
+## What the review of pull request #109 found
+
+The review read the plan against `main` at `9844cf0` and against `gh` 2.88.1.
+
+| # | Finding | Severity | Door of the fix | Where it is settled |
+| - | ------- | -------- | --------------- | ------------------- |
+| F112 | The prompt of a `run` is one argument of the session entry, `podman exec … node <entry> … -- <prompt>`. Measured with Podman on macOS: `podman exec` refuses one argument of 131,072 bytes with `Argument list too long`, and takes 131,071, as Linux does (T112). A round whose prompt holds every waiting message fails with two texts of 64 KiB. | breach | two-way: an internal of the worker | Fixed in this plan: the prompt of a round holds a short frame and the first waiting message, and the worker writes the others into the stream of that `run` first (step 6). It narrows the words "the waiting messages as its prompt" of R159. |
+| F113 | The redaction can make a text longer: `password="abcdefgh"`, 19 bytes, becomes 43. A text of 65,519 bytes became 144,143. A limit checked before the redaction stores a text that `validate` refuses. | gap | one-way, with R152 | Fixed in this plan: `Giver.message.add` checks `MESSAGE_TEXT_LIMIT_BYTE` on the redacted text, the text that it stores, as step 1 orders. `MessageInput.text` is the trimmed text, not empty. |
+| F114 | `gh pr view <head>` gives the open pull request of the branch first, else the newest closed or merged one (`findForRefs` of `gh`), and exits with 1 both on a failure and on "no pull requests found". So `view({ repository, head })` cannot tell the pull request of this execution from an earlier one of the same branch, which R160 says must not stop a new execution. | gap | one-way: a contract of `GitHost` | Open: D112 |
+| F115 | The worker stops the agent and the platform before it calls `close` (`#attempt` of `client/src/worker/coder.ts`). A `close` that refuses with `error.mission.message.waiting` then finds no agent for its round. | gap | two-way: an internal of the worker | Fixed in this plan: the platform stays until a `close` that is not refused ("Settled in this plan") |
+| F116 | When the judge ends the execution at a heartbeat, at the deadline or for a lost heartbeat, the worker learns it from the answer, and `evidence.add` refuses an ended execution (R70). A message that the worker took and holds, for example during the verification, then gets neither `Message` nor `Undelivered message`. S9 said that it becomes `Undelivered message`. | gap | two-way: accepting a limit | Fixed in this plan: S9 says it, and "Known limits" lists it, as R149 accepts for a client that dies |
 
 ## Trials
 
@@ -81,7 +93,7 @@ Ruled as R159, in the form that the human asked for. A **round** is one more `ru
 | S6 | After the pull request is made, before `close` | yes | A round, as S5. The worker takes the last messages before it closes, and `close` with no error refuses while a message of its execution waits, so the worker takes it and runs one more round (R150) |
 | S7 | At a point where the worker would end with an error of the work: the verdict `blocker` or `remaining`, the limit of a guardrail, a verification that failed, a publish that was refused | yes | A round before the end: a waiting message can be the answer to a `blocker`, or the fix of a check. With no message, it ends as today |
 | S8 | The pull request of this execution is merged or closed, seen before a round and before each publish | in part | The prompt of the round tells the agent the state. A question is answered in "Agent output". A new commit is never published: the execution ends `blocked` with `error.git_host.pr.terminal`, and the messages of that round are its blockers. To reopen the pull request or to give a follow-up task is a choice of a person (R160) |
-| S9 | A stop: a pause, a signal, the limit of time (R73), a lost heartbeat, a lost lock (R136) | no | The stop path of 3d. Each message that waits, in the worker or in `runtime.json`, becomes the evidence `Undelivered message` of the execution (R150) |
+| S9 | A stop: a pause, a signal, the limit of time (R73), a lost heartbeat, a lost lock (R136) | no | The stop path of 3d. Each message that waits, in the worker or in `runtime.json`, becomes the evidence `Undelivered message` of the execution (R150). When the judge ended the execution (R102), only the messages in `runtime.json` do: the worker can add no evidence to an ended execution, so a message that it holds loses its trace (F116) |
 | S10 | After the execution closed: the task is `completed`, `blocked` or `paused` | not in 3g | `client message` refuses the task (R35). To continue the session is the resume of layer 5b, which keeps S8 |
 
 The evidence `Undelivered message` is how 3g reports a blocker: the handoff of slice 5 lists them as blockers (plan ruling 10).
@@ -99,12 +111,12 @@ worker ──▶ a run in flight: the stream ──▶ session entry ──▶ p
        ──▶ a stop: evidence "Undelivered message" (R150)
 ```
 
-1. **Add (R151, R153).** `client message` reads `client.json`, trims the text, redacts it with `redactSecret` of the whole text (R131), and checks the limits of R152. Under the lock of the task it refuses a task that is not `executing`, or whose last execution does not run, and appends `{ id, execution_id, text, created_at }`.
+1. **Add (R151, R153).** `client message` reads `client.json` and calls `Giver.message.add`, which trims the text, redacts it with `redactSecret` of the whole text (R131), and checks the limits of R152 on the redacted text, because the redaction can make a text longer (F113). Under the lock of the task it refuses a task that is not `executing`, or whose last execution does not run, and appends `{ id, execution_id, text, created_at }`.
 2. **Take (R38).** The heartbeat of `FileMission`, under the same lock, after the judge: when `message` holds messages of its execution, it writes `runtime.json` without them, then the execution record with `heartbeat_at`, and gives them in `Heartbeat.message`, in the order of the list.
 3. **Deliver (R159).** In a `run`, the worker writes each message as one line `{"text":…}` into the stream, in order. With no stream open, the message waits in the worker for the next `run` of the same agent, the first one and a send-back included; a `run` that starts writes the waiting messages first.
 4. **Keep (R149, R155).** After it wrote a line, or gave a message as the prompt of a round, the worker adds the evidence `Message` with the file `message/<message id>.txt`, which `evidence.add` redacts (R26).
 5. **Close the stream (R34).** At the first `agent_settled` after the start of the `run`, the worker ends the stream. A message that the session entry already read starts one more turn, and `run` resolves after it.
-6. **A round (R159, R161).** When the guardrails passed, or the work ended with an error of S7, and a message waits, the worker checks the state of its pull request (R160), then calls `run` with the prompt of a round: why it runs, the state of the work (the result of the verification, the link and the state of the pull request), and each message in order. Then the guardrails, the verification and the publish run again, with fresh counts.
+6. **A round (R159, R161).** When the guardrails passed, or the work ended with an error of S7, and a message waits, the worker checks the state of its pull request (R160), then calls `run` with the prompt of a round: why it runs, the state of the work (the exit code of each verification command, the link and the state of the pull request), and the first waiting message. It writes the other waiting messages into the stream of that `run` first, in order (step 3). The prompt is one argument of the session entry, at most 131,071 bytes (T112, F112): the frame holds no output of a command, and one text of R152 fits. Then the guardrails, the verification and the publish run again, with fresh counts.
 7. **Close (R150).** Before `close`, the worker takes the last messages with one heartbeat; any message gives a round. `close` with no error refuses with `error.mission.message.waiting` while a message of its execution waits in `runtime.json`. `close` with an error moves each waiting message of its execution to the evidence `Undelivered message`, then ends the execution, in one lock; the worker first adds the same evidence for each message that it holds. The judge of R102 and the cleanup of R108 do as `close` with an error. `release` finds no message.
 
 A message with the evidence `Message` was given to an agent of its execution. A message with the evidence `Undelivered message` reached no agent.
@@ -160,7 +172,7 @@ export interface Heartbeat {
 
 export const MessageInput = z.strictObject({
 	taskId: idOf("task"),
-	text: MessageText,
+	text: trimmed().min(1),
 });
 export type MessageInput = z.infer<typeof MessageInput>;
 
@@ -174,7 +186,7 @@ export interface Giver {
 }
 ```
 
-`Message`, `{ id, execution_id, text, created_at }`, and `MessageText`, the trimmed text of R152, live with `TaskRuntime` in `contracts/src/v1/task.ts`. `HeartbeatInput` and `CloseInput` do not change: `close` keeps its input, and its two rules depend on `error` (R150).
+`Message`, `{ id, execution_id, text, created_at }`, and `MessageText`, the trimmed text of R152, live with `TaskRuntime` in `contracts/src/v1/task.ts`. `Giver.message.add` parses the redacted text with `MessageText`, so the limit holds for the text that it stores (F113). `HeartbeatInput` and `CloseInput` do not change: `close` keeps its input, and its two rules depend on `error` (R150).
 
 `contracts/src/v1/git-host.ts`:
 
@@ -192,12 +204,13 @@ export interface PrView {
 }
 
 export interface GitHost {
+	readonly kind: GitHostKind;
 	pr(input: PrInput): Promise<Pr>;
 	view(input: PrViewInput): Promise<PrView | undefined>;
 }
 ```
 
-`PrViewInput` is `{ repository, head }`. `GhGitHost.view` runs `gh pr view <head> --repo <repository> --json state,url`, with no shell, and gives nothing when no pull request exists. A failure is `error.git_host.pr.failed`, as `pr` (R128).
+`PrViewInput` is `{ repository, head }`, until D112 is ruled. `GhGitHost.view` runs `gh pr view <head> --repo <repository> --json state,url`, with no shell, and gives nothing when no pull request exists. A failure is `error.git_host.pr.failed`, as `pr` (R128).
 
 ## The command
 
@@ -214,7 +227,7 @@ client message --config <file> <task> -- <text>
 | The task is not `executing` | `error.mission.task.not_executing`, `{"task","status"}` (R35, R79) | 1 |
 | The task is `executing` and no execution runs: between `acquire` and `execution.open`, or after `execution.close` | `error.mission.execution.missing`, `{"task"}` | 1 |
 | The text is empty after the trim | `error.mission.input.invalid`, `{"path":["text"]}` (R79) | 1 |
-| The text is over the limit | `error.mission.message.too_large`, `{"limit":65536}` | 1 |
+| The text is over the limit after the redaction | `error.mission.message.too_large`, `{"limit":65536}` | 1 |
 | `MESSAGE_WAIT_LIMIT` messages wait already | `error.mission.message.too_many`, `{"limit":100}` | 1 |
 | An argument it does not know, a missing text, a text that starts with `-` with no `--` before it | the usage text | 2 |
 
@@ -225,7 +238,7 @@ The command does not wait for the worker, and gets no answer that the agent took
 | Code | Where | When | Detail |
 | ---- | ----- | ---- | ------ |
 | `error.mission.execution.missing` | `client message` | The task is `executing`, and its last execution does not run. | `{"task"}` |
-| `error.mission.message.too_large` | `client message`, `MessageInput` | The text is over `MESSAGE_TEXT_LIMIT_BYTE`. | `{"limit"}` |
+| `error.mission.message.too_large` | `client message`, `Giver.message.add` | The redacted text is over `MESSAGE_TEXT_LIMIT_BYTE`. | `{"limit"}` |
 | `error.mission.message.too_many` | `client message` | `MESSAGE_WAIT_LIMIT` messages wait. | `{"limit"}` |
 | `error.mission.message.waiting` | `execution.close` with no error | A message of the execution waits in `runtime.json` (R150). A refusal of `Mission`, never stored. | `{"execution"}` |
 | `error.git_host.pr.terminal` | stored in `## Error` | A round left a new commit, and the pull request of the execution is merged or closed (R160). | `{"link","state"}` |
@@ -237,7 +250,7 @@ The command does not wait for the worker, and gets no answer that the agent took
 
 The form of a column, a missing key and an unknown key keep the codes of the reader of slice 1. `validate` never reads the clock.
 
-## Decisions, all ruled
+## Decisions
 
 | # | Decision | Ruling | Door |
 | - | -------- | ------ | ---- |
@@ -257,6 +270,7 @@ The form of a column, a missing key and an unknown key keep the codes of the rea
 | — | **The pull request in a terminal state.** | **Ruled as R160:** S8 holds for the pull request of this execution; `GitHost.view` and `error.git_host.pr.terminal`. | one-way |
 | — | **The counts of the guardrails in a round.** | **Ruled as R161:** each round starts with fresh counts. This changes R91. | two-way |
 | — | **The cost of a round.** | **Ruled as R162:** a known limit until the limit of cost of plan ruling 58. | two-way: accepting a limit |
+| D112 | **Which pull request `GitHost.view` reads (F114).** | **Open.** Recommendation: `view({ link })`, with the link that `pr` gave in this execution; `GhGitHost.view` runs `gh pr view <link> --json state,url`, and gives `{ link, state }`. The worker calls it only when its execution has a link, so "no pull request yet" needs no call, and the result is never nothing. Refused: `{ repository, head }` as R160 rules it, with a worker that compares the link, because `gh` picks the pull request of a branch by its own order and reads "none" from the standard error. | one-way: a contract of `GitHost` |
 
 ## Settled in this plan
 
@@ -266,6 +280,7 @@ Level 3 or two-way, listed for the report.
 - **The inbox.** One module of the worker, `client/src/worker/inbox.ts`, holds the waiting messages, writes them into the stream of a `run`, gives them to a round, and gives the undelivered ones to the stop path.
 - **The prompt of a round** is fixed in `client/src/worker/prompt.ts`, beside the prompts of a send-back.
 - **A step in flight ends first.** A message never aborts a verification command or a publish: the worker checks for waiting messages between two steps.
+- **The platform stays until `close` is accepted** (F115). Today `#attempt` stops the agent and the platform before `close`. In 3g the worker stops them after a `close` that is not refused, so that a refusal with `error.mission.message.waiting` still finds the session for its round. A stop still stops them at once.
 - **F111.** `ContainerAgent` ends the input of the exec when the message stream closes in any way, and treats an error of the stream as its end. The probe of F111 is its check.
 - **Every writer of `runtime.json` writes `message`:** `acquire`, the move of `release`, the judge, the cleanup, `pause` and `new task`. A writer that does not own the key keeps it as it read it. The moves of `FileMission` today build `{ status, ...lease }`, so they change.
 - **The order of the writes:** the take writes `runtime.json` without the messages, then the execution record; `close` with an error writes each evidence `Undelivered message`, then `runtime.json` without the messages, then the ended execution. A reader between two writes sees a valid root.
@@ -279,13 +294,13 @@ Level 3 or two-way, listed for the report.
 | # | Case | Expected |
 | - | ---- | -------- |
 | 1 | Happy case (S2). `client run` on one task; at the start of a tool call of `sleep 25`, `client message <task> "use the v2 endpoint"`. | The command prints the three ids, exit 0. The request after the tool call holds the text. After the heartbeat, `runtime.json` holds `"message": []`. The execution has the evidence `Message` whose file holds the text. The task ends `completed`, and `validate` accepts the root. |
-| 2 | Edge case, a task that cannot take a message: unknown, `available`, `paused`, `completed`, and a text empty after the trim, over 64 KiB, and the 101st message that waits. | Exit 1 with the code of "The command", one line, no text in the detail; `runtime.json` unchanged. |
-| 3 | Edge case, a message during the verification (S4): a verification command of `sleep 25`. | A round runs: one more request holds the text, the verification runs again, and the pull request is updated, not made twice. The evidence `Message` exists, and the task ends `completed`. |
+| 2 | Edge case, a task that cannot take a message: unknown, `available`, `paused`, `completed`, an `executing` task whose last execution ended, written as the root is between `close` and `release`, and a text empty after the trim, over 64 KiB, under 64 KiB but over it after the redaction, and the 101st message that waits. | Exit 1 with the code of "The command", one line, no text in the detail; `runtime.json` unchanged. |
+| 3 | Edge case, a message during the verification (S4): a verification command of `sleep 25`, and two messages of 64 KiB each sent during it. | A round runs: one more request holds both texts, in order, the verification runs again, and one pull request is made, after the round. Each message has the evidence `Message`, and the task ends `completed`. |
 | 4 | Edge case, a message during the publish (S5): the fake `gh` takes 25 seconds to make the pull request. | The pull request is made, then a round, then its publish updates the same pull request. |
-| 5 | Edge case, a pull request in a terminal state (S8): the fake `gh` answers `merged` after the first publish; one round asks a question and one asks for a change. | The question: the round runs, nothing is pushed, and the task ends `completed`. The change: the agent commits, nothing is pushed, and the execution ends `blocked` with `error.git_host.pr.terminal`. |
+| 5 | Edge case, a pull request in a terminal state (S8), on two tasks: on each, a message is sent while the fake `gh` takes 25 seconds to make the pull request, and the fake then answers `merged` to `gh pr view`. On one task the message asks a question, on the other it asks for a change. | The question: the round runs, nothing is pushed, and the task ends `completed`. The change: the agent commits, nothing is pushed, and the execution ends `blocked` with `error.git_host.pr.terminal`. |
 | 6 | Edge case, a message that waits when the task is paused (S9). | The execution has the evidence `Undelivered message` with the text, and no `Message`; `runtime.json` holds `"message": []`; `validate` accepts the root after each write. |
 | 7 | Edge case, an error of the work with a message (S7): a verification that fails, and a message sent during it. | A round runs before the end; the agent fixes the file, and the task ends `completed`. |
-| 8 | Edge case, a text that holds a private key block of several lines, and one that starts with `-`, sent after `--`. | No line of the block is in `runtime.json`, in a request to the fake, in the session file or in the evidence; the text with `-` arrives as written. |
+| 8 | Edge case, a text that holds a private key block of several lines, and one that starts with `-`, sent after `--`, then with no `--`. | No line of the block is in `runtime.json`, in a request to the fake, in the session file or in the evidence; the text with `-` after `--` arrives as written; with no `--` the command prints the usage text and exits with 2. |
 | 9 | Edge case, two messages in one heartbeat period. | Both enter, in the order of the commands, and each has its evidence. |
 
 `e2e/contracts.test.ts` gains: `new task` writes `"message": []`; `validate` refuses a `runtime.json` with no `message`, and each break of "Error codes" and of the form; `validate` accepts the example with a message.
@@ -309,7 +324,7 @@ The pull request of this plan changes `docs/plan.md` (plan ruling 55), `docs/sli
 
 1. Run the `dbc` skill on the contracts that 3g builds on. → Done: F110 and F111.
 2. Run the trials. → Done on macOS and Linux: T110 to T112.
-3. The human rules the decisions. → Done: R149 to R162, and D109.
+3. The human rules the decisions. → Done: R149 to R162, and D109. D112, from the review of pull request #109, is open.
 4. Wait for the fix of F110 (issue #107). Open the issue, and the branch `feat/#<issue>-message-to-a-task` in a worktree under `.dev/`, on `main` after 3f if 3f merged first.
 5. Write `e2e/client-message.test.ts`, the new cases of `e2e/contracts.test.ts`, the change of the fake `gh`, and the unit tests of R158. They fail. Commit nothing yet.
 6. Change the contract and every `runtime.json` of the examples and the tests. Commit it on its own, so that it is green.
@@ -329,6 +344,7 @@ The pull request of this plan changes `docs/plan.md` (plan ruling 55), `docs/sli
 - **A message waits up to one heartbeat period,** 10 seconds, and the command gets no answer that the agent took it (R35).
 - **A round has no limit of cost** (R162): only the deadline of the task, 3600 seconds after `acquire`, bounds the rounds, and each round needs a message of a person.
 - **A client that dies between the take and the evidence** loses the trace of the message (R149). The cleanup of R108 finds no message: the take removed it.
+- **A message that the worker holds when the judge ends the execution** loses its trace in the same way (F116): at the deadline or for a lost heartbeat, `evidence.add` refuses the ended execution.
 - **The evidence `Message` says that the worker gave the message, not that pi took it.** A turn that fails, or a stop, after the write ends the session before pi takes the line. The session file holds what pi took.
 - **A command of the agent can read the input of the session entry** and take a message before it (F34, the known limit of 2f).
 - **An agent gets `redacted.secret.<kind>` in the place of a secret that a person pasted** (R151).
