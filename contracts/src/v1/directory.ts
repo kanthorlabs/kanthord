@@ -34,6 +34,7 @@ import { readRuntime } from "./runtime.ts";
 import { isReachable, isReady, lastExecutionOf } from "./status.ts";
 import {
 	emptyColumnListOf,
+	leaseStatusList,
 	type Task,
 	type TaskRuntime,
 	TaskStatus,
@@ -50,6 +51,7 @@ export interface TaskResult {
 	taskId: string;
 	task: Task;
 	status: TaskStatus;
+	runtime: TaskRuntime;
 	executionOutcomeList: ExecutionOutcome[];
 }
 
@@ -733,8 +735,35 @@ const taskResultListOf = (
 		}),
 	}));
 	return [
-		{ taskId: task.id, task, status: runtime.status, executionOutcomeList },
+		{
+			taskId: task.id,
+			task,
+			status: runtime.status,
+			runtime,
+			executionOutcomeList,
+		},
 	];
+};
+
+const holderErrorListOf = (
+	execution: Execution,
+	taskEntryList: TaskEntry[],
+): KanthordError[] => {
+	const runtime = taskEntryList.find(
+		(taskEntry) => taskEntry.id === execution.task_id,
+	)?.runtime;
+	const isHeld =
+		execution.ended_at !== undefined ||
+		runtime === undefined ||
+		!leaseStatusList.includes(runtime.status) ||
+		runtime.worker_id === execution.worker_id;
+	return isHeld
+		? []
+		: [
+				new RecordLinkError("error.execution.worker_id.not_holder", {
+					detail: { file: recordFileOf("execution", execution.id) },
+				}),
+			];
 };
 
 const readTaskEntryList = (params: LayoutParams): TaskEntry[] => {
@@ -784,6 +813,9 @@ export const readDirectory = (root: string): DirectoryResult => {
 		),
 		...executionList.flatMap((execution) =>
 			missingRecordErrorListOf(execution, evidenceIdList),
+		),
+		...executionList.flatMap((execution) =>
+			holderErrorListOf(execution, taskEntryList),
 		),
 	);
 	const evidenceDirectoryList = evidenceIdList.flatMap((name) =>

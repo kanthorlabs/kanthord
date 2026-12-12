@@ -6,7 +6,7 @@ import { SectionText } from "./section.ts";
 
 const lastMoment = 8640000000000000;
 
-const Epoch = z.int().min(0).max(lastMoment);
+export const Epoch = z.int().min(0).max(lastMoment);
 
 const isInOrder = (idList: string[]): boolean =>
 	idList.every(
@@ -20,6 +20,7 @@ export const Execution = z
 		worker_id: idOf("worker"),
 		platform: z.enum(PlatformKind),
 		started_at: Epoch,
+		heartbeat_at: Epoch.optional(),
 		ended_at: Epoch.optional(),
 		evidence: z
 			.array(idOf("evidence"))
@@ -38,6 +39,19 @@ export const Execution = z
 	.refine(
 		(execution) => execution.error === null || execution.ended_at !== undefined,
 		{ message: "without_ended_at", path: ["error"] },
+	)
+	.refine(
+		(execution) =>
+			execution.heartbeat_at === undefined ||
+			execution.heartbeat_at >= execution.started_at,
+		{ message: "before_started_at", path: ["heartbeat_at"] },
+	)
+	.refine(
+		(execution) =>
+			execution.heartbeat_at === undefined ||
+			execution.ended_at === undefined ||
+			execution.heartbeat_at <= execution.ended_at,
+		{ message: "after_ended_at", path: ["heartbeat_at"] },
 	);
 export type Execution = z.infer<typeof Execution>;
 

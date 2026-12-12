@@ -40,25 +40,38 @@ import {
 	CloseInput,
 	type EvidenceFile,
 	EvidenceInput,
+	type Giver,
+	type Heartbeat,
+	HeartbeatInput,
 	type Mission,
 	MissionError,
 	MissionErrorCode,
 	type MissionEvidence,
 	type MissionExecution,
 	OpenInput,
+	PauseInput,
 	ReleaseInput,
 } from "@kanthord/contracts/src/v1/mission.ts";
 import type { Outcome } from "@kanthord/contracts/src/v1/outcome.ts";
+import { PlatformKind } from "@kanthord/contracts/src/v1/platform.ts";
 import { readRecord, writeRecord } from "@kanthord/contracts/src/v1/record.ts";
-import { writeRuntime } from "@kanthord/contracts/src/v1/runtime.ts";
+import {
+	readRuntime,
+	writeRuntime,
+} from "@kanthord/contracts/src/v1/runtime.ts";
 import { redactSecret } from "@kanthord/contracts/src/v1/secret.ts";
 import {
 	lastExecutionOf,
 	Mover,
 	moveStatus,
 } from "@kanthord/contracts/src/v1/status.ts";
-import { type Task, TaskStatus } from "@kanthord/contracts/src/v1/task.ts";
+import {
+	type Task,
+	type TaskRuntime,
+	TaskStatus,
+} from "@kanthord/contracts/src/v1/task.ts";
 import type { z } from "zod";
+import { HEARTBEAT_GRACE_SECOND, LEASE_LIMIT_SECOND } from "./constant.ts";
 import { withLock } from "./lock.ts";
 import { redactDetail, redactText } from "./redact.ts";
 
@@ -67,9 +80,37 @@ export interface FileMissionParams {
 	workerId: string;
 }
 
+export interface FileGiverParams {
+	root: string;
+}
+
+export interface EndedExecution {
+	taskId: string;
+	executionId: string;
+	outcome: Outcome;
+}
+
+interface Lease {
+	worker_id?: string;
+	visible_at?: number;
+}
+
 interface MoveParams {
 	result: TaskResult;
 	to: TaskStatus;
+	lease: Lease;
+}
+
+interface JudgeParams {
+	execution: Execution;
+	runtime: TaskRuntime;
+	now: number;
+}
+
+interface EndParams {
+	execution: Execution;
+	error: KanthordError | undefined;
+	now: number;
 }
 
 interface RecordWrite {
@@ -210,17 +251,126 @@ const replaceFile = (path: string, text: string): void => {
 	renameSync(draft, path);
 };
 
+const millisecondPerSecond = 1000;
+const leaseLimitMs = LEASE_LIMIT_SECOND * millisecondPerSecond;
+const heartbeatGraceMs = HEARTBEAT_GRACE_SECOND * millisecondPerSecond;
+const noLease: Lease = {};
+
+const isSameRuntime = (runtime: TaskRuntime, other: TaskRuntime): boolean =>
+	runtime.status === other.status &&
+	runtime.worker_id === other.worker_id &&
+	runtime.visible_at === other.visible_at;
+
+const lostErrorOf = (execution: Execution): MissionError =>
+	new MissionError(MissionErrorCode.executionHeartbeatLost, {
+		detail:
+			execution.heartbeat_at === undefined
+				? { started_at: execution.started_at }
+				: { heartbeat_at: execution.heartbeat_at },
+	});
+
+const limitErrorOf = (runtime: TaskRuntime): MissionError | undefined =>
+	runtime.visible_at === undefined
+		? undefined
+		: new MissionError(MissionErrorCode.executionLimitTime, {
+				detail: { visible_at: runtime.visible_at },
+			});
+
+const isPastDeadline = (runtime: TaskRuntime, now: number): boolean =>
+	runtime.visible_at !== undefined && now >= runtime.visible_at;
+
+const judgeErrorOf = (params: JudgeParams): MissionError | undefined => {
+	if (isPastDeadline(params.runtime, params.now)) {
+		return limitErrorOf(params.runtime);
+	}
+	const last = params.execution.heartbeat_at ?? params.execution.started_at;
+	return params.now - last > heartbeatGraceMs
+		? lostErrorOf(params.execution)
+		: undefined;
+};
+
+const leftErrorOf = (params: JudgeParams): MissionError =>
+	(isPastDeadline(params.runtime, params.now)
+		? limitErrorOf(params.runtime)
+		: undefined) ?? lostErrorOf(params.execution);
+
+const taskNotHeldOf = (taskId: string): MissionError =>
+	new MissionError(MissionErrorCode.taskNotHeld, { detail: { task: taskId } });
+
+class FileRoot {
+	readonly path: string;
+
+	constructor(path: string) {
+		this.path = path;
+	}
+
+	read(): DirectoryResult {
+		return readDirectory(this.path);
+	}
+
+	resultOf(directory: DirectoryResult, taskId: string): TaskResult | undefined {
+		return directory.taskResultList.find((item) => item.taskId === taskId);
+	}
+
+	runtimeOf(taskId: string): TaskRuntime {
+		return readRuntime(
+			readFileSync(join(this.path, runtimeFileOf(taskId)), "utf8"),
+		);
+	}
+
+	writeRuntime(taskId: string, runtime: TaskRuntime): void {
+		replaceFile(join(this.path, runtimeFileOf(taskId)), writeRuntime(runtime));
+	}
+
+	writeExecution(execution: Execution): void {
+		replaceFile(
+			join(this.path, recordFileOf("execution", execution.id)),
+			writeRecord(executionDefinition, execution),
+		);
+	}
+
+	executionOf(executionId: string): Execution | undefined {
+		try {
+			return readRecord(
+				executionDefinition,
+				readFileSync(
+					join(this.path, recordFileOf("execution", executionId)),
+					"utf8",
+				),
+			);
+		} catch {
+			return undefined;
+		}
+	}
+
+	writeNew(write: RecordWrite): void {
+		const table = join(this.path, write.table);
+		const draft = join(table, `.${write.id}`);
+		mkdirSync(draft, { recursive: true });
+		writeFileSync(join(draft, recordFile), write.text);
+		renameSync(draft, join(table, write.id));
+	}
+
+	underLock<Result>(
+		taskId: string,
+		use: () => Promise<Result>,
+	): Promise<Result> {
+		return withLock(join(this.path, recordDirectoryOf("task", taskId)), use);
+	}
+}
+
 class FileStore {
-	readonly #root: string;
+	readonly #root: FileRoot;
 	readonly #workerId: string;
 
 	constructor(params: FileMissionParams) {
-		this.#root = params.root;
+		this.#root = new FileRoot(params.root);
 		this.#workerId = params.workerId;
 	}
 
 	async acquire(selector: Selector): Promise<Task | undefined> {
-		const candidateList = readDirectory(this.#root)
+		const candidateList = this.#root
+			.read()
 			.taskResultList.filter(
 				(result) =>
 					result.status === TaskStatus.available &&
@@ -239,20 +389,22 @@ class FileStore {
 
 	async release(value: ReleaseInput): Promise<Outcome> {
 		const input = checkedOf(ReleaseInput, value);
-		return this.#underLock(input.taskId, async () => {
-			const result = this.#resultOf(this.#read(), input.taskId);
+		return this.#root.underLock(input.taskId, async () => {
+			const result = this.#heldOf(input.taskId);
 			const last = lastOf(result);
 			if (last === undefined || last.execution.worker_id !== this.#workerId) {
-				throw new MissionError(MissionErrorCode.taskNotHeld, {
-					detail: { task: input.taskId },
-				});
+				throw taskNotHeldOf(input.taskId);
 			}
 			if (last.outcome === undefined) {
 				throw new MissionError(MissionErrorCode.executionRunning, {
 					detail: { execution: last.executionId },
 				});
 			}
-			this.#move({ result, to: this.#releaseStatusOf(result, last.outcome) });
+			this.#move({
+				result,
+				to: this.#releaseStatusOf(result, last.outcome),
+				lease: noLease,
+			});
 			return last.outcome;
 		});
 	}
@@ -268,41 +420,41 @@ class FileStore {
 	}
 
 	async #take(taskId: string): Promise<Task | undefined> {
-		return this.#underLock(taskId, async () => {
-			const result = this.#resultOf(this.#read(), taskId);
+		return this.#root.underLock(taskId, async () => {
+			const result = this.#resultOf(taskId);
 			if (result.status !== TaskStatus.available) {
 				return undefined;
 			}
-			this.#move({ result, to: TaskStatus.executing });
+			this.#move({
+				result,
+				to: TaskStatus.executing,
+				lease: {
+					worker_id: this.#workerId,
+					visible_at: Date.now() + leaseLimitMs,
+				},
+			});
 			return result.task;
 		});
 	}
 
 	async open(value: OpenInput): Promise<Execution> {
 		const input = checkedOf(OpenInput, value);
-		return this.#underLock(input.taskId, async () => {
-			const result = this.#resultOf(this.#read(), input.taskId);
+		return this.#root.underLock(input.taskId, async () => {
+			const result = this.#resultOf(input.taskId);
 			if (result.status !== TaskStatus.executing) {
 				throw new MissionError(MissionErrorCode.taskNotExecuting, {
 					detail: { task: input.taskId, status: result.status },
 				});
 			}
+			this.#requireHolder(result);
 			const last = lastOf(result);
 			if (last !== undefined && last.outcome === undefined) {
 				throw new MissionError(MissionErrorCode.executionRunning, {
 					detail: { execution: last.executionId },
 				});
 			}
-			const execution: Execution = {
-				id: newId("execution"),
-				task_id: input.taskId,
-				worker_id: this.#workerId,
-				platform: input.platform,
-				started_at: Math.max(Date.now(), last?.execution.ended_at ?? 0),
-				evidence: [],
-				error: null,
-			};
-			this.#writeNew({
+			const execution = this.#newExecution(result, input.platform);
+			this.#root.writeNew({
 				table: "execution",
 				id: execution.id,
 				text: writeRecord(executionDefinition, execution),
@@ -314,7 +466,7 @@ class FileStore {
 	async add(value: EvidenceInput): Promise<void> {
 		const input = checkedOf(EvidenceInput, value);
 		const execution = this.#runningOf(input.executionId);
-		await this.#underLock(execution.task_id, async () => {
+		await this.#root.underLock(execution.task_id, async () => {
 			const current = this.#runningOf(input.executionId);
 			const place =
 				input.file === undefined
@@ -344,51 +496,190 @@ class FileStore {
 	async close(value: CloseInput): Promise<Execution> {
 		const input = checkedOf(CloseInput, value);
 		const execution = this.#runningOf(input.executionId);
-		return this.#underLock(execution.task_id, async () => {
+		return this.#root.underLock(execution.task_id, async () => {
 			const current = this.#runningOf(input.executionId);
-			const evidenceIdList = this.#read()
-				.evidenceList.filter((evidence) => evidence.execution_id === current.id)
-				.map((evidence) => evidence.id)
-				.sort();
-			const ended: Execution = {
-				...current,
-				ended_at: Math.max(Date.now(), current.started_at),
-				evidence: evidenceIdList,
-				error: errorTextOf(input.error),
-			};
-			replaceFile(
-				join(this.#root, recordFileOf("execution", current.id)),
-				writeRecord(executionDefinition, ended),
-			);
+			const ended = this.#endedOf({
+				execution: current,
+				error: input.error,
+				now: Date.now(),
+			});
+			this.#root.writeExecution(ended);
 			return ended;
 		});
 	}
 
+	async heartbeat(value: HeartbeatInput): Promise<Heartbeat> {
+		const input = checkedOf(HeartbeatInput, value);
+		const execution = this.#knownOf(input.executionId);
+		return this.#root.underLock(execution.task_id, async () => {
+			const current = this.#knownOf(input.executionId);
+			if (current.worker_id !== this.#workerId) {
+				throw taskNotHeldOf(current.task_id);
+			}
+			const runtime = this.#root.runtimeOf(current.task_id);
+			if (current.ended_at !== undefined) {
+				return { execution: current, status: runtime.status };
+			}
+			const now = Date.now();
+			const error = judgeErrorOf({ execution: current, runtime, now });
+			if (error !== undefined) {
+				return this.#judge({ execution: current, error, now });
+			}
+			const beaten: Execution = {
+				...current,
+				heartbeat_at: Math.max(now, current.started_at),
+			};
+			this.#root.writeExecution(beaten);
+			return { execution: beaten, status: runtime.status };
+		});
+	}
+
+	async endLeft(): Promise<EndedExecution[]> {
+		const taskIdList = this.#root
+			.read()
+			.taskResultList.filter(
+				(result) => result.runtime.worker_id === this.#workerId,
+			)
+			.map((result) => result.taskId)
+			.sort();
+		const endedList: EndedExecution[] = [];
+		for (const taskId of taskIdList) {
+			endedList.push(
+				...(await this.#root.underLock(taskId, async () =>
+					this.#endLeftOf(taskId),
+				)),
+			);
+		}
+		return endedList;
+	}
+
+	#endLeftOf(taskId: string): EndedExecution[] {
+		const result = this.#resultOf(taskId);
+		if (result.runtime.worker_id !== this.#workerId) {
+			return [];
+		}
+		const last = lastOf(result);
+		const now = Date.now();
+		if (last !== undefined && last.outcome === undefined) {
+			const error = leftErrorOf({
+				execution: last.execution,
+				runtime: result.runtime,
+				now,
+			});
+			const heartbeat = this.#judge({ execution: last.execution, error, now });
+			return [this.#endedExecutionOf(heartbeat.execution)];
+		}
+		if (last?.outcome === TaskStatus.completed) {
+			this.#move({
+				result,
+				to: this.#releaseStatusOf(result, last.outcome),
+				lease: noLease,
+			});
+			return [];
+		}
+		if (result.status !== TaskStatus.executing) {
+			this.#move({ result, to: result.status, lease: noLease });
+			return [];
+		}
+		const opened = this.#newExecution(result, PlatformKind.container);
+		const ended = this.#endedOf({
+			execution: opened,
+			error: leftErrorOf({ execution: opened, runtime: result.runtime, now }),
+			now,
+		});
+		this.#root.writeNew({
+			table: "execution",
+			id: ended.id,
+			text: writeRecord(executionDefinition, ended),
+		});
+		this.#move({
+			result: this.#resultOf(taskId),
+			to: TaskStatus.blocked,
+			lease: noLease,
+		});
+		return [this.#endedExecutionOf(ended)];
+	}
+
+	#endedExecutionOf(execution: Execution): EndedExecution {
+		return {
+			taskId: execution.task_id,
+			executionId: execution.id,
+			outcome: TaskStatus.blocked,
+		};
+	}
+
+	#judge(params: EndParams): Heartbeat {
+		const ended = this.#endedOf(params);
+		this.#root.writeExecution(ended);
+		const result = this.#resultOf(ended.task_id);
+		const status = this.#move({
+			result,
+			to: this.#releaseStatusOf(result, TaskStatus.blocked),
+			lease: noLease,
+		});
+		return { execution: ended, status };
+	}
+
+	#newExecution(
+		result: TaskResult,
+		platform: Execution["platform"],
+	): Execution {
+		const last = lastOf(result);
+		return {
+			id: newId("execution"),
+			task_id: result.taskId,
+			worker_id: this.#workerId,
+			platform,
+			started_at: Math.max(Date.now(), last?.execution.ended_at ?? 0),
+			evidence: [],
+			error: null,
+		};
+	}
+
+	#endedOf(params: EndParams): Execution {
+		const execution = params.execution;
+		const evidenceIdList = this.#root
+			.read()
+			.evidenceList.filter((evidence) => evidence.execution_id === execution.id)
+			.map((evidence) => evidence.id)
+			.sort();
+		return {
+			...execution,
+			ended_at: Math.max(
+				params.now,
+				execution.started_at,
+				execution.heartbeat_at ?? 0,
+			),
+			evidence: evidenceIdList,
+			error: errorTextOf(params.error),
+		};
+	}
+
 	#writeEvidence(execution: Execution, evidence: Evidence): void {
-		this.#writeNew({
+		this.#root.writeNew({
 			table: "evidence",
 			id: evidence.id,
 			text: writeRecord(evidenceDefinition, evidence),
 		});
 		try {
-			replaceFile(
-				join(this.#root, recordFileOf("execution", execution.id)),
-				writeRecord(executionDefinition, {
-					...execution,
-					evidence: [...execution.evidence, evidence.id].sort(),
-				}),
-			);
-		} catch (error) {
-			rmSync(join(this.#root, recordDirectoryOf("evidence", evidence.id)), {
-				recursive: true,
-				force: true,
+			this.#root.writeExecution({
+				...execution,
+				evidence: [...execution.evidence, evidence.id].sort(),
 			});
+		} catch (error) {
+			rmSync(
+				join(this.#root.path, recordDirectoryOf("evidence", evidence.id)),
+				{
+					recursive: true,
+					force: true,
+				},
+			);
 			throw error;
 		}
 	}
 
 	#copy(file: EvidenceFile, executionId: string): string | undefined {
-		const directory = join(this.#root, fileDirectoryOf(executionId));
+		const directory = join(this.#root.path, fileDirectoryOf(executionId));
 		refuseFoldedPart(directory, file.pathname);
 		const text = redactText(readSource(file.source));
 		const target = join(directory, file.pathname);
@@ -404,12 +695,22 @@ class FileStore {
 
 	#removeCopy(place: string | undefined): void {
 		if (place !== undefined) {
-			rmSync(join(this.#root, place), { force: true });
+			rmSync(join(this.#root.path, place), { force: true });
 		}
 	}
 
+	#knownOf(executionId: string): Execution {
+		const execution = this.#root.executionOf(executionId);
+		if (execution === undefined) {
+			throw new MissionError(MissionErrorCode.executionUnknown, {
+				detail: { execution: executionId },
+			});
+		}
+		return execution;
+	}
+
 	#runningOf(executionId: string): Execution {
-		const execution = this.#executionOf(executionId);
+		const execution = this.#root.executionOf(executionId);
 		if (execution === undefined || execution.ended_at !== undefined) {
 			throw new MissionError(MissionErrorCode.executionUnknown, {
 				detail: { execution: executionId },
@@ -418,66 +719,43 @@ class FileStore {
 		return execution;
 	}
 
-	#executionOf(executionId: string): Execution | undefined {
-		try {
-			return readRecord(
-				executionDefinition,
-				readFileSync(
-					join(this.#root, recordFileOf("execution", executionId)),
-					"utf8",
-				),
-			);
-		} catch {
-			return undefined;
+	#move(params: MoveParams): TaskStatus {
+		const result = params.result;
+		const status =
+			params.to === result.status
+				? result.status
+				: moveStatus({
+						from: result.status,
+						to: params.to,
+						lastExecution: lastExecutionKindOf(result),
+						mover: Mover.worker,
+						task: result.task,
+					});
+		const runtime: TaskRuntime = { status, ...params.lease };
+		if (!isSameRuntime(runtime, result.runtime)) {
+			this.#root.writeRuntime(result.taskId, runtime);
+		}
+		return status;
+	}
+
+	#requireHolder(result: TaskResult): void {
+		if (result.runtime.worker_id !== this.#workerId) {
+			throw taskNotHeldOf(result.taskId);
 		}
 	}
 
-	#writeNew(write: RecordWrite): void {
-		const table = join(this.#root, write.table);
-		const draft = join(table, `.${write.id}`);
-		mkdirSync(draft, { recursive: true });
-		writeFileSync(join(draft, recordFile), write.text);
-		renameSync(draft, join(table, write.id));
-	}
-
-	#move(params: MoveParams): void {
-		if (params.to === params.result.status) {
-			return;
-		}
-		const status = moveStatus({
-			from: params.result.status,
-			to: params.to,
-			lastExecution: lastExecutionKindOf(params.result),
-			mover: Mover.worker,
-			task: params.result.task,
-		});
-		replaceFile(
-			join(this.#root, runtimeFileOf(params.result.taskId)),
-			writeRuntime({ status }),
-		);
-	}
-
-	#read(): DirectoryResult {
-		return readDirectory(this.#root);
-	}
-
-	#resultOf(directory: DirectoryResult, taskId: string): TaskResult {
-		const result = directory.taskResultList.find(
-			(item) => item.taskId === taskId,
-		);
-		if (result === undefined) {
-			throw new MissionError(MissionErrorCode.taskNotHeld, {
-				detail: { task: taskId },
-			});
-		}
+	#heldOf(taskId: string): TaskResult {
+		const result = this.#resultOf(taskId);
+		this.#requireHolder(result);
 		return result;
 	}
 
-	#underLock<Result>(
-		taskId: string,
-		use: () => Promise<Result>,
-	): Promise<Result> {
-		return withLock(join(this.#root, recordDirectoryOf("task", taskId)), use);
+	#resultOf(taskId: string): TaskResult {
+		const result = this.#root.resultOf(this.#root.read(), taskId);
+		if (result === undefined) {
+			throw taskNotHeldOf(taskId);
+		}
+		return result;
 	}
 }
 
@@ -494,6 +772,10 @@ class FileExecution implements MissionExecution {
 
 	close(input: CloseInput): Promise<Execution> {
 		return this.#store.close(input);
+	}
+
+	heartbeat(input: HeartbeatInput): Promise<Heartbeat> {
+		return this.#store.heartbeat(input);
 	}
 }
 
@@ -526,5 +808,48 @@ export class FileMission implements Mission {
 
 	release(input: ReleaseInput): Promise<Outcome> {
 		return this.#store.release(input);
+	}
+
+	endLeft(): Promise<EndedExecution[]> {
+		return this.#store.endLeft();
+	}
+}
+
+export class FileGiver implements Giver {
+	readonly #root: FileRoot;
+
+	constructor(params: FileGiverParams) {
+		this.#root = new FileRoot(params.root);
+	}
+
+	async pause(value: PauseInput): Promise<TaskRuntime> {
+		const input = checkedOf(PauseInput, value);
+		this.#requireTask(input.taskId);
+		return this.#root.underLock(input.taskId, async () => {
+			const result = this.#requireTask(input.taskId);
+			if (result.status === TaskStatus.paused) {
+				return result.runtime;
+			}
+			const status = moveStatus({
+				from: result.status,
+				to: TaskStatus.paused,
+				lastExecution: lastExecutionKindOf(result),
+				mover: Mover.giver,
+				task: result.task,
+			});
+			const runtime: TaskRuntime = { ...result.runtime, status };
+			this.#root.writeRuntime(result.taskId, runtime);
+			return runtime;
+		});
+	}
+
+	#requireTask(taskId: string): TaskResult {
+		const result = this.#root.resultOf(this.#root.read(), taskId);
+		if (result === undefined) {
+			throw new MissionError(MissionErrorCode.taskUnknown, {
+				detail: { task: taskId },
+			});
+		}
+		return result;
 	}
 }

@@ -9,6 +9,7 @@ import {
 	isSingleLine,
 	letter,
 } from "../text.ts";
+import { idOf } from "./id.ts";
 import { AbsolutePath } from "./path.ts";
 
 export class ContainerError extends KanthordError {}
@@ -447,6 +448,8 @@ export const ContainerPlatformParams = z.strictObject({
 	repository: RepositoryCopy.optional(),
 	output: AbsolutePath.optional(),
 	git: GitIdentity.optional(),
+	worker: idOf("worker").optional(),
+	timeLimitSecond: z.int().min(1).optional(),
 });
 
 export type ContainerPlatformParams = z.infer<typeof ContainerPlatformParams>;

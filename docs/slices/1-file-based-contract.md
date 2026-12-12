@@ -108,7 +108,7 @@ The human ruled R59 to R65 on 2026-12-08, in issue #28, and R76, R78, R79 and R8
 | # | Ruling |
 | - | ------ |
 | R59 | A directory under the root is one table. A record directory is one row, and its name is the primary key. A file in a record directory holds a group of columns. A root for one run holds one task, and a full export of the database holds many: one layout serves both. Markdown is used where a column holds a long text, and JSON where a program writes plain values. This changes plan ruling 29 from one Markdown file to one directory for one row of a table. |
-| R60 | The content of `runtime.json` is `{"version": 1, "status": 0}`. `status` is the integer of R30. `version` is the version of the contract. The file holds no `id`: the record directory names the task. An unknown key is refused. Every task has one, and a task without it is refused. It has two writers: the worker writes it for its moves, and the giver for its own. An execution has no `runtime.json`, and no file holds the time of a heartbeat (plan ruling 51). |
+| R60 | The content of `runtime.json` is `version`, `status`, and `worker_id` and `visible_at` while a worker holds the task, for example `{"version": 1, "status": 0}`. `status` is the integer of R30. `version` is the version of the contract. The file holds no `id`: the record directory names the task. An unknown key is refused. Every task has one, and a task without it is refused. It has two writers: the worker writes it for its moves, and the giver for its own. An execution has no `runtime.json`. The time of a heartbeat is `heartbeat_at` of the execution (R81 and R103 of slice 3). Changed by R103 of slice 3, in layer 3d. |
 | R61 | A link of an evidence to a file is a path from the root: `execution/<execution id>/file/<path>`, with the execution of the evidence. The value alone finds the file after an export, with no second column. The rules of R26, R40 and R41 stay. Changed by R79: the link is a `file://` URL, and its path is still the path from the root. |
 | R62 | The status follows a state machine. One table of moves is the rule for a write and the rule for `validate`. A file shows a state and not a move, so `validate` checks that the pair of the status and the executions of the task can be reached by the moves. |
 | R63 | A write of a status calls one move function, and the server calls the same function. The function refuses a move that is not in the table of moves, and a move whose result is a pair that `validate` refuses. So a human cannot resume or discard a paused task while its execution runs, and not after it ended as `completed`. `validate` does not accept `available` with a running execution, because a second worker could then take the task, against plan ruling 18. |
@@ -141,10 +141,10 @@ Closed after the DbC check of pull request #41:
   task/
     task_<ulid>/
       record.md        id, name, label, bindings, externals, verification, requirement, criterion
-      runtime.json     version, status
+      runtime.json     version, status, worker_id, visible_at
   execution/
     execution_<ulid>/
-      record.md        id, task_id, worker_id, platform, started_at, ended_at, evidence, error
+      record.md        id, task_id, worker_id, platform, started_at, heartbeat_at, ended_at, evidence, error
       file/            the files of this execution
   evidence/
     evidence_<ulid>/
@@ -229,24 +229,30 @@ A repository binding is parsed, and each part is validated:
 
 ### The runtime file
 
-`runtime.json` holds the runtime columns of a task. The first one is `status`. A later runtime column, for example a column of the lease, enters this file.
+`runtime.json` holds the runtime columns of a task: `status`, and the lease, `worker_id` and `visible_at`, while a worker holds the task (R103 of slice 3).
 
 ```json
 {
 	"version": 1,
-	"status": 0
+	"status": 2,
+	"worker_id": "worker_01KC4Z6W8X2Y4Z6A8B0C2D4E6F",
+	"visible_at": 1765402168000
 }
 ```
 
 | Column | Type in the file | Type in SQLite | Rule |
 | ------ | ---------------- | -------------- | ---- |
 | `status` | integer | `INTEGER` | Enum, see "The status of a task" |
+| `worker_id` | string | `TEXT` | Optional. `worker_<ulid>`. Present with `visible_at`, and absent with it. Required while the task is `executing`, and allowed only while it is `executing` or `paused` |
+| `visible_at` | integer | `INTEGER` | Optional. Epoch milliseconds, at most 8640000000000000. The deadline of the task |
 
 - The file is JSON. `version` is the version of the contract, as in a record file. The file holds no `id`: the record directory names the task.
 - An unknown key is refused. A key that appears twice is refused. A byte order mark at the start of the file is removed. Whitespace between the values carries no meaning.
 - Every task has one. A task without `runtime.json` is refused. `new task` writes it with `pending`.
 - It has two writers. The worker writes it for its moves, and the giver for its own: the column "Who" of the moves says which. An agent writes no record (plan ruling 49).
-- A change of the status reaches the worker by its heartbeat (plan ruling 51). In the file-based form a heartbeat reads `status` from `task/<id>/runtime.json` and writes nothing. The time of a heartbeat is kept in memory only: no file holds a heartbeat column, and an execution has no `runtime.json`.
+- A change of the status reaches the worker by its heartbeat (plan ruling 51). In the file-based form a heartbeat reads `status` from `task/<id>/runtime.json` and writes `heartbeat_at` into the execution record. It writes `runtime.json` only when the judge ends the execution (R102 of slice 3). An execution has no `runtime.json`.
+- A missing lease column means that no worker holds the task: it is a state, not a default, as `ended_at` of an execution. `acquire` writes both with the move to `executing`. `release`, the judge, the cleanup of a client that starts again and a move to `discarded` remove them. A pause keeps them. A giver who moves a paused task back to `available` by hand removes them, or `validate` refuses the file.
+- `validate` refuses `worker_id` without `visible_at` with `error.task.worker_id.without_visible_at`, `visible_at` without `worker_id` with `error.task.visible_at.without_worker_id`, an `executing` task with no lease with `error.task.worker_id.missing`, and a lease in another status than `executing` or `paused` with `error.task.worker_id.unexpected`. An execution that runs on an `executing` or `paused` task whose `worker_id` is not its own is `error.execution.worker_id.not_holder`. `validate` never reads the clock: a deadline that passed is valid in a file.
 
 ## The status of a task
 
@@ -319,6 +325,7 @@ task_id: task_01KBTW6R3YQ4N8Z5M2J7H9XCVA
 worker_id: worker_01KBTWEZ7Q4M2N8P5R3S6T9VWX
 platform: container
 started_at: 1765094400000
+heartbeat_at: 1765095230000
 ended_at: 1765095240000
 evidence:
   - evidence_01KBTWG4M7A2C9X6V3B8N5K1ZD
@@ -336,6 +343,7 @@ evidence:
 | `worker_id` | frontmatter | string | `TEXT` | `worker_<ulid>`, the worker that ran the attempt (R24 of slice 3). `validate` checks the form only |
 | `platform` | frontmatter | string | `TEXT` | One of the platform kinds: `container` (R76 of slice 3). The kind that the worker picked before it took the task |
 | `started_at` | frontmatter | integer | `INTEGER` | Epoch milliseconds, at most 8640000000000000. Not before `ended_at` of the execution of the same task before this one |
+| `heartbeat_at` | frontmatter | integer | `INTEGER` | Optional. Epoch milliseconds, the last heartbeat of the attempt (R103 of slice 3). Absent until the first heartbeat. Not before `started_at` (`error.execution.heartbeat_at.before_started_at`), and not after `ended_at` (`error.execution.heartbeat_at.after_ended_at`) |
 | `ended_at` | frontmatter | integer | `INTEGER` | Optional. Epoch milliseconds, not before `started_at`. Absent while the attempt runs |
 | `evidence` | frontmatter | array of string | `TEXT` with JSON | The id of each evidence of this execution, in the order of their creation, which is the order of the ids. An id appears once. It can be empty |
 | `error` | section | text | `TEXT`, can be `NULL` | Why the attempt broke. It can hold a stack trace. Empty when the attempt did not break. An execution with an error has an `ended_at`. The client writes the error code on the first line, and the detail as one line of JSON on the second when it is not empty (R75 of slice 3), so no line reaches it that Markdown reads as a level 2 heading. A longer text goes into a file that an evidence links |

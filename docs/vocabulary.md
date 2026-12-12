@@ -42,6 +42,8 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | position | The branch, the tag or the commit after `#` in a repository binding. | ref, revision |
 | lease | The lock that gives a task to one worker at a time. | claim, reservation |
 | heartbeat | The call that a worker repeats for its running execution. Its answer carries the status of the task. Its time is stored in its execution, as `heartbeat_at` (R81 of slice 3). | ping, keepalive |
+| deadline | The time after which a worker no longer holds its task: `visible_at` of the task. It is not the lease, which no time moves. | |
+| liveness | Whether an execution still sends its heartbeat within the grace. | |
 
 ## Agent
 

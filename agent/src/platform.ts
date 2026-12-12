@@ -8,6 +8,7 @@ import {
 	type RepositoryCopy,
 	stopLimitSecond,
 } from "@kanthord/contracts/src/v1/agent.ts";
+import { idOf } from "@kanthord/contracts/src/v1/id.ts";
 import {
 	FileOutputSource,
 	type Output,
@@ -39,8 +40,10 @@ import {
 	lastLineOf,
 	podman,
 	removeContainer,
+	removeLabeled,
 	requireAnswer,
 	unavailable,
+	workerLabelKey,
 } from "./podman.ts";
 
 interface CreateParams {
@@ -61,6 +64,12 @@ const requireImage = async (image: string): Promise<void> => {
 	if (result.status !== 0) {
 		throw new ContainerError(ErrorCode.imageMissing, { detail: { image } });
 	}
+};
+
+export const removeWorkerContainer = async (
+	workerId: string,
+): Promise<void> => {
+	await removeLabeled(`${workerLabelKey}=${idOf("worker").parse(workerId)}`);
 };
 
 export const requireContainer = async (
@@ -277,6 +286,8 @@ export class ContainerPlatform implements Omit<Platform, "read"> {
 
 	#runArgumentListOf(params: CreateParams): string[] {
 		const network = this.#params.network;
+		const worker = this.#params.worker;
+		const timeLimit = this.#params.timeLimitSecond;
 		return [
 			"run",
 			"--detach",
@@ -287,6 +298,10 @@ export class ContainerPlatform implements Omit<Platform, "read"> {
 			this.#name,
 			"--label",
 			`${labelKey}=${this.#params.name ?? ""}`,
+			...(worker === undefined
+				? []
+				: ["--label", `${workerLabelKey}=${worker}`]),
+			...(timeLimit === undefined ? [] : ["--timeout", String(timeLimit)]),
 			"--stop-timeout",
 			String(stopLimitSecond),
 			"--memory",

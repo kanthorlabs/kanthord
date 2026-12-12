@@ -7,7 +7,8 @@ import {
 	parseClientConfig,
 } from "@kanthord/contracts/src/v1/client.ts";
 import type { PlatformKind } from "@kanthord/contracts/src/v1/platform.ts";
-import { FileMission } from "./mission.ts";
+import type { TaskStatus } from "@kanthord/contracts/src/v1/task.ts";
+import { FileGiver, FileMission } from "./mission.ts";
 import { report, writeLine } from "./output.ts";
 import { ClientPlatformFactory } from "./platform.ts";
 import { FileRepositoryStore } from "./repository.ts";
@@ -19,11 +20,28 @@ interface WorkerEnd {
 	isFailed: boolean;
 }
 
+interface WorkerSet {
+	workerList: CoderWorker[];
+	missionList: FileMission[];
+	factoryList: ClientPlatformFactory[];
+}
+
+interface ClientStop {
+	signal: NodeJS.Signals | undefined;
+	workerList: CoderWorker[];
+}
+
+export interface PausedTask {
+	taskId: string;
+	status: TaskStatus;
+}
+
 interface SystemError {
 	code: string;
 }
 
 const repositoryDirectory = "repository";
+const stopSignalList: NodeJS.Signals[] = ["SIGTERM", "SIGINT", "SIGHUP"];
 
 const isSystemError = (error: unknown): error is SystemError =>
 	error instanceof Error && "code" in error && typeof error.code === "string";
@@ -53,9 +71,9 @@ const readyKindOf = async (
 };
 
 const loop = async (worker: CoderWorker, end: WorkerEnd): Promise<void> => {
-	for (;;) {
+	while (!worker.isStopped) {
 		const kind = await readyKindOf(worker);
-		if (kind === undefined) {
+		if (kind === undefined || worker.isStopped) {
 			return;
 		}
 		end.isReady = true;
@@ -80,36 +98,111 @@ const runWorker = async (worker: CoderWorker): Promise<WorkerEnd> => {
 	return end;
 };
 
-const workerListOf = (file: string, config: ClientConfig): CoderWorker[] => {
+const pathListOf = (file: string, config: ClientConfig) => {
 	const base = dirname(resolve(file));
-	const directory = resolve(base, config.directory);
-	const root = resolve(base, config.mission.root);
-	mkdirSync(directory, { recursive: true });
-	const idList = workerIdListOf(directory, config.worker.length);
-	const factory = new ClientPlatformFactory(config.platform, config.git);
-	const repository = new FileRepositoryStore(
-		join(directory, repositoryDirectory),
-	);
-	return config.worker.map(
-		(item, position) =>
-			new CoderWorker({
-				selector: item.selector,
-				mission: new FileMission({ root, workerId: idList[position] ?? "" }),
-				factory,
-				repository,
-				llm: config.llm,
-				directory,
-			}),
-	);
+	return {
+		directory: resolve(base, config.directory),
+		root: resolve(base, config.mission.root),
+	};
 };
 
-export const runClient = async (file: string): Promise<number> => {
+const workerSetOf = (file: string, config: ClientConfig): WorkerSet => {
+	const path = pathListOf(file, config);
+	mkdirSync(path.directory, { recursive: true });
+	const idList = workerIdListOf(path.directory, config.worker.length);
+	const factoryList = idList.map(
+		(workerId) =>
+			new ClientPlatformFactory({
+				config: config.platform,
+				git: config.git,
+				workerId,
+			}),
+	);
+	const repository = new FileRepositoryStore(
+		join(path.directory, repositoryDirectory),
+	);
+	const missionList = idList.map(
+		(workerId) => new FileMission({ root: path.root, workerId }),
+	);
+	const workerList = config.worker.flatMap((item, position) => {
+		const mission = missionList[position];
+		const factory = factoryList[position];
+		return mission === undefined || factory === undefined
+			? []
+			: [
+					new CoderWorker({
+						selector: item.selector,
+						mission,
+						factory,
+						repository,
+						llm: config.llm,
+						directory: path.directory,
+					}),
+				];
+	});
+	return { workerList, missionList, factoryList };
+};
+
+const endLeft = async (workerSet: WorkerSet): Promise<void> => {
+	for (const factory of workerSet.factoryList) {
+		await factory.removeLeft();
+	}
+	for (const mission of workerSet.missionList) {
+		(await mission.endLeft()).forEach(writeLine);
+	}
+};
+
+const stopOf = (clientStop: ClientStop, signal: NodeJS.Signals): void => {
+	if (clientStop.signal !== undefined) {
+		return;
+	}
+	clientStop.signal = signal;
+	for (const worker of clientStop.workerList) {
+		worker.stop(stoppedErrorOf(signal));
+	}
+};
+
+const stoppedErrorOf = (signal: NodeJS.Signals): ClientError =>
+	new ClientError(ClientErrorCode.clientStopped, { detail: { signal } });
+
+const listen = (clientStop: ClientStop): void => {
+	for (const signal of stopSignalList) {
+		process.on(signal, () => stopOf(clientStop, signal));
+	}
+};
+
+const runWorkerList = async (
+	file: string,
+	clientStop: ClientStop,
+): Promise<number> => {
 	const config = readConfig(file);
 	if (config.worker.length === 0) {
 		throw new ClientError(ClientErrorCode.workerMissing, { detail: { file } });
 	}
-	const endList = await Promise.all(workerListOf(file, config).map(runWorker));
+	const workerSet = workerSetOf(file, config);
+	await endLeft(workerSet);
+	clientStop.workerList.push(...workerSet.workerList);
+	if (clientStop.signal !== undefined) {
+		return 0;
+	}
+	const endList = await Promise.all(workerSet.workerList.map(runWorker));
 	const isFailed =
 		endList.some((end) => end.isFailed) || !endList.some((end) => end.isReady);
 	return isFailed ? 1 : 0;
+};
+
+export const runClient = async (file: string): Promise<number> => {
+	const clientStop: ClientStop = { signal: undefined, workerList: [] };
+	listen(clientStop);
+	return runWorkerList(file, clientStop);
+};
+
+export const pauseTask = async (
+	file: string,
+	taskId: string,
+): Promise<PausedTask> => {
+	const config = readConfig(file);
+	const giver = new FileGiver({ root: pathListOf(file, config).root });
+	const runtime = await giver.pause({ taskId });
+	return { taskId, status: runtime.status };
 };

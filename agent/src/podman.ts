@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import {
 	ContainerError,
 	defaultImage,
@@ -20,32 +20,38 @@ interface SystemError {
 }
 
 export const labelKey = "io.kanthord.agent.name";
+export const workerLabelKey = "io.kanthord.worker.id";
 const missingReason = "ENOENT";
 
 export const isSystemError = (error: unknown): error is SystemError =>
 	error instanceof Error && "code" in error && typeof error.code === "string";
 
-const statusOf = (error: Error | null): number | null => {
-	if (error === null) {
-		return 0;
-	}
-	return isSystemError(error) ? null : (Reflect.get(error, "code") ?? null);
-};
-
 export const podman = (argumentList: string[]): Promise<PodmanResult> =>
 	new Promise((settle) => {
-		execFile(
-			"podman",
-			argumentList,
-			{ encoding: "utf8" },
-			(error, stdout, stderr) => {
-				settle({
-					status: statusOf(error),
-					stdout,
-					stderr,
-					isMissing: isSystemError(error) && error.code === missingReason,
-				});
-			},
+		const child = spawn("podman", argumentList, {
+			stdio: ["ignore", "pipe", "pipe"],
+			detached: true,
+		});
+		let stdout = "";
+		let stderr = "";
+		child.stdout.setEncoding("utf8");
+		child.stderr.setEncoding("utf8");
+		child.stdout.on("data", (chunk: string) => {
+			stdout += chunk;
+		});
+		child.stderr.on("data", (chunk: string) => {
+			stderr += chunk;
+		});
+		child.on("error", (error) =>
+			settle({
+				status: null,
+				stdout,
+				stderr,
+				isMissing: isSystemError(error) && error.code === missingReason,
+			}),
+		);
+		child.on("close", (status) =>
+			settle({ status, stdout, stderr, isMissing: false }),
 		);
 	});
 
@@ -72,6 +78,17 @@ export const imageName = (): string =>
 
 export const endSession = async (name: string): Promise<void> => {
 	await podman(["exec", name, "node", stopEntry]);
+};
+
+export const removeLabeled = async (label: string): Promise<void> => {
+	const result = requireAnswer(
+		await podman(["ps", "--all", "--quiet", "--filter", `label=${label}`]),
+	);
+	const idList = result.stdout.split("\n").filter((id) => id !== "");
+	if (idList.length === 0) {
+		return;
+	}
+	requireAnswer(await podman(["rm", "--force", "--ignore", ...idList]));
 };
 
 export const removeContainer = async (name: string): Promise<void> => {

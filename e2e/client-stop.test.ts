@@ -1,0 +1,564 @@
+import assert from "node:assert/strict";
+import {
+	cpSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { before, describe, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import {
+	type AgentProcess,
+	buildImage,
+	containerListOn,
+	type Run,
+	runClient,
+	type Sandbox,
+	type Step,
+	withSandbox,
+} from "./support/agent.ts";
+import {
+	bashStepOf,
+	type ClientSetup,
+	commitStep,
+	configOf,
+	doneStep,
+	editUnderLock,
+	errorOf,
+	fileBindingOf,
+	helloStep,
+	lineListOf,
+	numberOf,
+	outcomeListOf,
+	outputStep,
+	recordListOf,
+	recordPathListOf,
+	runtimeOf,
+	runtimePathOf,
+	sessionFileListIn,
+	setupOf,
+	startRun,
+	textOf,
+	validate,
+	waitForMarker,
+} from "./support/client.ts";
+
+interface StopCase {
+	sandbox: Sandbox;
+	setup: ClientSetup;
+	client: AgentProcess;
+}
+
+interface PauseRun {
+	name: string;
+	stepList: Step[];
+	verification: string[];
+	marker: string;
+}
+
+const clientRunLimit = 1;
+const firstTaskId = "task_01M97XEYRA9D1B7D0JV2Y94551";
+const secondTaskId = "task_01M97XEYRA9D1B7D0JV2Y94552";
+const unknownTaskId = "task_01M97XEYRA9D1B7D0JV2Y94559";
+const agentMarker = "agent-marker";
+const verifyMarker = "verify-marker";
+const agentMarkerStep = bashStepOf(`touch /output/${agentMarker} && sleep 60`);
+const verifyCommand = `touch /work/${verifyMarker} && sleep 600`;
+const helloCommand = "test -f hello.txt";
+const stopLimit = 15_000;
+const leaseLimit = 3_600_000;
+const leaseMargin = 1_000;
+const graceLimit = 60_000;
+const workerIdPattern = /^worker_[0-9A-HJKMNP-TV-Z]{26}$/;
+const exampleDirectory = resolve(
+	import.meta.dirname,
+	"..",
+	"contracts",
+	"example",
+);
+const signalList: NodeJS.Signals[] = ["SIGTERM", "SIGINT", "SIGHUP"];
+const startDelayList = [0, 300, 1000, 2000];
+const statusByName = {
+	paused: -2,
+	blocked: -1,
+	available: 1,
+	executing: 2,
+	completed: 3,
+};
+
+const workStepList: Step[] = [helloStep, commitStep, outputStep, doneStep];
+
+interface TaskShape {
+	id: string;
+	verification: string[];
+}
+
+const startCase = (sandbox: Sandbox, verification: string[]): StopCase => {
+	const setup = setupOf(sandbox);
+	writeTaskOf(setup, { id: firstTaskId, verification });
+	return { sandbox, setup, client: startRun(setup) };
+};
+
+const writeTaskOf = (setup: ClientSetup, shape: TaskShape): void => {
+	const directory = join(setup.root, "task", shape.id);
+	mkdirSync(directory, { recursive: true });
+	writeFileSync(
+		join(directory, "record.md"),
+		[
+			"---",
+			"version: 1",
+			`id: ${shape.id}`,
+			`name: Task ${shape.id.slice(-2)}`,
+			"label:",
+			"  worker: coder",
+			"bindings:",
+			`  repository: '${fileBindingOf(setup)}'`,
+			...(shape.verification.length === 0
+				? ["verification: []"]
+				: [
+						"verification:",
+						...shape.verification.map((command) => `  - '${command}'`),
+					]),
+			"---",
+			"",
+			"## Requirement",
+			"",
+			"Write the file hello.txt at the top of the repository.",
+			"",
+			"## Criterion",
+			"",
+			"The file exists.",
+			"",
+		].join("\n"),
+	);
+	writeFileSync(
+		join(directory, "runtime.json"),
+		`${JSON.stringify({ version: 1, status: 1 })}\n`,
+	);
+};
+
+const executionOf = (setup: ClientSetup, taskId: string): string => {
+	const record = recordListOf(setup.root, "execution").find((item) =>
+		item.includes(`\ntask_id: ${taskId}\n`),
+	);
+	assert.ok(record, `no execution of ${taskId}`);
+	return record;
+};
+
+const assertNoLease = (setup: ClientSetup, taskId: string): void => {
+	const runtime = runtimeOf(setup.root, taskId);
+	assert.equal(runtime.worker_id, undefined, JSON.stringify(runtime));
+	assert.equal(runtime.visible_at, undefined, JSON.stringify(runtime));
+};
+
+const assertStopped = async (
+	stopCase: StopCase,
+	code: string,
+): Promise<Run> => {
+	const result = await stopCase.client.result;
+	assert.equal(result.status, 0, result.stderr);
+	const [line, ...rest] = outcomeListOf(result);
+	assert.deepEqual(rest, []);
+	assert.equal(line?.task_id, firstTaskId);
+	assert.equal(line?.outcome, "blocked");
+	const error = errorOf(executionOf(stopCase.setup, firstTaskId));
+	assert.equal(error.split("\n")[0], code, error);
+	assertNoLease(stopCase.setup, firstTaskId);
+	assert.deepEqual(await containerListOn(stopCase.sandbox), []);
+	const validated = await validate(stopCase.setup.root);
+	assert.equal(validated.status, 0, validated.stdout);
+	return result;
+};
+
+const pauseOf = (config: string, taskId: string): Promise<Run> =>
+	runClient(["pause", "--config", config, taskId]);
+
+const withLimit = async <Result>(
+	work: Promise<Result>,
+	limit: number,
+): Promise<Result> =>
+	Promise.race([
+		work,
+		sleep(limit).then(() => {
+			throw new Error(`no end within ${limit} ms`);
+		}),
+	]);
+
+const runningExecutionPathOf = (setup: ClientSetup): string => {
+	const path = recordPathListOf(setup.root, "execution").find(
+		(item) => !readFileSync(item, "utf8").includes("\nended_at: "),
+	);
+	assert.ok(path, "no running execution");
+	return path;
+};
+
+const backdate = (text: string, past: number): string =>
+	text
+		.split("\n")
+		.filter((line) => !line.startsWith("heartbeat_at: "))
+		.map((line) =>
+			line.startsWith("started_at: ")
+				? `started_at: ${past}\nheartbeat_at: ${past}`
+				: line,
+		)
+		.join("\n");
+
+const withPauseRoot = async (
+	example: string,
+	use: (config: string, root: string) => Promise<void>,
+): Promise<void> => {
+	const directory = mkdtempSync(join(tmpdir(), "kanthord-pause-"));
+	try {
+		const root = join(directory, "root");
+		cpSync(join(exampleDirectory, example), root, { recursive: true });
+		const config = join(directory, "client.json");
+		writeFileSync(
+			config,
+			configOf({ network: "kanthord-none", fake: "kanthord-none" }),
+		);
+		await use(config, root);
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
+};
+
+const onlyTaskIdOf = (root: string): string =>
+	readdirSync(join(root, "task")).find((name) => name.startsWith("task_")) ??
+	"";
+
+describe("client run stops", { concurrency: clientRunLimit }, () => {
+	before(buildImage);
+
+	test("happy case: a heartbeat marks the execution while the agent works, and the lease leaves the task when it completes", async () => {
+		await withSandbox(
+			[
+				helloStep,
+				commitStep,
+				bashStepOf(`touch /output/${agentMarker} && sleep 12`),
+				outputStep,
+				doneStep,
+			],
+			async (sandbox) => {
+				const stopCase = startCase(sandbox, [helloCommand]);
+				await waitForMarker(stopCase.setup, agentMarker);
+				const runtime = runtimeOf(stopCase.setup.root, firstTaskId);
+				const running = executionOf(stopCase.setup, firstTaskId);
+				assert.equal(runtime.status, statusByName.executing);
+				assert.match(runtime.worker_id ?? "", workerIdPattern);
+				assert.equal(runtime.worker_id, textOf(running, "worker_id"));
+				const startedAt = numberOf(running, "started_at") ?? 0;
+				assert.ok(
+					Math.abs((runtime.visible_at ?? 0) - startedAt - leaseLimit) <
+						leaseMargin,
+					`${runtime.visible_at} ${startedAt}`,
+				);
+				const result = await stopCase.client.result;
+				assert.equal(result.status, 0, result.stderr);
+				assert.equal(result.stderr, "");
+				assert.equal(outcomeListOf(result)[0]?.outcome, "completed");
+				const ended = executionOf(stopCase.setup, firstTaskId);
+				const heartbeatAt = numberOf(ended, "heartbeat_at") ?? 0;
+				assert.ok(heartbeatAt >= (numberOf(ended, "started_at") ?? 0), ended);
+				assert.ok(heartbeatAt <= (numberOf(ended, "ended_at") ?? 0), ended);
+				assert.equal(
+					runtimeOf(stopCase.setup.root, firstTaskId).status,
+					statusByName.completed,
+				);
+				assertNoLease(stopCase.setup, firstTaskId);
+				const validated = await validate(stopCase.setup.root);
+				assert.equal(validated.status, 0, validated.stdout);
+				assert.deepEqual(await containerListOn(sandbox), []);
+			},
+		);
+	});
+
+	test("edge case: SIGTERM, SIGINT and SIGHUP during the agent each end the execution as stopped by the client, and the client exits with 0", async () => {
+		for (const signal of signalList) {
+			await withSandbox([agentMarkerStep], async (sandbox) => {
+				const stopCase = startCase(sandbox, [helloCommand]);
+				await waitForMarker(stopCase.setup, agentMarker);
+				stopCase.client.child.kill(signal);
+				const result = await withLimit(
+					assertStopped(stopCase, "error.execution.client.stopped"),
+					stopLimit,
+				);
+				assert.equal(result.stderr, "", signal);
+				const error = errorOf(executionOf(stopCase.setup, firstTaskId));
+				assert.equal(error.split("\n")[1], JSON.stringify({ signal }), signal);
+				assert.equal(
+					runtimeOf(stopCase.setup.root, firstTaskId).status,
+					statusByName.blocked,
+					signal,
+				);
+				assert.equal(sessionFileListIn(stopCase.setup).length, 1, signal);
+			});
+		}
+	});
+
+	test("edge case: a signal during the start, before the agent works, leaves no container, no lease and a valid root", async () => {
+		for (const delay of startDelayList) {
+			await withSandbox([agentMarkerStep], async (sandbox) => {
+				const stopCase = startCase(sandbox, [helloCommand]);
+				await sleep(delay);
+				stopCase.client.child.kill("SIGTERM");
+				const result = await stopCase.client.result;
+				const validated = await validate(stopCase.setup.root);
+				assert.equal(validated.status, 0, `${delay}: ${validated.stdout}`);
+				const status = runtimeOf(stopCase.setup.root, firstTaskId).status;
+				assert.ok(
+					[statusByName.available, statusByName.blocked].includes(status),
+					`${delay}: ${status} ${result.stderr}`,
+				);
+				assertNoLease(stopCase.setup, firstTaskId);
+				assert.deepEqual(await containerListOn(sandbox), [], String(delay));
+			});
+		}
+	});
+
+	test("edge case: a signal during a command of the verification ends the execution as stopped by the client, not as an engine that is unavailable", async () => {
+		await withSandbox(workStepList, async (sandbox) => {
+			const stopCase = startCase(sandbox, [verifyCommand]);
+			await waitForMarker(stopCase.setup, verifyMarker);
+			stopCase.client.child.kill("SIGTERM");
+			await withLimit(
+				assertStopped(stopCase, "error.execution.client.stopped"),
+				stopLimit,
+			);
+		});
+	});
+
+	test("edge case: a pause during the agent or during the verification ends the execution as paused, and the task stays paused", async () => {
+		const pauseRunList: PauseRun[] = [
+			{
+				name: "agent",
+				stepList: [agentMarkerStep],
+				verification: [helloCommand],
+				marker: agentMarker,
+			},
+			{
+				name: "verification",
+				stepList: workStepList,
+				verification: [verifyCommand],
+				marker: verifyMarker,
+			},
+		];
+		for (const pauseRun of pauseRunList) {
+			await withSandbox(pauseRun.stepList, async (sandbox) => {
+				const stopCase = startCase(sandbox, pauseRun.verification);
+				await waitForMarker(stopCase.setup, pauseRun.marker);
+				const paused = await pauseOf(stopCase.setup.config, firstTaskId);
+				assert.equal(paused.status, 0, `${pauseRun.name}: ${paused.stderr}`);
+				assert.deepEqual(lineListOf(paused.stdout), [
+					JSON.stringify({ task_id: firstTaskId, status: "paused" }),
+				]);
+				await withLimit(
+					assertStopped(stopCase, "error.execution.task.paused"),
+					stopLimit,
+				);
+				assert.equal(
+					runtimeOf(stopCase.setup.root, firstTaskId).status,
+					statusByName.paused,
+					pauseRun.name,
+				);
+			});
+		}
+	});
+
+	test("edge case: client pause pauses an available task, keeps a paused one with no write, and refuses every other state, an unknown task and a missing argument", async () => {
+		await withPauseRoot("available", async (config, root) => {
+			const taskId = onlyTaskIdOf(root);
+			const first = await pauseOf(config, taskId);
+			assert.equal(first.status, 0, first.stderr);
+			assert.deepEqual(lineListOf(first.stdout), [
+				JSON.stringify({ task_id: taskId, status: "paused" }),
+			]);
+			assert.equal(runtimeOf(root, taskId).status, statusByName.paused);
+			const path = runtimePathOf(root, taskId);
+			const before = statSync(path);
+			for (const round of [1, 2]) {
+				const again = await pauseOf(config, taskId);
+				assert.equal(again.status, 0, `${round}: ${again.stderr}`);
+				assert.deepEqual(lineListOf(again.stdout), [
+					JSON.stringify({ task_id: taskId, status: "paused" }),
+				]);
+				const after = statSync(path);
+				assert.equal(after.ino, before.ino);
+				assert.equal(after.mtimeMs, before.mtimeMs);
+			}
+			const unknown = await pauseOf(config, unknownTaskId);
+			assert.equal(unknown.status, 1);
+			assert.equal(unknown.stdout, "");
+			assert.deepEqual(lineListOf(unknown.stderr), [
+				`error.mission.task.unknown ${JSON.stringify({ task: unknownTaskId })}`,
+			]);
+			const missing = await runClient(["pause", "--config", config]);
+			assert.equal(missing.status, 2);
+			assert.match(missing.stderr, /client pause --config <file> <task>/);
+		});
+		const refusedList = [
+			{ example: "available", status: 0 },
+			{ example: "blocked", status: undefined },
+			{ example: "completed", status: undefined },
+		];
+		for (const refused of refusedList) {
+			await withPauseRoot(refused.example, async (config, root) => {
+				const taskId = onlyTaskIdOf(root);
+				if (refused.status !== undefined) {
+					writeFileSync(
+						runtimePathOf(root, taskId),
+						`${JSON.stringify({ version: 1, status: refused.status })}\n`,
+					);
+				}
+				const text = readFileSync(runtimePathOf(root, taskId), "utf8");
+				const result = await pauseOf(config, taskId);
+				assert.equal(result.status, 1, refused.example);
+				assert.equal(result.stdout, "", refused.example);
+				assert.match(
+					result.stderr,
+					/^error\.task\.move\.unknown \{"from":-?\d,"to":-2,/,
+					refused.example,
+				);
+				assert.equal(
+					readFileSync(runtimePathOf(root, taskId), "utf8"),
+					text,
+					refused.example,
+				);
+			});
+		}
+	});
+
+	test("edge case: a deadline that passed ends the execution by the limit of time at the next heartbeat", async () => {
+		await withSandbox([agentMarkerStep], async (sandbox) => {
+			const stopCase = startCase(sandbox, [helloCommand]);
+			await waitForMarker(stopCase.setup, agentMarker);
+			const runtimePath = runtimePathOf(stopCase.setup.root, firstTaskId);
+			await editUnderLock(dirname(runtimePath), [
+				{
+					path: runtimePath,
+					edit: (text) =>
+						JSON.stringify({
+							...JSON.parse(text),
+							visible_at: Date.now() - 1000,
+						}),
+				},
+			]);
+			await withLimit(
+				assertStopped(stopCase, "error.execution.limit.time"),
+				stopLimit,
+			);
+			assert.equal(
+				runtimeOf(stopCase.setup.root, firstTaskId).status,
+				statusByName.blocked,
+			);
+		});
+	});
+
+	test("edge case: an execution with no heartbeat for the grace is lost at the next heartbeat", async () => {
+		await withSandbox([agentMarkerStep], async (sandbox) => {
+			const stopCase = startCase(sandbox, [helloCommand]);
+			await waitForMarker(stopCase.setup, agentMarker);
+			const executionPath = runningExecutionPathOf(stopCase.setup);
+			const past = Date.now() - graceLimit - 1000;
+			await editUnderLock(
+				dirname(runtimePathOf(stopCase.setup.root, firstTaskId)),
+				[
+					{
+						path: executionPath,
+						edit: (text) => backdate(text, past),
+					},
+				],
+			);
+			await withLimit(
+				assertStopped(stopCase, "error.execution.heartbeat.lost"),
+				stopLimit,
+			);
+			assert.equal(
+				runtimeOf(stopCase.setup.root, firstTaskId).status,
+				statusByName.blocked,
+			);
+		});
+	});
+
+	test("edge case: a client that starts again after a SIGKILL removes the container that it left, ends its execution as lost, and takes the next task", async () => {
+		await withSandbox([agentMarkerStep, ...workStepList], async (sandbox) => {
+			const stopCase = startCase(sandbox, [helloCommand]);
+			writeTaskOf(stopCase.setup, {
+				id: secondTaskId,
+				verification: [helloCommand],
+			});
+			await waitForMarker(stopCase.setup, agentMarker);
+			stopCase.client.child.kill("SIGKILL");
+			await stopCase.client.result;
+			await sleep(1000);
+			assert.equal((await containerListOn(sandbox)).length, 1);
+			const second = await startRun(stopCase.setup).result;
+			assert.equal(second.status, 0, second.stderr);
+			assert.equal(second.stderr, "");
+			const lineList = outcomeListOf(second);
+			assert.deepEqual(
+				lineList.map((line) => [line.task_id, line.outcome]),
+				[
+					[firstTaskId, "blocked"],
+					[secondTaskId, "completed"],
+				],
+			);
+			const error = errorOf(executionOf(stopCase.setup, firstTaskId));
+			assert.equal(error.split("\n")[0], "error.execution.heartbeat.lost");
+			assert.equal(
+				runtimeOf(stopCase.setup.root, firstTaskId).status,
+				statusByName.blocked,
+			);
+			assertNoLease(stopCase.setup, firstTaskId);
+			assertNoLease(stopCase.setup, secondTaskId);
+			const validated = await validate(stopCase.setup.root);
+			assert.equal(validated.status, 0, validated.stdout);
+			assert.deepEqual(await containerListOn(sandbox), []);
+		});
+	});
+
+	test("edge case: a client that starts again after it closed a completed execution but before it released the task moves the task to completed, and writes no execution after it", async () => {
+		await withSandbox(workStepList, async (sandbox) => {
+			const stopCase = startCase(sandbox, [helloCommand]);
+			const first = await stopCase.client.result;
+			assert.equal(first.status, 0, first.stderr);
+			const completed = executionOf(stopCase.setup, firstTaskId);
+			const runtimePath = runtimePathOf(stopCase.setup.root, firstTaskId);
+			for (const status of [statusByName.executing, statusByName.paused]) {
+				await editUnderLock(dirname(runtimePath), [
+					{
+						path: runtimePath,
+						edit: () =>
+							JSON.stringify({
+								version: 1,
+								status,
+								worker_id: textOf(completed, "worker_id"),
+								visible_at: Date.now() + leaseLimit,
+							}),
+					},
+				]);
+				const again = await startRun(stopCase.setup).result;
+				assert.equal(again.status, 0, `${status}: ${again.stderr}`);
+				assert.deepEqual(outcomeListOf(again), [], String(status));
+				assert.equal(
+					runtimeOf(stopCase.setup.root, firstTaskId).status,
+					statusByName.completed,
+					String(status),
+				);
+				assertNoLease(stopCase.setup, firstTaskId);
+				assert.deepEqual(
+					recordListOf(stopCase.setup.root, "execution"),
+					[completed],
+					String(status),
+				);
+				const validated = await validate(stopCase.setup.root);
+				assert.equal(validated.status, 0, `${status}: ${validated.stdout}`);
+			}
+		});
+	});
+});
