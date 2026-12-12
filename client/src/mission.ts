@@ -13,6 +13,7 @@ import { toLine } from "@kanthord/contracts/src/text.ts";
 import {
 	type DirectoryResult,
 	readDirectory,
+	readDirectoryPart,
 	type TaskResult,
 } from "@kanthord/contracts/src/v1/directory.ts";
 import {
@@ -73,6 +74,7 @@ import {
 import type { z } from "zod";
 import { HEARTBEAT_GRACE_SECOND, LEASE_LIMIT_SECOND } from "./constant.ts";
 import { withLock } from "./lock.ts";
+import { RecordOwner } from "./record-owner.ts";
 import { redactDetail, redactText } from "./redact.ts";
 
 export interface FileMissionParams {
@@ -301,17 +303,27 @@ const taskNotHeldOf = (taskId: string): MissionError =>
 
 class FileRoot {
 	readonly path: string;
+	readonly #owner: RecordOwner;
 
 	constructor(path: string) {
 		this.path = path;
+		this.#owner = new RecordOwner(path);
 	}
 
-	read(): Promise<DirectoryResult> {
-		return readDirectory(this.path);
+	async readWhole(): Promise<DirectoryResult> {
+		const directory = await readDirectory(this.path);
+		this.#owner.learn(directory);
+		return directory;
 	}
 
-	resultOf(directory: DirectoryResult, taskId: string): TaskResult | undefined {
-		return directory.taskResultList.find((item) => item.taskId === taskId);
+	async readTask(taskId: string): Promise<DirectoryResult> {
+		return readDirectoryPart(this.path, await this.#owner.partOf(taskId));
+	}
+
+	async resultOf(taskId: string): Promise<TaskResult | undefined> {
+		return (await this.readTask(taskId)).taskResultList.find(
+			(item) => item.taskId === taskId,
+		);
 	}
 
 	async runtimeOf(taskId: string): Promise<TaskRuntime> {
@@ -356,10 +368,11 @@ class FileRoot {
 		await rename(draft, join(table, write.id));
 	}
 
-	underLock<Result>(
+	async underLock<Result>(
 		taskId: string,
 		use: () => Promise<Result>,
 	): Promise<Result> {
+		await this.#owner.refresh();
 		return withLock(join(this.path, recordDirectoryOf("task", taskId)), use);
 	}
 }
@@ -374,7 +387,7 @@ class FileStore {
 	}
 
 	async acquire(selector: Selector): Promise<Task | undefined> {
-		const candidateList = (await this.#root.read()).taskResultList
+		const candidateList = (await this.#root.readWhole()).taskResultList
 			.filter(
 				(result) =>
 					result.status === TaskStatus.available &&
@@ -539,7 +552,7 @@ class FileStore {
 	}
 
 	async endLeft(): Promise<EndedExecution[]> {
-		const taskIdList = (await this.#root.read()).taskResultList
+		const taskIdList = (await this.#root.readWhole()).taskResultList
 			.filter((result) => result.runtime.worker_id === this.#workerId)
 			.map((result) => result.taskId)
 			.sort();
@@ -643,7 +656,9 @@ class FileStore {
 
 	async #endedOf(params: EndParams): Promise<Execution> {
 		const execution = params.execution;
-		const evidenceIdList = (await this.#root.read()).evidenceList
+		const evidenceIdList = (
+			await this.#root.readTask(execution.task_id)
+		).evidenceList
 			.filter((evidence) => evidence.execution_id === execution.id)
 			.map((evidence) => evidence.id)
 			.sort();
@@ -761,7 +776,7 @@ class FileStore {
 	}
 
 	async #resultOf(taskId: string): Promise<TaskResult> {
-		const result = this.#root.resultOf(await this.#root.read(), taskId);
+		const result = await this.#root.resultOf(taskId);
 		if (result === undefined) {
 			throw taskNotHeldOf(taskId);
 		}
@@ -854,7 +869,7 @@ export class FileGiver implements Giver {
 	}
 
 	async #requireTask(taskId: string): Promise<TaskResult> {
-		const result = this.#root.resultOf(await this.#root.read(), taskId);
+		const result = await this.#root.resultOf(taskId);
 		if (result === undefined) {
 			throw new MissionError(MissionErrorCode.taskUnknown, {
 				detail: { task: taskId },
