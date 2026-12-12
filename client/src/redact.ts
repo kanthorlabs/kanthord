@@ -28,15 +28,15 @@ const parseLine = (line: string): unknown => {
 	}
 };
 
-const redactLine = (line: string): string => {
+const redactJsonLine = (line: string): string => {
 	const value = parseLine(line);
 	return value === undefined || typeof value !== "object" || value === null
-		? redactSecret(line)
+		? line
 		: JSON.stringify(redactValue(value));
 };
 
 export const redactText = (text: string): string =>
-	text.split(lineFeed).map(redactLine).join(lineFeed);
+	redactSecret(text.split(lineFeed).map(redactJsonLine).join(lineFeed));
 
 export const redactDetail = (detail: Record<string, unknown>): unknown =>
 	redactValue(detail);

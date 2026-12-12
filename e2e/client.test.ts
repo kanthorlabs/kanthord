@@ -25,7 +25,13 @@ import {
 	startClient,
 	withSandbox,
 } from "./support/agent.ts";
-import { githubToken, stripeValue } from "./support/secret-case.ts";
+import {
+	githubToken,
+	keyBodyLine,
+	privateKeyHead,
+	privateKeyTail,
+	stripeValue,
+} from "./support/secret-case.ts";
 
 interface TaskDraft {
 	id: string;
@@ -71,6 +77,19 @@ const outputSendBack =
 const stateSendBack =
 	"The working directory /work holds changes that are not committed.";
 const lineSeparator = "\u2028";
+const keyMark = "redacted.secret.private_key";
+const keyBodyList = ["first", "second"].map((word) =>
+	Buffer.from(`the ${word} body line of a key `.repeat(3))
+		.toString("base64")
+		.slice(0, 64),
+);
+const keyText = [
+	"The key follows.",
+	privateKeyHead,
+	...keyBodyList,
+	privateKeyTail,
+	"",
+].join("\n");
 const gitOptionList = [
 	"-c",
 	"user.name=kanthord",
@@ -626,7 +645,7 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 		);
 	});
 
-	test("edge case: a secret in the output file, or in a key of a JSON line that a command prints, never reaches the root", async () => {
+	test("edge case: a secret in the output file, in a key or a value of a JSON line that a command prints, or in a private key block of several lines that a command prints, never reaches the root", async () => {
 		const secretOutput = outputOf({
 			summary: `Added the key. STRIPE_SECRET: ${stripeValue}`,
 			remaining: "",
@@ -639,9 +658,14 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 					tool: "write",
 					input: {
 						path: "/work/key.json",
-						content: `${JSON.stringify({ [githubToken]: "the key" })}\n`,
+						content: [
+							JSON.stringify({ [githubToken]: "the key" }),
+							JSON.stringify({ key: `${keyBodyLine}\n${privateKeyTail}` }),
+							"",
+						].join("\n"),
 					},
 				},
+				{ tool: "write", input: { path: "/work/key.pem", content: keyText } },
 				commitStep,
 				{ text: "done" },
 			],
@@ -650,7 +674,7 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 				writeTask(setup.root, {
 					id: firstTaskId,
 					binding: fileBindingOf(setup),
-					verification: ["cat key.json"],
+					verification: ["cat key.json", "cat key.pem"],
 				});
 				const result = await run(setup);
 				assert.equal(result.status, 0, result.stderr);
@@ -663,6 +687,14 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 						"redacted.secret.github_token",
 					),
 				);
+				const key = fileListOf(setup.root).find((name) =>
+					name.endsWith("/file/verification/2.txt"),
+				);
+				assert.ok(key);
+				assert.equal(
+					readFileSync(join(setup.root, key), "utf8"),
+					`The key follows.\n${keyMark}\n`,
+				);
 				const output = fileListOf(setup.root).find((name) =>
 					name.endsWith("/file/output.md"),
 				);
@@ -672,9 +704,15 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 						"redacted.secret.env_file_secret",
 					),
 				);
+				const secretList = [
+					stripeValue,
+					githubToken,
+					keyBodyLine,
+					...keyBodyList,
+				];
 				for (const text of snapshotOf(setup.root)) {
-					assert.ok(!text.includes(stripeValue), text.split("\n")[0]);
-					assert.ok(!text.includes(githubToken), text.split("\n")[0]);
+					const found = secretList.filter((secret) => text.includes(secret));
+					assert.deepEqual(found, [], text.split("\n")[0]);
 				}
 			},
 		);
