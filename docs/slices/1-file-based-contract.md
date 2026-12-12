@@ -353,7 +353,7 @@ evidence:
 | Column | Place | Type in the file | Type in SQLite | Rule |
 | ------ | ----- | ---------------- | -------------- | ---- |
 | `id` | frontmatter | string | `TEXT` primary key | `execution_<ulid>`, equal to the name of its record directory |
-| `task_id` | frontmatter | string | `TEXT` | The id of a task of the root |
+| `task_id` | frontmatter | string | `TEXT` | The id of the task whose directory holds the execution (R81) |
 | `worker_id` | frontmatter | string | `TEXT` | `worker_<ulid>`, the worker that ran the attempt (R24 of slice 3). `validate` checks the form only |
 | `platform` | frontmatter | string | `TEXT` | One of the platform kinds: `container` (R76 of slice 3). The kind that the worker picked before it took the task |
 | `started_at` | frontmatter | integer | `INTEGER` | Epoch milliseconds, at most 8640000000000000. Not before `ended_at` of the execution of the same task before this one |
