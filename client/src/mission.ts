@@ -61,10 +61,7 @@ import {
 import type { Outcome } from "@kanthord/contracts/src/v1/outcome.ts";
 import { PlatformKind } from "@kanthord/contracts/src/v1/platform.ts";
 import { readRecord, writeRecord } from "@kanthord/contracts/src/v1/record.ts";
-import {
-	readRuntime,
-	writeRuntime,
-} from "@kanthord/contracts/src/v1/runtime.ts";
+import { writeRuntime } from "@kanthord/contracts/src/v1/runtime.ts";
 import { redactSecret } from "@kanthord/contracts/src/v1/secret.ts";
 import {
 	lastExecutionOf,
@@ -349,12 +346,6 @@ class FileRoot {
 		);
 	}
 
-	async runtimeOf(taskId: string): Promise<TaskRuntime> {
-		return readRuntime(
-			await readFile(join(this.path, runtimeFileOf(taskId)), "utf8"),
-		);
-	}
-
 	writeRuntime(taskId: string, runtime: TaskRuntime): Promise<void> {
 		return replaceFile(
 			join(this.path, runtimeFileOf(taskId)),
@@ -529,6 +520,7 @@ class FileStore {
 		const execution = await this.#runningOf(input.executionId);
 		await this.#root.underLock(execution.task_id, async () => {
 			const current = await this.#runningOf(input.executionId);
+			await this.#resultOf(current.task_id);
 			const place =
 				input.file === undefined
 					? undefined
@@ -577,7 +569,7 @@ class FileStore {
 			if (current.worker_id !== this.#workerId) {
 				throw taskNotHeldOf(current.task_id);
 			}
-			const runtime = await this.#root.runtimeOf(current.task_id);
+			const runtime = (await this.#resultOf(current.task_id)).runtime;
 			if (current.ended_at !== undefined) {
 				return { execution: current, status: runtime.status };
 			}
