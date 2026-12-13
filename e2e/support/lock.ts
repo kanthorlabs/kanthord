@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+	chmodSync,
 	mkdirSync,
 	readFileSync,
 	renameSync,
@@ -16,6 +17,8 @@ const LOCK_STALE_AGE_SECOND = 30;
 const lockName = ".lock";
 const ownerFile = "owner.json";
 const millisecondPerSecond = 1000;
+const nanosecondPerMillisecond = 1_000_000n;
+const movedMode = 0o700;
 const waitStep = 5;
 const waitSpread = 10;
 const busyReasonList = ["EEXIST", "ENOTEMPTY", "EISDIR"];
@@ -38,6 +41,22 @@ interface TokenRead {
 	token: string | undefined;
 }
 
+interface OwnerRead {
+	isRead: boolean;
+	owner: Owner | undefined;
+}
+
+interface OwnerIdentity {
+	inode: bigint;
+	modifiedNanosecond: bigint;
+}
+
+interface StaleLock {
+	key: string;
+	token: string | undefined;
+	identity: OwnerIdentity | undefined;
+}
+
 interface SystemError {
 	code: string;
 }
@@ -46,16 +65,6 @@ const ignore = (): undefined => undefined;
 
 const isSystemError = (error: unknown): error is SystemError =>
 	error instanceof Error && "code" in error && typeof error.code === "string";
-
-const ownerOf = (directory: string): Owner | undefined => {
-	try {
-		return Owner.parse(
-			JSON.parse(readFileSync(join(directory, lockName, ownerFile), "utf8")),
-		);
-	} catch {
-		return undefined;
-	}
-};
 
 interface LockParams {
 	directory: string;
@@ -107,7 +116,16 @@ const removeAway = (path: string, away: string): void => {
 		requireGone(error);
 		return;
 	}
+	chmodMoved(away);
 	rmSync(away, { recursive: true, force: true });
+};
+
+const chmodMoved = (away: string): void => {
+	try {
+		chmodSync(away, movedMode);
+	} catch {
+		return;
+	}
 };
 
 const tokenOfText = (text: string): string | undefined => {
@@ -140,8 +158,82 @@ const readToken = (directory: string): TokenRead => {
 	}
 };
 
-const removeStale = (stale: Owner, params: LockParams): void => {
-	if (readToken(params.directory).token !== stale.token) {
+const ownerOfText = (text: string): Owner | undefined => {
+	try {
+		return Owner.parse(JSON.parse(text));
+	} catch {
+		return undefined;
+	}
+};
+
+const ownerOf = (directory: string): Owner | undefined => {
+	const text = textOf(join(directory, lockName, ownerFile));
+	return text === undefined ? undefined : ownerOfText(text);
+};
+
+const readOwner = (directory: string): OwnerRead => {
+	try {
+		return { isRead: true, owner: ownerOf(directory) };
+	} catch {
+		return { isRead: false, owner: undefined };
+	}
+};
+
+const identityOf = (directory: string): OwnerIdentity | undefined => {
+	try {
+		const status = statSync(join(directory, lockName, ownerFile), {
+			bigint: true,
+		});
+		return { inode: status.ino, modifiedNanosecond: status.mtimeNs };
+	} catch (error) {
+		requireGone(error);
+		return undefined;
+	}
+};
+
+const isSameIdentity = (
+	identity: OwnerIdentity,
+	other: OwnerIdentity | undefined,
+): boolean =>
+	other !== undefined &&
+	other.inode === identity.inode &&
+	other.modifiedNanosecond === identity.modifiedNanosecond;
+
+const isOld = (identity: OwnerIdentity): boolean =>
+	Date.now() - Number(identity.modifiedNanosecond / nanosecondPerMillisecond) >
+	staleAgeMs;
+
+const unreadStaleOf = (directory: string): StaleLock | undefined => {
+	const identity = identityOf(directory);
+	if (identity === undefined || !isOld(identity)) {
+		return undefined;
+	}
+	return {
+		key: `${identity.inode}-${identity.modifiedNanosecond}`,
+		token: undefined,
+		identity,
+	};
+};
+
+const staleOf = (directory: string): StaleLock | undefined => {
+	const read = readOwner(directory);
+	if (!read.isRead) {
+		return unreadStaleOf(directory);
+	}
+	return read.owner !== undefined && isStale(read.owner)
+		? { key: read.owner.token, token: read.owner.token, identity: undefined }
+		: undefined;
+};
+
+const isStill = (stale: StaleLock, directory: string): boolean => {
+	if (stale.identity === undefined) {
+		return readToken(directory).token === stale.token;
+	}
+	return isSameIdentity(stale.identity, identityOf(directory));
+};
+
+const removeStale = (stale: StaleLock, params: LockParams): void => {
+	if (!isStill(stale, params.directory)) {
 		return;
 	}
 	removeAway(
@@ -174,8 +266,8 @@ const makeBreaker = (breaker: string, params: LockParams): boolean => {
 	}
 };
 
-const breakStale = (stale: Owner, params: LockParams): void => {
-	const breaker = join(params.directory, `${lockName}-break-${stale.token}`);
+const breakStale = (stale: StaleLock, params: LockParams): void => {
+	const breaker = join(params.directory, `${lockName}-break-${stale.key}`);
 	if (!makeBreaker(breaker, params)) {
 		return;
 	}
@@ -188,9 +280,9 @@ const breakStale = (stale: Owner, params: LockParams): void => {
 
 const take = async (params: LockParams): Promise<void> => {
 	while (!tryTake(params)) {
-		const owner = ownerOf(params.directory);
-		if (owner !== undefined && isStale(owner)) {
-			breakStale(owner, params);
+		const stale = staleOf(params.directory);
+		if (stale !== undefined) {
+			breakStale(stale, params);
 		}
 		await sleep(waitStep + Math.random() * waitSpread);
 	}
