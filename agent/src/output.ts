@@ -1,6 +1,7 @@
 import { KanthordError } from "@kanthord/contracts/src/error.ts";
-import { toLine } from "@kanthord/contracts/src/text.ts";
+import { Text, toLine } from "@kanthord/contracts/src/text.ts";
 import { ExitCode } from "@kanthord/contracts/src/v1/agent.ts";
+import { z } from "zod";
 
 export class UsageError extends Error {}
 
@@ -16,18 +17,29 @@ export const usage = [
 	"  agent stop <name>",
 ].join("\n");
 
+const Stream = z.custom<NodeJS.WriteStream>(
+	(value) =>
+		typeof value === "object" &&
+		value !== null &&
+		"write" in value &&
+		typeof value.write === "function",
+);
+
 export const write = (
 	stream: NodeJS.WriteStream,
 	text: string,
-): Promise<void> =>
-	new Promise((settle) => {
-		stream.write(text, () => settle());
+): Promise<void> => {
+	const output = z.parse(Stream, stream);
+	const input = z.parse(Text, text);
+	return new Promise((settle) => {
+		output.write(input, () => settle());
 	});
+};
 
 export const writeText = (
 	stream: NodeJS.WriteStream,
 	text: string,
-): Promise<void> => write(stream, `${text}\n`);
+): Promise<void> => write(z.parse(Stream, stream), `${z.parse(Text, text)}\n`);
 
 const lineOf = (error: KanthordError): string => {
 	const note =
@@ -38,6 +50,7 @@ const lineOf = (error: KanthordError): string => {
 };
 
 export const report = async (error: unknown): Promise<number> => {
+	z.parse(z.unknown(), error);
 	if (error instanceof UsageError) {
 		await writeText(process.stderr, usage);
 		return ExitCode.usage;

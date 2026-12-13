@@ -1,6 +1,10 @@
 import { spawn } from "node:child_process";
+import { TextList } from "@kanthord/contracts/src/text.ts";
 import type { CommandOutput } from "@kanthord/contracts/src/v1/platform.ts";
+import { z } from "zod";
 import { COMMAND_OUTPUT_LIMIT_BYTE } from "./constant.ts";
+
+const Chunk = z.instanceof(Buffer);
 
 export interface ExecResult extends CommandOutput {
 	isMissing: boolean;
@@ -12,7 +16,7 @@ class StreamTail {
 	#totalByteCount = 0;
 
 	add(chunk: Buffer): void {
-		this.#chunkList.push(chunk);
+		this.#chunkList.push(z.parse(Chunk, chunk));
 		this.#keptByteCount += chunk.length;
 		this.#totalByteCount += chunk.length;
 		let first = this.#chunkList[0];
@@ -60,14 +64,15 @@ const resultOf = (pair: TailPair, params: ResultParams): ExecResult => ({
 	isMissing: params.isMissing,
 });
 
-export const execTail = (argumentList: string[]): Promise<ExecResult> =>
-	new Promise((settle) => {
+export const execTail = (argumentList: string[]): Promise<ExecResult> => {
+	const input = z.parse(TextList, argumentList);
+	return new Promise((settle) => {
 		const pair = {
 			start: performance.now(),
 			stdout: new StreamTail(),
 			stderr: new StreamTail(),
 		};
-		const child = spawn("podman", argumentList, {
+		const child = spawn("podman", input, {
 			stdio: ["ignore", "pipe", "pipe"],
 			detached: true,
 		});
@@ -90,3 +95,4 @@ export const execTail = (argumentList: string[]): Promise<ExecResult> =>
 			),
 		);
 	});
+};

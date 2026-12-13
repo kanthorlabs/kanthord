@@ -1,4 +1,5 @@
 import { type ParseArgsOptionsConfig, parseArgs } from "node:util";
+import { TextList } from "@kanthord/contracts/src/text.ts";
 import {
 	ContainerPlatformParams,
 	ModelReference,
@@ -83,14 +84,14 @@ const requireOnePositional = (positionalList: string[]): void => {
 };
 
 export const requireNoArgument = (argumentList: string[]): void => {
-	if (argumentList.length > 0) {
+	if (z.parse(TextList, argumentList).length > 0) {
 		throw new UsageError("usage");
 	}
 };
 
 export const runOptionOf = (argumentList: string[]): RunOption => {
 	const { values: option, positionals: positionalList } = parseOption(
-		argumentList,
+		z.parse(TextList, argumentList),
 		runOption,
 	);
 	requireOnePositional(positionalList);
@@ -115,14 +116,17 @@ export const runOptionOf = (argumentList: string[]): RunOption => {
 };
 
 export const stopInputOf = (argumentList: string[]): StopInput => {
-	const { positionals: positionalList } = parseOption(argumentList, {});
+	const { positionals: positionalList } = parseOption(
+		z.parse(TextList, argumentList),
+		{},
+	);
 	requireOnePositional(positionalList);
 	return inputOf(StopInput, { name: positionalList[0] });
 };
 
 export const sessionInputOf = (argumentList: string[]): SessionInput => {
 	const { values: option, positionals: positionalList } = parseOption(
-		argumentList,
+		z.parse(TextList, argumentList),
 		sessionOption,
 	);
 	requireOnePositional(positionalList);

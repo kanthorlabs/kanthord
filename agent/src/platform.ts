@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { Text } from "@kanthord/contracts/src/text.ts";
 import {
 	ContainerError,
 	ContainerPlatformParams,
@@ -17,7 +18,7 @@ import {
 } from "@kanthord/contracts/src/v1/output.ts";
 import {
 	type Agent,
-	type AgentParams,
+	AgentParams,
 	type CommandOutput,
 	type Platform,
 	PlatformKind,
@@ -27,9 +28,10 @@ import {
 	RepositoryError,
 	RepositoryErrorCode,
 } from "@kanthord/contracts/src/v1/repository.ts";
+import { z } from "zod";
 import { ContainerAgent, readNothing } from "./agent.ts";
 import { execTail } from "./command-output.ts";
-import { checkedOf } from "./error.ts";
+import { dataOf } from "./error.ts";
 import {
 	type CheckedMount,
 	checkedMountListOf,
@@ -73,14 +75,15 @@ const requireImage = async (image: string): Promise<void> => {
 export const removeWorkerContainer = async (
 	workerId: string,
 ): Promise<void> => {
-	await removeLabeled(`${workerLabelKey}=${idOf("worker").parse(workerId)}`);
+	await removeLabeled(`${workerLabelKey}=${z.parse(idOf("worker"), workerId)}`);
 };
 
 export const requireContainer = async (
 	network: string | undefined,
 ): Promise<void> => {
+	const name = z.parse(Text.optional(), network);
 	await requireImage(imageName());
-	await requireNetwork(network);
+	await requireNetwork(name);
 };
 
 const isRunning = async (name: string): Promise<boolean> => {
@@ -132,7 +135,7 @@ export class ContainerPlatform implements Platform {
 	#stopping: Promise<void> | undefined;
 
 	constructor(params: ContainerPlatformParams) {
-		this.#params = checkedOf(ContainerPlatformParams, params);
+		this.#params = dataOf(z.safeParse(ContainerPlatformParams, params));
 		this.#name = this.#params.name ?? `${anonymousPrefix}${randomUUID()}`;
 		this.#image = imageName();
 	}
@@ -148,6 +151,7 @@ export class ContainerPlatform implements Platform {
 	agent(params: AgentParams<never>): Agent<undefined>;
 	agent<T extends Output>(params: AgentParams<T>): Agent<T>;
 	agent<T extends Output>(params: AgentParams<T>): Agent<T> | Agent<undefined> {
+		z.parse(AgentParams, params);
 		const definition = params.output;
 		if (definition === undefined) {
 			return new ContainerAgent({
@@ -168,6 +172,7 @@ export class ContainerPlatform implements Platform {
 	}
 
 	async run(command: string): Promise<CommandOutput> {
+		const script = z.parse(Text, command);
 		const result = await execTail([
 			"exec",
 			"--workdir",
@@ -175,7 +180,7 @@ export class ContainerPlatform implements Platform {
 			this.#name,
 			"sh",
 			"-c",
-			command,
+			script,
 		]);
 		const { isMissing, ...output } = result;
 		if (isMissing || output.exitCode < 0) {
@@ -198,6 +203,7 @@ export class ContainerPlatform implements Platform {
 	}
 
 	async read(path: string): Promise<Buffer> {
+		const file = z.parse(Text, path);
 		const result = await podmanByte([
 			"exec",
 			this.#name,
@@ -205,7 +211,7 @@ export class ContainerPlatform implements Platform {
 			"-c",
 			readScript,
 			readScriptName,
-			path,
+			file,
 		]);
 		if (result.isMissing || result.status === null) {
 			throw unavailable({ ...result, stdout: "" });
