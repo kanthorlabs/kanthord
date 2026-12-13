@@ -503,6 +503,13 @@ describe("validate a task", { concurrency: true }, () => {
 				change: editTask(verification, "verification: []"),
 			},
 			{
+				name: "a code fence in the last section that the end of the file closes",
+				change: editTask(
+					"keep their behaviour.",
+					"keep their behaviour.\n\n```\nlet a = 1;",
+				),
+			},
+			{
 				name: "a label prefix of 253 characters",
 				change: editTask(
 					"  worker: coder",
@@ -688,6 +695,12 @@ describe("validate a task", { concurrency: true }, () => {
 					"The endpoint\u0000needs no token.",
 				),
 				reason: /task\/task_\w+\/record\.md: error\.task\.file\.null_character/,
+			},
+			{
+				name: "a code fence that is not closed before the next section",
+				change: editTask("## Criterion", "```\nlet a = 1;\n\n## Criterion"),
+				reason:
+					/task\/task_\w+\/record\.md: error\.task\.criterion\.missing_section\n.*task\/task_\w+\/record\.md: error\.task\.requirement\.unclosed_block/,
 			},
 			{
 				name: "a section heading that is inline code",
@@ -1332,21 +1345,6 @@ describe("usage", { concurrency: true }, () => {
 	});
 });
 
-const fillSection = (directory: string, path: string): void => {
-	edit({
-		directory,
-		path,
-		from: "## Requirement\n",
-		to: "## Requirement\n\nDo it.\n",
-	});
-	edit({
-		directory,
-		path,
-		from: "## Criterion\n",
-		to: "## Criterion\n\nKeep it small.\n",
-	});
-};
-
 describe("new task", { concurrency: true }, () => {
 	test("happy case: writes a pending task with empty sections, which follows the contract", async () => {
 		await withDirectory(async (directory) => {
@@ -1465,21 +1463,18 @@ describe("new task", { concurrency: true }, () => {
 		});
 	});
 
-	test("edge case: refuses a root that holds the task table under another case, or writes a task that validate finds", async () => {
-		await withDirectory(async (directory) => {
-			mkdirSync(join(directory, "TASK"));
-			const created = await contract(["new", "task", directory]);
-			if (created.status !== 0) {
+	test("edge case: refuses a root that holds the task table under another case on every file system, and writes nothing", async () => {
+		for (const name of ["TASK", "Task", "ta\u017fk", "tas\u212a"]) {
+			await withDirectory(async (directory) => {
+				mkdirSync(join(directory, name));
 				refuse(
-					created,
+					await contract(["new", "task", directory]),
 					/^task: error\.directory\.task\.not_created \{"reason":"EEXIST"\}\n$/,
 				);
-				assert.deepEqual(readdirSync(join(directory, "TASK")), []);
-				return;
-			}
-			fillSection(directory, pathOf(directory, "task"));
-			accept(await contract(["validate", directory]));
-		});
+				assert.deepEqual(readdirSync(directory), [name]);
+				assert.deepEqual(readdirSync(join(directory, name)), []);
+			});
+		}
 	});
 });
 
@@ -2436,6 +2431,19 @@ describe("validate several executions", { concurrency: true }, () => {
 			{
 				name: "a completed execution after a completed one",
 				change: completeFirstExecution,
+				reason: new RegExp(`^${afterCompletedReason.source}\n$`),
+			},
+			{
+				name: "a blocked execution after a completed one, of a task that is still completed",
+				change: (directory) => {
+					completeFirstExecution(directory);
+					edit({
+						directory,
+						path: pathListOf(directory, "execution")[1] ?? "",
+						from: "## Error\n",
+						to: "## Error\n\nerror.agent.run.failed\n",
+					});
+				},
 				reason: new RegExp(`^${afterCompletedReason.source}\n$`),
 			},
 			{

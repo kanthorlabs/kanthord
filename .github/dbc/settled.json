@@ -95,6 +95,18 @@
 			"status": "fixed",
 			"date": "2026-12-13",
 			"reason": "R42 of slice 1, probe on c4fddcd, issue #117: an error with no ended_at is error.execution.error.without_ended_at"
+		},
+		{
+			"file": "F17-root-name-in-other-case-is-ignored.md",
+			"status": "fixed",
+			"date": "2026-12-13",
+			"reason": "R72 of slice 1, issue #117: new task refuses TASK/, Task/ and taſk/ on every file system; validate ignores an unknown name in the root, as line 168 says"
+		},
+		{
+			"file": "F18-memory-doors-accept-what-files-refuse.md",
+			"status": "fixed",
+			"date": "2026-12-13",
+			"reason": "R83 and R84 of slice 1, issue #117: lastExecutionOf refuses an outcome before the last that is not blocked, and SectionText refuses a level 2 heading"
 		}
 	],
 	"retiredProbeList": [

@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { errorListOf } from "../error.ts";
 import { RecordFormatError, RecordValueError } from "./error.ts";
 import { Evidence, evidenceDefinition } from "./evidence.ts";
-import { Execution } from "./execution.ts";
+import { Execution, executionDefinition } from "./execution.ts";
+import { coderOutputDefinition } from "./output.ts";
 import { readRecord, writeRecord } from "./record.ts";
 import { readRuntime } from "./runtime.ts";
 import { Task, taskDefinition } from "./task.ts";
@@ -15,6 +16,33 @@ const task = {
 	requirement: "Do it.",
 	criterion: "Keep it small.",
 };
+
+const execution = {
+	id: "execution_01M981GB8V1CQZ5GG4FAQQJ6X4",
+	task_id: task.id,
+	worker_id: "worker_01M981GB8V1CQZ5GG4FAQQJ6X3",
+	platform: "container",
+	started_at: 1,
+	ended_at: 2,
+	evidence: [],
+};
+
+const evidence = {
+	id: "evidence_01M981GB8V1CQZ5GG4FAQQJ6X5",
+	execution_id: execution.id,
+	name: "Note",
+	content: "Ran.",
+};
+
+const output = {
+	summary: "Done.",
+	decision: null,
+	remaining: null,
+	blocker: null,
+	suggestion: null,
+};
+
+const openFence = "```\nlet a = 1;";
 
 const codeListOf = (act: () => unknown): string[] => {
 	try {
@@ -113,13 +141,22 @@ test("edge case: the reader and the writer remove what carries no meaning before
 	);
 });
 
-test("edge case: a section column refuses an empty text, a carriage return and a NUL character, in memory as in a file", () => {
+test("edge case: a section column refuses an empty text, a carriage return, a NUL character, a level 2 heading and a block that is still open before the next section, in memory as in a file", () => {
 	const reasonByText = {
 		"": "empty",
 		"   ": "empty",
 		"\n\n": "empty",
 		"a\rb": "carriage_return",
 		"a\u0000b": "null_character",
+		"## Results": "heading_in_text",
+		"a\n## Results\nb": "heading_in_text",
+		"   ## Results": "heading_in_text",
+		"Running\n---": "heading_in_text",
+		[openFence]: "unclosed_block",
+		"~~~\n## Not a section": "unclosed_block",
+		"<!-- a note": "unclosed_block",
+		"<script>\nrun();": "unclosed_block",
+		"Text.\n\n- ```\n  code\n```\nlet a = 1;": "unclosed_block",
 	};
 	for (const [requirement, reason] of Object.entries(reasonByText)) {
 		assert.deepEqual(
@@ -129,25 +166,40 @@ test("edge case: a section column refuses an empty text, a carriage return and a
 		);
 		assert.equal(Task.safeParse({ ...task, requirement }).success, false);
 	}
-	const execution = {
-		id: "execution_01M981GB8V1CQZ5GG4FAQQJ6X4",
-		task_id: task.id,
-		worker_id: "worker_01M981GB8V1CQZ5GG4FAQQJ6X3",
-		platform: "container",
-		started_at: 1,
-		ended_at: 2,
-		evidence: [],
-	};
-	const evidence = {
-		id: "evidence_01M981GB8V1CQZ5GG4FAQQJ6X5",
-		execution_id: execution.id,
-		name: "Note",
-	};
+	for (const requirement of [
+		"# Title",
+		"### Part",
+		"> ## Quoted",
+		"    ## Code",
+		"```\n## Fenced\n```",
+		"a\n\n---",
+		"<div>\n## Inside",
+		"- ```\n  code",
+		"> ```\n> code",
+	]) {
+		const text = writeRecord(taskDefinition, { ...task, requirement });
+		assert.equal(
+			readRecord(taskDefinition, text).requirement,
+			requirement,
+			JSON.stringify(requirement),
+		);
+	}
 	assert.equal(
 		Execution.safeParse({ ...execution, error: null }).success,
 		true,
 	);
 	assert.equal(Execution.safeParse({ ...execution, error: "" }).success, false);
+	assert.deepEqual(
+		Execution.safeParse({
+			...execution,
+			error: "a\n## x\nb",
+		}).error?.issues.map((issue) => [issue.path.join("."), issue.message]),
+		[["error", "heading_in_text"]],
+	);
+	assert.equal(
+		Evidence.safeParse({ ...evidence, content: "Running\n---" }).success,
+		false,
+	);
 	assert.equal(Evidence.safeParse({ ...evidence, content: "" }).success, false);
 	assert.equal(
 		Evidence.safeParse({ ...evidence, content: null }).success,
@@ -165,6 +217,46 @@ test("edge case: a section column refuses an empty text, a carriage return and a
 		Evidence.safeParse({ ...evidence, content: null, link: "/etc/passwd" })
 			.success,
 		false,
+	);
+});
+
+test("edge case: only the last section of a record accepts a block that is still open, because the end of the file closes it", () => {
+	const caseList = [
+		{ definition: taskDefinition, row: task },
+		{ definition: executionDefinition, row: { ...execution, error: "x" } },
+		{ definition: evidenceDefinition, row: evidence },
+		{ definition: coderOutputDefinition, row: output },
+	].flatMap(({ definition, row }) =>
+		definition.sectionList.map((column, position) => ({
+			name: `${definition.entity}.${column}`,
+			isLast: position === definition.sectionList.length - 1,
+			reasonList:
+				definition.schema
+					.safeParse({ ...row, [column]: openFence })
+					.error?.issues.filter((issue) => issue.path[0] === column)
+					.map((issue) => issue.message) ?? [],
+		})),
+	);
+	for (const { name, isLast, reasonList } of caseList) {
+		assert.equal(reasonList.includes("unclosed_block"), !isLast, name);
+		assert.equal(reasonList.length === 0, isLast, name);
+	}
+	const text = writeRecord(taskDefinition, { ...task, criterion: openFence });
+	assert.equal(readRecord(taskDefinition, text).criterion, openFence);
+	assert.deepEqual(
+		codeListOf(() =>
+			readRecord(
+				taskDefinition,
+				writeRecord(taskDefinition, task).replace(
+					"## Requirement\n\nDo it.",
+					`## Requirement\n\n${openFence}`,
+				),
+			),
+		),
+		[
+			"error.task.criterion.missing_section",
+			"error.task.requirement.unclosed_block",
+		],
 	);
 });
 

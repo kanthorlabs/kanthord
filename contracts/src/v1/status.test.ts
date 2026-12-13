@@ -357,10 +357,19 @@ test("edge case: the module exports no list that a caller can change, and its tw
 		],
 		["none", "running", "completed", "blocked"],
 	);
-	assert.throws(
-		() => lastExecutionOf([TaskStatus.available as typeof TaskStatus.blocked]),
-		(error) => errorListOf(error)[0]?.code === "error.task.outcome.invalid",
-	);
+	for (const outcomeList of [
+		[TaskStatus.available as typeof TaskStatus.blocked],
+		[undefined, TaskStatus.blocked],
+		[TaskStatus.completed, TaskStatus.blocked],
+		[TaskStatus.completed, undefined],
+		[undefined, undefined],
+	]) {
+		assert.throws(
+			() => lastExecutionOf(outcomeList),
+			(error) => errorListOf(error)[0]?.code === "error.task.outcome.invalid",
+			JSON.stringify(outcomeList),
+		);
+	}
 });
 
 test("edge case: a walk from a pending task with empty sections reaches each pair that validate accepts and no other, lets that task only be discarded until its sections are filled, and starts no execution after a completed one", () => {

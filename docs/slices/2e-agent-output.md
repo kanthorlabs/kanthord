@@ -245,6 +245,7 @@ The task asks for a public path. `AGENTS.md` says that every path needs a token.
 | `error.output.summary.empty` | `summary` is empty. |
 | `error.output.decision.not_a_list` | `decision` holds anything but one Markdown list. |
 | `error.output.decision.missing_door` | An item of `decision` does not start with `one-way:` or `two-way:` followed by a text. |
+| `error.output.<section>.unclosed_block` | `summary`, `decision`, `remaining` or `blocker` ends inside a block that is still open, for example a code fence, so the sections after it are read as its text (R85 of slice 1). Each section that it swallows is also `missing_section`. |
 | `error.output.verdict.blocker`, `error.output.verdict.remaining`, `error.output.verdict.incorrect` | The error of an execution that the worker ends by the verdict (R27). `validate-output` never prints them. |
 
 ## How the agent comes to write it (R28)

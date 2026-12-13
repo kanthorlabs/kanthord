@@ -7,7 +7,7 @@ import { errorListOf, KanthordError } from "../error.ts";
 import { hasText } from "../text.ts";
 import { type ReasonOf, withReason } from "./reason.ts";
 import { type RecordDefinition, readRecord } from "./record.ts";
-import { SectionText } from "./section.ts";
+import { LastSectionText, SectionText } from "./section.ts";
 
 export const Door = {
 	oneWay: "one-way",
@@ -165,7 +165,7 @@ const CoderOutputFile = z.strictObject({
 	decision: DecisionList.nullable(),
 	remaining: SectionText.nullable(),
 	blocker: SectionText.nullable(),
-	suggestion: SectionText.nullable(),
+	suggestion: LastSectionText.nullable(),
 });
 type CoderOutputFile = z.infer<typeof CoderOutputFile>;
 
