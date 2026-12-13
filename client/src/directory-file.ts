@@ -45,6 +45,9 @@ const textOf = async (file: string): Promise<string | undefined> => {
 	}
 };
 
+export const requireFileGone = (file: string, cause: unknown): undefined =>
+	requireGone(z.parse(Text, file), z.parse(z.unknown(), cause));
+
 export const readDirectoryText = (path: string): Promise<string | undefined> =>
 	textOf(z.parse(Text, path));
 

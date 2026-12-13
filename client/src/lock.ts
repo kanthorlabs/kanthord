@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { functionOf } from "@kanthord/contracts/src/method.ts";
@@ -18,11 +18,14 @@ import {
 	readDirectoryFile,
 	readDirectoryText,
 	reasonOf,
+	requireFileGone,
 } from "./directory-file.ts";
 
 const lockName = ".lock";
 const ownerFile = "owner.json";
 const millisecondPerSecond = 1000;
+const nanosecondPerMillisecond = 1_000_000n;
+const movedMode = 0o700;
 const waitStep = 5;
 const waitSpread = 10;
 const busyReasonList = ["EEXIST", "ENOTEMPTY", "EISDIR"];
@@ -47,6 +50,22 @@ const Token = z.looseObject({ token: z.string() });
 export interface LockTokenRead {
 	isRead: boolean;
 	token: string | undefined;
+}
+
+interface OwnerRead {
+	isRead: boolean;
+	owner: Owner | undefined;
+}
+
+interface OwnerIdentity {
+	inode: bigint;
+	modifiedNanosecond: bigint;
+}
+
+interface StaleLock {
+	key: string;
+	token: string | undefined;
+	identity: OwnerIdentity | undefined;
 }
 
 interface LockParams {
@@ -89,15 +108,46 @@ const errorOf = (error: unknown): unknown => error;
 const ownerPathOf = (directory: string): string =>
 	join(directory, lockName, ownerFile);
 
-const ownerOf = async (directory: string): Promise<Owner | undefined> => {
+const ownerOfText = (text: string): Owner | undefined => {
 	try {
-		return Owner.parse(
-			JSON.parse(await readFile(ownerPathOf(directory), "utf8")),
-		);
+		return Owner.parse(JSON.parse(text));
 	} catch {
 		return undefined;
 	}
 };
+
+const ownerOf = async (directory: string): Promise<Owner | undefined> => {
+	const text = await readDirectoryText(ownerPathOf(directory));
+	return text === undefined ? undefined : ownerOfText(text);
+};
+
+const readOwner = async (directory: string): Promise<OwnerRead> => {
+	try {
+		return { isRead: true, owner: await ownerOf(directory) };
+	} catch {
+		return { isRead: false, owner: undefined };
+	}
+};
+
+const identityOf = async (
+	directory: string,
+): Promise<OwnerIdentity | undefined> => {
+	const file = ownerPathOf(directory);
+	try {
+		const status = await stat(file, { bigint: true });
+		return { inode: status.ino, modifiedNanosecond: status.mtimeNs };
+	} catch (cause) {
+		return requireFileGone(file, cause);
+	}
+};
+
+const isSameIdentity = (
+	identity: OwnerIdentity,
+	other: OwnerIdentity | undefined,
+): boolean =>
+	other !== undefined &&
+	other.inode === identity.inode &&
+	other.modifiedNanosecond === identity.modifiedNanosecond;
 
 const tokenOfText = (text: string): string | undefined => {
 	try {
@@ -155,6 +205,50 @@ const tryTake = async (params: TakeParams): Promise<boolean> => {
 
 const isStale = (owner: Owner): boolean => Date.now() - owner.at > staleAgeMs;
 
+const isOld = (identity: OwnerIdentity): boolean =>
+	Date.now() - Number(identity.modifiedNanosecond / nanosecondPerMillisecond) >
+	staleAgeMs;
+
+const tokenStaleOf = (token: string): StaleLock => ({
+	key: token,
+	token,
+	identity: undefined,
+});
+
+const unreadStaleOf = async (
+	directory: string,
+): Promise<StaleLock | undefined> => {
+	const identity = await identityOf(directory);
+	if (identity === undefined || !isOld(identity)) {
+		return undefined;
+	}
+	return {
+		key: `${identity.inode}-${identity.modifiedNanosecond}`,
+		token: undefined,
+		identity,
+	};
+};
+
+const staleOf = async (directory: string): Promise<StaleLock | undefined> => {
+	const read = await readOwner(directory);
+	if (!read.isRead) {
+		return unreadStaleOf(directory);
+	}
+	return read.owner !== undefined && isStale(read.owner)
+		? tokenStaleOf(read.owner.token)
+		: undefined;
+};
+
+const isStill = async (
+	stale: StaleLock,
+	directory: string,
+): Promise<boolean> => {
+	if (stale.identity === undefined) {
+		return (await tokenReadOf(directory)).token === stale.token;
+	}
+	return isSameIdentity(stale.identity, await identityOf(directory));
+};
+
 const requireGone = (error: unknown): void => {
 	if (reasonOf(error) !== goneReason) {
 		throw error;
@@ -168,14 +262,15 @@ const removeAway = async (path: string, away: string): Promise<void> => {
 		requireGone(error);
 		return;
 	}
+	await chmod(away, movedMode).catch(ignore);
 	await rm(away, { recursive: true, force: true });
 };
 
 const removeStale = async (
-	staleToken: string,
+	stale: StaleLock,
 	params: LockParams,
 ): Promise<void> => {
-	if ((await tokenReadOf(params.directory)).token !== staleToken) {
+	if (!(await isStill(stale, params.directory))) {
 		return;
 	}
 	await removeAway(
@@ -215,15 +310,15 @@ const makeBreaker = async (
 };
 
 const breakStale = async (
-	staleToken: string,
+	stale: StaleLock,
 	params: LockParams,
 ): Promise<void> => {
-	const breaker = join(params.directory, `${lockName}-break-${staleToken}`);
+	const breaker = join(params.directory, `${lockName}-break-${stale.key}`);
 	if (!(await makeBreaker(breaker, params))) {
 		return;
 	}
 	try {
-		await removeStale(staleToken, params);
+		await removeStale(stale, params);
 	} finally {
 		await rm(breaker, { recursive: true, force: true });
 	}
@@ -240,9 +335,9 @@ const taskTakeOf = (params: LockParams): TakeParams => ({
 
 const take = async (params: LockParams): Promise<void> => {
 	while (!(await tryTake(taskTakeOf(params)))) {
-		const owner = await ownerOf(params.directory);
-		if (owner !== undefined && isStale(owner)) {
-			await breakStale(owner.token, params);
+		const stale = await staleOf(params.directory);
+		if (stale !== undefined) {
+			await breakStale(stale, params);
 		}
 		await waitShortly();
 	}
@@ -372,7 +467,7 @@ export class ClientLock {
 			goneCount = owner === undefined ? goneCount + 1 : 0;
 			requireFree(owner, { directory: this.#lock.directory, goneCount });
 			if (owner !== undefined) {
-				await breakStale(owner.token, this.#lock);
+				await breakStale(tokenStaleOf(owner.token), this.#lock);
 			}
 			await waitShortly();
 		}
