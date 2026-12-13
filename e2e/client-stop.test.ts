@@ -68,6 +68,8 @@ const clientRunLimit = 1;
 const firstTaskId = "task_01M97XEYRA9D1B7D0JV2Y94551";
 const secondTaskId = "task_01M97XEYRA9D1B7D0JV2Y94552";
 const unknownTaskId = "task_01M97XEYRA9D1B7D0JV2Y94559";
+const brokenTaskId = "task_01M97XEYRA9D1B7D0JV2Y94553";
+const brokenExecutionId = "execution_01M97XEYRA9D1B7D0JV2Y94554";
 const agentMarker = "agent-marker";
 const verifyMarker = "verify-marker";
 const agentMarkerStep = bashStepOf(`touch /output/${agentMarker} && sleep 60`);
@@ -241,6 +243,39 @@ const expireClientLock = (setup: ClientSetup): void => {
 		}),
 	);
 	renameSync(draft, owner);
+};
+
+const writeBrokenTask = (root: string): string[] => {
+	const taskDirectory = join(root, "task", brokenTaskId);
+	const executionDirectory = join(root, "execution", brokenExecutionId);
+	mkdirSync(taskDirectory, { recursive: true });
+	mkdirSync(executionDirectory, { recursive: true });
+	writeFileSync(join(taskDirectory, "record.md"), "broken\n");
+	writeFileSync(
+		join(taskDirectory, "runtime.json"),
+		`${JSON.stringify({ version: 1, status: 1 })}\n`,
+	);
+	writeFileSync(
+		join(executionDirectory, "record.md"),
+		[
+			"---",
+			"version: 1",
+			`id: ${brokenExecutionId}`,
+			`task_id: ${brokenTaskId}`,
+			"worker_id: worker_01M97XEYR9ZQ8N5M2J7H9XCVAB",
+			"platform: elsewhere",
+			"started_at: 1765094400000",
+			"evidence: []",
+			"---",
+			"",
+			"## Error",
+			"",
+		].join("\n"),
+	);
+	return [
+		`task/${brokenTaskId}/record.md`,
+		`execution/${brokenExecutionId}/record.md`,
+	];
 };
 
 const onlyTaskIdOf = (root: string): string =>
@@ -447,6 +482,57 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 				);
 			});
 		}
+	});
+
+	test("edge case: a broken record of another task stops neither the execution of a task nor client pause of a third one, and validate and the next acquire still refuse the root", async () => {
+		await withSandbox(
+			[
+				helloStep,
+				commitStep,
+				bashStepOf(`touch /output/${agentMarker} && sleep 8`),
+				outputStep,
+				doneStep,
+			],
+			async (sandbox) => {
+				const stopCase = startCase(sandbox, [helloCommand]);
+				await waitForMarker(stopCase.setup, agentMarker);
+				const brokenFileList = writeBrokenTask(stopCase.setup.root);
+				writeTaskOf(stopCase.setup, {
+					id: secondTaskId,
+					verification: [helloCommand],
+				});
+				const paused = await pauseOf(stopCase.setup.config, secondTaskId);
+				assert.equal(paused.status, 0, paused.stderr);
+				assert.deepEqual(lineListOf(paused.stdout), [
+					JSON.stringify({ task_id: secondTaskId, status: "paused" }),
+				]);
+				const result = await stopCase.client.result;
+				assert.equal(result.status, 1, result.stderr);
+				assert.deepEqual(
+					outcomeListOf(result).map((line) => [line.task_id, line.outcome]),
+					[[firstTaskId, "completed"]],
+				);
+				for (const file of brokenFileList) {
+					assert.ok(result.stderr.includes(file), `${file}: ${result.stderr}`);
+				}
+				assert.equal(
+					runtimeOf(stopCase.setup.root, firstTaskId).status,
+					statusByName.completed,
+				);
+				assertNoLease(stopCase.setup, firstTaskId);
+				assert.equal(
+					runtimeOf(stopCase.setup.root, secondTaskId).status,
+					statusByName.paused,
+				);
+				const validated = await validate(stopCase.setup.root);
+				assert.equal(validated.status, 1, validated.stderr);
+				assert.deepEqual(
+					lineListOf(validated.stderr).map((line) => line.split(": ")[0]),
+					brokenFileList,
+				);
+				assert.deepEqual(await containerListOn(sandbox), []);
+			},
+		);
 	});
 
 	test("edge case: a deadline that passed ends the execution by the limit of time at the next heartbeat", async () => {

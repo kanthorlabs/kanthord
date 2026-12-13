@@ -56,6 +56,8 @@ export interface DirectoryResult {
 	evidenceList: Evidence[];
 }
 
+export type DirectoryPart = Record<Table, string[]>;
+
 interface Identified {
 	id: string;
 }
@@ -92,6 +94,11 @@ interface TaskEntry {
 	id: string;
 	task: Task | undefined;
 	runtime: TaskRuntime | undefined;
+}
+
+interface NameSource {
+	nameListOf(table: Table, params: LayoutParams): Promise<string[] | undefined>;
+	checkTaskList(nameList: string[] | undefined, params: LayoutParams): void;
 }
 
 interface ExecutionParams extends LayoutParams {
@@ -859,47 +866,87 @@ const holderErrorListOf = (
 			];
 };
 
-const readTaskEntryList = async (
-	params: LayoutParams,
-): Promise<TaskEntry[]> => {
-	const nameList = await recordNameListOf("task", params);
-	const isMissing =
-		nameList?.length === 0 || !params.rootNameList.includes("task");
-	if (isMissing) {
-		params.errorList.push(
-			new DirectoryLayoutError("error.directory.task.missing", {
-				detail: { file: "task" },
-			}),
+class WholeSource implements NameSource {
+	nameListOf(
+		table: Table,
+		params: LayoutParams,
+	): Promise<string[] | undefined> {
+		return recordNameListOf(table, params);
+	}
+
+	checkTaskList(nameList: string[] | undefined, params: LayoutParams): void {
+		const isMissing =
+			nameList?.length === 0 || !params.rootNameList.includes("task");
+		if (isMissing) {
+			params.errorList.push(
+				new DirectoryLayoutError("error.directory.task.missing", {
+					detail: { file: "task" },
+				}),
+			);
+		}
+	}
+}
+
+class PartSource implements NameSource {
+	readonly #part: DirectoryPart;
+
+	constructor(part: DirectoryPart) {
+		this.#part = part;
+	}
+
+	async nameListOf(table: Table, params: LayoutParams): Promise<string[]> {
+		const nameList = [...new Set(this.#part[table])].sort();
+		const kindList = await mapInParallel(nameList, (name) =>
+			kindOf(join(params.root, recordDirectoryOf(table, name))),
+		);
+		return nameList.filter(
+			(name, position) =>
+				name.startsWith(`${table}_`) && kindList[position] !== "missing",
 		);
 	}
+
+	checkTaskList(): void {}
+}
+
+const readTaskEntryList = async (
+	source: NameSource,
+	params: LayoutParams,
+): Promise<TaskEntry[]> => {
+	const nameList = await source.nameListOf("task", params);
+	source.checkTaskList(nameList, params);
 	const taskEntryList = await readAll(nameList ?? [], readTaskEntry, params);
 	params.errorList.push(...taskEntryList.flatMap(emptySectionErrorListOf));
 	return taskEntryList;
 };
 
 const readRecordDirectoryList = async (
+	source: NameSource,
 	table: Table,
 	params: LayoutParams,
 ): Promise<RecordDirectory[]> =>
 	(
 		await readAll(
-			(await recordNameListOf(table, params)) ?? [],
+			(await source.nameListOf(table, params)) ?? [],
 			(name: string, own: LayoutParams) =>
 				recordDirectoryListOf(table, name, own),
 			params,
 		)
 	).flat();
 
-export const readDirectory = async (root: string): Promise<DirectoryResult> => {
+const readWith = async (
+	root: string,
+	source: NameSource,
+): Promise<DirectoryResult> => {
 	const errorList: KanthordError[] = [];
 	const params = {
 		root,
 		rootNameList: await readRootNameList(root),
 		errorList,
 	};
-	const taskEntryList = await readTaskEntryList(params);
+	const taskEntryList = await readTaskEntryList(source, params);
 	const taskIdList = taskEntryList.map((taskEntry) => taskEntry.id);
 	const executionDirectoryList = await readRecordDirectoryList(
+		source,
 		"execution",
 		params,
 	);
@@ -912,7 +959,7 @@ export const readDirectory = async (root: string): Promise<DirectoryResult> => {
 	const fileEntryList = (
 		await readAll(executionDirectoryList, fileEntryListOf, params)
 	).flat();
-	const evidenceIdList = (await recordNameListOf("evidence", params)) ?? [];
+	const evidenceIdList = (await source.nameListOf("evidence", params)) ?? [];
 	const evidenceList: Evidence[] = [];
 	const evidenceParams = {
 		...params,
@@ -966,3 +1013,11 @@ export const readDirectory = async (root: string): Promise<DirectoryResult> => {
 	);
 	return { taskResultList, evidenceList };
 };
+
+export const readDirectory = (root: string): Promise<DirectoryResult> =>
+	readWith(root, new WholeSource());
+
+export const readDirectoryPart = (
+	root: string,
+	part: DirectoryPart,
+): Promise<DirectoryResult> => readWith(root, new PartSource(part));
