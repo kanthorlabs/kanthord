@@ -17,7 +17,12 @@
 	{
 		"path": "client/src/mission.test.ts",
 		"kind": "unit",
-		"reason": "No program gives `evidence.add` a pathname that an evidence of the same execution already holds: the coder worker names each file once, `verification/<n>.txt` by the place of its command and `output.md`, and `client run` takes no pathname and no source as its input (R99 of slice 3). For the same reason no program gives a pathname in another case or Unicode form (R115 of slice 3), a source that is missing or a directory, or a part of 256 bytes."
+		"reason": "No program gives `evidence.add` a pathname that an evidence of the same execution already holds: the coder worker names each file once, `verification/<n>.txt` by the place of its command and `output.md`, and `client run` takes no pathname and no source as its input (R99 of slice 3). For the same reason no program gives a pathname in another case or Unicode form (R115 of slice 3), a source that is missing or a directory, or a part of 256 bytes. No program puts `client message` between the last take of the worker and its `close`, so no program shows that `close` with no error refuses while a message of its execution waits (R150, R158 of slice 3)."
+	},
+	{
+		"path": "client/src/worker/inbox.test.ts",
+		"kind": "unit",
+		"reason": "No program puts a heartbeat between two `run` calls of the agent, because no constant becomes a parameter: a test cannot hold a message before the first `run`, or after a settle until the `run` of the send-back (S1 and S3 of R159, R158 of slice 3)."
 	},
 	{
 		"path": "contracts/src/v1/convention.test.ts",

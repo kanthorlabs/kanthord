@@ -47,8 +47,10 @@ import {
 	type EvidenceFile,
 	EvidenceInput,
 	type Giver,
+	type GiverMessage,
 	type Heartbeat,
 	HeartbeatInput,
+	MessageInput,
 	type Mission,
 	MissionError,
 	MissionErrorCode,
@@ -69,6 +71,10 @@ import {
 	moveStatus,
 } from "@kanthord/contracts/src/v1/status.ts";
 import {
+	MESSAGE_TEXT_LIMIT_BYTE,
+	MESSAGE_WAIT_LIMIT,
+	type Message,
+	MessageText,
 	type Task,
 	type TaskRuntime,
 	TaskStatus,
@@ -121,7 +127,14 @@ interface RecordWrite {
 	text: string;
 }
 
+interface Undelivered {
+	execution: Execution;
+	runtime: TaskRuntime;
+}
+
 const evidenceNameLimit = 200;
+const undeliveredEvidenceName = "Undelivered message";
+const messageDirectory = "message";
 const lineFeed = "\n";
 const refusedTargetReasonList = ["EEXIST", "ENOTDIR", "EISDIR", "ENAMETOOLONG"];
 const refusedSourceReasonList = [
@@ -286,7 +299,24 @@ const noLease: Lease = {};
 const isSameRuntime = (runtime: TaskRuntime, other: TaskRuntime): boolean =>
 	runtime.status === other.status &&
 	runtime.worker_id === other.worker_id &&
-	runtime.visible_at === other.visible_at;
+	runtime.visible_at === other.visible_at &&
+	JSON.stringify(runtime.message) === JSON.stringify(other.message);
+
+export const messageFileOf = (messageId: string): string =>
+	`${messageDirectory}/${messageId}.txt`;
+
+const isOfExecution = (message: Message, execution: Execution): boolean =>
+	message.execution_id === execution.id;
+
+const withoutMessageOf = (
+	runtime: TaskRuntime,
+	execution: Execution,
+): TaskRuntime => ({
+	...runtime,
+	message: runtime.message.filter(
+		(message) => !isOfExecution(message, execution),
+	),
+});
 
 const lostErrorOf = (execution: Execution): MissionError =>
 	new MissionError(MissionErrorCode.executionHeartbeatLost, {
@@ -431,7 +461,7 @@ class FileStore {
 			.map((result) => result.taskId)
 			.sort();
 		for (const taskId of candidateList) {
-			const task = await this.#take(taskId);
+			const task = await this.#takeTask(taskId);
 			if (task !== undefined) {
 				return task;
 			}
@@ -471,7 +501,62 @@ class FileStore {
 			: result.status;
 	}
 
-	async #take(taskId: string): Promise<Task | undefined> {
+	async #take(execution: Execution, runtime: TaskRuntime): Promise<Message[]> {
+		const takenList = runtime.message.filter((message) =>
+			isOfExecution(message, execution),
+		);
+		if (runtime.status !== TaskStatus.executing || takenList.length === 0) {
+			return [];
+		}
+		await this.#root.writeRuntime(
+			execution.task_id,
+			withoutMessageOf(runtime, execution),
+		);
+		return takenList;
+	}
+
+	async #leaveUndelivered(undelivered: Undelivered): Promise<Execution> {
+		let execution = undelivered.execution;
+		const leftList = undelivered.runtime.message.filter((message) =>
+			isOfExecution(message, execution),
+		);
+		if (leftList.length === 0) {
+			return execution;
+		}
+		for (const message of leftList) {
+			execution = await this.#writeMessageEvidence(execution, message);
+		}
+		await this.#root.writeRuntime(
+			execution.task_id,
+			withoutMessageOf(undelivered.runtime, execution),
+		);
+		return execution;
+	}
+
+	async #writeMessageEvidence(
+		execution: Execution,
+		message: Message,
+	): Promise<Execution> {
+		const pathname = messageFileOf(message.id);
+		const place = `${fileDirectoryOf(placeOf(execution))}/${pathname}`;
+		const target = join(this.#root.path, place);
+		await mkdir(dirname(target), { recursive: true });
+		await writeFile(target, redactText(message.text));
+		const evidence: Evidence = {
+			id: newId("evidence"),
+			execution_id: execution.id,
+			name: undeliveredEvidenceName,
+			link: fileLinkOf(place),
+			content: null,
+		};
+		await this.#writeEvidence(execution, evidence);
+		return {
+			...execution,
+			evidence: [...execution.evidence, evidence.id].sort(),
+		};
+	}
+
+	async #takeTask(taskId: string): Promise<Task | undefined> {
 		return this.#root.underLock(taskId, async () => {
 			const result = await this.#resultOf(taskId);
 			if (result.status !== TaskStatus.available) {
@@ -551,8 +636,20 @@ class FileStore {
 		const execution = await this.#runningOf(input.executionId);
 		return this.#root.underLock(execution.task_id, async () => {
 			const current = await this.#runningOf(input.executionId);
+			const runtime = (await this.#resultOf(current.task_id)).runtime;
+			const isWaiting = runtime.message.some((message) =>
+				isOfExecution(message, current),
+			);
+			if (isWaiting && input.error === undefined) {
+				throw new MissionError(MissionErrorCode.messageWaiting, {
+					detail: { execution: current.id },
+				});
+			}
 			const ended = await this.#endedOf({
-				execution: current,
+				execution: await this.#leaveUndelivered({
+					execution: current,
+					runtime,
+				}),
 				error: input.error,
 				now: Date.now(),
 			});
@@ -571,19 +668,20 @@ class FileStore {
 			}
 			const runtime = (await this.#resultOf(current.task_id)).runtime;
 			if (current.ended_at !== undefined) {
-				return { execution: current, status: runtime.status };
+				return { execution: current, status: runtime.status, message: [] };
 			}
 			const now = Date.now();
 			const error = judgeErrorOf({ execution: current, runtime, now });
 			if (error !== undefined) {
 				return this.#judge({ execution: current, error, now });
 			}
+			const message = await this.#take(current, runtime);
 			const beaten: Execution = {
 				...current,
 				heartbeat_at: Math.max(now, current.started_at),
 			};
 			await this.#root.writeExecution(beaten);
-			return { execution: beaten, status: runtime.status };
+			return { execution: beaten, status: runtime.status, message };
 		});
 	}
 
@@ -662,7 +760,14 @@ class FileStore {
 	}
 
 	async #judge(params: EndParams): Promise<Heartbeat> {
-		const ended = await this.#endedOf(params);
+		const runtime = (await this.#resultOf(params.execution.task_id)).runtime;
+		const ended = await this.#endedOf({
+			...params,
+			execution: await this.#leaveUndelivered({
+				execution: params.execution,
+				runtime,
+			}),
+		});
 		await this.#root.writeExecution(ended);
 		const result = await this.#resultOf(ended.task_id);
 		const status = await this.#move({
@@ -670,7 +775,7 @@ class FileStore {
 			to: this.#releaseStatusOf(result, TaskStatus.blocked),
 			lease: noLease,
 		});
-		return { execution: ended, status };
+		return { execution: ended, status, message: [] };
 	}
 
 	#newExecution(
@@ -791,7 +896,11 @@ class FileStore {
 						mover: Mover.worker,
 						task: result.task,
 					});
-		const runtime: TaskRuntime = { status, ...params.lease };
+		const runtime: TaskRuntime = {
+			status,
+			...params.lease,
+			message: result.runtime.message,
+		};
 		if (!isSameRuntime(runtime, result.runtime)) {
 			await this.#root.writeRuntime(result.taskId, runtime);
 		}
@@ -875,11 +984,85 @@ export class FileMission implements Mission {
 	}
 }
 
+const textOf = (text: string): string => {
+	const parsed = MessageText.safeParse(redactSecret(text));
+	if (!parsed.success) {
+		throw new MissionError(MissionErrorCode.messageTooLarge, {
+			detail: { limit: MESSAGE_TEXT_LIMIT_BYTE },
+		});
+	}
+	return parsed.data;
+};
+
+const requireTask = async (
+	root: FileRoot,
+	taskId: string,
+): Promise<TaskResult> => {
+	const result = await root.resultOf(taskId);
+	if (result === undefined) {
+		throw new MissionError(MissionErrorCode.taskUnknown, {
+			detail: { task: taskId },
+		});
+	}
+	return result;
+};
+
+const runningExecutionOf = (result: TaskResult): Execution => {
+	const last = lastOf(result);
+	if (last === undefined || last.execution.ended_at !== undefined) {
+		throw new MissionError(MissionErrorCode.executionMissing, {
+			detail: { task: result.taskId },
+		});
+	}
+	return last.execution;
+};
+
+class FileGiverMessage implements GiverMessage {
+	readonly #root: FileRoot;
+
+	constructor(root: FileRoot) {
+		this.#root = root;
+	}
+
+	async add(value: MessageInput): Promise<Message> {
+		const input = checkedOf(MessageInput, value);
+		const text = textOf(input.text);
+		await requireTask(this.#root, input.taskId);
+		return this.#root.underLock(input.taskId, async () => {
+			const result = await requireTask(this.#root, input.taskId);
+			if (result.status !== TaskStatus.executing) {
+				throw new MissionError(MissionErrorCode.taskNotExecuting, {
+					detail: { task: input.taskId, status: result.status },
+				});
+			}
+			const execution = runningExecutionOf(result);
+			if (result.runtime.message.length >= MESSAGE_WAIT_LIMIT) {
+				throw new MissionError(MissionErrorCode.messageTooMany, {
+					detail: { limit: MESSAGE_WAIT_LIMIT },
+				});
+			}
+			const message: Message = {
+				id: newId("message"),
+				execution_id: execution.id,
+				text,
+				created_at: Math.max(Date.now(), execution.started_at),
+			};
+			await this.#root.writeRuntime(result.taskId, {
+				...result.runtime,
+				message: [...result.runtime.message, message],
+			});
+			return message;
+		});
+	}
+}
+
 export class FileGiver implements Giver {
 	readonly #root: FileRoot;
+	readonly message: GiverMessage;
 
 	constructor(params: FileGiverParams) {
 		this.#root = new FileRoot(params.root);
+		this.message = new FileGiverMessage(this.#root);
 	}
 
 	async pause(value: PauseInput): Promise<TaskRuntime> {
@@ -903,13 +1086,7 @@ export class FileGiver implements Giver {
 		});
 	}
 
-	async #requireTask(taskId: string): Promise<TaskResult> {
-		const result = await this.#root.resultOf(taskId);
-		if (result === undefined) {
-			throw new MissionError(MissionErrorCode.taskUnknown, {
-				detail: { task: taskId },
-			});
-		}
-		return result;
+	#requireTask(taskId: string): Promise<TaskResult> {
+		return requireTask(this.#root, taskId);
 	}
 }

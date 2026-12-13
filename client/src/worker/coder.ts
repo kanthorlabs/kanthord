@@ -1,7 +1,7 @@
 import { createWriteStream } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import type { Writable } from "node:stream";
+import { dirname, join } from "node:path";
+import { PassThrough, type Writable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { errorListOf, KanthordError } from "@kanthord/contracts/src/error.ts";
 import type { GitIdentity } from "@kanthord/contracts/src/v1/agent.ts";
@@ -12,9 +12,13 @@ import {
 import type { Execution } from "@kanthord/contracts/src/v1/execution.ts";
 import {
 	type GitHost,
+	GitHostError,
+	GitHostErrorCode,
 	GitHostKind,
 	githubRepositoryKey,
 	hostRepositoryOf,
+	PrState,
+	type PrView,
 } from "@kanthord/contracts/src/v1/git-host.ts";
 import type { Selector } from "@kanthord/contracts/src/v1/label.ts";
 import {
@@ -38,19 +42,28 @@ import type {
 	PlatformFactory,
 	PlatformKind,
 } from "@kanthord/contracts/src/v1/platform.ts";
-import { type Task, TaskStatus } from "@kanthord/contracts/src/v1/task.ts";
+import { RepositoryError } from "@kanthord/contracts/src/v1/repository.ts";
+import {
+	type Message,
+	type Task,
+	TaskStatus,
+} from "@kanthord/contracts/src/v1/task.ts";
 import { OUTPUT_CHECK_LIMIT, STATE_CHECK_LIMIT_GIT } from "../constant.ts";
 import type { PreparedRepository, RepositoryStore } from "../repository.ts";
 import { prBodyOf } from "./body.ts";
 import { branchOf, type RepositoryConfigMap } from "./branch.ts";
 import { bundleOf } from "./bundle.ts";
+import { Inbox } from "./inbox.ts";
 import {
 	outputPathname,
 	outputSendBackOf,
 	promptOf,
+	roundPromptOf,
 	stateSendBackOf,
+	type VerificationResult,
 } from "./prompt.ts";
 import { Pulse } from "./pulse.ts";
+import { settleWatchOf } from "./settle.ts";
 import {
 	isClean,
 	type State,
@@ -114,6 +127,14 @@ interface Attempt {
 	lost: Execution | undefined;
 	isSilent: boolean;
 	heartbeatAt: number | undefined;
+	inbox: Inbox;
+	keeping: Promise<void>;
+	round: number;
+	resultList: VerificationResult[];
+	prView: PrView | undefined;
+	pushed: string | undefined;
+	outputRound: number | undefined;
+	closing: Closing;
 }
 
 interface Settle {
@@ -125,6 +146,7 @@ interface Guard {
 	agent: Agent<CoderOutput>;
 	platform: Platform;
 	event: Writable;
+	prepared: PreparedRepository;
 }
 
 interface PublishStep {
@@ -139,12 +161,33 @@ interface SendBackCount {
 	state: number;
 }
 
+interface TurnParams {
+	guard: Guard;
+	prompt: string;
+}
+
+interface KeptFile {
+	name: string;
+	message: Message;
+}
+
+const Closing = {
+	open: "open",
+	closed: "closed",
+	judged: "judged",
+} as const;
+type Closing = (typeof Closing)[keyof typeof Closing];
+
 const executionDirectory = "execution";
 const eventFile = "event.jsonl";
 const verificationDirectory = "verification";
 const outputEvidenceName = "Agent output";
 const errorEvidenceName = "Worker error";
 const prEvidenceName = "Pull request";
+const messageEvidenceName = "Message";
+const undeliveredEvidenceName = "Undelivered message";
+const messageDirectory = "message";
+const roundDirectory = "round";
 const bundleFile = "bundle";
 const errorFile = "error.txt";
 const joinedOutputLine = "exec 2>&1";
@@ -159,6 +202,36 @@ const outputColumnByHeading: [string, keyof CoderOutput][] = [
 ];
 
 const nameOf = (execution: Execution): string => execution.id.replace("_", "-");
+
+const roundPathnameOf = (round: number, pathname: string): string =>
+	round === 0 ? pathname : `${roundDirectory}/${round}/${pathname}`;
+
+const stateCodeList: string[] = [
+	ClientErrorCode.directoryUncommitted,
+	ClientErrorCode.directoryUnreadable,
+];
+
+const isWorkError = (error: unknown): boolean =>
+	error instanceof OutputFileError ||
+	error instanceof RepositoryError ||
+	(error instanceof GitHostError && error.code === GitHostErrorCode.prFailed) ||
+	(error instanceof ClientError && stateCodeList.includes(error.code));
+
+const workErrorOf = (error: unknown): unknown => {
+	if (!isWorkError(error)) {
+		throw error;
+	}
+	return error;
+};
+
+const isWaitingError = (error: unknown): boolean =>
+	error instanceof MissionError &&
+	error.code === MissionErrorCode.messageWaiting;
+
+const terminalStateList: PrState[] = [PrState.merged, PrState.closed];
+
+const isTerminal = (view: PrView | undefined): boolean =>
+	view !== undefined && terminalStateList.includes(view.state);
 
 const placeOf = async (
 	directory: string,
@@ -334,11 +407,12 @@ export class CoderWorker {
 		if (execution === undefined) {
 			return { isAcquired: true, line: undefined };
 		}
+		const place = await placeOf(this.#params.directory, execution);
 		const attempt: Attempt = {
 			task,
 			execution,
 			kind,
-			place: await placeOf(this.#params.directory, execution),
+			place,
 			commit: "",
 			branch: "",
 			prepared: undefined,
@@ -352,6 +426,16 @@ export class CoderWorker {
 			lost: undefined,
 			isSilent: false,
 			heartbeatAt: undefined,
+			inbox: new Inbox({
+				keep: (message) => this.#keep(attempt, message),
+			}),
+			keeping: Promise.resolve(),
+			round: 0,
+			resultList: [],
+			prView: undefined,
+			pushed: undefined,
+			outputRound: undefined,
+			closing: Closing.open,
 		};
 		const pulse = new Pulse({
 			execution: mission.execution,
@@ -381,10 +465,12 @@ export class CoderWorker {
 		if (attempt.isSilent) {
 			return this.#endSilent(attempt);
 		}
-		const isClosed = await this.#close(attempt, error).catch((closeError) =>
-			this.#requireJudged(attempt, closeError),
-		);
-		if (!isClosed) {
+		const isClosed =
+			attempt.closing !== Closing.open ||
+			(await this.#close(attempt, error).catch((closeError) =>
+				this.#requireJudged(attempt, closeError),
+			));
+		if (!isClosed || attempt.closing === Closing.judged) {
 			return lineOf(attempt, TaskStatus.blocked);
 		}
 		pulse.end();
@@ -393,13 +479,39 @@ export class CoderWorker {
 	}
 
 	async #close(attempt: Attempt, error: unknown): Promise<boolean> {
+		await attempt.keeping;
+		await this.#addUndelivered(attempt);
 		await this.#addOutput(attempt);
 		await this.#addError(attempt, error);
 		await this.#params.mission.execution.close({
 			executionId: attempt.execution.id,
 			error: attempt.reason ?? this.#codeOf(error),
 		});
+		return this.#closed(attempt, Closing.closed);
+	}
+
+	async #closeWork(attempt: Attempt): Promise<boolean> {
+		await attempt.keeping;
+		await this.#addOutput(attempt);
+		return this.#params.mission.execution
+			.close({ executionId: attempt.execution.id })
+			.then(
+				() => this.#closed(attempt, Closing.closed),
+				(error) => this.#closeRefused(attempt, error),
+			);
+	}
+
+	#closed(attempt: Attempt, closing: Closing): boolean {
+		attempt.closing = closing;
 		return true;
+	}
+
+	async #closeRefused(attempt: Attempt, error: unknown): Promise<boolean> {
+		if (isWaitingError(error)) {
+			return false;
+		}
+		await this.#requireJudged(attempt, error);
+		return this.#closed(attempt, Closing.judged);
 	}
 
 	async #requireJudged(attempt: Attempt, error: unknown): Promise<boolean> {
@@ -427,12 +539,16 @@ export class CoderWorker {
 	}
 
 	#hear(attempt: Attempt, heartbeat: Heartbeat): void {
+		if (attempt.closing !== Closing.open) {
+			return;
+		}
 		if (heartbeat.execution.ended_at !== undefined) {
 			attempt.lost = heartbeat.execution;
 			this.#halt(attempt);
 			return;
 		}
 		attempt.heartbeatAt = heartbeat.execution.heartbeat_at;
+		attempt.inbox.add(heartbeat.message);
 		if (heartbeat.status !== TaskStatus.executing) {
 			this.#stopAttempt(attempt, stopErrorOf(attempt, heartbeat));
 		}
@@ -517,23 +633,97 @@ export class CoderWorker {
 		attempt.agent = agent;
 		await agent.start();
 		const event = createWriteStream(join(attempt.place.root, eventFile));
-		let state: State | undefined;
 		try {
-			state = await this.#guard(attempt, { agent, platform, event });
+			await this.#roundList(attempt, { agent, platform, event, prepared });
 		} finally {
 			event.end();
 			await finished(event);
 		}
-		let isPassed = true;
+	}
+
+	async #roundList(attempt: Attempt, guard: Guard): Promise<void> {
+		let prompt = promptOf(attempt.task);
+		for (;;) {
+			const error = await this.#pass(attempt, { guard, prompt }).then(
+				ignore,
+				workErrorOf,
+			);
+			this.#requireGoing(attempt);
+			if (await this.#endWork(attempt, error)) {
+				return;
+			}
+			prompt = await this.#roundPromptOf(attempt);
+		}
+	}
+
+	async #endWork(attempt: Attempt, error: unknown): Promise<boolean> {
+		while (!attempt.inbox.isWaiting) {
+			await this.#takeLast(attempt);
+			if (!attempt.inbox.isWaiting && error !== undefined) {
+				throw error;
+			}
+			if (!attempt.inbox.isWaiting && (await this.#closeWork(attempt))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	async #takeLast(attempt: Attempt): Promise<void> {
+		const heartbeat = await this.#params.mission.execution
+			.heartbeat({ executionId: attempt.execution.id })
+			.catch(ignore);
+		if (heartbeat !== undefined) {
+			this.#hear(attempt, heartbeat);
+		}
+		this.#requireGoing(attempt);
+	}
+
+	async #roundPromptOf(attempt: Attempt): Promise<string> {
+		await this.#viewPr(attempt);
+		const message = attempt.inbox.takeFirst();
+		attempt.round += 1;
+		return roundPromptOf({
+			message: message?.text ?? "",
+			verification: attempt.task.verification,
+			resultList: attempt.resultList,
+			pr: attempt.prView,
+		});
+	}
+
+	async #viewPr(attempt: Attempt): Promise<void> {
+		const host = this.#params.gitHostMap.get(GitHostKind.github);
+		if (attempt.pr === undefined || host === undefined) {
+			return;
+		}
+		this.#requireGoing(attempt);
+		attempt.prView = await host.view({ link: attempt.pr });
+	}
+
+	async #pass(attempt: Attempt, params: TurnParams): Promise<void> {
+		const guard = params.guard;
+		const state = await this.#guard(attempt, params);
+		attempt.resultList = [];
 		for (const [position, command] of attempt.task.verification.entries()) {
+			if (attempt.inbox.isWaiting) {
+				return;
+			}
 			this.#requireGoing(attempt);
 			const exitCode = await this.#verify(attempt, {
 				command,
 				number: position + 1,
 			});
-			isPassed = isPassed && exitCode === 0;
+			attempt.resultList.push({ command, exitCode });
 		}
-		await this.#publish(attempt, { platform, prepared, state, isPassed });
+		if (attempt.inbox.isWaiting) {
+			return;
+		}
+		await this.#publish(attempt, {
+			platform: guard.platform,
+			prepared: guard.prepared,
+			state,
+			isPassed: attempt.resultList.every((result) => result.exitCode === 0),
+		});
 	}
 
 	async #publish(attempt: Attempt, step: PublishStep): Promise<void> {
@@ -543,9 +733,17 @@ export class CoderWorker {
 			step.isPassed &&
 			clean !== undefined &&
 			output !== undefined &&
-			clean.commit !== attempt.commit;
+			clean.commit !== attempt.commit &&
+			clean.commit !== attempt.pushed;
 		if (!isPublished) {
 			return;
+		}
+		await this.#viewPr(attempt);
+		const view = attempt.prView;
+		if (view !== undefined && isTerminal(view)) {
+			throw new GitHostError(GitHostErrorCode.prTerminal, {
+				detail: { link: view.link, state: view.state },
+			});
 		}
 		const body = prBodyOf({
 			output,
@@ -572,6 +770,7 @@ export class CoderWorker {
 			identity: this.#params.identity,
 			signal: attempt.abort.signal,
 		});
+		attempt.pushed = clean.commit;
 		const repository = hostRepositoryOfTask(attempt.task);
 		const host = this.#params.gitHostMap.get(GitHostKind.github);
 		if (repository === undefined || host === undefined) {
@@ -585,21 +784,25 @@ export class CoderWorker {
 			title: attempt.task.name,
 			body,
 		});
+		const isNew = pr.link !== attempt.pr;
 		attempt.pr = pr.link;
-		await this.#params.mission.evidence.add({
-			executionId: attempt.execution.id,
-			name: prEvidenceName,
-			link: pr.link,
-		});
+		if (isNew) {
+			await this.#params.mission.evidence.add({
+				executionId: attempt.execution.id,
+				name: prEvidenceName,
+				link: pr.link,
+			});
+		}
 	}
 
-	async #guard(attempt: Attempt, guard: Guard): Promise<State> {
+	async #guard(attempt: Attempt, params: TurnParams): Promise<State> {
+		const guard = params.guard;
 		const count: SendBackCount = { output: 0, state: 0 };
 		const check = requireStateCheck(stateKind);
-		let prompt = promptOf(attempt.task);
+		let prompt = params.prompt;
 		for (;;) {
 			this.#requireGoing(attempt);
-			const settle = await this.#settle(guard, prompt);
+			const settle = await this.#settle(attempt, { guard, prompt });
 			attempt.output = settle.output;
 			if (settle.output === undefined && count.output >= OUTPUT_CHECK_LIMIT) {
 				throw incorrectOf(settle.errorList);
@@ -625,15 +828,26 @@ export class CoderWorker {
 		}
 	}
 
-	#settle(guard: Guard, prompt: string): Promise<Settle> {
-		return guard.agent
-			.run({
-				prompt,
-				output: outputPathname,
-				llm: this.#params.llm,
-				event: guard.event,
-			})
-			.then(settleOf, outputErrorOf);
+	async #settle(attempt: Attempt, params: TurnParams): Promise<Settle> {
+		const message = new PassThrough();
+		const event = settleWatchOf({
+			file: params.guard.event,
+			settle: () => attempt.inbox.close(),
+		});
+		attempt.inbox.open(message);
+		try {
+			return await params.guard.agent
+				.run({
+					prompt: params.prompt,
+					output: outputPathname,
+					llm: this.#params.llm,
+					event,
+					message,
+				})
+				.then(settleOf, outputErrorOf);
+		} finally {
+			attempt.inbox.close();
+		}
 	}
 
 	async #verify(attempt: Attempt, step: VerificationStep): Promise<number> {
@@ -643,12 +857,13 @@ export class CoderWorker {
 		}
 		const result = await platform.run(`${joinedOutputLine}\n${step.command}`);
 		const text = `${cutLineOf(result.cutByteCount)}${result.stdout}${result.stderr}`;
-		const pathname = `${verificationDirectory}/${step.number}.txt`;
+		const pathname = roundPathnameOf(
+			attempt.round,
+			`${verificationDirectory}/${step.number}.txt`,
+		);
 		const source = join(attempt.place.evidence, pathname);
 		if (text !== "") {
-			await mkdir(join(attempt.place.evidence, verificationDirectory), {
-				recursive: true,
-			});
+			await mkdir(dirname(source), { recursive: true });
 			await writeFile(source, text);
 		}
 		await this.#params.mission.evidence.add({
@@ -658,22 +873,55 @@ export class CoderWorker {
 				command: step.command,
 				exit_code: result.exitCode,
 				duration_ms: result.durationMs,
+				round: attempt.round,
 			},
 			file: text === "" ? undefined : { source, pathname },
 		});
 		return result.exitCode;
 	}
 
+	#keep(attempt: Attempt, message: Message): void {
+		attempt.keeping = attempt.keeping
+			.then(() =>
+				this.#addMessage(attempt, { name: messageEvidenceName, message }),
+			)
+			.catch(ignore);
+	}
+
+	async #addUndelivered(attempt: Attempt): Promise<void> {
+		for (const message of attempt.inbox.stop()) {
+			await this.#addMessage(attempt, {
+				name: undeliveredEvidenceName,
+				message,
+			}).catch(ignore);
+		}
+	}
+
+	async #addMessage(attempt: Attempt, kept: KeptFile): Promise<void> {
+		const pathname = `${messageDirectory}/${kept.message.id}.txt`;
+		const source = join(attempt.place.evidence, pathname);
+		await mkdir(dirname(source), { recursive: true });
+		await writeFile(source, kept.message.text);
+		await this.#params.mission.evidence.add({
+			executionId: attempt.execution.id,
+			name: kept.name,
+			file: { source, pathname },
+		});
+	}
+
 	async #addOutput(attempt: Attempt): Promise<void> {
-		if (attempt.output === undefined) {
+		if (attempt.output === undefined || attempt.outputRound === attempt.round) {
 			return;
 		}
-		const source = join(attempt.place.evidence, outputPathname);
+		attempt.outputRound = attempt.round;
+		const pathname = roundPathnameOf(attempt.round, outputPathname);
+		const source = join(attempt.place.evidence, pathname);
+		await mkdir(dirname(source), { recursive: true });
 		await writeFile(source, outputTextOf(attempt.output));
 		await this.#params.mission.evidence.add({
 			executionId: attempt.execution.id,
 			name: outputEvidenceName,
-			file: { source, pathname: outputPathname },
+			file: { source, pathname },
 		});
 	}
 

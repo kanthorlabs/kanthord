@@ -6,6 +6,8 @@ import {
 	ClientMode,
 	type DetachedClient,
 	detachClient,
+	type MessagedTask,
+	messageTask,
 	type PausedTask,
 	pauseTask,
 	runClient,
@@ -26,6 +28,7 @@ const usage = [
 	"  client serve --config <file> [--detach]",
 	"  client stop --config <file>",
 	"  client pause --config <file> <task>",
+	"  client message --config <file> <task> [--] <text>",
 ].join("\n");
 
 const Config = z.string().trim().min(1);
@@ -53,6 +56,16 @@ const Argument = z.discriminatedUnion("name", [
 	z.strictObject({
 		name: z.literal("pause"),
 		command: z.tuple([z.literal("pause"), z.string().trim().min(1)]),
+		config: Config,
+		detach: NoDetach,
+	}),
+	z.strictObject({
+		name: z.literal("message"),
+		command: z.tuple([
+			z.literal("message"),
+			z.string().trim().min(1),
+			z.string(),
+		]),
 		config: Config,
 		detach: NoDetach,
 	}),
@@ -107,6 +120,15 @@ const writePaused = (paused: PausedTask): number => {
 	return ExitCode.done;
 };
 
+const writeMessaged = (messaged: MessagedTask): number => {
+	writeJson({
+		task_id: messaged.taskId,
+		execution_id: messaged.executionId,
+		message_id: messaged.messageId,
+	});
+	return ExitCode.done;
+};
+
 const writeStopped = (stopped: StoppedClient): number => {
 	writeJson(
 		stopped.pid === undefined
@@ -141,6 +163,10 @@ const run = async (argument: Argument): Promise<number> => {
 	}
 	if (argument.name === "stop") {
 		return writeStopped(await stopClient(argument.config));
+	}
+	if (argument.name === "message") {
+		const [, taskId, text] = argument.command;
+		return writeMessaged(await messageTask(argument.config, { taskId, text }));
 	}
 	return writePaused(await pauseTask(argument.config, argument.command[1]));
 };

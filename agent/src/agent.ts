@@ -116,6 +116,13 @@ const pipeEvent = (child: ChildProcess, event: Writable | undefined): void => {
 	child.once("close", () => stopDiscard());
 };
 
+const pipeMessage = (message: Readable, stdin: Writable): void => {
+	stdin.on("error", () => undefined);
+	message.on("error", () => stdin.end());
+	message.once("close", () => stdin.end());
+	message.pipe(stdin);
+};
+
 const requireVariable = async (
 	nameList: string[],
 	image: string,
@@ -146,8 +153,7 @@ const startExec = (params: ExecParams): Exec => {
 		detached: true,
 	});
 	if (input.message !== undefined && child.stdin !== null) {
-		child.stdin.on("error", () => undefined);
-		input.message.pipe(child.stdin);
+		pipeMessage(input.message, child.stdin);
 	}
 	pipeEvent(child, input.event);
 	const closing = new Promise<Ended>((settle) => {

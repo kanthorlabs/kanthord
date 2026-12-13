@@ -6,6 +6,9 @@ import {
 	GitHostKind,
 	type Pr,
 	PrInput,
+	PrState,
+	type PrView,
+	PrViewInput,
 } from "@kanthord/contracts/src/v1/git-host.ts";
 import { redactSecret } from "@kanthord/contracts/src/v1/secret.ts";
 import { isWebUrl } from "@kanthord/contracts/src/v1/url.ts";
@@ -25,6 +28,19 @@ const missingReason = "gh is not on the path";
 const linkReason = "gh gave no link of a pr";
 
 const OpenPrList = z.array(z.looseObject({ url: z.string() }));
+
+const GhPrView = z.looseObject({
+	url: z.string(),
+	state: z.enum(["OPEN", "CLOSED", "MERGED"]),
+});
+
+const stateByGhState: Record<z.infer<typeof GhPrView>["state"], PrState> = {
+	OPEN: PrState.open,
+	CLOSED: PrState.closed,
+	MERGED: PrState.merged,
+};
+
+const viewReason = "gh gave no state of a pr";
 
 const lastLineOf = (text: string): string =>
 	text.trim().split("\n").at(-1) ?? "";
@@ -136,7 +152,26 @@ export class GhGitHost implements GitHost {
 		);
 		return { link: linkOf(created.stdout) };
 	}
+
+	async view(value: PrViewInput): Promise<PrView> {
+		const input = PrViewInput.parse(value);
+		const viewed = requireGh(
+			await gh(["pr", "view", input.link, "--json", "state,url"]),
+		);
+		return viewOf(viewed.stdout);
+	}
 }
+
+const viewOf = (text: string): PrView => {
+	const parsed = GhPrView.safeParse(jsonOf(text));
+	if (!parsed.success) {
+		throw failedOf(viewReason);
+	}
+	return {
+		link: linkOf(parsed.data.url),
+		state: stateByGhState[parsed.data.state],
+	};
+};
 
 export const gitHostMapOf = (): ReadonlyMap<GitHostKind, GitHost> =>
 	new Map([[GitHostKind.github, new GhGitHost()]]);
