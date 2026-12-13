@@ -22,7 +22,7 @@ In scope:
 Out of scope:
 
 - Any other command, option or check of 2a. Layer 2c runs at the same time and owns the extension and the loading of it in `agent prompt`.
-- The option `--credential` of `agent prompt` (plan ruling 56). Layer 4a adds it. This layer only makes sure that the mount of the exact file is accepted (R20).
+- The option `--credential` of `agent prompt` (plan ruling 56). Layer 4a adds it, to `agent run`, and it mounts the directory of the file at `/credential` (R33 of slice 4). This layer only makes sure that the mount of the exact file is accepted (R20).
 - A list of the variables of each model provider. The caller names the variable, and pi reads it (T17). KanthorD adds no credential format of its own (R20).
 - The mounts that a worker gives. That is slice 3.
 
