@@ -365,6 +365,90 @@ const taskDirectoryOf = (directory: string): string =>
 
 const keep: Change = () => {};
 
+const blockModule = join(repository, "e2e", "support", "block.ts");
+const bulkDirectory = "bulk";
+const bulkIdPrefix = "evidence_01M97XEYRDEXXFFW2QQC";
+const bulkIdDigitCount = 6;
+const smallEvidenceCount = 2000;
+const evidenceCountRatio = 4;
+const blockRatioLimit = 8;
+const roundCount = 2;
+
+const bulkIdOf = (position: number): string =>
+	`${bulkIdPrefix}${String(position).padStart(bulkIdDigitCount, "0")}`;
+
+const bulkRecordOf = (id: string, position: number): string =>
+	[
+		"---",
+		"version: 1",
+		`id: ${id}`,
+		`execution_id: ${completedExecutionId}`,
+		`name: Bulk ${position}`,
+		`link: ${fileLinkPrefix}${bulkDirectory}/${position}.txt`,
+		"---",
+		"",
+		"## Content",
+		"",
+	].join("\n");
+
+const addBulkEvidence = (directory: string, count: number): void => {
+	const executionDirectory = join(directory, completedExecutionPath);
+	const idList = Array.from({ length: count }, (_item, position) =>
+		bulkIdOf(position),
+	);
+	mkdirSync(join(executionDirectory, "file", bulkDirectory));
+	idList.forEach((id, position) => {
+		writeFileSync(
+			join(executionDirectory, "file", bulkDirectory, `${position}.txt`),
+			"",
+		);
+		mkdirSync(join(executionDirectory, "evidence", id));
+		writeFileSync(
+			join(executionDirectory, "evidence", id, recordFile),
+			bulkRecordOf(id, position),
+		);
+	});
+	edit({
+		directory,
+		path: `${completedExecutionPath}/${recordFile}`,
+		from: "evidence:\n",
+		to: `evidence:\n${idList.map((id) => `  - ${id}\n`).join("")}`,
+	});
+};
+
+const measuredContract = (root: string, blockFile: string): Promise<Run> =>
+	new Promise((settle) => {
+		execFile(
+			"node",
+			["--import", blockModule, command, "validate", root],
+			{
+				encoding: "utf8",
+				env: { ...process.env, KANTHORD_BLOCK_FILE: blockFile },
+			},
+			(error, stdout, stderr) => {
+				const code = error === null ? 0 : error.code;
+				settle({
+					status: typeof code === "number" ? code : null,
+					output: `${stdout}${stderr}`,
+				});
+			},
+		);
+	});
+
+const longestBlockOf = (count: number): Promise<number> =>
+	withDirectory(async (directory) => {
+		const root = join(directory, "root");
+		const blockFile = join(directory, "block");
+		const blockList: number[] = [];
+		cpSync(join(exampleDirectory, "completed"), root, { recursive: true });
+		addBulkEvidence(root, count);
+		for (let round = 0; round < roundCount; round += 1) {
+			accept(await measuredContract(root, blockFile));
+			blockList.push(Number(readFileSync(blockFile, "utf8")));
+		}
+		return Math.min(...blockList);
+	});
+
 describe("validate a task", { concurrency: true }, () => {
 	test("happy case: accepts each example", async () => {
 		await Promise.all(
@@ -2936,5 +3020,18 @@ describe("validate the lease of a task and the heartbeat of an execution", {
 				reason: heartbeatErrorOf(reason ?? ""),
 			})),
 		]);
+	});
+});
+
+describe("size of a root", () => {
+	test("happy case: the longest block of the main thread grows in line with the evidence of one execution", async () => {
+		const smallBlock = await longestBlockOf(smallEvidenceCount);
+		const largeBlock = await longestBlockOf(
+			smallEvidenceCount * evidenceCountRatio,
+		);
+		assert.ok(
+			largeBlock < smallBlock * blockRatioLimit,
+			`${evidenceCountRatio} times the evidence blocks ${largeBlock} ms against ${smallBlock} ms, more than ${blockRatioLimit} times`,
+		);
 	});
 });
