@@ -129,6 +129,7 @@ interface Attempt {
 	heartbeatAt: number | undefined;
 	inbox: Inbox;
 	keeping: Promise<void>;
+	beating: Promise<void>;
 	round: number;
 	resultList: VerificationResult[];
 	prView: PrView | undefined;
@@ -430,6 +431,7 @@ export class CoderWorker {
 				keep: (message) => this.#keep(attempt, message),
 			}),
 			keeping: Promise.resolve(),
+			beating: Promise.resolve(),
 			round: 0,
 			resultList: [],
 			prView: undefined,
@@ -438,7 +440,10 @@ export class CoderWorker {
 			closing: Closing.open,
 		};
 		const pulse = new Pulse({
-			execution: mission.execution,
+			execution: {
+				heartbeat: (input) =>
+					this.#alone(attempt, () => mission.execution.heartbeat(input)),
+			},
 			executionId: execution.id,
 			answer: (heartbeat) => this.#hear(attempt, heartbeat),
 			silence: () => this.#silence(attempt),
@@ -467,8 +472,8 @@ export class CoderWorker {
 		}
 		const isClosed =
 			attempt.closing !== Closing.open ||
-			(await this.#close(attempt, error).catch((closeError) =>
-				this.#requireJudged(attempt, closeError),
+			(await this.#alone(attempt, () => this.#close(attempt, error)).catch(
+				(closeError) => this.#requireJudged(attempt, closeError),
 			));
 		if (!isClosed || attempt.closing === Closing.judged) {
 			return lineOf(attempt, TaskStatus.blocked);
@@ -488,6 +493,15 @@ export class CoderWorker {
 			error: attempt.reason ?? this.#codeOf(error),
 		});
 		return this.#closed(attempt, Closing.closed);
+	}
+
+	#alone<Result>(
+		attempt: Attempt,
+		work: () => Promise<Result>,
+	): Promise<Result> {
+		const result = attempt.beating.then(work);
+		attempt.beating = result.then(ignore, ignore);
+		return result;
 	}
 
 	async #closeWork(attempt: Attempt): Promise<boolean> {
@@ -528,6 +542,8 @@ export class CoderWorker {
 
 	async #endSilent(attempt: Attempt): Promise<ExecutionLine> {
 		const mission = this.#params.mission;
+		await attempt.keeping;
+		await this.#addUndelivered(attempt);
 		await mission.execution
 			.close({
 				executionId: attempt.execution.id,
@@ -658,15 +674,25 @@ export class CoderWorker {
 
 	async #endWork(attempt: Attempt, error: unknown): Promise<boolean> {
 		while (!attempt.inbox.isWaiting) {
-			await this.#takeLast(attempt);
-			if (!attempt.inbox.isWaiting && error !== undefined) {
-				throw error;
-			}
-			if (!attempt.inbox.isWaiting && (await this.#closeWork(attempt))) {
+			const isClosed = await this.#alone(attempt, () =>
+				this.#closeLast(attempt, error),
+			);
+			if (isClosed) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	async #closeLast(attempt: Attempt, error: unknown): Promise<boolean> {
+		await this.#takeLast(attempt);
+		if (attempt.inbox.isWaiting) {
+			return false;
+		}
+		if (error !== undefined) {
+			throw error;
+		}
+		return this.#closeWork(attempt);
 	}
 
 	async #takeLast(attempt: Attempt): Promise<void> {
