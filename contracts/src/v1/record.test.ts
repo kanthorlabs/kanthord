@@ -157,7 +157,7 @@ test("edge case: a section column refuses an empty text, a carriage return and a
 		Evidence.safeParse({
 			...evidence,
 			content: null,
-			verification: { command: "make", exit_code: 0, duration_ms: 1 },
+			verification: { command: "make", exit_code: 0, duration_ms: 1, round: 0 },
 		}).success,
 		true,
 	);

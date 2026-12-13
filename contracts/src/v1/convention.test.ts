@@ -59,7 +59,7 @@ test("happy case: every record definition and every runtime definition follows t
 			definition.entity,
 			columnListOf(definition),
 		]),
-		[["task", ["status", "worker_id", "visible_at"]]],
+		[["task", ["status", "worker_id", "visible_at", "message"]]],
 	);
 	for (const definition of recordDefinitionList) {
 		assert.equal(

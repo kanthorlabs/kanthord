@@ -177,7 +177,7 @@ const newTask = async (root: string): Promise<number> => {
 			requirement: null,
 			criterion: null,
 		}),
-		runtime: writeRuntime({ status: TaskStatus.pending }),
+		runtime: writeRuntime({ status: TaskStatus.pending, message: [] }),
 	};
 	try {
 		console.log(await writeTask(tableDirectory, draft));

@@ -9,7 +9,7 @@ import { Pathname } from "./output.ts";
 import { AbsolutePath } from "./path.ts";
 import { PlatformKind } from "./platform.ts";
 import { asLine, trimmed } from "./reason.ts";
-import type { Task, TaskRuntime, TaskStatus } from "./task.ts";
+import type { Message, Task, TaskRuntime, TaskStatus } from "./task.ts";
 import { WebUrl } from "./url.ts";
 
 export class MissionError extends KanthordError {}
@@ -21,6 +21,10 @@ export const MissionErrorCode = {
 	taskNotExecuting: "error.mission.task.not_executing",
 	taskNotHeld: "error.mission.task.not_held",
 	taskUnknown: "error.mission.task.unknown",
+	executionMissing: "error.mission.execution.missing",
+	messageTooLarge: "error.mission.message.too_large",
+	messageTooMany: "error.mission.message.too_many",
+	messageWaiting: "error.mission.message.waiting",
 	executionLimitTime: "error.execution.limit.time",
 	executionHeartbeatLost: "error.execution.heartbeat.lost",
 } as const;
@@ -79,6 +83,7 @@ export type HeartbeatInput = z.infer<typeof HeartbeatInput>;
 export interface Heartbeat {
 	execution: Execution;
 	status: TaskStatus;
+	message: Message[];
 }
 
 export interface MissionExecution {
@@ -103,6 +108,17 @@ export const PauseInput = z.strictObject({
 });
 export type PauseInput = z.infer<typeof PauseInput>;
 
+export const MessageInput = z.strictObject({
+	taskId: idOf("task"),
+	text: trimmed().min(1),
+});
+export type MessageInput = z.infer<typeof MessageInput>;
+
+export interface GiverMessage {
+	add(input: MessageInput): Promise<Message>;
+}
+
 export interface Giver {
 	pause(input: PauseInput): Promise<TaskRuntime>;
+	readonly message: GiverMessage;
 }
