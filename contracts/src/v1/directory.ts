@@ -918,10 +918,12 @@ const resultOf = (
 const readTaskList = (nameList: string[], root: string): Promise<TaskRead[]> =>
 	mapInParallel(nameList, (name) => readTask(name, root));
 
+const taskPlace: Place = { file: "task", scope: "task" };
+
 const taskNameListOf = async (params: LayoutParams): Promise<string[]> => {
 	const rootNameList = await readRootNameList(params.root);
 	const nameList = rootNameList.includes("task")
-		? await recordNameListOf({ file: "task", scope: "task" }, "task", params)
+		? await recordNameListOf(taskPlace, "task", params)
 		: undefined;
 	const isMissing = nameList?.length === 0 || !rootNameList.includes("task");
 	if (isMissing) {
@@ -949,12 +951,15 @@ export const readDirectoryPart = async (
 	root: string,
 	taskIdList: string[],
 ): Promise<DirectoryResult> => {
-	const nameList = [...new Set(taskIdList)].filter(isTaskId).sort();
+	const params = { root, errorList: [] };
+	const nameList = (await isDirectory(taskPlace, params))
+		? [...new Set(taskIdList)].filter(isTaskId).sort()
+		: [];
 	const kindList = await mapInParallel(nameList, (name) =>
 		kindOf(join(root, taskDirectoryOf(name))),
 	);
 	return resultOf(
-		[],
+		params.errorList,
 		await readTaskList(
 			nameList.filter((_name, position) => kindList[position] !== "missing"),
 			root,
