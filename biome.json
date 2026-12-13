@@ -24,6 +24,10 @@
 			"includes": ["agent/src/**", "client/src/**", "contracts/src/**"]
 		},
 		{
+			"path": "./checks/input-check.ts",
+			"includes": ["agent/src/**", "client/src/**", "contracts/src/**"]
+		},
+		{
 			"path": "./checks/worker-boundary.ts",
 			"includes": ["client/src/worker/**"]
 		}
