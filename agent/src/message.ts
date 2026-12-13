@@ -1,5 +1,4 @@
 import type { Readable } from "node:stream";
-import { functionOf } from "@kanthord/contracts/src/method.ts";
 import {
 	AgentError,
 	ErrorCode,
@@ -8,14 +7,11 @@ import {
 } from "@kanthord/contracts/src/v1/agent.ts";
 import { z } from "zod";
 
-type Send = (text: string) => void;
-
 interface LineReader {
 	partList: Buffer[];
 	size: number;
 	lastByte: number | undefined;
 	line: number;
-	send: Send;
 }
 
 const lineFeed = 0x0a;
@@ -44,7 +40,7 @@ const parsedOf = (reader: LineReader, text: string): unknown => {
 	}
 };
 
-const takeLine = (reader: LineReader): void => {
+function* takeLine(reader: LineReader): Generator<string> {
 	const content = Buffer.concat(reader.partList);
 	reader.partList = [];
 	reader.size = 0;
@@ -58,8 +54,8 @@ const takeLine = (reader: LineReader): void => {
 	if (!result.success) {
 		throw malformed(reader, result.error);
 	}
-	reader.send(result.data.text);
-};
+	yield result.data.text;
+}
 
 const contentSizeOf = (reader: LineReader): number =>
 	reader.lastByte === carriageReturn ? reader.size - 1 : reader.size;
@@ -75,17 +71,17 @@ const addPart = (reader: LineReader, part: Buffer): void => {
 	}
 };
 
-const takeChunk = (reader: LineReader, chunk: Buffer): void => {
+function* takeChunk(reader: LineReader, chunk: Buffer): Generator<string> {
 	let rest = chunk;
 	let end = rest.indexOf(lineFeed);
 	while (end !== -1) {
 		addPart(reader, rest.subarray(0, end));
-		takeLine(reader);
+		yield* takeLine(reader);
 		rest = rest.subarray(end + 1);
 		end = rest.indexOf(lineFeed);
 	}
 	addPart(reader, rest);
-};
+}
 
 const Stream = z.custom<Readable>(
 	(value) =>
@@ -93,24 +89,18 @@ const Stream = z.custom<Readable>(
 		value !== null &&
 		Symbol.asyncIterator in value,
 );
-const Send = functionOf<Send>();
-
-export const readMessage = async (
-	stream: Readable,
-	send: Send,
-): Promise<void> => {
+export async function* messageListOf(stream: Readable): AsyncGenerator<string> {
 	const input = z.parse(Stream, stream);
 	const reader: LineReader = {
 		partList: [],
 		size: 0,
 		lastByte: undefined,
 		line: 0,
-		send: z.parse(Send, send),
 	};
 	for await (const chunk of input) {
-		takeChunk(reader, Buffer.from(chunk));
+		yield* takeChunk(reader, Buffer.from(chunk));
 	}
 	if (reader.size > 0) {
-		takeLine(reader);
+		yield* takeLine(reader);
 	}
-};
+}
