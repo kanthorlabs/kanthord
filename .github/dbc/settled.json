@@ -1,0 +1,107 @@
+{
+	"findingList": [
+		{
+			"file": "F01-crash-on-non-directory-and-unknown-option.md",
+			"status": "fixed",
+			"date": "2026-12-13",
+			"reason": "probe on c4fddcd, issue #117: a file in place of a directory gives an error code, an unknown option prints the usage with exit 2"
+		},
+		{
+			"file": "F02-repository-address-rewritten-before-check.md",
+			"status": "fixed",
+			"date": "2026-12-13",
+			"reason": "probe on c4fddcd, issue #117: dot segments, a backslash, https:///, an empty query, NUL and an empty password are refused"
+		},
+		{
+			"file": "F03-credential-in-external-url-and-link.md",
+			"status": "accepted",
+			"date": "2026-12-13",
+			"reason": "R52 of slice 1 for a token in a query; a user name and a password are refused, probe on c4fddcd, issue #117"
+		},
+		{
+			"file": "F04-byte-order-mark-shifts-section-text.md",
+			"status": "fixed",
+			"date": "2026-12-13",
+			"reason": "R50 and R44 of slice 1: the mark is removed, probe on c4fddcd reads the sections unchanged, issue #117"
+		},
+		{
+			"file": "F05-link-checked-after-lexical-normalisation.md",
+			"status": "fixed",
+			"date": "2026-12-13",
+			"reason": "probe on c4fddcd, issue #117: a link through a symbolic link and .., a slash at the end and a symbolic link file/ are refused"
+		},
+		{
+			"file": "F06-execution-order-invariants-not-enforced.md",
+			"status": "fixed",
+			"date": "2026-12-13",
+			"reason": "probe on c4fddcd, issue #117: evidence out of order, executions out of order or overlapping, and a running execution that is not last are refused"
+		},
+		{
+			"file": "F07-outcome-of-takes-its-own-pairs-and-empty-error.md",
+			"status": "accepted",
+			"date": "2026-12-13",
+			"reason": "R47 of slice 1: outcomeOf reads only the evidence of its execution; an empty error and a task of another id are refused, probe on c4fddcd, issue #117"
+		},
+		{
+			"file": "F08-writer-writes-what-reader-refuses.md",
+			"status": "fixed",
+			"date": "2026-12-13",
+			"reason": "probe on c4fddcd, issue #117: empty and blank content and a lone carriage return are refused, and a written text reads back as the row holds it"
+		},
+		{
+			"file": "F09-reader-refuses-states-between-two-writes.md",
+			"status": "accepted",
+			"date": "2026-12-13",
+			"reason": "R36 and R55 of slice 1 fix the write order and the dot names; each state of that order is accepted, probe on c4fddcd, issue #117"
+		},
+		{
+			"file": "F10-verification-evidence-cannot-hold-real-output.md",
+			"status": "accepted",
+			"date": "2026-12-13",
+			"reason": "R41 and R42 of slice 1: a verification needs no content, the output goes to a linked file, a signal is 128 plus its number"
+		},
+		{
+			"file": "F11-single-line-check-only-looks-for-line-feed.md",
+			"status": "fixed",
+			"date": "2026-12-13",
+			"reason": "probe on c4fddcd, issue #117: every line terminator, a blank name or command and a malformed URL are refused"
+		},
+		{
+			"file": "F12-other-spellings-of-integers.md",
+			"status": "accepted",
+			"date": "2026-12-13",
+			"reason": "R53 of slice 1: an integer column takes every form that YAML reads as that integer"
+		},
+		{
+			"file": "F13-proto-key-dropped-without-error.md",
+			"status": "fixed",
+			"date": "2026-12-13",
+			"reason": "probe on c4fddcd, issue #117: __proto__ in label and externals is error.task.<column>.malformed_key"
+		},
+		{
+			"file": "F14-position-differs-from-git-ref-rules.md",
+			"status": "fixed",
+			"date": "2026-12-13",
+			"reason": "probe on c4fddcd, issue #117: the parser agrees with git check-ref-format on the six forms and on a control character"
+		},
+		{
+			"file": "F15-dash-host-and-user-accepted.md",
+			"status": "fixed",
+			"date": "2026-12-13",
+			"reason": "probe on c4fddcd, issue #117: a host or a user that starts with - is error.repository.address.malformed_host"
+		},
+		{
+			"file": "F16-running-execution-with-error.md",
+			"status": "fixed",
+			"date": "2026-12-13",
+			"reason": "R42 of slice 1, probe on c4fddcd, issue #117: an error with no ended_at is error.execution.error.without_ended_at"
+		}
+	],
+	"retiredProbeList": [
+		{
+			"name": "slice-1",
+			"date": "2026-12-13",
+			"reason": "written for the layout before issue #28, so it cannot run; slice-1-layout replaces it, issue #117"
+		}
+	]
+}

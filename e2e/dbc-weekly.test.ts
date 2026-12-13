@@ -391,6 +391,209 @@ test("edge case: counts a fix of an accepted finding, a finding found and accept
 	});
 });
 
+const restoreEnvironment: EnvironmentParams = {
+	GITHUB_REPOSITORY: "kanthorlabs/kanthord",
+	GITHUB_REF_NAME: "main",
+	FAKE_GH_RUN: '[{"databaseId":41}]',
+};
+
+const writeSettled = (place: Place, value: unknown): void => {
+	mkdirSync(join(place.directory, ".github", "dbc"), { recursive: true });
+	writeFileSync(
+		join(place.directory, ".github", "dbc", "settled.json"),
+		typeof value === "string" ? value : JSON.stringify(value),
+	);
+};
+
+const readFinding = (place: Place, name: string): string =>
+	readFileSync(join(place.directory, ".dev", "findings", name), "utf8");
+
+test("edge case: settles the findings and retires the probes that settled.json names, sets the last cell of a row with no closing bar, skips it on a first run, refuses a settled file that is invalid or names an unknown finding before it changes a file, and reports a settled finding that the run opened again", async () => {
+	await withPlace(async (place) => {
+		const state = join(place.directory, "state");
+		mkdirSync(join(state, "findings"), { recursive: true });
+		mkdirSync(join(state, "dbc", "slice-1"), { recursive: true });
+		mkdirSync(join(state, "dbc", "slice-1-layout"), { recursive: true });
+		writeFileSync(join(state, "dbc", "slice-1", "probe.ts"), "old");
+		writeFileSync(join(state, "dbc", "slice-1-layout", "probe.ts"), "new");
+		writeFileSync(
+			join(state, "findings", "F01-a.md"),
+			findingOf("F01: A", "open"),
+		);
+		writeFileSync(
+			join(state, "findings", "F02-b.md"),
+			findingOf("F02: B", "open"),
+		);
+		writeFileSync(
+			join(state, "findings", "F03-c.md"),
+			findingOf("F03: C", "open"),
+		);
+		writeFileSync(
+			join(state, "findings", "README.md"),
+			[
+				"| # | Finding | Status |",
+				"| - | ------- | ------ |",
+				"| F01 | A | open |",
+				"| F02 | B | open",
+				"| F03 | C | open |",
+				"",
+			].join("\n"),
+		);
+		const settled = {
+			findingList: [
+				{
+					file: "F01-a.md",
+					status: "fixed",
+					date: "2026-12-13",
+					reason: "probe on c4fddcd",
+				},
+				{
+					file: "F02-b.md",
+					status: "accepted",
+					date: "2026-12-13",
+					reason: "R53",
+				},
+			],
+			retiredProbeList: [
+				{ name: "slice-1", date: "2026-12-13", reason: "old layout" },
+			],
+		};
+		writeSettled(place, settled);
+
+		const first = await pass(place, "restore", restoreEnvironment);
+		assert.match(first.output, /This run is the base/);
+		assert.doesNotMatch(first.output, /Settled/);
+
+		const restored = await pass(place, "restore", {
+			...restoreEnvironment,
+			FAKE_GH_STATE: state,
+		});
+		assert.match(
+			restored.output,
+			/Settled 2 findings and retired 1 probes, as \.github\/dbc\/settled\.json says\./,
+		);
+		assert.match(
+			readFinding(place, "F01-a.md"),
+			/\n- Status: fixed, 2026-12-13, probe on c4fddcd\n/,
+		);
+		assert.match(
+			readFinding(place, "F02-b.md"),
+			/\n- Status: accepted, 2026-12-13, R53\n/,
+		);
+		assert.match(readFinding(place, "F03-c.md"), /\n- Status: open\n/);
+		assert.equal(
+			readFinding(place, "README.md"),
+			[
+				"| # | Finding | Status |",
+				"| - | ------- | ------ |",
+				"| F01 | A | fixed |",
+				"| F02 | B | accepted |",
+				"| F03 | C | open |",
+				"",
+			].join("\n"),
+		);
+		assert.equal(
+			existsSync(join(place.directory, ".dev", "dbc", "slice-1")),
+			false,
+		);
+		assert.equal(
+			existsSync(join(place.directory, ".dev", "dbc", "slice-1-layout")),
+			true,
+		);
+
+		await pass(place, "snapshot", { ANTHROPIC_API_KEY: key });
+		writeAnswer(place, answer);
+		const quiet = await pass(place, "summary");
+		assert.match(
+			quiet.output,
+			/New: 0\. Fixed: 0\. Changed: 0\. Open: 1\. Removed: 0\. Accepted: 0\. Reopened: 0\./,
+		);
+
+		writeFinding(place, {
+			name: "F01-a.md",
+			text: `${findingOf("F01: A", "open")}| Broken again |\n`,
+		});
+		const counted = await pass(place, "summary");
+		assert.match(counted.output, /Changed: 0\. Open: 2\. .*Reopened: 1\./);
+		await pass(place, "report", reportEnvironment);
+		assert.match(
+			titleOf(place),
+			/: 0 new, 0 fixed, 0 changed, 2 open, 1 reopened$/,
+		);
+		assert.match(
+			readFileSync(place.body, "utf8"),
+			/\*\*Reopened: [^*]+\*\*\n\n- F01: A\n/,
+		);
+
+		const refusalList = [
+			{ value: "{", reason: /error\.weekly\.settled\.invalid/ },
+			{
+				value: {
+					...settled,
+					findingList: [settled.findingList[0], settled.findingList[0]],
+				},
+				reason:
+					/error\.weekly\.settled\.invalid \{"file":"\.github\/dbc\/settled\.json","path":\["findingList"\]\}/,
+			},
+			{
+				value: {
+					...settled,
+					findingList: [{ ...settled.findingList[0], status: "open" }],
+				},
+				reason: /error\.weekly\.settled\.invalid .*findingList\.0\.status/,
+			},
+			{
+				value: {
+					...settled,
+					findingList: [{ ...settled.findingList[0], reason: "a\nb" }],
+				},
+				reason: /error\.weekly\.settled\.invalid .*findingList\.0\.reason/,
+			},
+			{
+				value: {
+					...settled,
+					retiredProbeList: [
+						{ name: "../findings", date: "2026-12-13", reason: "x" },
+					],
+				},
+				reason: /error\.weekly\.settled\.invalid .*retiredProbeList\.0\.name/,
+			},
+			{
+				value: {
+					...settled,
+					findingList: [
+						settled.findingList[0],
+						{ ...settled.findingList[0], file: "F09-gone.md" },
+					],
+				},
+				reason:
+					/error\.weekly\.settled\.unknown_finding \{"file":"F09-gone\.md"\}/,
+			},
+		];
+		for (const refusal of refusalList) {
+			writeSettled(place, refusal.value);
+			refuse(
+				await weekly(place, "restore", {
+					...restoreEnvironment,
+					FAKE_GH_STATE: state,
+				}),
+				refusal.reason,
+			);
+		}
+		assert.match(readFinding(place, "F01-a.md"), /\n- Status: open\n/);
+
+		writeFileSync(join(state, "findings", "F01-a.md"), "# F01: A\n");
+		writeSettled(place, settled);
+		refuse(
+			await weekly(place, "restore", {
+				...restoreEnvironment,
+				FAKE_GH_STATE: state,
+			}),
+			/error\.weekly\.settled\.status_missing \{"file":"F01-a\.md"\}/,
+		);
+	});
+});
+
 test("edge case: refuses a missing key, a result that holds the key in any form or behind a link, an empty answer, a refusal of GitHub and a usage error", async () => {
 	await withPlace(async (place) => {
 		refuse(
