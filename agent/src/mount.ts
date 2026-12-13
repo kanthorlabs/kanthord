@@ -3,15 +3,15 @@ import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import {
 	ContainerError,
-	type ContainerPlatformParams,
+	ContainerPlatformParams,
 	credentialDirectoryList,
 	ErrorCode,
 	isWithin,
-	type Mount,
 	MountMode,
 	MountTarget,
 	mountTargetOf,
 } from "@kanthord/contracts/src/v1/agent.ts";
+import { z } from "zod";
 
 const MountOption = {
 	mount: "mount",
@@ -23,10 +23,16 @@ const MountOption = {
 
 type MountOption = (typeof MountOption)[keyof typeof MountOption];
 
-export interface CheckedMount extends Mount {
-	option: MountOption;
-	given: string;
-}
+const CheckedMount = z.object({
+	source: z.string(),
+	target: z.string(),
+	mode: z.enum(MountMode),
+	option: z.enum(MountOption),
+	given: z.string(),
+});
+export type CheckedMount = z.infer<typeof CheckedMount>;
+
+const CheckedMountList = z.array(CheckedMount);
 
 interface Place {
 	path: string;
@@ -313,6 +319,7 @@ const requireCandidate = async (
 export const checkedMountListOf = async (
 	params: ContainerPlatformParams,
 ): Promise<CheckedMount[]> => {
+	z.parse(ContainerPlatformParams, params);
 	const candidateList = await Promise.all(mountListOf(params).map(candidateOf));
 	for (const [position, candidate] of candidateList.entries()) {
 		await requireCandidate(candidate, { candidateList, position });
@@ -329,12 +336,14 @@ export const checkedMountListOf = async (
 const quote = (text: string): string => `"${text.replaceAll('"', '""')}"`;
 
 export const mountArgumentListOf = (mountList: CheckedMount[]): string[] =>
-	mountList.flatMap((mount) => [
-		"--mount",
-		[
-			"type=bind",
-			quote(`source=${mount.source}`),
-			quote(`target=${mount.target}`),
-			`readonly=${mount.mode === MountMode.readOnly}`,
-		].join(","),
-	]);
+	z
+		.parse(CheckedMountList, mountList)
+		.flatMap((mount) => [
+			"--mount",
+			[
+				"type=bind",
+				quote(`source=${mount.source}`),
+				quote(`target=${mount.target}`),
+				`readonly=${mount.mode === MountMode.readOnly}`,
+			].join(","),
+		]);

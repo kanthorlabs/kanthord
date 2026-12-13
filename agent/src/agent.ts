@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { posix } from "node:path";
 import { finished, type Readable, type Writable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
+import { functionOf } from "@kanthord/contracts/src/method.ts";
 import {
 	AgentError,
 	ContainerError,
@@ -11,8 +12,9 @@ import {
 	stopLimitSecond,
 } from "@kanthord/contracts/src/v1/agent.ts";
 import { type Agent, RunInput } from "@kanthord/contracts/src/v1/platform.ts";
+import { z } from "zod";
 import { sessionEntry } from "./entry.ts";
-import { checkedOf, errorOfLine } from "./error.ts";
+import { dataOf, errorOfLine } from "./error.ts";
 import { SessionStatus } from "./output.ts";
 import { endSession, lastLineOf, podman, requireAnswer } from "./podman.ts";
 import {
@@ -28,6 +30,12 @@ export interface ContainerAgentParams<T> {
 	image: string;
 	read: ReadOutput<T>;
 }
+
+const ContainerAgentParams = z.object({
+	name: z.string(),
+	image: z.string(),
+	read: functionOf<ReadOutput<unknown>>(),
+});
 
 export const readNothing: ReadOutput<undefined> = async () => undefined;
 
@@ -187,6 +195,7 @@ export class ContainerAgent<T> implements Agent<T> {
 	#stopping: Promise<void> | undefined;
 
 	constructor(params: ContainerAgentParams<T>) {
+		z.parse(ContainerAgentParams, params);
 		this.#params = params;
 	}
 
@@ -196,6 +205,7 @@ export class ContainerAgent<T> implements Agent<T> {
 	}
 
 	async run(value: RunInput): Promise<T> {
+		const result = z.safeParse(RunInput, value);
 		if (this.#isBusy) {
 			throw new AgentError(ErrorCode.runBusy);
 		}
@@ -204,7 +214,7 @@ export class ContainerAgent<T> implements Agent<T> {
 		}
 		this.#isBusy = true;
 		try {
-			return await this.#run(value);
+			return await this.#run(dataOf(result));
 		} finally {
 			this.#isBusy = false;
 		}
@@ -216,8 +226,7 @@ export class ContainerAgent<T> implements Agent<T> {
 		await this.#stopping;
 	}
 
-	async #run(value: RunInput): Promise<T> {
-		const input = checkedOf(RunInput, value);
+	async #run(input: RunInput): Promise<T> {
 		await requireVariable(input.llm.variables, this.#params.image);
 		if (this.#isStopRequested) {
 			throw new AgentError(ErrorCode.promptStopped);

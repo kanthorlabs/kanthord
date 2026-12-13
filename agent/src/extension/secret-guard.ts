@@ -11,6 +11,7 @@ import {
 	type ToolResultEvent,
 	type ToolResultEventResult,
 } from "@earendil-works/pi-coding-agent";
+import { withMethod } from "@kanthord/contracts/src/method.ts";
 import { toLine } from "@kanthord/contracts/src/text.ts";
 import {
 	ScanFailedDetail,
@@ -22,20 +23,29 @@ import {
 import { z } from "zod";
 import { readPathOf } from "./read-path.ts";
 
-export interface ScanParams {
-	limit: number;
-	signal?: AbortSignal;
-	pool?: ScanPool;
-}
+const isObject = (value: unknown): value is object =>
+	typeof value === "object" && value !== null;
+
+const ScanParams = z.object({
+	limit: z.number(),
+	signal: z.instanceof(AbortSignal).optional(),
+	pool: z.custom<ScanPool>(isObject).optional(),
+});
+export type ScanParams = z.infer<typeof ScanParams>;
 
 export interface OutputScanner {
 	scan: (textList: string[], params: ScanParams) => Promise<SecretMatch[][]>;
 	redact: (textList: string[], params: ScanParams) => Promise<string[]>;
 }
 
-export interface GuardParams {
-	scanner: OutputScanner;
-}
+const GuardParams = z.object({
+	scanner: withMethod<OutputScanner>(["scan", "redact"]),
+});
+export type GuardParams = z.infer<typeof GuardParams>;
+
+const ToolResult = z.custom<ToolResultEvent>(isObject);
+const Context = z.custom<ExtensionContext>(isObject);
+const ExtensionApi = withMethod<Parameters<ExtensionFactory>[0]>(["on"]);
 
 interface RedactParams extends GuardParams, ScanParams {}
 
@@ -103,7 +113,7 @@ const readTool = "read";
 const scanWorker = new URL("./secret-scan.ts", import.meta.url);
 
 export const scanPoolOf = (url: URL): ScanPool => ({
-	url,
+	url: z.parse(z.instanceof(URL), url),
 	worker: undefined,
 	running: undefined,
 	timer: undefined,
@@ -287,20 +297,31 @@ const runWorker = async (
 export const scanSecretList = async (
 	textList: string[],
 	params: ScanParams,
-): Promise<SecretMatch[][]> =>
-	MatchListList.parse(await runWorker(textList, { ...params, task: "scan" }));
+): Promise<SecretMatch[][]> => {
+	const input = z.parse(TextList, textList);
+	z.parse(ScanParams, params);
+	return MatchListList.parse(
+		await runWorker(input, { ...params, task: "scan" }),
+	);
+};
 
 export const redactSecretList = async (
 	textList: string[],
 	params: ScanParams,
-): Promise<string[]> =>
-	TextList.parse(await runWorker(textList, { ...params, task: "redact" }));
+): Promise<string[]> => {
+	const input = z.parse(TextList, textList);
+	z.parse(ScanParams, params);
+	return TextList.parse(await runWorker(input, { ...params, task: "redact" }));
+};
 
 export const scanSecret = async (
 	text: string,
 	params: ScanParams,
-): Promise<SecretMatch[]> =>
-	(await scanSecretList([z.string().parse(text)], params))[0] ?? [];
+): Promise<SecretMatch[]> => {
+	const input = z.parse(z.string(), text);
+	z.parse(ScanParams, params);
+	return (await scanSecretList([input], params))[0] ?? [];
+};
 
 const workerScanner: OutputScanner = {
 	scan: scanSecretList,
@@ -662,13 +683,18 @@ export const guardResult = async (
 	params: GuardParams,
 ): Promise<ToolResultEventResult | undefined> => {
 	try {
-		return await redactedResultOf(event, context, params);
+		return await redactedResultOf(
+			z.parse(ToolResult, event),
+			z.parse(Context, context),
+			z.parse(GuardParams, params),
+		);
 	} catch {
 		return failedResultOf(event);
 	}
 };
 
-export const secretGuard: ExtensionFactory = (pi) => {
+export const secretGuard: ExtensionFactory = (api) => {
+	const pi = z.parse(ExtensionApi, api);
 	pi.on("tool_call", guardRead);
 	pi.on("tool_result", (event, context) =>
 		guardResult(event, context, { scanner: workerScanner }),

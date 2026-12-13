@@ -1,4 +1,5 @@
-import { hasControlCharacter, hasWhitespace } from "../text.ts";
+import { z } from "zod";
+import { hasControlCharacter, hasWhitespace, Text } from "../text.ts";
 import { type ReasonOf, trimmed, withReason } from "./reason.ts";
 
 const webPrefixList = ["http://", "https://"];
@@ -8,8 +9,9 @@ const authoritySeparator = "://";
 const authorityEndList = ["/", "?", "#"];
 
 export const authorityOf = (text: string): string => {
-	const rest = text.slice(
-		text.indexOf(authoritySeparator) + authoritySeparator.length,
+	const input = z.parse(Text, text);
+	const rest = input.slice(
+		input.indexOf(authoritySeparator) + authoritySeparator.length,
 	);
 	const endList = authorityEndList
 		.map((end) => rest.indexOf(end))
@@ -37,24 +39,30 @@ const keyOf = (text: string): string => {
 	return rest.slice(1, Math.min(rest.length, ...endList));
 };
 
-export const isWebUrl = (text: string): boolean => isUrlOf(webPrefixList, text);
+export const isWebUrl = (text: string): boolean =>
+	isUrlOf(webPrefixList, z.parse(Text, text));
 
-export const isObjectUrl = (text: string): boolean =>
-	isUrlOf(objectPrefixList, text) && keyOf(text) !== "";
+export const isObjectUrl = (text: string): boolean => {
+	const input = z.parse(Text, text);
+	return isUrlOf(objectPrefixList, input) && keyOf(input) !== "";
+};
 
 const hasParsedCredential = (text: string): boolean => {
 	const url = URL.parse(text);
 	return url !== null && (url.username !== "" || url.password !== "");
 };
 
-export const hasCredential = (text: string): boolean =>
-	authorityOf(text).includes("@") || hasParsedCredential(text);
+export const hasCredential = (text: string): boolean => {
+	const input = z.parse(Text, text);
+	return authorityOf(input).includes("@") || hasParsedCredential(input);
+};
 
 export const webUrlReasonOf: ReasonOf = (text) => {
-	if (!isWebUrl(text)) {
+	const input = z.parse(Text, text);
+	if (!isWebUrl(input)) {
 		return "not_web_url";
 	}
-	return hasCredential(text) ? "credential_in_url" : undefined;
+	return hasCredential(input) ? "credential_in_url" : undefined;
 };
 
 export const WebUrl = withReason(trimmed(), webUrlReasonOf);

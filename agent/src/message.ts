@@ -1,10 +1,12 @@
 import type { Readable } from "node:stream";
+import { functionOf } from "@kanthord/contracts/src/method.ts";
 import {
 	AgentError,
 	ErrorCode,
 	MessageLine,
 	messageLineByteLimit,
 } from "@kanthord/contracts/src/v1/agent.ts";
+import { z } from "zod";
 
 type Send = (text: string) => void;
 
@@ -85,18 +87,27 @@ const takeChunk = (reader: LineReader, chunk: Buffer): void => {
 	addPart(reader, rest);
 };
 
+const Stream = z.custom<Readable>(
+	(value) =>
+		typeof value === "object" &&
+		value !== null &&
+		Symbol.asyncIterator in value,
+);
+const Send = functionOf<Send>();
+
 export const readMessage = async (
 	stream: Readable,
 	send: Send,
 ): Promise<void> => {
+	const input = z.parse(Stream, stream);
 	const reader: LineReader = {
 		partList: [],
 		size: 0,
 		lastByte: undefined,
 		line: 0,
-		send,
+		send: z.parse(Send, send),
 	};
-	for await (const chunk of stream) {
+	for await (const chunk of input) {
 		takeChunk(reader, Buffer.from(chunk));
 	}
 	if (reader.size > 0) {

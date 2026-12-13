@@ -1,6 +1,6 @@
 import { isEvery } from "@kanthord/contracts/src/text.ts";
-import type {
-	CommandOutput,
+import {
+	type CommandOutput,
 	Platform,
 } from "@kanthord/contracts/src/v1/platform.ts";
 import {
@@ -8,12 +8,14 @@ import {
 	RepositoryErrorCode,
 } from "@kanthord/contracts/src/v1/repository.ts";
 import { redactSecret } from "@kanthord/contracts/src/v1/secret.ts";
-import type { CleanCommit } from "./state.ts";
+import { z } from "zod";
+import { CleanCommit } from "./state.ts";
 
-export interface BundleParams {
-	clean: CleanCommit;
-	position: string;
-}
+const BundleParams = z.object({
+	clean: CleanCommit,
+	position: z.string(),
+});
+export type BundleParams = z.infer<typeof BundleParams>;
 
 const bundleHead = "bundle ";
 const failedHead = "failed\n";
@@ -69,6 +71,7 @@ export const bundleOf = async (
 	platform: Platform,
 	params: BundleParams,
 ): Promise<Buffer> => {
-	const output = await platform.run(bundleScriptOf(params));
-	return platform.read(bundlePathOf(output));
+	const host = z.parse(Platform, platform);
+	const output = await host.run(bundleScriptOf(z.parse(BundleParams, params)));
+	return host.read(bundlePathOf(output));
 };

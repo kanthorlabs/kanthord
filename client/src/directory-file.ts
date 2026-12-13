@@ -1,11 +1,12 @@
 import { readFile } from "node:fs/promises";
+import { Text } from "@kanthord/contracts/src/text.ts";
 import {
 	ClientError,
 	ClientErrorCode,
 	issuePathOf,
 	parseJsonText,
 } from "@kanthord/contracts/src/v1/client.ts";
-import type { z } from "zod";
+import { z } from "zod";
 
 interface SystemError {
 	code: string;
@@ -13,11 +14,17 @@ interface SystemError {
 
 const goneReason = "ENOENT";
 
-export const isSystemError = (error: unknown): error is SystemError =>
-	error instanceof Error && "code" in error && typeof error.code === "string";
+export const isSystemError = (error: unknown): error is SystemError => {
+	const input = z.parse(z.unknown(), error);
+	return (
+		input instanceof Error && "code" in input && typeof input.code === "string"
+	);
+};
 
-export const reasonOf = (error: unknown): string =>
-	isSystemError(error) ? error.code : "";
+export const reasonOf = (error: unknown): string => {
+	const input = z.parse(z.unknown(), error);
+	return isSystemError(input) ? input.code : "";
+};
 
 const requireGone = (file: string, cause: unknown): undefined => {
 	const reason = reasonOf(cause);
@@ -39,9 +46,11 @@ const textOf = async (file: string): Promise<string | undefined> => {
 };
 
 export const readDirectoryFile = async <Value>(
-	file: string,
+	path: string,
 	schema: z.ZodType<Value>,
 ): Promise<Value | undefined> => {
+	const file = z.parse(Text, path);
+	z.parse(z.instanceof(z.ZodType), schema);
 	const text = await textOf(file);
 	if (text === undefined) {
 		return undefined;
@@ -50,7 +59,7 @@ export const readDirectoryFile = async <Value>(
 		file,
 		code: ClientErrorCode.directoryInvalid,
 	});
-	const parsed = schema.safeParse(value);
+	const parsed = z.safeParse(schema, value);
 	if (!parsed.success) {
 		throw new ClientError(ClientErrorCode.directoryInvalid, {
 			detail: { file, path: issuePathOf(parsed.error.issues[0]).map(String) },

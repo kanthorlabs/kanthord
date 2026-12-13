@@ -1,7 +1,8 @@
-import type {
+import {
 	ErrorDetail,
-	KanthordError,
+	type KanthordError,
 } from "@kanthord/contracts/src/error.ts";
+import { Text } from "@kanthord/contracts/src/text.ts";
 import {
 	AgentError,
 	ContainerError,
@@ -15,10 +16,13 @@ type Issue = z.core.$ZodIssue;
 const containerScope = "error.container.";
 const detailKey = "detail";
 
-export const errorOf = (code: string, detail: ErrorDetail): KanthordError =>
-	code.startsWith(containerScope)
+export const errorOf = (text: string, value: ErrorDetail): KanthordError => {
+	const code = z.parse(Text, text);
+	const detail = z.parse(ErrorDetail, value);
+	return code.startsWith(containerScope)
 		? new ContainerError(code, { detail })
 		: new AgentError(code, { detail });
+};
 
 const isDetail = (value: unknown): value is ErrorDetail =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
@@ -28,11 +32,12 @@ const detailOfIssue = (issue: Issue): ErrorDetail => {
 	return isDetail(detail) ? detail : { option: String(issue.path[0] ?? "") };
 };
 
-export const checkedOf = <Schema extends z.ZodType>(
-	schema: Schema,
-	value: unknown,
-): z.output<Schema> => {
-	const result = schema.safeParse(value);
+const ParseResult = z.custom<z.ZodSafeParseResult<unknown>>(
+	(value) => typeof value === "object" && value !== null && "success" in value,
+);
+
+export const dataOf = <Value>(result: z.ZodSafeParseResult<Value>): Value => {
+	z.parse(ParseResult, result);
 	if (result.success) {
 		return result.data;
 	}
@@ -41,6 +46,14 @@ export const checkedOf = <Schema extends z.ZodType>(
 		throw result.error;
 	}
 	throw errorOf(issue.message, detailOfIssue(issue));
+};
+
+export const checkedOf = <Schema extends z.ZodType>(
+	schema: Schema,
+	value: unknown,
+): z.output<Schema> => {
+	z.parse(z.instanceof(z.ZodType), schema);
+	return dataOf(z.safeParse(schema, value));
 };
 
 const detailOfText = (text: string): ErrorDetail => {
@@ -52,7 +65,8 @@ const detailOfText = (text: string): ErrorDetail => {
 	}
 };
 
-export const errorOfLine = (line: string): KanthordError => {
+export const errorOfLine = (text: string): KanthordError => {
+	const line = z.parse(Text, text);
 	const space = line.indexOf(" ");
 	const code = space === -1 ? line : line.slice(0, space);
 	if (!isErrorCode(code)) {
@@ -64,4 +78,4 @@ export const errorOfLine = (line: string): KanthordError => {
 };
 
 export const isUsageError = (error: unknown): boolean =>
-	error instanceof z.ZodError;
+	z.parse(z.unknown(), error) instanceof z.ZodError;

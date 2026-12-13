@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { KanthordError } from "../error.ts";
 import { jsonPlaceOf } from "../json.ts";
+import { Text } from "../text.ts";
 import { GitIdentity, NetworkName, OptionText } from "./agent.ts";
 import { BranchPattern } from "./branch.ts";
 import { GitHostConfig } from "./git-host.ts";
@@ -99,38 +100,52 @@ export const ClientLockOwner = z.strictObject({
 });
 export type ClientLockOwner = z.infer<typeof ClientLockOwner>;
 
+const Issue = z
+	.custom<z.core.$ZodIssue>(
+		(value) => typeof value === "object" && value !== null,
+	)
+	.optional();
+
 export const issuePathOf = (
 	issue: z.core.$ZodIssue | undefined,
 ): PropertyKey[] => {
-	if (issue === undefined) {
+	const input = z.parse(Issue, issue);
+	if (input === undefined) {
 		return [];
 	}
-	return issue.code === "unrecognized_keys"
-		? [...issue.path, ...issue.keys.slice(0, 1)]
-		: issue.path;
+	return input.code === "unrecognized_keys"
+		? [...input.path, ...input.keys.slice(0, 1)]
+		: input.path;
 };
 
-export interface JsonTextParams {
-	file: string;
-	code: ClientErrorCode;
-}
+const JsonTextParams = z.object({
+	file: z.string(),
+	code: z.enum(ClientErrorCode),
+});
+export type JsonTextParams = z.infer<typeof JsonTextParams>;
 
 export const parseJsonText = (
 	text: string,
 	params: JsonTextParams,
 ): unknown => {
+	const input = z.parse(Text, text);
+	const place = z.parse(JsonTextParams, params);
 	try {
-		return JSON.parse(text);
+		return JSON.parse(input);
 	} catch (cause) {
-		throw new ClientError(params.code, {
+		throw new ClientError(place.code, {
 			cause,
-			detail: { file: params.file, ...jsonPlaceOf(text) },
+			detail: { file: place.file, ...jsonPlaceOf(input) },
 		});
 	}
 };
 
-export const parseClientConfig = (text: string, file: string): ClientConfig => {
-	const value = parseJsonText(text, {
+export const parseClientConfig = (
+	text: string,
+	fileName: string,
+): ClientConfig => {
+	const file = z.parse(Text, fileName);
+	const value = parseJsonText(z.parse(Text, text), {
 		file,
 		code: ClientErrorCode.configInvalid,
 	});

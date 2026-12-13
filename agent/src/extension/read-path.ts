@@ -3,6 +3,8 @@ import { access } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Text } from "@kanthord/contracts/src/text.ts";
+import { z } from "zod";
 
 const unicodeSpaceSet = new Set([
 	"\u00a0",
@@ -80,7 +82,9 @@ export const readPathOf = async (
 	path: string,
 	directory: string,
 ): Promise<string | undefined> => {
-	for (const name of nameListOf(resolve(directory, normalizedOf(path)))) {
+	const base = z.parse(Text, directory);
+	const target = normalizedOf(z.parse(Text, path));
+	for (const name of nameListOf(resolve(base, target))) {
 		if (await isPresent(name)) {
 			return name;
 		}

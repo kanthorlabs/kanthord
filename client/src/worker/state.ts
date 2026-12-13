@@ -4,6 +4,7 @@ import type {
 	CommandOutput,
 	Platform,
 } from "@kanthord/contracts/src/v1/platform.ts";
+import { z } from "zod";
 import { STATE_CHECK_FILE_LIMIT } from "../constant.ts";
 
 export const StateKind = {
@@ -13,23 +14,26 @@ export type StateKind = (typeof StateKind)[keyof typeof StateKind];
 
 export const notADescendantReason = "not_a_descendant";
 
-export interface LeftEntry {
-	entry: string;
-	path: string;
-	rule: string;
-}
+const LeftEntry = z.object({
+	entry: z.string(),
+	path: z.string(),
+	rule: z.string(),
+});
+export type LeftEntry = z.infer<typeof LeftEntry>;
 
-export interface CleanCommit {
-	commit: string;
-	check: string;
-}
+export const CleanCommit = z.object({
+	commit: z.string(),
+	check: z.string(),
+});
+export type CleanCommit = z.infer<typeof CleanCommit>;
 
-export interface State {
-	leftList: LeftEntry[];
-	leftCount: number;
-	reason: string | undefined;
-	clean: CleanCommit | undefined;
-}
+export const State = z.object({
+	leftList: z.array(LeftEntry),
+	leftCount: z.number(),
+	reason: z.string().optional(),
+	clean: CleanCommit.optional(),
+});
+export type State = z.infer<typeof State>;
 
 export type StateCheck = (
 	platform: Omit<Platform, "read">,
@@ -87,7 +91,8 @@ const noState: State = {
 	clean: undefined,
 };
 
-export const isClean = (state: State): boolean => state.clean !== undefined;
+export const isClean = (state: State): boolean =>
+	z.parse(State, state).clean !== undefined;
 
 const isCheck = (text: string): boolean =>
 	text.startsWith(checkPrefix) &&

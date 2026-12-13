@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { functionOf } from "./method.ts";
+
 export const PARALLEL_LIMIT = 32;
 
 interface MapParams<Item, Value> {
@@ -21,11 +24,17 @@ const runInTurn = async <Item, Value>(
 	}
 };
 
+const ItemList = z.array(z.unknown());
+
 export const mapInParallel = async <Item, Value>(
 	itemList: Item[],
 	map: (item: Item) => Promise<Value>,
 ): Promise<Value[]> => {
-	const params = { itemList, map };
+	z.parse(ItemList, itemList);
+	const params = {
+		itemList,
+		map: z.parse(functionOf<(item: Item) => Promise<Value>>(), map),
+	};
 	const state: MapState<Value> = { next: 0, valueList: [] };
 	const runnerCount = Math.min(PARALLEL_LIMIT, itemList.length);
 	await Promise.all(

@@ -3,8 +3,9 @@ import { join, resolve } from "node:path";
 import {
 	ContainerError,
 	ErrorCode,
-	type StopInput,
+	StopInput,
 } from "@kanthord/contracts/src/v1/agent.ts";
+import { z } from "zod";
 import {
 	endSession,
 	imageName,
@@ -52,7 +53,8 @@ export const buildImage = (): Promise<number> =>
 		});
 	});
 
-export const stopAgent = async (input: StopInput): Promise<number> => {
+export const stopAgent = async (value: StopInput): Promise<number> => {
+	const input = z.parse(StopInput, value);
 	const result = await podman([
 		"ps",
 		"--all",

@@ -6,8 +6,8 @@ import { Evidence, evidenceDefinition } from "./evidence.ts";
 import { Execution, executionDefinition } from "./execution.ts";
 import { coderOutputDefinition } from "./output.ts";
 import { readRecord, writeRecord } from "./record.ts";
-import { readRuntime } from "./runtime.ts";
-import { Task, taskDefinition } from "./task.ts";
+import { readRuntime, writeRuntime } from "./runtime.ts";
+import { Task, type TaskRuntime, taskDefinition } from "./task.ts";
 
 const task = {
 	id: "task_01M981GB8RE1MZAT152CFPM7ZZ",
@@ -312,6 +312,28 @@ test("edge case: the reader of a record file and the reader of a runtime file re
 		assert.deepEqual(
 			codeListOf(() => readRuntime(file as unknown as string)),
 			["error.task.runtime.malformed"],
+		);
+	}
+});
+
+test("edge case: the writer of a record file and the writer of a runtime file refuse a row that is missing or no object with the codes of the record", () => {
+	const caseList = [
+		{ row: undefined, reason: "missing" },
+		{ row: null, reason: "empty" },
+		{ row: "x", reason: "invalid_type" },
+		{ row: 1, reason: "invalid_type" },
+		{ row: ["x"], reason: "invalid_type" },
+	];
+	for (const item of caseList) {
+		assert.deepEqual(
+			codeListOf(() =>
+				writeRecord(taskDefinition, item.row as unknown as Task),
+			),
+			[`error.task.record.${item.reason}`],
+		);
+		assert.deepEqual(
+			codeListOf(() => writeRuntime(item.row as unknown as TaskRuntime)),
+			[`error.task.record.${item.reason}`],
 		);
 	}
 });

@@ -1,5 +1,6 @@
 import { Readable, Writable } from "node:stream";
 import { z } from "zod";
+import { withMethod } from "../method.ts";
 import {
 	ModelReference,
 	Name,
@@ -9,6 +10,7 @@ import {
 } from "./agent.ts";
 import { type Output, type OutputDefinition, Pathname } from "./output.ts";
 import { AbsolutePath } from "./path.ts";
+import { RecordDefinition } from "./record.ts";
 import { WebUrl } from "./url.ts";
 
 export interface Runnable<I, O> {
@@ -31,9 +33,21 @@ export interface Platform extends Runnable<string, CommandOutput> {
 	read(path: string): Promise<Buffer>;
 }
 
+export const Platform = withMethod<Platform>([
+	"start",
+	"run",
+	"stop",
+	"agent",
+	"read",
+]);
+
 export interface AgentParams<T extends Output> {
 	output?: OutputDefinition<T>;
 }
+
+export const AgentParams = z.object({
+	output: RecordDefinition.optional(),
+});
 
 export const Llm = z.strictObject({
 	model: ModelReference,
@@ -74,3 +88,5 @@ export interface PlatformFactory {
 	ready(): Promise<PlatformKind>;
 	create(kind: PlatformKind, params: PlatformParams): Platform;
 }
+
+export const PlatformFactory = withMethod<PlatformFactory>(["ready", "create"]);

@@ -10,8 +10,9 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { KanthordError } from "@kanthord/contracts/src/error.ts";
+import { functionOf } from "@kanthord/contracts/src/method.ts";
 import { mapInParallel } from "@kanthord/contracts/src/parallel.ts";
-import { toLine } from "@kanthord/contracts/src/text.ts";
+import { Text, toLine } from "@kanthord/contracts/src/text.ts";
 import {
 	type DirectoryResult,
 	readDirectory,
@@ -23,14 +24,11 @@ import {
 	evidenceDefinition,
 } from "@kanthord/contracts/src/v1/evidence.ts";
 import {
-	type Execution,
+	Execution,
 	executionDefinition,
 } from "@kanthord/contracts/src/v1/execution.ts";
 import { newId } from "@kanthord/contracts/src/v1/id.ts";
-import {
-	matchSelector,
-	type Selector,
-} from "@kanthord/contracts/src/v1/label.ts";
+import { matchSelector, Selector } from "@kanthord/contracts/src/v1/label.ts";
 import {
 	type ExecutionPlace,
 	evidenceDirectoryOf,
@@ -76,22 +74,24 @@ import {
 	type Message,
 	MessageText,
 	type Task,
-	type TaskRuntime,
+	TaskRuntime,
 	TaskStatus,
 } from "@kanthord/contracts/src/v1/task.ts";
-import type { z } from "zod";
+import { z } from "zod";
 import { HEARTBEAT_GRACE_SECOND, LEASE_LIMIT_SECOND } from "./constant.ts";
 import { withLock } from "./lock.ts";
 import { redactDetail, redactText } from "./redact.ts";
 
-export interface FileMissionParams {
-	root: string;
-	workerId: string;
-}
+const FileMissionParams = z.object({
+	root: z.string(),
+	workerId: z.string(),
+});
+export type FileMissionParams = z.infer<typeof FileMissionParams>;
 
-export interface FileGiverParams {
-	root: string;
-}
+const FileGiverParams = z.object({
+	root: z.string(),
+});
+export type FileGiverParams = z.infer<typeof FileGiverParams>;
 
 export interface EndedExecution {
 	taskId: string;
@@ -122,10 +122,13 @@ interface EndParams {
 	now: number;
 }
 
-interface RecordWrite {
-	directory: string;
-	text: string;
-}
+const RecordWrite = z.object({
+	directory: z.string(),
+	text: z.string(),
+});
+type RecordWrite = z.infer<typeof RecordWrite>;
+
+const Use = functionOf<() => Promise<unknown>>();
 
 interface Undelivered {
 	execution: Execution;
@@ -247,11 +250,7 @@ const placeOf = (execution: Execution): ExecutionPlace => ({
 	executionId: execution.id,
 });
 
-const checkedOf = <Schema extends z.ZodType>(
-	schema: Schema,
-	value: unknown,
-): z.output<Schema> => {
-	const parsed = schema.safeParse(value);
+const dataOf = <Value>(parsed: z.ZodSafeParseResult<Value>): Value => {
 	if (!parsed.success) {
 		throw new MissionError(MissionErrorCode.inputInvalid, {
 			detail: { path: parsed.error.issues[0]?.path.map(String) ?? [] },
@@ -303,7 +302,7 @@ const isSameRuntime = (runtime: TaskRuntime, other: TaskRuntime): boolean =>
 	JSON.stringify(runtime.message) === JSON.stringify(other.message);
 
 export const messageFileOf = (messageId: string): string =>
-	`${messageDirectory}/${messageId}.txt`;
+	`${messageDirectory}/${z.parse(Text, messageId)}.txt`;
 
 const isOfExecution = (message: Message, execution: Execution): boolean =>
 	message.execution_id === execution.id;
@@ -359,31 +358,32 @@ class FileRoot {
 	readonly #taskIdByExecutionId = new Map<string, string>();
 
 	constructor(path: string) {
-		this.path = path;
+		this.path = z.parse(Text, path);
 	}
 
 	readWhole(): Promise<DirectoryResult> {
 		return readDirectory(this.path);
 	}
 
-	readTask(taskId: string): Promise<DirectoryResult> {
-		return readDirectoryPart(this.path, [taskId]);
+	async readTask(taskId: string): Promise<DirectoryResult> {
+		return readDirectoryPart(this.path, [z.parse(Text, taskId)]);
 	}
 
-	async resultOf(taskId: string): Promise<TaskResult | undefined> {
+	async resultOf(id: string): Promise<TaskResult | undefined> {
+		const taskId = z.parse(Text, id);
 		return (await this.readTask(taskId)).taskResultList.find(
 			(item) => item.taskId === taskId,
 		);
 	}
 
-	writeRuntime(taskId: string, runtime: TaskRuntime): Promise<void> {
-		return replaceFile(
-			join(this.path, runtimeFileOf(taskId)),
-			writeRuntime(runtime),
-		);
+	async writeRuntime(taskId: string, runtime: TaskRuntime): Promise<void> {
+		const file = runtimeFileOf(z.parse(Text, taskId));
+		z.parse(TaskRuntime, runtime);
+		return replaceFile(join(this.path, file), writeRuntime(runtime));
 	}
 
-	writeExecution(execution: Execution): Promise<void> {
+	async writeExecution(execution: Execution): Promise<void> {
+		z.parse(Execution, execution);
 		return replaceFile(
 			join(this.path, recordFileOf(executionDirectoryOf(placeOf(execution)))),
 			writeRecord(executionDefinition, execution),
@@ -391,10 +391,12 @@ class FileRoot {
 	}
 
 	remember(execution: Execution): void {
+		z.parse(Execution, execution);
 		this.#taskIdByExecutionId.set(execution.id, execution.task_id);
 	}
 
-	async executionOf(executionId: string): Promise<Execution | undefined> {
+	async executionOf(id: string): Promise<Execution | undefined> {
+		const executionId = z.parse(Text, id);
 		const taskId = await this.#taskIdOf(executionId);
 		if (taskId === undefined) {
 			return undefined;
@@ -426,7 +428,8 @@ class FileRoot {
 		return taskIdList.find((_taskId, position) => foundList[position]);
 	}
 
-	async writeNew(write: RecordWrite): Promise<void> {
+	async writeNew(value: RecordWrite): Promise<void> {
+		const write = z.parse(RecordWrite, value);
 		const target = join(this.path, write.directory);
 		const draft = join(dirname(target), `.${basename(target)}`);
 		await mkdir(draft, { recursive: true });
@@ -434,11 +437,13 @@ class FileRoot {
 		await rename(draft, target);
 	}
 
-	underLock<Result>(
+	async underLock<Result>(
 		taskId: string,
 		use: () => Promise<Result>,
 	): Promise<Result> {
-		return withLock(join(this.path, taskDirectoryOf(taskId)), use);
+		const directory = taskDirectoryOf(z.parse(Text, taskId));
+		z.parse(Use, use);
+		return withLock(join(this.path, directory), use);
 	}
 }
 
@@ -446,12 +451,14 @@ class FileStore {
 	readonly #root: FileRoot;
 	readonly #workerId: string;
 
-	constructor(params: FileMissionParams) {
+	constructor(value: FileMissionParams) {
+		const params = z.parse(FileMissionParams, value);
 		this.#root = new FileRoot(params.root);
 		this.#workerId = params.workerId;
 	}
 
-	async acquire(selector: Selector): Promise<Task | undefined> {
+	async acquire(value: Selector): Promise<Task | undefined> {
+		const selector = dataOf(z.safeParse(Selector, value));
 		const candidateList = (await this.#root.readWhole()).taskResultList
 			.filter(
 				(result) =>
@@ -470,7 +477,7 @@ class FileStore {
 	}
 
 	async release(value: ReleaseInput): Promise<Outcome> {
-		const input = checkedOf(ReleaseInput, value);
+		const input = dataOf(z.safeParse(ReleaseInput, value));
 		return this.#root.underLock(input.taskId, async () => {
 			const result = await this.#heldOf(input.taskId);
 			const last = lastOf(result);
@@ -575,7 +582,7 @@ class FileStore {
 	}
 
 	async open(value: OpenInput): Promise<Execution> {
-		const input = checkedOf(OpenInput, value);
+		const input = dataOf(z.safeParse(OpenInput, value));
 		return this.#root.underLock(input.taskId, async () => {
 			const result = await this.#resultOf(input.taskId);
 			if (result.status !== TaskStatus.executing) {
@@ -601,7 +608,7 @@ class FileStore {
 	}
 
 	async add(value: EvidenceInput): Promise<void> {
-		const input = checkedOf(EvidenceInput, value);
+		const input = dataOf(z.safeParse(EvidenceInput, value));
 		const execution = await this.#runningOf(input.executionId);
 		await this.#root.underLock(execution.task_id, async () => {
 			const current = await this.#runningOf(input.executionId);
@@ -632,7 +639,7 @@ class FileStore {
 	}
 
 	async close(value: CloseInput): Promise<Execution> {
-		const input = checkedOf(CloseInput, value);
+		const input = dataOf(z.safeParse(CloseInput, value));
 		const execution = await this.#runningOf(input.executionId);
 		return this.#root.underLock(execution.task_id, async () => {
 			const current = await this.#runningOf(input.executionId);
@@ -659,7 +666,7 @@ class FileStore {
 	}
 
 	async heartbeat(value: HeartbeatInput): Promise<Heartbeat> {
-		const input = checkedOf(HeartbeatInput, value);
+		const input = dataOf(z.safeParse(HeartbeatInput, value));
 		const execution = await this.#knownOf(input.executionId);
 		return this.#root.underLock(execution.task_id, async () => {
 			const current = await this.#knownOf(input.executionId);
@@ -928,23 +935,25 @@ class FileStore {
 	}
 }
 
+const Store = z.instanceof(FileStore);
+
 class FileExecution implements MissionExecution {
 	readonly #store: FileStore;
 
 	constructor(store: FileStore) {
-		this.#store = store;
+		this.#store = z.parse(Store, store);
 	}
 
-	open(input: OpenInput): Promise<Execution> {
-		return this.#store.open(input);
+	async open(input: OpenInput): Promise<Execution> {
+		return this.#store.open(dataOf(z.safeParse(OpenInput, input)));
 	}
 
-	close(input: CloseInput): Promise<Execution> {
-		return this.#store.close(input);
+	async close(input: CloseInput): Promise<Execution> {
+		return this.#store.close(dataOf(z.safeParse(CloseInput, input)));
 	}
 
-	heartbeat(input: HeartbeatInput): Promise<Heartbeat> {
-		return this.#store.heartbeat(input);
+	async heartbeat(input: HeartbeatInput): Promise<Heartbeat> {
+		return this.#store.heartbeat(dataOf(z.safeParse(HeartbeatInput, input)));
 	}
 }
 
@@ -952,11 +961,11 @@ class FileEvidence implements MissionEvidence {
 	readonly #store: FileStore;
 
 	constructor(store: FileStore) {
-		this.#store = store;
+		this.#store = z.parse(Store, store);
 	}
 
-	add(input: EvidenceInput): Promise<void> {
-		return this.#store.add(input);
+	async add(input: EvidenceInput): Promise<void> {
+		return this.#store.add(dataOf(z.safeParse(EvidenceInput, input)));
 	}
 }
 
@@ -966,17 +975,17 @@ export class FileMission implements Mission {
 	readonly #store: FileStore;
 
 	constructor(params: FileMissionParams) {
-		this.#store = new FileStore(params);
+		this.#store = new FileStore(z.parse(FileMissionParams, params));
 		this.execution = new FileExecution(this.#store);
 		this.evidence = new FileEvidence(this.#store);
 	}
 
-	acquire(selector: Selector): Promise<Task | undefined> {
-		return this.#store.acquire(selector);
+	async acquire(selector: Selector): Promise<Task | undefined> {
+		return this.#store.acquire(dataOf(z.safeParse(Selector, selector)));
 	}
 
-	release(input: ReleaseInput): Promise<Outcome> {
-		return this.#store.release(input);
+	async release(input: ReleaseInput): Promise<Outcome> {
+		return this.#store.release(dataOf(z.safeParse(ReleaseInput, input)));
 	}
 
 	endLeft(): Promise<EndedExecution[]> {
@@ -1021,11 +1030,11 @@ class FileGiverMessage implements GiverMessage {
 	readonly #root: FileRoot;
 
 	constructor(root: FileRoot) {
-		this.#root = root;
+		this.#root = z.parse(z.instanceof(FileRoot), root);
 	}
 
 	async add(value: MessageInput): Promise<Message> {
-		const input = checkedOf(MessageInput, value);
+		const input = dataOf(z.safeParse(MessageInput, value));
 		const text = textOf(input.text);
 		await requireTask(this.#root, input.taskId);
 		return this.#root.underLock(input.taskId, async () => {
@@ -1061,12 +1070,12 @@ export class FileGiver implements Giver {
 	readonly message: GiverMessage;
 
 	constructor(params: FileGiverParams) {
-		this.#root = new FileRoot(params.root);
+		this.#root = new FileRoot(z.parse(FileGiverParams, params).root);
 		this.message = new FileGiverMessage(this.#root);
 	}
 
 	async pause(value: PauseInput): Promise<TaskRuntime> {
-		const input = checkedOf(PauseInput, value);
+		const input = dataOf(z.safeParse(PauseInput, value));
 		await this.#requireTask(input.taskId);
 		return this.#root.underLock(input.taskId, async () => {
 			const result = await this.#requireTask(input.taskId);

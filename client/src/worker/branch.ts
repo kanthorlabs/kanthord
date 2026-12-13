@@ -4,14 +4,16 @@ import {
 	branchPartListOf,
 	defaultBranchPattern,
 } from "@kanthord/contracts/src/v1/branch.ts";
-import type { RepositoryConfig } from "@kanthord/contracts/src/v1/client.ts";
+import { RepositoryConfig } from "@kanthord/contracts/src/v1/client.ts";
 import {
 	RepositoryError,
 	RepositoryErrorCode,
 } from "@kanthord/contracts/src/v1/repository.ts";
-import type { Task } from "@kanthord/contracts/src/v1/task.ts";
+import { Task } from "@kanthord/contracts/src/v1/task.ts";
+import { z } from "zod";
 
-export type RepositoryConfigMap = Record<string, RepositoryConfig>;
+export const RepositoryConfigMap = z.record(z.string(), RepositoryConfig);
+export type RepositoryConfigMap = z.infer<typeof RepositoryConfigMap>;
 
 const positionSeparator = "#";
 
@@ -49,7 +51,13 @@ const filledOf = (part: BranchPart, task: Task): string => {
 		: part.value;
 };
 
-export const branchOf = (task: Task, configMap: RepositoryConfigMap): string =>
-	(branchPartListOf(patternOf(task, configMap)) ?? [])
+export const branchOf = (
+	task: Task,
+	configMap: RepositoryConfigMap,
+): string => {
+	z.parse(Task, task);
+	z.parse(RepositoryConfigMap, configMap);
+	return (branchPartListOf(patternOf(task, configMap)) ?? [])
 		.map((part) => filledOf(part, task))
 		.join("");
+};

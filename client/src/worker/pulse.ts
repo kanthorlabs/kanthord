@@ -1,19 +1,22 @@
+import { functionOf, withMethod } from "@kanthord/contracts/src/method.ts";
 import type {
 	Heartbeat,
 	MissionExecution,
 } from "@kanthord/contracts/src/v1/mission.ts";
+import { z } from "zod";
 import {
 	HEARTBEAT_GRACE_SECOND,
 	HEARTBEAT_PERIOD_SECOND,
 	HEARTBEAT_RETRY_SECOND,
 } from "../constant.ts";
 
-export interface PulseParams {
-	execution: Pick<MissionExecution, "heartbeat">;
-	executionId: string;
-	answer: (heartbeat: Heartbeat) => void;
-	silence: () => void;
-}
+const PulseParams = z.object({
+	execution: withMethod<Pick<MissionExecution, "heartbeat">>(["heartbeat"]),
+	executionId: z.string(),
+	answer: functionOf<(heartbeat: Heartbeat) => void>(),
+	silence: functionOf<() => void>(),
+});
+export type PulseParams = z.infer<typeof PulseParams>;
 
 const millisecondPerSecond = 1000;
 const periodMs = HEARTBEAT_PERIOD_SECOND * millisecondPerSecond;
@@ -27,6 +30,7 @@ export class Pulse {
 	#isEnded = false;
 
 	constructor(params: PulseParams) {
+		z.parse(PulseParams, params);
 		this.#params = params;
 	}
 

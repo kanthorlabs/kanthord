@@ -86,8 +86,10 @@ export type Task = z.infer<typeof Task>;
 
 const readyColumnList = ["requirement", "criterion"] as const;
 
-export const emptyColumnListOf = (task: Task): string[] =>
-	readyColumnList.filter((column) => task[column] === null);
+export const emptyColumnListOf = (task: Task): string[] => {
+	z.parse(Task, task);
+	return readyColumnList.filter((column) => task[column] === null);
+};
 
 export const leaseStatusList: TaskStatus[] = [
 	TaskStatus.executing,

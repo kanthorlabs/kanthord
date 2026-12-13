@@ -23,13 +23,7 @@ interface Move {
 	mover: Mover;
 }
 
-export interface MoveParams {
-	from: TaskStatus;
-	to: TaskStatus;
-	lastExecution: LastExecution;
-	mover: Mover;
-	task: Task;
-}
+export type MoveParams = z.infer<typeof MoveParams>;
 
 interface Condition {
 	reason: string;
@@ -90,7 +84,7 @@ const OutcomeList = z
 	.array(z.literal([TaskStatus.completed, TaskStatus.blocked]).optional())
 	.refine(isBlockedBeforeLast);
 
-const Params = z.strictObject({
+const MoveParams = z.strictObject({
 	from: Status,
 	to: Status,
 	lastExecution: Row,
@@ -101,7 +95,7 @@ const Params = z.strictObject({
 export const lastExecutionOf = (
 	outcomeList: (Outcome | undefined)[],
 ): LastExecution => {
-	if (!OutcomeList.safeParse(outcomeList).success) {
+	if (!z.safeParse(OutcomeList, outcomeList).success) {
 		throw new RecordValueError("error.task.outcome.invalid");
 	}
 	if (outcomeList.length === 0) {
@@ -120,7 +114,8 @@ export const isReachable = (
 	status: TaskStatus,
 	lastExecution: LastExecution,
 ): boolean =>
-	Row.safeParse(lastExecution).success &&
+	z.safeParse(Status, status).success &&
+	z.safeParse(Row, lastExecution).success &&
 	statusListByLastExecution[lastExecution].includes(status);
 
 const emptyStatusList: TaskStatus[] = [
@@ -128,8 +123,13 @@ const emptyStatusList: TaskStatus[] = [
 	TaskStatus.discarded,
 ];
 
-export const isReady = (status: TaskStatus, task: Task): boolean =>
-	emptyStatusList.includes(status) || emptyColumnListOf(task).length === 0;
+export const isReady = (status: TaskStatus, task: Task): boolean => {
+	const input = z.parse(Status, status);
+	z.parse(Task, task);
+	return (
+		emptyStatusList.includes(input) || emptyColumnListOf(task).length === 0
+	);
+};
 
 const conditionList: Condition[] = [
 	{
@@ -147,8 +147,8 @@ const conditionList: Condition[] = [
 	},
 ];
 
-const checked = (params: MoveParams): MoveParams => {
-	const parsed = Params.safeParse(params);
+export const moveStatus = (input: MoveParams): TaskStatus => {
+	const parsed = z.safeParse(MoveParams, input);
 	if (!parsed.success) {
 		throw new StatusMoveError("error.task.move.invalid", {
 			detail: {
@@ -156,11 +156,7 @@ const checked = (params: MoveParams): MoveParams => {
 			},
 		});
 	}
-	return parsed.data;
-};
-
-export const moveStatus = (input: MoveParams): TaskStatus => {
-	const params = checked(input);
+	const params = parsed.data;
 	const detail = {
 		from: params.from,
 		to: params.to,

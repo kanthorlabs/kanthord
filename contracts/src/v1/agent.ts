@@ -8,6 +8,7 @@ import {
 	isEvery,
 	isSingleLine,
 	letter,
+	Text,
 } from "../text.ts";
 import { idOf } from "./id.ts";
 import { AbsolutePath } from "./path.ts";
@@ -209,8 +210,9 @@ const partListOf = (path: string): string[] =>
 	path.split(separator).filter((part) => part !== "");
 
 export const mountTargetOf = (text: string): string => {
+	const input = z.parse(Text, text);
 	const partList: string[] = [];
-	for (const part of partListOf(text)) {
+	for (const part of partListOf(input)) {
 		if (part === "..") {
 			partList.pop();
 		}
@@ -225,9 +227,16 @@ export const mountTargetOf = (text: string): string => {
 	return `${separator}${partList.join(separator)}`;
 };
 
-export const isWithin = (path: string, parent: string): boolean =>
-	path === parent ||
-	path.startsWith(parent === separator ? parent : `${parent}${separator}`);
+export const isWithin = (path: string, parent: string): boolean => {
+	const input = z.parse(Text, path);
+	const container = z.parse(Text, parent);
+	return (
+		input === container ||
+		input.startsWith(
+			container === separator ? container : `${container}${separator}`,
+		)
+	);
+};
 
 const isOverlapping = (first: string, second: string): boolean =>
 	isWithin(first, second) || isWithin(second, first);
@@ -300,8 +309,9 @@ export const ModelReference = OptionText.refine(isModelReference, {
 });
 
 export const modelPartOf = (text: string): ModelPart => {
-	const position = text.indexOf(modelSeparator);
-	return { provider: text.slice(0, position), id: text.slice(position + 1) };
+	const input = z.parse(Text, text);
+	const position = input.indexOf(modelSeparator);
+	return { provider: input.slice(0, position), id: input.slice(position + 1) };
 };
 
 const isReservedVariable = (name: string): boolean =>
@@ -325,7 +335,7 @@ export interface VariablePlace extends ErrorDetail {
 
 export const variablePlaceOf = (position: number): VariablePlace => ({
 	option: variableOption,
-	position: position + 1,
+	position: z.parse(z.number(), position) + 1,
 });
 
 const placeDetailOf: VariableDetailOf = (_, position) =>
@@ -475,4 +485,4 @@ export const MessageLine = z.strictObject(
 export type MessageLine = z.infer<typeof MessageLine>;
 
 export const isErrorCode = (text: string): text is ErrorCode =>
-	Object.values<string>(ErrorCode).includes(text);
+	Object.values<string>(ErrorCode).includes(z.parse(Text, text));

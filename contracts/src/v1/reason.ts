@@ -1,11 +1,17 @@
 import { z } from "zod";
+import { functionOf } from "../method.ts";
 import { hasControlCharacter, isSingleLine } from "../text.ts";
 
 export type ReasonOf = (text: string) => string | undefined;
 
-export const withReason = (schema: z.ZodString, reasonOf: ReasonOf) =>
-	schema.check((context) => {
-		const reason = reasonOf(context.value);
+const StringSchema = z.instanceof(z.ZodString);
+const ReasonOf = functionOf<ReasonOf>();
+
+export const withReason = (schema: z.ZodString, reasonOf: ReasonOf) => {
+	const base = z.parse(StringSchema, schema);
+	const reasonFor = z.parse(ReasonOf, reasonOf);
+	return base.check((context) => {
+		const reason = reasonFor(context.value);
 		if (reason === undefined) {
 			return;
 		}
@@ -15,6 +21,7 @@ export const withReason = (schema: z.ZodString, reasonOf: ReasonOf) =>
 			input: context.value,
 		});
 	});
+};
 
 export const trimmed = (): z.ZodString => z.string().trim();
 
@@ -25,4 +32,5 @@ const lineReasonOf: ReasonOf = (text) => {
 	return hasControlCharacter(text) ? "control_character" : undefined;
 };
 
-export const asLine = (schema: z.ZodString) => withReason(schema, lineReasonOf);
+export const asLine = (schema: z.ZodString) =>
+	withReason(z.parse(StringSchema, schema), lineReasonOf);

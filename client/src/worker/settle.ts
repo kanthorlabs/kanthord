@@ -1,10 +1,13 @@
 import { Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
+import { functionOf, withMethod } from "@kanthord/contracts/src/method.ts";
+import { z } from "zod";
 
-export interface SettleWatchParams {
-	file: Writable;
-	settle: () => void;
-}
+const SettleWatchParams = z.object({
+	file: withMethod<Writable>(["write"]),
+	settle: functionOf<() => void>(),
+});
+export type SettleWatchParams = z.infer<typeof SettleWatchParams>;
 
 const settledType = "agent_settled";
 const lineFeed = "\n";
@@ -38,6 +41,7 @@ const scan = (state: SettleScan, text: string): void => {
 };
 
 export const settleWatchOf = (params: SettleWatchParams): Writable => {
+	z.parse(SettleWatchParams, params);
 	const state: SettleScan = {
 		decoder: new StringDecoder("utf8"),
 		rest: "",

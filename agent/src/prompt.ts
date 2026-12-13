@@ -17,8 +17,9 @@ import {
 	modelPartOf,
 	stateDirectoryPrefix,
 } from "@kanthord/contracts/src/v1/agent.ts";
+import { z } from "zod";
 import { secretGuard } from "./extension/secret-guard.ts";
-import type { SessionInput } from "./input.ts";
+import { SessionInput } from "./input.ts";
 import { readMessage } from "./message.ts";
 import { SessionStatus, writeText } from "./output.ts";
 
@@ -310,15 +311,18 @@ const talk = (session: AgentSession, input: SessionInput): Promise<void> =>
 		? converse(session, input.prompt)
 		: settle(session, input.prompt);
 
-export const failed = (cause: unknown): AgentError =>
-	cause instanceof AgentError
+export const failed = (error: unknown): AgentError => {
+	const cause = z.parse(z.unknown(), error);
+	return cause instanceof AgentError
 		? cause
 		: new AgentError(ErrorCode.promptFailed, {
 				cause,
 				detail: { message: cause instanceof Error ? cause.message : "" },
 			});
+};
 
-export const runPrompt = async (input: SessionInput): Promise<number> => {
+export const runPrompt = async (value: SessionInput): Promise<number> => {
+	const input = z.parse(SessionInput, value);
 	await requireContainer();
 	process.env[offlineVariable] ??= "1";
 	process.on("SIGTERM", requestStop);

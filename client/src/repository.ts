@@ -2,7 +2,9 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { access, mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
-import type { GitIdentity } from "@kanthord/contracts/src/v1/agent.ts";
+import { withMethod } from "@kanthord/contracts/src/method.ts";
+import { Text } from "@kanthord/contracts/src/text.ts";
+import { GitIdentity } from "@kanthord/contracts/src/v1/agent.ts";
 import {
 	parseRepository,
 	RepositoryError,
@@ -12,6 +14,7 @@ import {
 	redactSecret,
 	secretMatchListOf,
 } from "@kanthord/contracts/src/v1/secret.ts";
+import { z } from "zod";
 
 export interface PreparedRepository {
 	copy: string;
@@ -19,18 +22,21 @@ export interface PreparedRepository {
 	position: string;
 }
 
-export interface PublishParams {
-	copy: string;
-	bundle: string;
-	position: string;
-	positionCommit: string;
-	commit: string;
-	executionId: string;
-	taskId: string;
-	branch: string;
-	identity: GitIdentity;
-	signal: AbortSignal;
-}
+const Signal = z.instanceof(AbortSignal);
+
+const PublishParams = z.object({
+	copy: z.string(),
+	bundle: z.string(),
+	position: z.string(),
+	positionCommit: z.string(),
+	commit: z.string(),
+	executionId: z.string(),
+	taskId: z.string(),
+	branch: z.string(),
+	identity: GitIdentity,
+	signal: Signal,
+});
+export type PublishParams = z.infer<typeof PublishParams>;
 
 export interface Published {
 	base: string;
@@ -44,6 +50,12 @@ export interface RepositoryStore {
 	requireBranch(branch: string): Promise<void>;
 	publish(params: PublishParams): Promise<Published>;
 }
+
+export const RepositoryStore = withMethod<RepositoryStore>([
+	"prepare",
+	"requireBranch",
+	"publish",
+]);
 
 interface GitResult {
 	status: number;
@@ -579,19 +591,23 @@ export class FileRepositoryStore implements RepositoryStore {
 	readonly #lockByKey = new Map<string, Promise<unknown>>();
 
 	constructor(directory: string) {
-		this.#directory = directory;
+		this.#directory = z.parse(Text, directory);
 	}
 
 	async prepare(
 		binding: string | undefined,
 		signal: AbortSignal,
 	): Promise<PreparedRepository> {
-		const params = { ...copyParamsOf(binding), signal };
+		const params = {
+			...copyParamsOf(z.parse(Text.optional(), binding)),
+			signal: z.parse(Signal, signal),
+		};
 		const copy = join(this.#directory, `${keyOf(params.address)}${copySuffix}`);
 		return this.#underLock(copy, () => this.#update(copy, params));
 	}
 
-	async requireBranch(branch: string): Promise<void> {
+	async requireBranch(name: string): Promise<void> {
+		const branch = z.parse(Text, name);
 		await mkdir(this.#directory, { recursive: true });
 		const result = await git([
 			"-C",
@@ -608,6 +624,7 @@ export class FileRepositoryStore implements RepositoryStore {
 	}
 
 	async publish(params: PublishParams): Promise<Published> {
+		z.parse(PublishParams, params);
 		return this.#underLock(params.copy, async () => {
 			const ref = await fetchBundle(params);
 			await checkSecret(params);
