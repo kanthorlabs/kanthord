@@ -13,6 +13,7 @@ import { test } from "node:test";
 import { KanthordError } from "@kanthord/contracts/src/error.ts";
 import { readDirectory } from "@kanthord/contracts/src/v1/directory.ts";
 import type { Execution } from "@kanthord/contracts/src/v1/execution.ts";
+import type { Selector } from "@kanthord/contracts/src/v1/label.ts";
 import {
 	type EvidenceFile,
 	MissionErrorCode,
@@ -23,6 +24,11 @@ interface Opened {
 	directory: string;
 	mission: FileMission;
 	execution: Execution;
+}
+
+interface SelectorCase {
+	selector: unknown;
+	path: string[];
 }
 
 interface FileCase {
@@ -265,5 +271,34 @@ test("edge case: close with no error refuses while a message of its execution wa
 		);
 		assert.deepEqual(runtime.message, []);
 		assert.ok(await readDirectory(root));
+	});
+});
+
+test("edge case: each method of the mission rejects a malformed input with error.mission.input.invalid, and acquire rejects a selector that breaks its schema", async () => {
+	await withOpened(async (opened) => {
+		const caseList: SelectorCase[] = [
+			{ selector: { "Bad Key!": "coder" }, path: ["Bad Key!"] },
+			{ selector: { worker: 1 }, path: ["worker"] },
+			{ selector: null, path: [] },
+			{ selector: "coder", path: [] },
+		];
+		for (const item of caseList) {
+			await assert.rejects(
+				opened.mission.acquire(item.selector as Selector),
+				(error) => isInputInvalid(error, item.path),
+			);
+		}
+		const pendingList = [
+			opened.mission.release(null as never),
+			opened.mission.execution.open(null as never),
+			opened.mission.execution.close(null as never),
+			opened.mission.execution.heartbeat(null as never),
+			opened.mission.evidence.add(null as never),
+		];
+		await Promise.all(
+			pendingList.map((pending) =>
+				assert.rejects(pending, (error) => isInputInvalid(error, [])),
+			),
+		);
 	});
 });
