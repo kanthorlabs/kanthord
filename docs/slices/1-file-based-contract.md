@@ -138,6 +138,7 @@ The human ruled R81 on 2026-12-12, in the review of pull request #118 (issue #11
 | - | ------ |
 | R81 | Ruled by the human on 2026-12-12, as option C of three. The executions and the evidence of a task sit inside the directory of that task: `task/<task id>/execution/<execution id>/` and `task/<task id>/execution/<execution id>/evidence/<evidence id>/`. A link to a file is `file:///task/<task id>/execution/<execution id>/file/<path>`. The record of an execution keeps `task_id`, and the record of an evidence keeps `execution_id`, so that a record still ports to the database (plan ruling 31). Each must name the directory that holds its record. The reason: a step that holds the lock of a task reads only the directory of that task (R166 of slice 3), and nothing else on disk leads from a task to its executions. Refused: a list of the executions in `runtime.json`, which takes two writes and stores one fact twice, and `execution/<task id>/<execution id>/` with `evidence/<execution id>/<evidence id>/`, which keeps three tables for one tree. The version of the contract stays 1, because no root is published yet (as R40 of slice 3 argues). This changes R1, R25, R40, R41, R55, R61 and R80. One-way: a stored data format. |
 | R82 | Approved by the human on 2026-12-13, with the contract commit of pull request #120. The error codes of R81. An execution whose `task_id` is not the task of its directory is `error.execution.task_id.directory_mismatch`, and an evidence whose `execution_id` is not the execution of its directory is `error.evidence.execution_id.directory_mismatch`. `error.execution.task_id.unknown`, `error.evidence.execution_id.unknown` and `error.execution.evidence.belongs_to_other` are gone, because the layout cannot hold their case: an evidence that another execution lists is `error.execution.evidence.missing_record` for that execution. A table directory inside a record directory takes the codes of its table: `error.directory.execution.*` and `error.directory.evidence.*`. `validate` reads each task in full and gives its errors in the order of the task ids, and inside a task in the order of the layout. `readDirectoryPart(root, taskIdList)` reads only the named tasks, with the same rules, and ignores a task that does not exist. |
+| R83 | Ruled by the human on 2026-12-13, in issue #125, the build of layer 3g. An execution runs its verification again in each round of a message (R159 of slice 3), and the evidence of one run stays grouped. The map `verification` gains `round`, a required integer from 0: 0 for the run before any round, and `r` for the run of round `r`. An execution holds at most one verification evidence for each command in one round. The outcome reads the last round only: the highest `round` of the verification evidence of the execution. It is `completed` when `ended_at` is set, the `## Error` section is empty, and each command of the task has one verification evidence of that round that passes. A run that a message cut keeps the commands it ran in its round, so a person reads that the first run failed at the third command of five, and that round 1 passed all five. The output of a command of round 0 stays `verification/<n>.txt`; the output of round `r` is `round/<r>/verification/<n>.txt`. The version of the contract stays 1, because no root is published yet (as R40 of slice 3 argues). This changes R26 and "The outcome of an execution". One-way: a stored data format and the rule of the outcome. |
 
 Closed after the DbC check of pull request #41:
 
@@ -381,12 +382,13 @@ verification:
   command: pnpm run check
   exit_code: 0
   duration_ms: 15012
+  round: 0
 ---
 
 ## Content
 ```
 
-The output of the command is in the linked file, `verification/<n>.txt`, where `<n>` is the place of the command in the task from 1 (R41, R84 of slice 3). A command that printed nothing has no file.
+The output of the command is in the linked file, `verification/<n>.txt`, where `<n>` is the place of the command in the task from 1 (R41, R84 of slice 3). The output of a command of round `r` from 1 is in `round/<r>/verification/<n>.txt` (R83). A command that printed nothing has no file.
 
 A plain evidence holds data and no check:
 
@@ -408,7 +410,7 @@ link: file:///task/task_01KBTW6R3YQ4N8Z5M2J7H9XCVA/execution/execution_01KBTWF0D
 | `execution_id` | frontmatter | string | `TEXT` | The id of the execution whose directory holds the evidence (R81) |
 | `name` | frontmatter | string | `TEXT` | 1 to 200 characters, one line, with no control character. Whitespace at both ends is removed |
 | `link` | frontmatter | string | `TEXT` | Optional. A URL of one of three kinds (R79). A web link: an `http` or `https` URL with no user name and no password. An object in a store: an `s3://` or `r2://` URL with a bucket and a key, and no credential. A local file: a `file://` URL with no host, of a regular file that exists. The path starts with `/task/<task id>/execution/<execution id>/file/` of the execution of the evidence, from the root. Each part of the path is percent-encoded as `encodeURIComponent` writes it. No part of the path is a symbolic link, `.` or `..`. A web link can name an object of an external platform, for example the pull request that the worker made (R127 of slice 3) |
-| `verification` | frontmatter | map | `TEXT` with JSON | Optional. `command`, `exit_code` and `duration_ms` of one command of the task. `exit_code` is from 0 to 255, and a command that a signal killed is recorded as 128 plus the number of the signal. An execution holds at most one verification evidence for each command |
+| `verification` | frontmatter | map | `TEXT` with JSON | Optional. `command`, `exit_code`, `duration_ms` and `round` of one command of the task. `exit_code` is from 0 to 255, and a command that a signal killed is recorded as 128 plus the number of the signal. `round` is an integer from 0: the run of the verification that the evidence belongs to (R83). An execution holds at most one verification evidence for each command in one round |
 | `content` | section | text | `TEXT`, can be `NULL` | The text of the evidence. It can be empty. The output of a command goes to a file that the evidence links, because a line that Markdown reads as a level 2 heading cannot be in a section |
 
 ## The outcome of an execution
@@ -416,7 +418,8 @@ link: file:///task/task_01KBTW6R3YQ4N8Z5M2J7H9XCVA/execution/execution_01KBTWF0D
 The package exports one function that computes the outcome, so that the client, the evaluation and the server decide the same way.
 
 - A verification evidence passes when its `exit_code` is 0.
-- The outcome is `completed` when `ended_at` is set, the `## Error` section is empty, and each command of the task has one verification evidence that passes.
+- The last round of an execution is the highest `round` of its verification evidence, and 0 when it has none (R83).
+- The outcome is `completed` when `ended_at` is set, the `## Error` section is empty, and each command of the task has one verification evidence of the last round that passes.
 - The outcome is `blocked` in every other case with `ended_at` set.
 - An execution without `ended_at` has no outcome yet.
 - The outcome of the last execution of a task and the status of the task form a pair. `validate` checks that the pair can be reached: see "The status of a task".
