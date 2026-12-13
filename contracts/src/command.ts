@@ -134,8 +134,24 @@ const makeTable = async (tableDirectory: string): Promise<unknown> => {
 	}
 };
 
+const isOtherFormOfTable = (name: string): boolean =>
+	name !== taskTable && name.toUpperCase().toLowerCase() === taskTable;
+
+const readRootNameList = async (root: string): Promise<string[]> => {
+	try {
+		return await readdir(root);
+	} catch {
+		return [];
+	}
+};
+
 const createTable = async (root: string): Promise<string> => {
 	const tableDirectory = join(root, taskTable);
+	if ((await readRootNameList(root)).some(isOtherFormOfTable)) {
+		throw new DirectoryLayoutError("error.directory.task.not_created", {
+			detail: { file: taskTable, reason: existingNameReason },
+		});
+	}
 	const cause = await makeTable(tableDirectory);
 	const code = refusalCodeOf(await statOf(tableDirectory));
 	if (code !== undefined) {

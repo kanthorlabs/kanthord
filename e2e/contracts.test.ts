@@ -1332,21 +1332,6 @@ describe("usage", { concurrency: true }, () => {
 	});
 });
 
-const fillSection = (directory: string, path: string): void => {
-	edit({
-		directory,
-		path,
-		from: "## Requirement\n",
-		to: "## Requirement\n\nDo it.\n",
-	});
-	edit({
-		directory,
-		path,
-		from: "## Criterion\n",
-		to: "## Criterion\n\nKeep it small.\n",
-	});
-};
-
 describe("new task", { concurrency: true }, () => {
 	test("happy case: writes a pending task with empty sections, which follows the contract", async () => {
 		await withDirectory(async (directory) => {
@@ -1465,21 +1450,18 @@ describe("new task", { concurrency: true }, () => {
 		});
 	});
 
-	test("edge case: refuses a root that holds the task table under another case, or writes a task that validate finds", async () => {
-		await withDirectory(async (directory) => {
-			mkdirSync(join(directory, "TASK"));
-			const created = await contract(["new", "task", directory]);
-			if (created.status !== 0) {
+	test("edge case: refuses a root that holds the task table under another case on every file system, and writes nothing", async () => {
+		for (const name of ["TASK", "Task", "ta\u017fk"]) {
+			await withDirectory(async (directory) => {
+				mkdirSync(join(directory, name));
 				refuse(
-					created,
+					await contract(["new", "task", directory]),
 					/^task: error\.directory\.task\.not_created \{"reason":"EEXIST"\}\n$/,
 				);
-				assert.deepEqual(readdirSync(join(directory, "TASK")), []);
-				return;
-			}
-			fillSection(directory, pathOf(directory, "task"));
-			accept(await contract(["validate", directory]));
-		});
+				assert.deepEqual(readdirSync(directory), [name]);
+				assert.deepEqual(readdirSync(join(directory, name)), []);
+			});
+		}
 	});
 });
 
