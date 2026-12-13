@@ -122,6 +122,9 @@ interface ExecutionParams extends LayoutParams {
 	task: Task | undefined;
 	execution: Execution | undefined;
 	fileEntryList: FileEntry[];
+	filePlaceSet: Set<string>;
+	listedIdSet: Set<string>;
+	commandSet: Set<string>;
 	evidenceList: Evidence[];
 }
 
@@ -278,16 +281,13 @@ const recordNameListOf = async (
 	if (nameList === undefined) {
 		return undefined;
 	}
-	const recordNameList = nameList.filter((name) =>
+	const nameListByIsRecord = Map.groupBy(nameList, (name) =>
 		name.startsWith(`${table}_`),
 	);
 	params.errorList.push(
-		...unknownNameErrorListOf(
-			place,
-			nameList.filter((name) => !recordNameList.includes(name)),
-		),
+		...unknownNameErrorListOf(place, nameListByIsRecord.get(false) ?? []),
 	);
-	return recordNameList;
+	return nameListByIsRecord.get(true) ?? [];
 };
 
 const childNameListOf = async (
@@ -562,10 +562,9 @@ const linkErrorCodeOf = (
 	if (check.hasSymbolicLink) {
 		return "error.evidence.link.symbolic_link";
 	}
-	const isFile = params.fileEntryList.some(
-		(fileEntry) => fileEntry.place === place && fileEntry.entry.isFile(),
-	);
-	return isFile ? undefined : "error.evidence.link.missing_file";
+	return params.filePlaceSet.has(place)
+		? undefined
+		: "error.evidence.link.missing_file";
 };
 
 const evidenceFileOf = (evidence: Evidence, params: ExecutionParams): string =>
@@ -599,7 +598,7 @@ const unlistedErrorListOf = (
 	const execution = params.execution;
 	if (
 		execution === undefined ||
-		execution.evidence.includes(evidence.id) ||
+		params.listedIdSet.has(evidence.id) ||
 		execution.ended_at === undefined
 	) {
 		return [];
@@ -623,9 +622,8 @@ const checkVerification = (
 		return;
 	}
 	const detail = { file: evidenceFileOf(evidence, params), command };
-	const isRepeated = params.evidenceList.some(
-		(other) => other !== evidence && other.verification?.command === command,
-	);
+	const isRepeated = params.commandSet.has(command);
+	params.commandSet.add(command);
 	if (isRepeated) {
 		params.errorList.push(
 			new RecordLinkError("error.evidence.verification.duplicated_command", {
@@ -694,15 +692,17 @@ const checkEvidence = (read: EvidenceRead, params: ExecutionParams): void => {
 const missingRecordErrorListOf = (
 	nameList: string[],
 	params: ExecutionParams,
-): KanthordError[] =>
-	(params.execution?.evidence ?? [])
-		.filter((id) => !nameList.includes(id))
+): KanthordError[] => {
+	const nameSet = new Set(nameList);
+	return (params.execution?.evidence ?? [])
+		.filter((id) => !nameSet.has(id))
 		.map(
 			(id) =>
 				new RecordLinkError("error.execution.evidence.missing_record", {
 					detail: { file: recordFileOf(params.directory.path), evidence: id },
 				}),
 		);
+};
 
 const readFileEntryList = (path: string): Promise<Dirent[]> =>
 	readdir(path, { recursive: true, withFileTypes: true });
@@ -737,12 +737,12 @@ const fileErrorOf = (reason: string, fileEntry: FileEntry): KanthordError =>
 const fileErrorListOf = (params: FileParams): KanthordError[] => {
 	const isRunning =
 		params.execution !== undefined && params.execution.ended_at === undefined;
-	const linkList = params.evidenceList.map((evidence) => evidence.link);
+	const linkSet = new Set(params.evidenceList.map((evidence) => evidence.link));
 	const unlinkedList = params.fileEntryList.filter(
 		(fileEntry) =>
 			fileEntry.entry.isFile() &&
 			!isRunning &&
-			!linkList.includes(fileLinkOf(fileEntry.place)),
+			!linkSet.has(fileLinkOf(fileEntry.place)),
 	);
 	return [
 		...params.fileEntryList
@@ -770,13 +770,21 @@ const readExecution = async (
 		...params,
 		owner: { column: "task_id", id: params.directory.name },
 	});
+	const fileEntryList = await fileEntryListOf(directory, params);
 	const executionParams: ExecutionParams = {
 		root: params.root,
 		errorList: params.errorList,
 		directory,
 		task: params.task,
 		execution,
-		fileEntryList: await fileEntryListOf(directory, params),
+		fileEntryList,
+		filePlaceSet: new Set(
+			fileEntryList
+				.filter((fileEntry) => fileEntry.entry.isFile())
+				.map((fileEntry) => fileEntry.place),
+		),
+		listedIdSet: new Set(execution?.evidence),
+		commandSet: new Set(),
 		evidenceList: [],
 	};
 	const evidenceNameList = await childNameListOf(directory, "evidence", params);
@@ -897,15 +905,17 @@ const taskResultListOf = (taskRead: TaskRead): TaskResult[] => {
 	if (task === undefined || runtime === undefined) {
 		return [];
 	}
+	const evidenceListByExecutionId = Map.groupBy(
+		taskRead.evidenceList,
+		(evidence) => evidence.execution_id,
+	);
 	const executionOutcomeList = taskRead.executionList.map((execution) => ({
 		executionId: execution.id,
 		execution,
 		outcome: outcomeOf({
 			task,
 			execution,
-			evidenceList: taskRead.evidenceList.filter(
-				(evidence) => evidence.execution_id === execution.id,
-			),
+			evidenceList: evidenceListByExecutionId.get(execution.id) ?? [],
 		}),
 	}));
 	return [
