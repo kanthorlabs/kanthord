@@ -8,6 +8,7 @@ import {
 	renameSync,
 	rmSync,
 	statSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -69,6 +70,7 @@ const firstTaskId = "task_01M97XEYRA9D1B7D0JV2Y94551";
 const secondTaskId = "task_01M97XEYRA9D1B7D0JV2Y94552";
 const unknownTaskId = "task_01M97XEYRA9D1B7D0JV2Y94559";
 const brokenTaskId = "task_01M97XEYRA9D1B7D0JV2Y94553";
+const executingTaskId = "task_01M9AJMHTSTP4MSNE988NTZ5J4";
 const brokenExecutionId = "execution_01M97XEYRA9D1B7D0JV2Y94554";
 const agentMarker = "agent-marker";
 const verifyMarker = "verify-marker";
@@ -97,6 +99,18 @@ const statusByName = {
 };
 
 const workStepList: Step[] = [helloStep, commitStep, outputStep, doneStep];
+
+interface LinkedPlace {
+	place: string;
+	code: string;
+}
+
+const fileTextListIn = (directory: string): string[] =>
+	readdirSync(directory, { recursive: true, withFileTypes: true })
+		.filter((entry) => entry.isFile())
+		.map((entry) => join(entry.parentPath, entry.name))
+		.sort()
+		.map((path) => `${path}\n${readFileSync(path, "utf8")}`);
 
 interface TaskShape {
 	id: string;
@@ -484,6 +498,41 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 					text,
 					refused.example,
 				);
+			});
+		}
+	});
+
+	test("edge case: client pause refuses a root whose task table or execution directory is a symbolic link, and changes no file behind the link", async () => {
+		const linkedPlaceList: LinkedPlace[] = [
+			{ place: "task", code: "error.directory.task.symbolic_link" },
+			{
+				place: `task/${executingTaskId}/execution`,
+				code: "error.directory.execution.symbolic_link",
+			},
+		];
+		for (const linkedPlace of linkedPlaceList) {
+			await withPauseRoot("several", async (config, root) => {
+				const outside = mkdtempSync(join(tmpdir(), "kanthord-outside-"));
+				try {
+					const target = join(outside, "linked");
+					renameSync(join(root, linkedPlace.place), target);
+					symlinkSync(target, join(root, linkedPlace.place));
+					const before = fileTextListIn(outside);
+					const result = await pauseOf(config, executingTaskId);
+					assert.equal(
+						result.status,
+						1,
+						`${linkedPlace.place}: ${result.stdout}`,
+					);
+					assert.equal(result.stdout, "", linkedPlace.place);
+					assert.ok(
+						result.stderr.includes(linkedPlace.code),
+						`${linkedPlace.place}: ${result.stderr}`,
+					);
+					assert.deepEqual(fileTextListIn(outside), before, linkedPlace.place);
+				} finally {
+					rmSync(outside, { recursive: true, force: true });
+				}
 			});
 		}
 	});
