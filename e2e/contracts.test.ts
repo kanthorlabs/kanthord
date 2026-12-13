@@ -288,6 +288,7 @@ const runtimeTextOf = (
 		version: 1,
 		status: statusByName[name],
 		...(leaseStatusNameList.includes(name) ? lease : {}),
+		message: [],
 	});
 
 const setStatus = (name: StatusName): StatusWrite => ({ status: name });
@@ -562,11 +563,11 @@ describe("validate a task", { concurrency: true }, () => {
 			},
 			{
 				name: "a runtime file on one line",
-				change: writeRuntime('{"version": 1, "status": 1}'),
+				change: writeRuntime('{"version": 1, "status": 1, "message": []}'),
 			},
 			{
 				name: "a runtime file with the status before the version",
-				change: writeRuntime('{ "status": 1, "version": 1 }\n'),
+				change: writeRuntime('{ "message": [], "status": 1, "version": 1 }\n'),
 			},
 			{
 				name: "an external with a query",
@@ -913,25 +914,37 @@ describe("validate a task", { concurrency: true }, () => {
 			"status: 1": "error\\.task\\.runtime\\.malformed",
 			"[1]": "error\\.task\\.runtime\\.malformed",
 			"1": "error\\.task\\.runtime\\.malformed",
-			'{"version": 1, "status": 1,}': "error\\.task\\.runtime\\.malformed",
-			'{"version": 1, "status": 1, "status": 3}':
+			'{"version": 1, "status": 1, "message": [],}':
+				"error\\.task\\.runtime\\.malformed",
+			'{"version": 1, "status": 1, "message": [], "status": 3}':
 				'error\\.task\\.runtime\\.malformed \\{"reason":"Map keys must be unique"\\}',
-			'{"version": 1}': "error\\.task\\.status\\.missing",
-			'{"version": 1, "status": null}': "error\\.task\\.status\\.unknown_value",
-			'{"version": 1, "status": 4}': "error\\.task\\.status\\.unknown_value",
-			'{"version": 1, "status": 0.5}': "error\\.task\\.status\\.unknown_value",
-			'{"version": 1, "status": "1"}': "error\\.task\\.status\\.unknown_value",
-			'{"version": 1, "status": "available"}':
+			'{"version": 1, "message": []}': "error\\.task\\.status\\.missing",
+			'{"version": 1, "status": 1}':
+				'error\\.task\\.message\\.missing \\{"path":"message"\\}\n$',
+			'{"version": 1, "status": 1, "message": null}':
+				'error\\.task\\.message\\.empty \\{"path":"message"\\}\n$',
+			'{"version": 1, "status": 1, "message": {}}':
+				'error\\.task\\.message\\.invalid_type \\{"path":"message"\\}\n$',
+			'{"version": 1, "status": null, "message": []}':
 				"error\\.task\\.status\\.unknown_value",
-			'{"version": 2, "status": 1}': "error\\.task\\.version\\.unsupported",
-			'{"status": 1}': "error\\.task\\.version\\.unsupported",
-			'{"version": 1, "status": 1, "lease": 1}':
+			'{"version": 1, "status": 4, "message": []}':
+				"error\\.task\\.status\\.unknown_value",
+			'{"version": 1, "status": 0.5, "message": []}':
+				"error\\.task\\.status\\.unknown_value",
+			'{"version": 1, "status": "1", "message": []}':
+				"error\\.task\\.status\\.unknown_value",
+			'{"version": 1, "status": "available", "message": []}':
+				"error\\.task\\.status\\.unknown_value",
+			'{"version": 2, "status": 1, "message": []}':
+				"error\\.task\\.version\\.unsupported",
+			'{"status": 1, "message": []}': "error\\.task\\.version\\.unsupported",
+			'{"version": 1, "status": 1, "message": [], "lease": 1}':
 				'error\\.task\\.column\\.unknown \\{"column":"lease"\\}',
-			'{"version": 1, "status": 1, "id": "task_01M97XEYRA9D1B7D0JV2Y94545"}':
+			'{"version": 1, "status": 1, "message": [], "id": "task_01M97XEYRA9D1B7D0JV2Y94545"}':
 				'error\\.task\\.column\\.unknown \\{"column":"id"\\}',
-			'{"version": 1, "status": 1, "__proto__": 1}':
+			'{"version": 1, "status": 1, "message": [], "__proto__": 1}':
 				'error\\.task\\.column\\.unknown \\{"column":"__proto__"\\}',
-			'{"version": 1, "status": 1, "a\u0085b": 1}':
+			'{"version": 1, "status": 1, "message": [], "a\u0085b": 1}':
 				'error\\.task\\.column\\.unknown \\{"column":"a\\\\u0085b"\\}\n$',
 			'{"a\u2028b": x}':
 				"error\\.task\\.runtime\\.malformed [^\\u2028]*\\\\u2028b",
@@ -1357,7 +1370,7 @@ describe("new task", { concurrency: true }, () => {
 			]);
 			assert.equal(
 				readFileSync(join(directory, runtimePathOf(directory)), "utf8"),
-				'{\n\t"version": 1,\n\t"status": 0\n}\n',
+				'{\n\t"version": 1,\n\t"status": 0,\n\t"message": []\n}\n',
 			);
 			assert.doesNotMatch(
 				readFileSync(join(directory, pathOf(directory, "task")), "utf8"),
@@ -1824,7 +1837,7 @@ describe("validate an execution", { concurrency: true }, () => {
 				change: (directory) => {
 					writeFileSync(
 						join(directory, completedExecutionPath, runtimeFile),
-						'{"version": 1, "status": 3}',
+						'{"version": 1, "status": 3, "message": []}',
 					);
 				},
 				reason:
@@ -2732,6 +2745,49 @@ describe("status of a task", { concurrency: true }, () => {
 	});
 });
 
+interface RoundDraft {
+	position: number;
+	round: number;
+	exitCode: number;
+}
+
+const evidenceListPattern = "evidence:\n";
+
+const addRound = (directory: string, draft: RoundDraft): void => {
+	const path = evidencePathOf(directory, draft.position);
+	const id = idOf(path);
+	const roundId = `${id.slice(0, -3)}R${draft.round}${draft.position}`;
+	const target = join(dirname(dirname(path)), roundId);
+	mkdirSync(join(directory, target));
+	const record = readFileSync(join(directory, path), "utf8")
+		.split("\n")
+		.filter((line) => !line.startsWith("link: "))
+		.map((line) => {
+			if (line.startsWith("  exit_code: ")) {
+				return `  exit_code: ${draft.exitCode}`;
+			}
+			return line.startsWith("  round: ") ? `  round: ${draft.round}` : line;
+		})
+		.join("\n")
+		.replace(id, roundId);
+	writeFileSync(join(directory, target, recordFile), record);
+	const executionPath = pathOf(directory, "execution");
+	const text = readFileSync(join(directory, executionPath), "utf8");
+	const start = text.indexOf(evidenceListPattern) + evidenceListPattern.length;
+	const end = text.indexOf("---", start);
+	const idList = [
+		...text
+			.slice(start, end)
+			.split("\n")
+			.filter((line) => line !== ""),
+		`  - ${roundId}`,
+	].sort();
+	writeFileSync(
+		join(directory, executionPath),
+		`${text.slice(0, start)}${idList.join("\n")}\n${text.slice(end)}`,
+	);
+};
+
 describe("outcome", { concurrency: true }, () => {
 	test("happy case: is completed when each command has a verification with exit code 0", async () => {
 		const result = await validateAfter("completed", keep);
@@ -2772,6 +2828,42 @@ describe("outcome", { concurrency: true }, () => {
 					shown: /execution_\w+: blocked\n$/,
 				},
 			]),
+		]);
+	});
+
+	test("edge case: reads only the verification of the last round", async () => {
+		await acceptEach("completed", [
+			{
+				name: "round 0 failed at the second command, and round 1 passed both",
+				change: (directory) => {
+					applyChange(
+						directory,
+						editEvidence(1, { from: "exit_code: 0", to: "exit_code: 1" }),
+					);
+					addRound(directory, { position: 0, round: 1, exitCode: 0 });
+					addRound(directory, { position: 1, round: 1, exitCode: 0 });
+				},
+				shown: /task_\w+: completed\nexecution_\w+: completed\n$/,
+			},
+			{
+				name: "round 0 passed, and round 1 failed at the first command",
+				change: (directory) => {
+					addRound(directory, { position: 0, round: 1, exitCode: 1 });
+					addRound(directory, { position: 1, round: 1, exitCode: 0 });
+					applyChange(directory, setStatus("blocked"));
+				},
+				shown: /execution_\w+: blocked\n$/,
+			},
+			{
+				name: "round 2 ran only the first command, cut by a message",
+				change: (directory) => {
+					addRound(directory, { position: 0, round: 1, exitCode: 0 });
+					addRound(directory, { position: 1, round: 1, exitCode: 0 });
+					addRound(directory, { position: 0, round: 2, exitCode: 0 });
+					applyChange(directory, setStatus("blocked"));
+				},
+				shown: /execution_\w+: blocked\n$/,
+			},
 		]);
 	});
 
@@ -2827,7 +2919,7 @@ const editHeldExecution = (from: string, to: string): RecordEdit => ({
 });
 
 const runtimeOf = (status: number, column: string): RuntimeWrite =>
-	writeRuntime(`{"version": 1, "status": ${status}${column}}`);
+	writeRuntime(`{"version": 1, "status": ${status}, "message": []${column}}`);
 
 const heartbeatErrorOf = (code: string): RegExp =>
 	new RegExp(
@@ -3024,6 +3116,192 @@ describe("validate the lease of a task and the heartbeat of an execution", {
 				),
 				reason: heartbeatErrorOf(reason ?? ""),
 			})),
+		]);
+	});
+});
+
+const messageTaskId = "task_01M9AJMHTSTP4MSNE988NTZ5J4";
+const messageExecutionId = "execution_01M9AJMHTXM09FX6HGNTWQ77XQ";
+const messageId = "message_01M9AJMHTZ3Q8V6K2N4P7R9T1W";
+const messageStartedAt = 1765098000000;
+const messageTextLimit = 65_536;
+const messageWaitLimit = 100;
+
+interface MessageDraft {
+	id?: string;
+	execution_id?: string;
+	text?: unknown;
+	created_at?: unknown;
+	[key: string]: unknown;
+}
+
+const messageOf = (draft: MessageDraft = {}): MessageDraft => ({
+	id: messageId,
+	execution_id: messageExecutionId,
+	text: "use the v2 endpoint",
+	created_at: messageStartedAt + 5000,
+	...draft,
+});
+
+const messageRuntimeOf = (status: number, messageList: unknown): string =>
+	JSON.stringify({
+		version: 1,
+		status,
+		worker_id: workerId,
+		visible_at: 1765101599000,
+		message: messageList,
+	});
+
+const withMessage = (messageList: unknown, status = 2): RuntimeWrite =>
+	writeRuntime(messageRuntimeOf(status, messageList));
+
+const messageIdOf = (position: number): string =>
+	`${messageId.slice(0, -3)}${String(position).padStart(3, "0")}`;
+
+const messageFormErrorOf = (code: string, path: string): RegExp =>
+	new RegExp(
+		`^task/${messageTaskId}/runtime\\.json: error\\.task\\.message\\.${code} \\{"path":"${path}"\\}\n$`,
+	);
+
+const messageLinkErrorOf = (code: string, id = messageId): RegExp =>
+	new RegExp(
+		`task/${messageTaskId}/runtime\\.json: error\\.task\\.message\\.${code} \\{"message":"${id}"\\}\n`,
+	);
+
+describe("validate the messages of a task", { concurrency: true }, () => {
+	test("happy case: accepts a message that waits for the running execution of an executing task", async () => {
+		const result = await validateAfter("message", keep);
+		accept(result);
+		assert.match(
+			result.output,
+			new RegExp(
+				`${messageTaskId}: executing\n${messageExecutionId}: running\n$`,
+			),
+		);
+	});
+
+	test("edge case: accepts a message at each limit, several messages, and a paused task that keeps its messages", async () => {
+		await acceptEach("message", [
+			{
+				name: "a text of the limit in bytes, with several lines",
+				change: withMessage([
+					messageOf({ text: `a\n${"é".repeat((messageTextLimit - 2) / 2)}` }),
+				]),
+			},
+			{
+				name: "the limit of waiting messages",
+				change: withMessage(
+					Array.from({ length: messageWaitLimit }, (_item, position) =>
+						messageOf({ id: messageIdOf(position) }),
+					),
+				),
+			},
+			{
+				name: "a message created at the start of its execution",
+				change: withMessage([messageOf({ created_at: messageStartedAt })]),
+			},
+			{
+				name: "a paused task that keeps its message",
+				change: withMessage([messageOf()], -2),
+				shown: new RegExp(`${messageTaskId}: paused\n`),
+			},
+			{
+				name: "no message",
+				change: withMessage([]),
+			},
+		]);
+	});
+
+	test("edge case: refuses a message that breaks its form", async () => {
+		await refuseEach("message", [
+			{
+				name: "a message that is not a map",
+				change: withMessage(["use the v2 endpoint"]),
+				reason: messageFormErrorOf("invalid_type", "message.0"),
+			},
+			{
+				name: "a message with a key it does not know",
+				change: withMessage([messageOf({ kind: "note" })]),
+				reason:
+					/^task\/task_\w+\/runtime\.json: error\.task\.message\.unknown_key \{"path":"message\.0","key":"kind"\}\n$/,
+			},
+			{
+				name: "a message with no text",
+				change: withMessage([messageOf({ text: undefined })]),
+				reason: messageFormErrorOf("missing", "message.0.text"),
+			},
+			{
+				name: "a text that is empty after the trim",
+				change: withMessage([messageOf({ text: " \n " })]),
+				reason: messageFormErrorOf("too_small", "message.0.text"),
+			},
+			{
+				name: "a text one byte over the limit",
+				change: withMessage([
+					messageOf({ text: `abc${"é".repeat((messageTextLimit - 2) / 2)}` }),
+				]),
+				reason: messageFormErrorOf("too_big", "message.0.text"),
+			},
+			{
+				name: "one message over the limit of waiting messages",
+				change: withMessage(
+					Array.from({ length: messageWaitLimit + 1 }, (_item, position) =>
+						messageOf({ id: messageIdOf(position) }),
+					),
+				),
+				reason: messageFormErrorOf("too_big", "message"),
+			},
+			{
+				name: "an id of another entity",
+				change: withMessage([messageOf({ id: messageExecutionId })]),
+				reason: messageFormErrorOf("malformed_pattern", "message.0.id"),
+			},
+			{
+				name: "a creation time that is not an integer",
+				change: withMessage([messageOf({ created_at: 1.5 })]),
+				reason: messageFormErrorOf("invalid_type", "message.0.created_at"),
+			},
+		]);
+	});
+
+	test("edge case: refuses a message that does not belong to a running execution of its task, comes twice or comes before its execution", async () => {
+		await refuseEach("message", [
+			{
+				name: "a message of an execution that the task does not hold",
+				change: withMessage([
+					messageOf({ execution_id: otherId(messageExecutionId) }),
+				]),
+				reason: messageLinkErrorOf("execution_unknown"),
+			},
+			{
+				name: "a message of an execution that ended",
+				change: [
+					editExecution(
+						"heartbeat_at: 1765098010000",
+						"heartbeat_at: 1765098010000\nended_at: 1765098020000",
+					),
+					setStatus("paused"),
+					withMessage([messageOf()], -2),
+				],
+				reason: messageLinkErrorOf("execution_ended"),
+			},
+			{
+				name: "a message in a task that is not executing or paused",
+				change: writeRuntime(
+					JSON.stringify({ version: 1, status: 3, message: [messageOf()] }),
+				),
+				reason: messageLinkErrorOf("unexpected"),
+			},
+			{
+				name: "two messages with one id",
+				change: withMessage([messageOf(), messageOf({ text: "again" })]),
+				reason: messageLinkErrorOf("duplicated_id"),
+			},
+			{
+				name: "a message created before its execution started",
+				change: withMessage([messageOf({ created_at: messageStartedAt - 1 })]),
+				reason: messageLinkErrorOf("before_started_at"),
+			},
 		]);
 	});
 });

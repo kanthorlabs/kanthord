@@ -27,7 +27,7 @@ const evidence: Evidence = {
 	id: "evidence_01M981GB8V1CQZ5GG4FAQQJ6X5",
 	execution_id: execution.id,
 	name: "make",
-	verification: { command: "make", exit_code: 0, duration_ms: 1 },
+	verification: { command: "make", exit_code: 0, duration_ms: 1, round: 0 },
 	content: null,
 };
 const otherEvidence: Evidence = {

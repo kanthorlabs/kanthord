@@ -8,6 +8,7 @@ verification:
   command: pnpm run check
   exit_code: 0
   duration_ms: 15012
+  round: 0
 ---
 
 ## Content

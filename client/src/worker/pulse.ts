@@ -9,7 +9,7 @@ import {
 } from "../constant.ts";
 
 export interface PulseParams {
-	execution: MissionExecution;
+	execution: Pick<MissionExecution, "heartbeat">;
 	executionId: string;
 	answer: (heartbeat: Heartbeat) => void;
 	silence: () => void;

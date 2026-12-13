@@ -106,11 +106,16 @@ const listPr = (): number => {
 	return 0;
 };
 
+const wait = (millisecond: number): void => {
+	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, millisecond);
+};
+
 const createPr = (): number => {
 	const repository = requireRepository();
 	if (repository === undefined) {
 		return 1;
 	}
+	wait(Number(process.env.FAKE_GH_CREATE_DELAY_MS ?? "0"));
 	keepBody();
 	const prList = prListOf();
 	const link = `https://github.com/${ownerRepositoryOf(repository)}/pull/${prList.length + 1}`;
@@ -132,6 +137,21 @@ const editPr = (): number => {
 	return 0;
 };
 
+const viewPr = (): number => {
+	const link = argumentList[2] ?? "";
+	if (!prListOf().some((pr) => pr.link === link)) {
+		console.error(`no pull requests found for branch "${link}"`);
+		return 1;
+	}
+	console.log(
+		JSON.stringify({
+			state: process.env.FAKE_GH_PR_STATE ?? "OPEN",
+			url: link,
+		}),
+	);
+	return 0;
+};
+
 const handlerByCommand: Record<string, () => number> = {
 	"run list": listRun,
 	"run download": downloadRun,
@@ -141,6 +161,7 @@ const handlerByCommand: Record<string, () => number> = {
 	"pr list": listPr,
 	"pr create": createPr,
 	"pr edit": editPr,
+	"pr view": viewPr,
 };
 
 const main = (): number => {

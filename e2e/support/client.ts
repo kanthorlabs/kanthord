@@ -167,7 +167,7 @@ export const writeTask = (root: string, draft: TaskDraft): void => {
 	writeFileSync(join(directory, "record.md"), taskRecordOf(draft));
 	writeFileSync(
 		join(directory, "runtime.json"),
-		`${JSON.stringify({ version: 1, status: 1 })}\n`,
+		`${JSON.stringify({ version: 1, status: 1, message: [] })}\n`,
 	);
 };
 

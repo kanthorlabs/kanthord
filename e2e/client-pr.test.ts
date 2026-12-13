@@ -293,7 +293,7 @@ const writePrTask = (setup: ClientSetup, task: PrTask): void => {
 	writeFileSync(join(directory, "record.md"), taskRecordOf(setup, task));
 	writeFileSync(
 		join(directory, "runtime.json"),
-		`${JSON.stringify({ version: 1, status: statusByName.available })}\n`,
+		`${JSON.stringify({ version: 1, status: statusByName.available, message: [] })}\n`,
 	);
 };
 
@@ -653,7 +653,7 @@ describe("client run: branch and pull request", {
 					{
 						path: runtimePathOf(setup.root, firstTaskId),
 						edit: () =>
-							`${JSON.stringify({ version: 1, status: statusByName.available })}\n`,
+							`${JSON.stringify({ version: 1, status: statusByName.available, message: [] })}\n`,
 					},
 				]);
 				writePrTask(setup, { id: secondTaskId, annotation: helloAnnotation });
@@ -775,7 +775,7 @@ describe("client run: branch and pull request", {
 					{
 						path: runtimePathOf(setup.root, firstTaskId),
 						edit: () =>
-							`${JSON.stringify({ version: 1, status: statusByName.available })}\n`,
+							`${JSON.stringify({ version: 1, status: statusByName.available, message: [] })}\n`,
 					},
 				]);
 				const second = await runPr(setup);

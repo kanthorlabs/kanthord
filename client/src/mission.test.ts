@@ -17,7 +17,7 @@ import {
 	type EvidenceFile,
 	MissionErrorCode,
 } from "@kanthord/contracts/src/v1/mission.ts";
-import { FileMission } from "./mission.ts";
+import { FileGiver, FileMission } from "./mission.ts";
 
 interface Opened {
 	directory: string;
@@ -61,7 +61,7 @@ const withOpened = async (use: (opened: Opened) => Promise<void>) => {
 		writeFileSync(join(task, "record.md"), taskRecord);
 		writeFileSync(
 			join(task, "runtime.json"),
-			`${JSON.stringify({ version: 1, status: 1 })}\n`,
+			`${JSON.stringify({ version: 1, status: 1, message: [] })}\n`,
 		);
 		const mission = new FileMission({
 			root: join(directory, "root"),
@@ -237,5 +237,33 @@ test("edge case: a source that is missing or a directory, and a pathname with a 
 		await addFrom(opened, { source, pathname: "f".repeat(255) });
 		await addFrom(opened, { source, pathname: "g" });
 		assert.equal(evidenceCountOf(opened), 2);
+	});
+});
+
+test("edge case: close with no error refuses while a message of its execution waits, and close with an error keeps it as the evidence Undelivered message", async () => {
+	await withOpened(async (opened) => {
+		const root = join(opened.directory, "root");
+		const giver = new FileGiver({ root });
+		const message = await giver.message.add({ taskId, text: "one more" });
+		await assert.rejects(
+			opened.mission.execution.close({ executionId: opened.execution.id }),
+			(error: unknown) =>
+				error instanceof KanthordError &&
+				error.code === MissionErrorCode.messageWaiting &&
+				JSON.stringify(error.detail) ===
+					JSON.stringify({ execution: opened.execution.id }),
+		);
+		assert.ok(await readDirectory(root));
+		const ended = await opened.mission.execution.close({
+			executionId: opened.execution.id,
+			error: new KanthordError("error.execution.task.paused"),
+		});
+		assert.equal(ended.evidence.length, 1);
+		assert.equal(fileOf(opened, `message/${message.id}.txt`), "one more");
+		const runtime = JSON.parse(
+			readFileSync(join(root, "task", taskId, "runtime.json"), "utf8"),
+		);
+		assert.deepEqual(runtime.message, []);
+		assert.ok(await readDirectory(root));
 	});
 });

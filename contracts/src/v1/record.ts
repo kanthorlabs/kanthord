@@ -78,9 +78,12 @@ const headingOf = (column: string): string =>
 const isMap = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
 
+const isContainer = (value: unknown): value is Record<string, unknown> =>
+	typeof value === "object" && value !== null;
+
 const valueAt = (value: unknown, path: PropertyKey[]): unknown =>
 	path.reduce<unknown>(
-		(current, key) => (isMap(current) ? current[String(key)] : undefined),
+		(current, key) => (isContainer(current) ? current[String(key)] : undefined),
 		value,
 	);
 

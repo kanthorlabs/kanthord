@@ -1,0 +1,14 @@
+{
+	"version": 1,
+	"status": 2,
+	"worker_id": "worker_01M97XEYR9ZQ8N5M2J7H9XCVAB",
+	"visible_at": 1765101599000,
+	"message": [
+		{
+			"id": "message_01M9AJMHTZ3Q8V6K2N4P7R9T1W",
+			"execution_id": "execution_01M9AJMHTXM09FX6HGNTWQ77XQ",
+			"text": "use the v2 endpoint",
+			"created_at": 1765098005000
+		}
+	]
+}

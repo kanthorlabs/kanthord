@@ -2,12 +2,13 @@ import { z } from "zod";
 import { KanthordError } from "../error.ts";
 import { digit, isEvery, letter } from "../text.ts";
 import { asLine, type ReasonOf, trimmed } from "./reason.ts";
-import { hasCredential, isWebUrl } from "./url.ts";
+import { hasCredential, isWebUrl, WebUrl } from "./url.ts";
 
 export class GitHostError extends KanthordError {}
 
 export const GitHostErrorCode = {
 	prFailed: "error.git_host.pr.failed",
+	prTerminal: "error.git_host.pr.terminal",
 } as const;
 export type GitHostErrorCode =
 	(typeof GitHostErrorCode)[keyof typeof GitHostErrorCode];
@@ -89,7 +90,25 @@ export interface Pr {
 	link: string;
 }
 
+export const PrState = {
+	open: "open",
+	closed: "closed",
+	merged: "merged",
+} as const;
+export type PrState = (typeof PrState)[keyof typeof PrState];
+
+export interface PrView {
+	link: string;
+	state: PrState;
+}
+
+export const PrViewInput = z.strictObject({
+	link: WebUrl,
+});
+export type PrViewInput = z.infer<typeof PrViewInput>;
+
 export interface GitHost {
 	readonly kind: GitHostKind;
 	pr(input: PrInput): Promise<Pr>;
+	view(input: PrViewInput): Promise<PrView>;
 }

@@ -31,6 +31,7 @@ import { isReachable, isReady, lastExecutionOf } from "./status.ts";
 import {
 	emptyColumnListOf,
 	leaseStatusList,
+	type Message,
 	type Task,
 	type TaskRuntime,
 	TaskStatus,
@@ -515,6 +516,55 @@ const holderErrorListOf = (
 			];
 };
 
+const messageErrorOf = (
+	code: string,
+	message: Message,
+	params: TaskParams,
+): KanthordError =>
+	new RecordLinkError(`error.task.message.${code}`, {
+		detail: { file: runtimeFileOf(params.directory.name), message: message.id },
+	});
+
+const messageReasonOf = (
+	message: Message,
+	executionById: Map<string, Execution>,
+): string | undefined => {
+	const execution = executionById.get(message.execution_id);
+	if (execution === undefined) {
+		return "execution_unknown";
+	}
+	if (execution.ended_at !== undefined) {
+		return "execution_ended";
+	}
+	return message.created_at < execution.started_at
+		? "before_started_at"
+		: undefined;
+};
+
+const messageErrorListOf = (params: TaskParams): KanthordError[] => {
+	const messageList = params.runtime?.message ?? [];
+	const status = params.runtime?.status ?? TaskStatus.pending;
+	const executionById = new Map(
+		params.executionList.map((execution) => [execution.id, execution]),
+	);
+	const idSet = new Set<string>();
+	const errorList: KanthordError[] = [];
+	for (const message of messageList) {
+		if (!leaseStatusList.includes(status)) {
+			errorList.push(messageErrorOf("unexpected", message, params));
+		}
+		if (idSet.has(message.id)) {
+			errorList.push(messageErrorOf("duplicated_id", message, params));
+		}
+		idSet.add(message.id);
+		const reason = messageReasonOf(message, executionById);
+		if (reason !== undefined) {
+			errorList.push(messageErrorOf(reason, message, params));
+		}
+	}
+	return errorList;
+};
+
 const isInside = (parent: string, child: string): boolean => {
 	const path = relative(parent, child);
 	return path !== "" && !isAbsolute(path) && path.split(sep)[0] !== "..";
@@ -617,13 +667,15 @@ const checkVerification = (
 	evidence: Evidence,
 	params: ExecutionParams,
 ): void => {
-	const command = evidence.verification?.command;
-	if (command === undefined) {
+	const verification = evidence.verification;
+	if (verification === undefined) {
 		return;
 	}
+	const command = verification.command;
 	const detail = { file: evidenceFileOf(evidence, params), command };
-	const isRepeated = params.commandSet.has(command);
-	params.commandSet.add(command);
+	const key = JSON.stringify([verification.round, command]);
+	const isRepeated = params.commandSet.has(key);
+	params.commandSet.add(key);
 	if (isRepeated) {
 		params.errorList.push(
 			new RecordLinkError("error.evidence.verification.duplicated_command", {
@@ -852,6 +904,7 @@ const readTask = async (name: string, root: string): Promise<TaskRead> => {
 		...taskParams.executionList.flatMap((execution) =>
 			holderErrorListOf(execution, taskParams),
 		),
+		...messageErrorListOf(taskParams),
 	);
 	return {
 		id: name,

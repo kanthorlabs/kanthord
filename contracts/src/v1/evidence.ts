@@ -61,6 +61,7 @@ export const Verification = z.strictObject({
 	command: asLine(trimmed().min(1)),
 	exit_code: z.int().min(0).max(lastExitCode),
 	duration_ms: z.int().min(0),
+	round: z.int().min(0),
 });
 
 export const Evidence = z

@@ -12,6 +12,12 @@ export interface OutcomeParams {
 	evidenceList: Evidence[];
 }
 
+export const lastRoundOf = (evidenceList: Evidence[]): number =>
+	evidenceList.reduce(
+		(round, evidence) => Math.max(round, evidence.verification?.round ?? 0),
+		0,
+	);
+
 const hasPassed = (command: string, evidenceList: Evidence[]): boolean => {
 	const resultList = evidenceList.filter(
 		(evidence) => evidence.verification?.command === command,
@@ -52,8 +58,12 @@ export const outcomeOf = (input: OutcomeParams): Outcome | undefined => {
 	const ownList = params.evidenceList.filter(
 		(evidence) => evidence.execution_id === params.execution.id,
 	);
+	const lastRound = lastRoundOf(ownList);
+	const lastList = ownList.filter(
+		(evidence) => evidence.verification?.round === lastRound,
+	);
 	const isCompleted =
 		params.execution.error === null &&
-		params.task.verification.every((command) => hasPassed(command, ownList));
+		params.task.verification.every((command) => hasPassed(command, lastList));
 	return isCompleted ? TaskStatus.completed : TaskStatus.blocked;
 };

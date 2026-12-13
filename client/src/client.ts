@@ -83,6 +83,17 @@ export interface PausedTask {
 	status: TaskStatus;
 }
 
+export interface MessagedTask {
+	taskId: string;
+	executionId: string;
+	messageId: string;
+}
+
+export interface MessageParams {
+	taskId: string;
+	text: string;
+}
+
 export interface StoppedClient {
 	pid: number | undefined;
 }
@@ -481,6 +492,20 @@ export const pauseTask = async (
 	const giver = new FileGiver({ root: pathListOf(file, config).root });
 	const runtime = await giver.pause({ taskId });
 	return { taskId, status: runtime.status };
+};
+
+export const messageTask = async (
+	file: string,
+	params: MessageParams,
+): Promise<MessagedTask> => {
+	const config = await readConfig(file);
+	const giver = new FileGiver({ root: pathListOf(file, config).root });
+	const message = await giver.message.add(params);
+	return {
+		taskId: params.taskId,
+		executionId: message.execution_id,
+		messageId: message.id,
+	};
 };
 
 const isRunning = (pid: number): boolean => {

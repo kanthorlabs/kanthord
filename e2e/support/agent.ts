@@ -242,10 +242,13 @@ export const podman = (argumentList: string[]): Promise<Run> =>
 		);
 	});
 
-export const waitFor = async (check: () => boolean): Promise<void> => {
+export const waitFor = async (
+	check: () => boolean,
+	limit = waitLimit,
+): Promise<void> => {
 	const start = Date.now();
 	while (!check()) {
-		if (Date.now() - start > waitLimit) {
+		if (Date.now() - start > limit) {
 			throw new Error("the wait reached its limit");
 		}
 		await sleep(waitStep);

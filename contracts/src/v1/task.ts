@@ -94,11 +94,30 @@ export const leaseStatusList: TaskStatus[] = [
 	TaskStatus.paused,
 ];
 
+export const MESSAGE_TEXT_LIMIT_BYTE = 65_536;
+export const MESSAGE_WAIT_LIMIT = 100;
+
+const isWithinTextLimit = (text: string): boolean =>
+	Buffer.byteLength(text, "utf8") <= MESSAGE_TEXT_LIMIT_BYTE;
+
+export const MessageText = trimmed().min(1).refine(isWithinTextLimit, {
+	message: "too_big",
+});
+
+export const Message = z.strictObject({
+	id: idOf("message"),
+	execution_id: idOf("execution"),
+	text: MessageText,
+	created_at: Epoch,
+});
+export type Message = z.infer<typeof Message>;
+
 export const TaskRuntime = z
 	.strictObject({
 		status: z.literal(Object.values(TaskStatus)),
 		worker_id: idOf("worker").optional(),
 		visible_at: Epoch.optional(),
+		message: z.array(Message).max(MESSAGE_WAIT_LIMIT),
 	})
 	.refine(
 		(runtime) =>

@@ -8,6 +8,7 @@ verification:
   command: pnpm run test:health
   exit_code: 1
   duration_ms: 2140
+  round: 0
 ---
 
 ## Content
