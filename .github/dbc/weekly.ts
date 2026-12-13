@@ -12,6 +12,13 @@ import {
 import { join } from "node:path";
 import { z } from "zod";
 import { errorListOf, KanthordError } from "../../contracts/src/error.ts";
+import {
+	digit,
+	hasText,
+	isEvery,
+	isSingleLine,
+	lowerLetter,
+} from "../../contracts/src/text.ts";
 
 class WeeklyError extends KanthordError {}
 
@@ -32,6 +39,11 @@ interface Issue {
 
 const stateDirectory = ".dev";
 const findingDirectory = join(stateDirectory, "findings");
+const probeDirectory = join(stateDirectory, "dbc");
+const readmeFile = join(findingDirectory, "README.md");
+const settledFile = join(".github", "dbc", "settled.json");
+const cellSeparator = "|";
+const idSeparator = "-";
 const weeklyDirectory = join(stateDirectory, "weekly");
 const answerFile = join(weeklyDirectory, "answer.md");
 const beforeFile = join(weeklyDirectory, "before.json");
@@ -55,7 +67,7 @@ const bitInCharacter = 6;
 const offsetList = [0, 1, 2];
 const usage = [
 	"Usage:",
-	"  node .github/dbc/weekly.ts restore    Get the findings of the last run that passed.",
+	"  node .github/dbc/weekly.ts restore    Get the findings of the last run that passed, and apply .github/dbc/settled.json.",
 	"  node .github/dbc/weekly.ts snapshot   Note the findings before the skill runs.",
 	"  node .github/dbc/weekly.ts guard      Refuse a result that holds the key of the model provider.",
 	"  node .github/dbc/weekly.ts summary    Count what is new, fixed and open.",
@@ -92,8 +104,59 @@ const Summary = z.strictObject({
 	openList: z.array(z.string()),
 	removedList: z.array(z.string()),
 	acceptedList: z.array(z.string()),
+	reopenedList: z.array(z.string()),
 });
 type Summary = z.infer<typeof Summary>;
+
+const Day = z.iso.date();
+
+const findingPrefix = "F";
+const findingSuffix = ".md";
+const slugCharacter = `${lowerLetter}${digit}${idSeparator}`;
+
+const isSlug = (text: string): boolean =>
+	text !== "" && isEvery(text, slugCharacter);
+
+const isFindingFile = (name: string): boolean => {
+	const stem = name.slice(findingPrefix.length, -findingSuffix.length);
+	const dash = stem.indexOf(idSeparator);
+	return (
+		name.startsWith(findingPrefix) &&
+		name.endsWith(findingSuffix) &&
+		dash > 0 &&
+		isEvery(stem.slice(0, dash), digit) &&
+		isSlug(stem.slice(dash + 1))
+	);
+};
+
+const Reason = z.string().refine((text) => hasText(text) && isSingleLine(text));
+
+const SettledFinding = z.strictObject({
+	file: z.string().refine(isFindingFile),
+	status: z.enum(["fixed", "accepted"]),
+	date: Day,
+	reason: Reason,
+});
+type SettledFinding = z.infer<typeof SettledFinding>;
+
+const RetiredProbe = z.strictObject({
+	name: z.string().refine(isSlug),
+	date: Day,
+	reason: Reason,
+});
+
+const isUnique = (nameList: string[]): boolean =>
+	new Set(nameList).size === nameList.length;
+
+const Settled = z.strictObject({
+	findingList: z
+		.array(SettledFinding)
+		.refine((list) => isUnique(list.map((item) => item.file))),
+	retiredProbeList: z
+		.array(RetiredProbe)
+		.refine((list) => isUnique(list.map((item) => item.name))),
+});
+type Settled = z.infer<typeof Settled>;
 
 const Before = z.record(
 	z.string(),
@@ -193,8 +256,93 @@ const environmentOf = <Shape extends z.ZodRawShape>(
 	return parsed.data;
 };
 
+const emptySettled: Settled = { findingList: [], retiredProbeList: [] };
+
+const jsonOf = (text: string): unknown => {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return undefined;
+	}
+};
+
+const settledOf = (): Settled => {
+	if (!existsSync(settledFile)) {
+		return emptySettled;
+	}
+	const parsed = Settled.safeParse(jsonOf(readFileSync(settledFile, "utf8")));
+	if (!parsed.success) {
+		throw new WeeklyError("error.weekly.settled.invalid", {
+			detail: {
+				file: settledFile,
+				path: parsed.error.issues.map((issue) => issue.path.join(".")),
+			},
+		});
+	}
+	return parsed.data;
+};
+
+const statusLineOf = (finding: SettledFinding): string =>
+	`${statusPrefix} ${finding.status}, ${finding.date}, ${finding.reason}`;
+
+const settleFinding = (finding: SettledFinding): void => {
+	const file = join(findingDirectory, finding.file);
+	if (!existsSync(file)) {
+		throw new WeeklyError("error.weekly.settled.unknown_finding", {
+			detail: { file: finding.file },
+		});
+	}
+	const lineList = lineListOf(finding.file);
+	const position = lineList.findIndex((line) => line.startsWith(statusPrefix));
+	if (position === -1) {
+		throw new WeeklyError("error.weekly.settled.status_missing", {
+			detail: { file: finding.file },
+		});
+	}
+	lineList[position] = statusLineOf(finding);
+	writeFileSync(file, lineList.join("\n"));
+};
+
+const rowPrefixOf = (finding: SettledFinding): string =>
+	`${cellSeparator} ${finding.file.slice(0, finding.file.indexOf(idSeparator))} ${cellSeparator}`;
+
+const settledRowOf = (line: string, finding: SettledFinding): string => {
+	const cellList = line.trimEnd().split(cellSeparator);
+	cellList[cellList.length - 2] = ` ${finding.status} `;
+	return cellList.join(cellSeparator);
+};
+
+const settleReadme = (findingList: SettledFinding[]): void => {
+	if (!existsSync(readmeFile)) {
+		return;
+	}
+	const lineList = readFileSync(readmeFile, "utf8")
+		.split("\n")
+		.map((line) => {
+			const finding = findingList.find((item) =>
+				line.startsWith(rowPrefixOf(item)),
+			);
+			return finding === undefined ? line : settledRowOf(line, finding);
+		});
+	writeFileSync(readmeFile, lineList.join("\n"));
+};
+
+const settle = (settled: Settled): void => {
+	for (const finding of settled.findingList) {
+		settleFinding(finding);
+	}
+	settleReadme(settled.findingList);
+	for (const probe of settled.retiredProbeList) {
+		rmSync(join(probeDirectory, probe.name), { recursive: true, force: true });
+	}
+	console.log(
+		`Settled ${settled.findingList.length} findings and retired ${settled.retiredProbeList.length} probes, as ${settledFile} says.`,
+	);
+};
+
 const restore = (): void => {
 	const environment = environmentOf(RestoreEnvironment);
+	const settled = settledOf();
 	const repository = environment.GITHUB_REPOSITORY;
 	const runList = RunList.parse(
 		JSON.parse(
@@ -235,6 +383,9 @@ const restore = (): void => {
 			? `The findings of run ${run.databaseId} are in ${stateDirectory}.`
 			: "No findings of an earlier run. This run is the base.",
 	);
+	if (isRestored) {
+		settle(settled);
+	}
 };
 
 const snapshot = (): void => {
@@ -334,8 +485,16 @@ const summary = (): void => {
 			.filter(
 				(name) =>
 					after[name]?.status === "open" &&
-					before[name] !== undefined &&
+					before[name]?.status === "open" &&
 					before[name].digest !== after[name].digest,
+			)
+			.map(titleOf),
+		reopenedList: nameList
+			.filter(
+				(name) =>
+					after[name]?.status === "open" &&
+					before[name] !== undefined &&
+					before[name].status !== "open",
 			)
 			.map(titleOf),
 		openList: nameList
@@ -348,7 +507,7 @@ const summary = (): void => {
 	};
 	writeFileSync(summaryFile, JSON.stringify(value));
 	console.log(
-		`New: ${value.newList.length}. Fixed: ${value.fixedList.length}. Changed: ${value.changedList.length}. Open: ${value.openList.length}. Removed: ${value.removedList.length}. Accepted: ${value.acceptedList.length}.`,
+		`New: ${value.newList.length}. Fixed: ${value.fixedList.length}. Changed: ${value.changedList.length}. Open: ${value.openList.length}. Removed: ${value.removedList.length}. Accepted: ${value.acceptedList.length}. Reopened: ${value.reopenedList.length}.`,
 	);
 };
 
@@ -380,6 +539,9 @@ const removedPartOf = (count: number): string =>
 
 const acceptedPartOf = (count: number): string =>
 	count === 0 ? "" : `, ${count} accepted`;
+
+const reopenedPartOf = (count: number): string =>
+	count === 0 ? "" : `, ${count} reopened`;
 
 const closedOf = (text: string): string => {
 	const fenceCount = text
@@ -421,7 +583,7 @@ const passedIssueOf = (
 				]
 			: [];
 	return {
-		title: `DbC report ${dateOf()}: ${value.newList.length} new, ${value.fixedList.length} fixed, ${value.changedList.length} changed, ${value.openList.length} open${acceptedPartOf(value.acceptedList.length)}${removedPartOf(value.removedList.length)}`,
+		title: `DbC report ${dateOf()}: ${value.newList.length} new, ${value.fixedList.length} fixed, ${value.changedList.length} changed, ${value.openList.length} open${acceptedPartOf(value.acceptedList.length)}${reopenedPartOf(value.reopenedList.length)}${removedPartOf(value.removedList.length)}`,
 		body: [
 			`@${environment.READER}: read this report, then close this issue. An open report issue means that the report is not read yet.`,
 			"",
@@ -431,6 +593,10 @@ const passedIssueOf = (
 			...baseLineList,
 			...sectionOf("New this week", value.newList),
 			...sectionOf("Fixed since the last report", value.fixedList),
+			...sectionOf(
+				"Reopened: a finding that was fixed or accepted is open again",
+				value.reopenedList,
+			),
 			...sectionOf("Open, with new rows this week", value.changedList),
 			...sectionOf(
 				"Accepted as it is: a ruling settles the finding with no fix",
