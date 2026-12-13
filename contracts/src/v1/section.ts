@@ -1,7 +1,7 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { z } from "zod";
 import { hasText, Text, toLineFeed } from "../text.ts";
-import { withReason } from "./reason.ts";
+import { reasonIssueListOf } from "./reason.ts";
 
 const nullCharacter = "\u0000";
 const sectionDepth = 2;
@@ -58,12 +58,28 @@ export const trimSection = (text: string): string => {
 	return first === -1 ? "" : lineList.slice(first).join("\n").trimEnd();
 };
 
-export const SectionText = withReason(
-	z.string().overwrite(trimSection),
-	(text) => characterReasonOf(text) ?? followedStructureReasonOf(text),
-);
+export const SectionText = z
+	.string()
+	.overwrite(trimSection)
+	.check((context) => {
+		context.issues.push(
+			...reasonIssueListOf(
+				context.value,
+				characterReasonOf(context.value) ??
+					followedStructureReasonOf(context.value),
+			),
+		);
+	});
 
-export const LastSectionText = withReason(
-	z.string().overwrite(trimSection),
-	(text) => characterReasonOf(text) ?? lastStructureReasonOf(text),
-);
+export const LastSectionText = z
+	.string()
+	.overwrite(trimSection)
+	.check((context) => {
+		context.issues.push(
+			...reasonIssueListOf(
+				context.value,
+				characterReasonOf(context.value) ??
+					lastStructureReasonOf(context.value),
+			),
+		);
+	});

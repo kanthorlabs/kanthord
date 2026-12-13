@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { hasControlCharacter, hasWhitespace, Text } from "../text.ts";
-import { type ReasonOf, trimmed, withReason } from "./reason.ts";
+import { type ReasonOf, reasonIssueListOf, trimmed } from "./reason.ts";
 
 const webPrefixList = ["http://", "https://"];
 const objectPrefixList = ["s3://", "r2://"];
@@ -65,4 +65,8 @@ export const webUrlReasonOf: ReasonOf = (text) => {
 	return hasCredential(input) ? "credential_in_url" : undefined;
 };
 
-export const WebUrl = withReason(trimmed(), webUrlReasonOf);
+export const WebUrl = trimmed().check((context) => {
+	context.issues.push(
+		...reasonIssueListOf(context.value, webUrlReasonOf(context.value)),
+	);
+});

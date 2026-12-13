@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { KanthordError } from "../error.ts";
 import { hasControlCharacter, hasWhitespace, Text } from "../text.ts";
-import { type ReasonOf, trimmed, withReason } from "./reason.ts";
+import { type ReasonOf, reasonIssueListOf, trimmed } from "./reason.ts";
 import { authorityOf } from "./url.ts";
 
 export interface Repository {
@@ -203,7 +203,11 @@ const refusalReasonOf: ReasonOf = (text) => {
 	}
 };
 
-export const RepositoryBinding = withReason(trimmed(), refusalReasonOf);
+export const RepositoryBinding = trimmed().check((context) => {
+	context.issues.push(
+		...reasonIssueListOf(context.value, refusalReasonOf(context.value)),
+	);
+});
 
 const anyPosition = "main";
 
