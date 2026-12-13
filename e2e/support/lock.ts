@@ -42,6 +42,8 @@ interface SystemError {
 	code: string;
 }
 
+const ignore = (): undefined => undefined;
+
 const isSystemError = (error: unknown): error is SystemError =>
 	error instanceof Error && "code" in error && typeof error.code === "string";
 
@@ -221,9 +223,13 @@ export const withLock = async <Result>(
 ): Promise<Result> => {
 	const params = { directory, token: randomUUID() };
 	await take(params);
+	let result: Result;
 	try {
-		return await use();
-	} finally {
-		await give(params);
+		result = await use();
+	} catch (error) {
+		await give(params).catch(ignore);
+		throw error;
 	}
+	await give(params);
+	return result;
 };

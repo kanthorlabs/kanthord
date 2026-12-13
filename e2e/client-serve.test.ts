@@ -553,15 +553,18 @@ describe("client serve", { concurrency: clientServeLimit }, () => {
 					() =>
 						(ownerOf(place.client)?.visible_at ?? 0) > (held?.visible_at ?? 0),
 				);
-				assert.equal(ownerOf(place.client)?.token, held?.token);
+				const renewed = ownerOf(place.client);
+				assert.equal(renewed?.token, held?.token);
 				setOwnerReadable(place.client, false);
 				const unreadableAt = Date.now();
 				const result = await withLimit(serve.result, lockWindow + endLimit);
+				const stoppedAt = Date.now();
 				setOwnerReadable(place.client, true);
 				assert.ok(
-					Date.now() - unreadableAt >= unreadableRenewCount * renewPeriod,
+					stoppedAt - unreadableAt >= unreadableRenewCount * renewPeriod,
 					result.stderr,
 				);
+				assert.ok(stoppedAt < (renewed?.visible_at ?? 0), result.stderr);
 				assert.equal(result.status, 1, result.stderr);
 				assert.deepEqual(lineListOf(result.stderr), [
 					noneNetworkReason,
