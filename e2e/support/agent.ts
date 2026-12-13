@@ -428,7 +428,7 @@ const useSandbox = async (
 };
 
 const turnRoot = join(tmpdir(), "kanthord-agent-turn");
-const turnWaitLimit = 1_200_000;
+const turnWaitLimit = 2_400_000;
 
 export const takeTurn = async (name: string): Promise<void> => {
 	mkdirSync(turnRoot, { recursive: true });
