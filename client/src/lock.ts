@@ -73,7 +73,18 @@ export type ClientLockParams = z.infer<typeof ClientLockParams>;
 
 const Use = functionOf<() => Promise<unknown>>();
 
+const Give = functionOf<() => Promise<void>>();
+
+export interface Held<Result> {
+	result: Result;
+	left: unknown;
+}
+
+const HeldShape = z.object({ result: z.unknown(), left: z.unknown() });
+
 const ignore = (): undefined => undefined;
+
+const errorOf = (error: unknown): unknown => error;
 
 const ownerPathOf = (directory: string): string =>
 	join(directory, lockName, ownerFile);
@@ -258,10 +269,10 @@ const give = async (params: LockParams): Promise<void> => {
 	);
 };
 
-export const useThenGive = async <Result>(
+const heldOf = async <Result>(
 	use: () => Promise<Result>,
 	giveUsed: () => Promise<void>,
-): Promise<Result> => {
+): Promise<Held<Result>> => {
 	let result: Result;
 	try {
 		result = await use();
@@ -269,21 +280,38 @@ export const useThenGive = async <Result>(
 		await giveUsed().catch(ignore);
 		throw error;
 	}
-	await giveUsed();
-	return result;
+	const left = await giveUsed().then(ignore, errorOf);
+	return { result, left };
+};
+
+export const useThenGive = async <Result>(
+	use: () => Promise<Result>,
+	giveUsed: () => Promise<void>,
+): Promise<Held<Result>> => {
+	z.parse(Use, use);
+	z.parse(Give, giveUsed);
+	return heldOf(use, giveUsed);
+};
+
+export const requireGiven = <Result>(held: Held<Result>): Result => {
+	z.parse(HeldShape, held);
+	if (held.left !== undefined) {
+		throw held.left;
+	}
+	return held.result;
 };
 
 export const withLock = async <Result>(
 	directory: string,
 	use: () => Promise<Result>,
-): Promise<Result> => {
-	z.parse(Use, use);
-	const params = {
+): Promise<Held<Result>> => {
+	const lock = {
 		directory: z.parse(z.string(), directory),
 		token: randomUUID(),
 	};
-	await take(params);
-	return useThenGive(use, () => give(params));
+	z.parse(Use, use);
+	await take(lock);
+	return heldOf(use, () => give(lock));
 };
 
 export const clientLockOwnerOf = async (
@@ -410,10 +438,10 @@ export class ClientLock {
 	async #check(): Promise<boolean> {
 		const read = await tokenReadOf(this.#lock.directory);
 		const isHeld = read.isRead && read.token === this.#lock.token;
-		if (!isHeld && (read.isRead || this.#isEnding())) {
+		if ((read.isRead && !isHeld) || this.#isEnding()) {
 			await this.#lose();
 		}
-		return isHeld;
+		return isHeld && !this.#isLost;
 	}
 
 	#isEnding(): boolean {
@@ -443,9 +471,10 @@ export class ClientLock {
 		this.#isLost = true;
 		this.#renewal.abort();
 		const owner = await looseOwnerOf(this.#lock.directory);
+		const isOther = owner !== undefined && owner.token !== this.#lock.token;
 		this.#params.lose(
 			new ClientError(ClientErrorCode.lockLost, {
-				detail: owner === undefined ? {} : { pid: owner.pid },
+				detail: isOther ? { pid: owner.pid } : {},
 			}),
 		);
 	}

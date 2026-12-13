@@ -31,6 +31,7 @@ import {
 	clientLockOwnerOf,
 	isLockStale,
 	readLockToken,
+	requireGiven,
 	useThenGive,
 } from "./lock.ts";
 import { FileGiver, FileMission } from "./mission.ts";
@@ -480,7 +481,7 @@ export const runClient = async (
 		lose: (error) => lose(clientStop, error),
 	});
 	await lock.take();
-	return useThenGive(
+	const held = await useThenGive(
 		async () =>
 			exitCodeOf(
 				clientStop,
@@ -488,6 +489,7 @@ export const runClient = async (
 			),
 		() => lock.give(),
 	);
+	return requireGiven(held);
 };
 
 export const pauseTask = async (
