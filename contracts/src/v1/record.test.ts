@@ -113,13 +113,17 @@ test("edge case: the reader and the writer remove what carries no meaning before
 	);
 });
 
-test("edge case: a section column refuses an empty text, a carriage return and a NUL character, in memory as in a file", () => {
+test("edge case: a section column refuses an empty text, a carriage return, a NUL character and a level 2 heading, in memory as in a file", () => {
 	const reasonByText = {
 		"": "empty",
 		"   ": "empty",
 		"\n\n": "empty",
 		"a\rb": "carriage_return",
 		"a\u0000b": "null_character",
+		"## Results": "heading_in_text",
+		"a\n## Results\nb": "heading_in_text",
+		"   ## Results": "heading_in_text",
+		"Running\n---": "heading_in_text",
 	};
 	for (const [requirement, reason] of Object.entries(reasonByText)) {
 		assert.deepEqual(
@@ -128,6 +132,21 @@ test("edge case: a section column refuses an empty text, a carriage return and a
 			JSON.stringify(requirement),
 		);
 		assert.equal(Task.safeParse({ ...task, requirement }).success, false);
+	}
+	for (const requirement of [
+		"# Title",
+		"### Part",
+		"> ## Quoted",
+		"    ## Code",
+		"```\n## Fenced\n```",
+		"a\n\n---",
+	]) {
+		const text = writeRecord(taskDefinition, { ...task, requirement });
+		assert.equal(
+			readRecord(taskDefinition, text).requirement,
+			requirement,
+			JSON.stringify(requirement),
+		);
 	}
 	const execution = {
 		id: "execution_01M981GB8V1CQZ5GG4FAQQJ6X4",
@@ -148,6 +167,17 @@ test("edge case: a section column refuses an empty text, a carriage return and a
 		true,
 	);
 	assert.equal(Execution.safeParse({ ...execution, error: "" }).success, false);
+	assert.deepEqual(
+		Execution.safeParse({
+			...execution,
+			error: "a\n## x\nb",
+		}).error?.issues.map((issue) => [issue.path.join("."), issue.message]),
+		[["error", "heading_in_text"]],
+	);
+	assert.equal(
+		Evidence.safeParse({ ...evidence, content: "Running\n---" }).success,
+		false,
+	);
 	assert.equal(Evidence.safeParse({ ...evidence, content: "" }).success, false);
 	assert.equal(
 		Evidence.safeParse({ ...evidence, content: null }).success,
