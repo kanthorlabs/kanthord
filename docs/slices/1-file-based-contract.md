@@ -144,6 +144,14 @@ Closed after the DbC check of pull request #41:
 
 - A root that follows the contract was refused from `new task` until the giver filled the two sections of the new task. Finding F27. The human ruled it: see R76.
 
+## Ruled with issue #117
+
+The human ruled F17 and F18 of the weekly DbC report of 2026-12-12 on 2026-12-13, in the review of issue #117. F17 is recorded in R72.
+
+| # | Ruling |
+| - | ------ |
+| R83 | Ruled by the human on 2026-12-13 (F18a of issue #117). `lastExecutionOf` refuses a list of outcomes in which an item before the last one is not `blocked`, with `error.task.outcome.invalid`. Only the last execution of a task can be running or completed. The reason: an exported function verifies its input, as `outcomeOf` does by R47, also when its callers today pass only lists that `readDirectory` checked (issue #127). Two-way: no stored format changes. |
+
 ## The root
 
 ```
