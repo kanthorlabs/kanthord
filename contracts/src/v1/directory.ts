@@ -281,14 +281,13 @@ const recordNameListOf = async (
 	if (nameList === undefined) {
 		return undefined;
 	}
-	const prefix = `${table}_`;
-	params.errorList.push(
-		...unknownNameErrorListOf(
-			place,
-			nameList.filter((name) => !name.startsWith(prefix)),
-		),
+	const nameListByIsRecord = Map.groupBy(nameList, (name) =>
+		name.startsWith(`${table}_`),
 	);
-	return nameList.filter((name) => name.startsWith(prefix));
+	params.errorList.push(
+		...unknownNameErrorListOf(place, nameListByIsRecord.get(false) ?? []),
+	);
+	return nameListByIsRecord.get(true) ?? [];
 };
 
 const childNameListOf = async (
