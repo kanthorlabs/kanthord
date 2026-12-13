@@ -3,21 +3,25 @@ import {
 	removeWorkerContainer,
 	requireContainer,
 } from "@kanthord/agent/src/platform.ts";
-import type { GitIdentity } from "@kanthord/contracts/src/v1/agent.ts";
-import type { PlatformConfig } from "@kanthord/contracts/src/v1/client.ts";
+import { GitIdentity } from "@kanthord/contracts/src/v1/agent.ts";
+import { PlatformConfig } from "@kanthord/contracts/src/v1/client.ts";
 import {
 	type Platform,
 	type PlatformFactory,
 	PlatformKind,
 	PlatformParams,
 } from "@kanthord/contracts/src/v1/platform.ts";
+import { z } from "zod";
 import { HEARTBEAT_GRACE_SECOND, LEASE_LIMIT_SECOND } from "./constant.ts";
 
-export interface ClientPlatformFactoryParams {
-	config: PlatformConfig;
-	git: GitIdentity;
-	workerId: string;
-}
+const ClientPlatformFactoryParams = z.object({
+	config: PlatformConfig,
+	git: GitIdentity,
+	workerId: z.string(),
+});
+export type ClientPlatformFactoryParams = z.infer<
+	typeof ClientPlatformFactoryParams
+>;
 
 const timeLimitSecond = LEASE_LIMIT_SECOND + HEARTBEAT_GRACE_SECOND;
 
@@ -25,6 +29,7 @@ export class ClientPlatformFactory implements PlatformFactory {
 	readonly #params: ClientPlatformFactoryParams;
 
 	constructor(params: ClientPlatformFactoryParams) {
+		z.parse(ClientPlatformFactoryParams, params);
 		this.#params = params;
 	}
 
@@ -38,7 +43,7 @@ export class ClientPlatformFactory implements PlatformFactory {
 	}
 
 	create(_kind: PlatformKind, value: PlatformParams): Platform {
-		const params = PlatformParams.parse(value);
+		const params = z.parse(PlatformParams, value);
 		return new ContainerPlatform({
 			name: params.name,
 			directory: params.directory,

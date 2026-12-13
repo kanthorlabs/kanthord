@@ -18,9 +18,11 @@ const readIdList = async (path: string): Promise<string[]> =>
 	(await readDirectoryFile(path, WorkerFile))?.worker ?? [];
 
 export const workerIdListOf = async (
-	directory: string,
-	count: number,
+	place: string,
+	size: number,
 ): Promise<string[]> => {
+	const directory = z.parse(z.string(), place);
+	const count = z.parse(z.int().nonnegative(), size);
 	const path = join(directory, workerFile);
 	const known = await readIdList(path);
 	const idList = Array.from(

@@ -1,19 +1,22 @@
 import { toLine } from "@kanthord/contracts/src/text.ts";
 import {
 	type CoderOutput,
+	CoderOutputValue,
 	type Decision,
 	Door,
 	decisionListOf,
 } from "@kanthord/contracts/src/v1/output.ts";
 import { redactSecret } from "@kanthord/contracts/src/v1/secret.ts";
+import { z } from "zod";
 import { PR_BODY_LIMIT } from "../constant.ts";
 
-export interface BodyParams {
-	output: CoderOutput;
-	verification: string[];
-	taskId: string;
-	executionId: string;
-}
+const BodyParams = z.object({
+	output: CoderOutputValue,
+	verification: z.array(z.string()),
+	taskId: z.string(),
+	executionId: z.string(),
+});
+export type BodyParams = z.infer<typeof BodyParams>;
 
 const noneLine = "None";
 const summaryHead = "## Summary\n\n";
@@ -72,7 +75,9 @@ const summaryOf = (output: CoderOutput, length: number): string => {
 	return `${cut}${paragraphSeparator}${cutLine}`;
 };
 
-export const prBodyOf = (params: BodyParams): string => {
+export const prBodyOf = (input: BodyParams): string => {
+	z.parse(BodyParams, input);
+	const params = input;
 	const rest = [
 		"",
 		"## Decisions",

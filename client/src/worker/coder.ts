@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { PassThrough, type Writable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { errorListOf, KanthordError } from "@kanthord/contracts/src/error.ts";
-import type { GitIdentity } from "@kanthord/contracts/src/v1/agent.ts";
+import { GitIdentity } from "@kanthord/contracts/src/v1/agent.ts";
 import {
 	ClientError,
 	ClientErrorCode,
@@ -20,10 +20,10 @@ import {
 	PrState,
 	type PrView,
 } from "@kanthord/contracts/src/v1/git-host.ts";
-import type { Selector } from "@kanthord/contracts/src/v1/label.ts";
+import { Selector } from "@kanthord/contracts/src/v1/label.ts";
 import {
 	type Heartbeat,
-	type Mission,
+	Mission,
 	MissionError,
 	MissionErrorCode,
 } from "@kanthord/contracts/src/v1/mission.ts";
@@ -35,10 +35,10 @@ import {
 	OutputFileError,
 	verdictErrorCodeByVerdict,
 } from "@kanthord/contracts/src/v1/output.ts";
-import type {
-	Agent,
+import {
+	type Agent,
 	Llm,
-	Platform,
+	type Platform,
 	PlatformFactory,
 	PlatformKind,
 } from "@kanthord/contracts/src/v1/platform.ts";
@@ -48,10 +48,11 @@ import {
 	type Task,
 	TaskStatus,
 } from "@kanthord/contracts/src/v1/task.ts";
+import { z } from "zod";
 import { OUTPUT_CHECK_LIMIT, STATE_CHECK_LIMIT_GIT } from "../constant.ts";
-import type { PreparedRepository, RepositoryStore } from "../repository.ts";
+import { type PreparedRepository, RepositoryStore } from "../repository.ts";
 import { prBodyOf } from "./body.ts";
-import { branchOf, type RepositoryConfigMap } from "./branch.ts";
+import { branchOf, RepositoryConfigMap } from "./branch.ts";
 import { bundleOf } from "./bundle.ts";
 import { Inbox } from "./inbox.ts";
 import {
@@ -72,24 +73,28 @@ import {
 	stateCheckByKind,
 } from "./state.ts";
 
-export interface CoderWorkerParams {
-	selector: Selector;
-	mission: Mission;
-	factory: PlatformFactory;
-	repository: RepositoryStore;
-	llm: Llm;
-	directory: string;
-	repositoryConfig: RepositoryConfigMap;
-	identity: GitIdentity;
-	gitHostMap: ReadonlyMap<GitHostKind, GitHost>;
-}
+const CoderWorkerParams = z.object({
+	selector: Selector,
+	mission: Mission,
+	factory: PlatformFactory,
+	repository: RepositoryStore,
+	llm: Llm,
+	directory: z.string(),
+	repositoryConfig: RepositoryConfigMap,
+	identity: GitIdentity,
+	gitHostMap: z.custom<ReadonlyMap<GitHostKind, GitHost>>(
+		(value) => value instanceof Map,
+	),
+});
+export type CoderWorkerParams = z.infer<typeof CoderWorkerParams>;
 
-export interface ExecutionLine {
-	taskId: string;
-	executionId: string;
-	outcome: Outcome;
-	pr?: string;
-}
+export const ExecutionLine = z.object({
+	taskId: z.string(),
+	executionId: z.string(),
+	outcome: z.literal([TaskStatus.completed, TaskStatus.blocked]),
+	pr: z.string().optional(),
+});
+export type ExecutionLine = z.infer<typeof ExecutionLine>;
 
 export interface WorkerResult {
 	isAcquired: boolean;
@@ -377,6 +382,7 @@ export class CoderWorker {
 	#current: Attempt | undefined;
 
 	constructor(params: CoderWorkerParams) {
+		z.parse(CoderWorkerParams, params);
 		this.#params = params;
 	}
 
@@ -385,6 +391,7 @@ export class CoderWorker {
 	}
 
 	stop(reason: KanthordError): void {
+		z.parse(z.instanceof(KanthordError), reason);
 		this.#stopReason ??= reason;
 		if (this.#current !== undefined) {
 			this.#stopAttempt(this.#current, reason);
@@ -395,7 +402,8 @@ export class CoderWorker {
 		return this.#params.factory.ready();
 	}
 
-	async run(kind: PlatformKind): Promise<WorkerResult> {
+	async run(platformKind: PlatformKind): Promise<WorkerResult> {
+		const kind = z.parse(z.enum(PlatformKind), platformKind);
 		const mission = this.#params.mission;
 		if (this.isStopped) {
 			return { isAcquired: false, line: undefined };

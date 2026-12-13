@@ -1,4 +1,6 @@
+import { Text } from "@kanthord/contracts/src/text.ts";
 import { redactSecret } from "@kanthord/contracts/src/v1/secret.ts";
+import { z } from "zod";
 
 const lineFeed = "\n";
 
@@ -36,7 +38,11 @@ const redactJsonLine = (line: string): string => {
 };
 
 export const redactText = (text: string): string =>
-	redactSecret(text.split(lineFeed).map(redactJsonLine).join(lineFeed));
+	redactSecret(
+		z.parse(Text, text).split(lineFeed).map(redactJsonLine).join(lineFeed),
+	);
+
+const Detail = z.record(z.string(), z.unknown());
 
 export const redactDetail = (detail: Record<string, unknown>): unknown =>
-	redactValue(detail);
+	redactValue(z.parse(Detail, detail));

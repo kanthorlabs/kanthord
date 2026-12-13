@@ -53,10 +53,17 @@ interface FreeParams {
 	goneCount: number;
 }
 
-export interface ClientLockParams {
-	directory: string;
-	lose: (error: ClientError) => void;
-}
+const ClientLockParams = z.object({
+	directory: z.string(),
+	lose: z.custom<(error: ClientError) => void>(
+		(value) => typeof value === "function",
+	),
+});
+export type ClientLockParams = z.infer<typeof ClientLockParams>;
+
+const Use = z.custom<() => Promise<unknown>>(
+	(value) => typeof value === "function",
+);
 
 const ignore = (): undefined => undefined;
 
@@ -74,8 +81,9 @@ const ownerOf = async (directory: string): Promise<Owner | undefined> => {
 };
 
 export const lockTokenOf = async (
-	directory: string,
+	path: string,
 ): Promise<string | undefined> => {
+	const directory = z.parse(z.string(), path);
 	try {
 		return Token.parse(
 			JSON.parse(await readFile(ownerPathOf(directory), "utf8")),
@@ -224,7 +232,11 @@ export const withLock = async <Result>(
 	directory: string,
 	use: () => Promise<Result>,
 ): Promise<Result> => {
-	const params = { directory, token: randomUUID() };
+	z.parse(Use, use);
+	const params = {
+		directory: z.parse(z.string(), directory),
+		token: randomUUID(),
+	};
 	await take(params);
 	try {
 		return await use();
@@ -236,10 +248,13 @@ export const withLock = async <Result>(
 export const clientLockOwnerOf = (
 	directory: string,
 ): Promise<ClientLockOwner | undefined> =>
-	readDirectoryFile(ownerPathOf(directory), ClientLockOwner);
+	readDirectoryFile(
+		ownerPathOf(z.parse(z.string(), directory)),
+		ClientLockOwner,
+	);
 
 export const isLockStale = (owner: ClientLockOwner): boolean =>
-	Date.now() > owner.visible_at;
+	Date.now() > z.parse(ClientLockOwner, owner).visible_at;
 
 const looseOwnerOf = async (
 	directory: string,
@@ -275,6 +290,7 @@ export class ClientLock {
 	#isLost = false;
 
 	constructor(params: ClientLockParams) {
+		z.parse(ClientLockParams, params);
 		this.#params = params;
 		this.#lock = { directory: params.directory, token: randomUUID() };
 	}

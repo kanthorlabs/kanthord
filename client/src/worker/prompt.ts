@@ -1,9 +1,10 @@
-import type { KanthordError } from "@kanthord/contracts/src/error.ts";
+import { KanthordError } from "@kanthord/contracts/src/error.ts";
 import { toLine } from "@kanthord/contracts/src/text.ts";
 import { MountTarget } from "@kanthord/contracts/src/v1/agent.ts";
 import { PrState } from "@kanthord/contracts/src/v1/git-host.ts";
-import type { Task } from "@kanthord/contracts/src/v1/task.ts";
-import { type LeftEntry, notADescendantReason, type State } from "./state.ts";
+import { Task } from "@kanthord/contracts/src/v1/task.ts";
+import { z } from "zod";
+import { type LeftEntry, notADescendantReason, State } from "./state.ts";
 
 export const outputPathname = "output.md";
 
@@ -53,8 +54,12 @@ const outputFormList = [
 	"What a follow-up task should do.",
 ];
 
-export const promptOf = (task: Task): string =>
-	[
+const Failure = z.instanceof(KanthordError);
+const FailureList = z.array(Failure);
+
+export const promptOf = (value: Task): string => {
+	const task = z.parse(Task, value);
+	return [
 		`You work on one task, in the Git repository at ${directory}. When you finish, the worker runs the verification of the task in ${directory}, in the same container.`,
 		"",
 		`# Task: ${task.name}`,
@@ -74,17 +79,22 @@ export const promptOf = (task: Task): string =>
 		"",
 		"When Remaining or Blocker is not empty, the worker runs no verification, and the task waits for its giver.",
 	].join("\n");
+};
 
-export const errorLineOf = (error: KanthordError): string =>
-	Object.keys(error.detail).length === 0
+export const errorLineOf = (value: KanthordError): string => {
+	const error = z.parse(Failure, value);
+	return Object.keys(error.detail).length === 0
 		? error.code
 		: `${error.code} ${toLine(JSON.stringify(error.detail))}`;
+};
 
 export const outputSendBackOf = (errorList: KanthordError[]): string =>
 	[
 		`The output file ${outputPath} does not follow its form. Fix it, keep every heading, and give your last answer again. Each line is one error:`,
 		"",
-		...errorList.map((error) => `- ${errorLineOf(error)}`),
+		...z
+			.parse(FailureList, errorList)
+			.map((error) => `- ${errorLineOf(error)}`),
 	].join("\n");
 
 const leftLineOf = (left: LeftEntry): string =>
@@ -104,7 +114,9 @@ const unreadableLineOf = (reason: string, commit: string): string =>
 		? `HEAD is not a descendant of the commit of the task, ${commit}. Put your commits back on top of it.`
 		: toLine(`The repository at ${directory} cannot be read: ${reason}`);
 
-export const stateSendBackOf = (state: State, commit: string): string => {
+export const stateSendBackOf = (value: State, position: string): string => {
+	const state = z.parse(State, value);
+	const commit = z.parse(z.string(), position);
 	if (state.reason !== undefined) {
 		return [
 			`The working directory ${directory} cannot be checked. Repair it, and give your last answer again:`,
@@ -120,22 +132,25 @@ export const stateSendBackOf = (state: State, commit: string): string => {
 	].join("\n");
 };
 
-export interface VerificationResult {
-	command: string;
-	exitCode: number;
-}
+const VerificationResult = z.object({
+	command: z.string(),
+	exitCode: z.number(),
+});
+export type VerificationResult = z.infer<typeof VerificationResult>;
 
-export interface RoundPr {
-	link: string;
-	state: PrState;
-}
+const RoundPr = z.object({
+	link: z.string(),
+	state: z.enum(PrState),
+});
+export type RoundPr = z.infer<typeof RoundPr>;
 
-export interface RoundState {
-	message: string;
-	verification: string[];
-	resultList: VerificationResult[];
-	pr: RoundPr | undefined;
-}
+const RoundState = z.object({
+	message: z.string(),
+	verification: z.array(z.string()),
+	resultList: z.array(VerificationResult),
+	pr: RoundPr.optional(),
+});
+export type RoundState = z.infer<typeof RoundState>;
 
 const terminalStateList: PrState[] = [PrState.merged, PrState.closed];
 
@@ -165,8 +180,9 @@ const prLineListOf = (pr: RoundPr | undefined): string[] => {
 			];
 };
 
-export const roundPromptOf = (state: RoundState): string =>
-	[
+export const roundPromptOf = (value: RoundState): string => {
+	const state = z.parse(RoundState, value);
+	return [
 		"A person sent you a message about the task while the worker ran it. Read the message below and do what it asks. When it asks a question, answer it in your last answer.",
 		"",
 		"# State of the work",
@@ -191,3 +207,4 @@ export const roundPromptOf = (state: RoundState): string =>
 		"",
 		state.message,
 	].join("\n");
+};

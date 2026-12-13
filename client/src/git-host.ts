@@ -111,7 +111,7 @@ export class GhGitHost implements GitHost {
 	readonly kind = GitHostKind.github;
 
 	async pr(value: PrInput): Promise<Pr> {
-		const input = PrInput.parse(value);
+		const input = z.parse(PrInput, value);
 		const listed = requireGh(
 			await gh([
 				"pr",
@@ -154,7 +154,7 @@ export class GhGitHost implements GitHost {
 	}
 
 	async view(value: PrViewInput): Promise<PrView> {
-		const input = PrViewInput.parse(value);
+		const input = z.parse(PrViewInput, value);
 		const viewed = requireGh(
 			await gh(["pr", "view", input.link, "--json", "state,url"]),
 		);

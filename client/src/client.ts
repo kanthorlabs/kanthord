@@ -12,6 +12,7 @@ import {
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { errorListOf, KanthordError } from "@kanthord/contracts/src/error.ts";
+import { Text } from "@kanthord/contracts/src/text.ts";
 import {
 	type ClientConfig,
 	ClientError,
@@ -20,6 +21,7 @@ import {
 } from "@kanthord/contracts/src/v1/client.ts";
 import type { PlatformKind } from "@kanthord/contracts/src/v1/platform.ts";
 import type { TaskStatus } from "@kanthord/contracts/src/v1/task.ts";
+import { z } from "zod";
 import { ACQUIRE_PERIOD_SECOND, CLIENT_STOP_LIMIT_SECOND } from "./constant.ts";
 import { reasonOf } from "./directory-file.ts";
 import { gitHostMapOf } from "./git-host.ts";
@@ -89,10 +91,11 @@ export interface MessagedTask {
 	messageId: string;
 }
 
-export interface MessageParams {
-	taskId: string;
-	text: string;
-}
+const MessageParams = z.object({
+	taskId: z.string(),
+	text: z.string(),
+});
+export type MessageParams = z.infer<typeof MessageParams>;
 
 export interface StoppedClient {
 	pid: number | undefined;
@@ -451,9 +454,11 @@ const exitCodeOf = (clientStop: ClientStop, code: number): number => {
 };
 
 export const runClient = async (
-	file: string,
-	mode: ClientMode,
+	configFile: string,
+	clientMode: ClientMode,
 ): Promise<number> => {
+	const file = z.parse(Text, configFile);
+	const mode = z.parse(z.enum(ClientMode), clientMode);
 	const clientStop: ClientStop = {
 		mode,
 		reason: undefined,
@@ -485,9 +490,11 @@ export const runClient = async (
 };
 
 export const pauseTask = async (
-	file: string,
-	taskId: string,
+	configFile: string,
+	id: string,
 ): Promise<PausedTask> => {
+	const file = z.parse(Text, configFile);
+	const taskId = z.parse(Text, id);
 	const config = await readConfig(file);
 	const giver = new FileGiver({ root: pathListOf(file, config).root });
 	const runtime = await giver.pause({ taskId });
@@ -495,9 +502,11 @@ export const pauseTask = async (
 };
 
 export const messageTask = async (
-	file: string,
-	params: MessageParams,
+	configFile: string,
+	value: MessageParams,
 ): Promise<MessagedTask> => {
+	const file = z.parse(Text, configFile);
+	const params = z.parse(MessageParams, value);
 	const config = await readConfig(file);
 	const giver = new FileGiver({ root: pathListOf(file, config).root });
 	const message = await giver.message.add(params);
@@ -526,7 +535,10 @@ const signalOf = (pid: number): boolean => {
 	}
 };
 
-export const stopClient = async (file: string): Promise<StoppedClient> => {
+export const stopClient = async (
+	configFile: string,
+): Promise<StoppedClient> => {
+	const file = z.parse(Text, configFile);
 	const config = await readConfig(file);
 	const directory = pathListOf(file, config).directory;
 	const owner = await clientLockOwnerOf(directory);
@@ -616,9 +628,11 @@ const startServe = async (
 };
 
 export const detachClient = async (
-	file: string,
-	script: string,
+	configFile: string,
+	scriptFile: string,
 ): Promise<DetachedClient> => {
+	const file = z.parse(Text, configFile);
+	const script = z.parse(Text, scriptFile);
 	const config = await readConfig(file);
 	const directory = pathListOf(file, config).directory;
 	const output = join(directory, serveDirectory);

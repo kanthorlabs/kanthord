@@ -1,14 +1,20 @@
 import type { Writable } from "node:stream";
-import type { Message } from "@kanthord/contracts/src/v1/task.ts";
+import { functionOf, withMethod } from "@kanthord/contracts/src/method.ts";
+import { Message } from "@kanthord/contracts/src/v1/task.ts";
+import { z } from "zod";
 
 export type Keep = (message: Message) => void;
 
-export interface InboxParams {
-	keep: Keep;
-}
+const InboxParams = z.object({
+	keep: functionOf<Keep>(),
+});
+export type InboxParams = z.infer<typeof InboxParams>;
+
+const MessageList = z.array(Message);
+const Stream = withMethod<Writable>(["write", "end"]);
 
 export const messageLineOf = (message: Message): string =>
-	`${JSON.stringify({ text: message.text })}\n`;
+	`${JSON.stringify({ text: z.parse(Message, message).text })}\n`;
 
 export class Inbox {
 	readonly #params: InboxParams;
@@ -17,6 +23,7 @@ export class Inbox {
 	#isStopped = false;
 
 	constructor(params: InboxParams) {
+		z.parse(InboxParams, params);
 		this.#params = params;
 	}
 
@@ -25,11 +32,13 @@ export class Inbox {
 	}
 
 	add(messageList: Message[]): void {
+		z.parse(MessageList, messageList);
 		this.#heldList.push(...messageList);
 		this.#write();
 	}
 
 	open(stream: Writable): void {
+		z.parse(Stream, stream);
 		this.close();
 		this.#stream = this.#isStopped ? undefined : stream;
 		this.#write();
