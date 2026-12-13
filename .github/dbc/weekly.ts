@@ -37,6 +37,11 @@ interface Issue {
 	body: string;
 }
 
+interface SettledText {
+	file: string;
+	text: string;
+}
+
 const stateDirectory = ".dev";
 const findingDirectory = join(stateDirectory, "findings");
 const probeDirectory = join(stateDirectory, "dbc");
@@ -285,7 +290,7 @@ const settledOf = (): Settled => {
 const statusLineOf = (finding: SettledFinding): string =>
 	`${statusPrefix} ${finding.status}, ${finding.date}, ${finding.reason}`;
 
-const settleFinding = (finding: SettledFinding): void => {
+const settledTextOf = (finding: SettledFinding): SettledText => {
 	const file = join(findingDirectory, finding.file);
 	if (!existsSync(file)) {
 		throw new WeeklyError("error.weekly.settled.unknown_finding", {
@@ -300,16 +305,20 @@ const settleFinding = (finding: SettledFinding): void => {
 		});
 	}
 	lineList[position] = statusLineOf(finding);
-	writeFileSync(file, lineList.join("\n"));
+	return { file, text: lineList.join("\n") };
 };
 
 const rowPrefixOf = (finding: SettledFinding): string =>
 	`${cellSeparator} ${finding.file.slice(0, finding.file.indexOf(idSeparator))} ${cellSeparator}`;
 
 const settledRowOf = (line: string, finding: SettledFinding): string => {
-	const cellList = line.trimEnd().split(cellSeparator);
-	cellList[cellList.length - 2] = ` ${finding.status} `;
-	return cellList.join(cellSeparator);
+	const row = line.trimEnd();
+	const cellText = row.endsWith(cellSeparator)
+		? row.slice(0, -cellSeparator.length)
+		: row;
+	const cellList = cellText.split(cellSeparator);
+	cellList[cellList.length - 1] = ` ${finding.status} `;
+	return `${cellList.join(cellSeparator)}${cellSeparator}`;
 };
 
 const settleReadme = (findingList: SettledFinding[]): void => {
@@ -328,8 +337,9 @@ const settleReadme = (findingList: SettledFinding[]): void => {
 };
 
 const settle = (settled: Settled): void => {
-	for (const finding of settled.findingList) {
-		settleFinding(finding);
+	const textList = settled.findingList.map(settledTextOf);
+	for (const item of textList) {
+		writeFileSync(item.file, item.text);
 	}
 	settleReadme(settled.findingList);
 	for (const probe of settled.retiredProbeList) {

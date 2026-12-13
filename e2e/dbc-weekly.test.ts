@@ -408,7 +408,7 @@ const writeSettled = (place: Place, value: unknown): void => {
 const readFinding = (place: Place, name: string): string =>
 	readFileSync(join(place.directory, ".dev", "findings", name), "utf8");
 
-test("edge case: settles the findings and retires the probes that settled.json names, skips it on a first run, refuses a settled file that is invalid or names an unknown finding, and reports a settled finding that the run opened again", async () => {
+test("edge case: settles the findings and retires the probes that settled.json names, sets the last cell of a row with no closing bar, skips it on a first run, refuses a settled file that is invalid or names an unknown finding before it changes a file, and reports a settled finding that the run opened again", async () => {
 	await withPlace(async (place) => {
 		const state = join(place.directory, "state");
 		mkdirSync(join(state, "findings"), { recursive: true });
@@ -434,7 +434,7 @@ test("edge case: settles the findings and retires the probes that settled.json n
 				"| # | Finding | Status |",
 				"| - | ------- | ------ |",
 				"| F01 | A | open |",
-				"| F02 | B | open |",
+				"| F02 | B | open",
 				"| F03 | C | open |",
 				"",
 			].join("\n"),
@@ -561,7 +561,10 @@ test("edge case: settles the findings and retires the probes that settled.json n
 			{
 				value: {
 					...settled,
-					findingList: [{ ...settled.findingList[0], file: "F09-gone.md" }],
+					findingList: [
+						settled.findingList[0],
+						{ ...settled.findingList[0], file: "F09-gone.md" },
+					],
 				},
 				reason:
 					/error\.weekly\.settled\.unknown_finding \{"file":"F09-gone\.md"\}/,
@@ -577,6 +580,7 @@ test("edge case: settles the findings and retires the probes that settled.json n
 				refusal.reason,
 			);
 		}
+		assert.match(readFinding(place, "F01-a.md"), /\n- Status: open\n/);
 
 		writeFileSync(join(state, "findings", "F01-a.md"), "# F01: A\n");
 		writeSettled(place, settled);
