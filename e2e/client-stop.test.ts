@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+	chmodSync,
 	cpSync,
 	mkdirSync,
 	mkdtempSync,
@@ -104,6 +105,29 @@ interface LinkedPlace {
 	place: string;
 	code: string;
 }
+
+interface RefusedRoot extends LinkedPlace {
+	root: string;
+}
+
+const assertPauseRefused = async (
+	config: string,
+	refused: RefusedRoot,
+): Promise<void> => {
+	const result = await pauseOf(config, executingTaskId);
+	assert.equal(result.status, 1, `${refused.place}: ${result.stdout}`);
+	assert.equal(result.stdout, "", refused.place);
+	assert.ok(
+		result.stderr.includes(refused.code),
+		`${refused.place}: ${result.stderr}`,
+	);
+	const validated = await validate(refused.root);
+	assert.equal(validated.status, 1, `${refused.place}: ${validated.stdout}`);
+	assert.ok(
+		validated.stderr.includes(refused.code),
+		`${refused.place}: ${validated.stderr}`,
+	);
+};
 
 const fileTextListIn = (directory: string): string[] =>
 	readdirSync(directory, { recursive: true, withFileTypes: true })
@@ -502,11 +526,12 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 		}
 	});
 
-	test("edge case: client pause refuses a root whose task table or execution directory is a symbolic link, and changes no file behind the link", async () => {
+	test("edge case: client pause and validate refuse a root whose task table or execution directory is a symbolic link or cannot be searched, and nothing behind it changes", async () => {
+		const executionPlace = `task/${executingTaskId}/execution`;
 		const linkedPlaceList: LinkedPlace[] = [
 			{ place: "task", code: "error.directory.task.symbolic_link" },
 			{
-				place: `task/${executingTaskId}/execution`,
+				place: executionPlace,
 				code: "error.directory.execution.symbolic_link",
 			},
 		];
@@ -518,21 +543,28 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 					renameSync(join(root, linkedPlace.place), target);
 					symlinkSync(target, join(root, linkedPlace.place));
 					const before = fileTextListIn(outside);
-					const result = await pauseOf(config, executingTaskId);
-					assert.equal(
-						result.status,
-						1,
-						`${linkedPlace.place}: ${result.stdout}`,
-					);
-					assert.equal(result.stdout, "", linkedPlace.place);
-					assert.ok(
-						result.stderr.includes(linkedPlace.code),
-						`${linkedPlace.place}: ${result.stderr}`,
-					);
+					await assertPauseRefused(config, { ...linkedPlace, root });
 					assert.deepEqual(fileTextListIn(outside), before, linkedPlace.place);
 				} finally {
 					rmSync(outside, { recursive: true, force: true });
 				}
+			});
+		}
+		const unsearchablePlaceList: LinkedPlace[] = [
+			{ place: "task", code: "error.directory.record.unreadable" },
+			{ place: executionPlace, code: "error.directory.record.unreadable" },
+		];
+		for (const unsearchablePlace of unsearchablePlaceList) {
+			await withPauseRoot("several", async (config, root) => {
+				const before = fileTextListIn(root);
+				const path = join(root, unsearchablePlace.place);
+				chmodSync(path, 0o400);
+				try {
+					await assertPauseRefused(config, { ...unsearchablePlace, root });
+				} finally {
+					chmodSync(path, 0o755);
+				}
+				assert.deepEqual(fileTextListIn(root), before, unsearchablePlace.place);
 			});
 		}
 	});
