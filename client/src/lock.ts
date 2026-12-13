@@ -258,6 +258,21 @@ const give = async (params: LockParams): Promise<void> => {
 	);
 };
 
+export const useThenGive = async <Result>(
+	use: () => Promise<Result>,
+	giveUsed: () => Promise<void>,
+): Promise<Result> => {
+	let result: Result;
+	try {
+		result = await use();
+	} catch (error) {
+		await giveUsed().catch(ignore);
+		throw error;
+	}
+	await giveUsed();
+	return result;
+};
+
 export const withLock = async <Result>(
 	directory: string,
 	use: () => Promise<Result>,
@@ -268,11 +283,7 @@ export const withLock = async <Result>(
 		token: randomUUID(),
 	};
 	await take(params);
-	try {
-		return await use();
-	} finally {
-		await give(params);
-	}
+	return useThenGive(use, () => give(params));
 };
 
 export const clientLockOwnerOf = async (
