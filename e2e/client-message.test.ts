@@ -120,6 +120,7 @@ const onceVerifyOf = (check: string): string =>
 const messageTextLimit = 65_536;
 const messageWaitLimit = 100;
 const ghDelay = "25000";
+const ghWaitLimit = 180_000;
 const fakeGh = resolve(import.meta.dirname, "fake", "gh.ts");
 const exampleDirectory = resolve(
 	import.meta.dirname,
@@ -285,6 +286,7 @@ const waitForGh = (setup: MessageSetup, count: number): Promise<void> =>
 		() =>
 			ghCommandListOf(setup).filter((command) => command === "pr create")
 				.length >= count,
+		ghWaitLimit,
 	);
 
 const lineOf = (result: Run, taskId: string): Record<string, string> =>
