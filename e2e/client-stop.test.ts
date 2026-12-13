@@ -52,6 +52,7 @@ import {
 	validate,
 	waitForMarker,
 } from "./support/client.ts";
+import { withLock } from "./support/lock.ts";
 
 interface StopCase {
 	sandbox: Sandbox;
@@ -82,6 +83,8 @@ const stopLimit = 15_000;
 const leaseLimit = 3_600_000;
 const leaseMargin = 1_000;
 const graceLimit = 60_000;
+const heartbeatPeriod = 10_000;
+const heartbeatMargin = 2_000;
 const workerIdPattern = /^worker_[0-9A-HJKMNP-TV-Z]{26}$/;
 const exampleDirectory = resolve(
 	import.meta.dirname,
@@ -319,6 +322,21 @@ const writeBrokenTask = (root: string): string[] => {
 		`task/${brokenTaskId}/execution/${brokenExecutionId}/record.md`,
 	];
 };
+
+const executionTableOf = (setup: ClientSetup): string =>
+	join(dirname(runtimePathOf(setup.root, firstTaskId)), "execution");
+
+const linkUnderLock = (setup: ClientSetup, target: string): Promise<void> =>
+	withLock(dirname(runtimePathOf(setup.root, firstTaskId)), async () => {
+		renameSync(executionTableOf(setup), target);
+		symlinkSync(target, executionTableOf(setup));
+	});
+
+const unlinkUnderLock = (setup: ClientSetup, target: string): Promise<void> =>
+	withLock(dirname(runtimePathOf(setup.root, firstTaskId)), async () => {
+		rmSync(executionTableOf(setup));
+		renameSync(target, executionTableOf(setup));
+	});
 
 const onlyTaskIdOf = (root: string): string =>
 	readdirSync(join(root, "task")).find((name) => name.startsWith("task_")) ??
@@ -669,6 +687,29 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 				runtimeOf(stopCase.setup.root, firstTaskId).status,
 				statusByName.blocked,
 			);
+		});
+	});
+
+	test("edge case: a heartbeat refuses an execution directory that became a symbolic link and writes nothing behind it, and the execution goes on when the directory comes back", async () => {
+		await withSandbox([agentMarkerStep], async (sandbox) => {
+			const stopCase = startCase(sandbox, [helloCommand]);
+			await waitForMarker(stopCase.setup, agentMarker);
+			const outside = mkdtempSync(join(tmpdir(), "kanthord-outside-"));
+			try {
+				const target = join(outside, "linked");
+				await linkUnderLock(stopCase.setup, target);
+				const before = fileTextListIn(outside);
+				await sleep(heartbeatPeriod + heartbeatMargin);
+				assert.deepEqual(fileTextListIn(outside), before);
+				await unlinkUnderLock(stopCase.setup, target);
+				stopCase.client.child.kill("SIGTERM");
+				await withLimit(
+					assertStopped(stopCase, "error.execution.client.stopped"),
+					stopLimit,
+				);
+			} finally {
+				rmSync(outside, { recursive: true, force: true });
+			}
 		});
 	});
 
