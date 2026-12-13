@@ -258,7 +258,7 @@ const writePendingTask = (setup: ClientSetup): void => {
 	});
 	writeFileSync(
 		runtimePathOf(setup.root, secondTaskId),
-		`${JSON.stringify({ version: 1, status: statusByName.pending })}\n`,
+		`${JSON.stringify({ version: 1, status: statusByName.pending, message: [] })}\n`,
 	);
 };
 

@@ -190,7 +190,7 @@ const writeTaskOf = (setup: ClientSetup, shape: TaskShape): void => {
 	);
 	writeFileSync(
 		join(directory, "runtime.json"),
-		`${JSON.stringify({ version: 1, status: 1 })}\n`,
+		`${JSON.stringify({ version: 1, status: 1, message: [] })}\n`,
 	);
 };
 
@@ -307,7 +307,7 @@ const writeBrokenTask = (root: string): string[] => {
 	writeFileSync(join(taskDirectory, "record.md"), "broken\n");
 	writeFileSync(
 		join(taskDirectory, "runtime.json"),
-		`${JSON.stringify({ version: 1, status: 1 })}\n`,
+		`${JSON.stringify({ version: 1, status: 1, message: [] })}\n`,
 	);
 	writeFileSync(
 		join(executionDirectory, "record.md"),
@@ -532,7 +532,7 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 				if (refused.status !== undefined) {
 					writeFileSync(
 						runtimePathOf(root, taskId),
-						`${JSON.stringify({ version: 1, status: refused.status })}\n`,
+						`${JSON.stringify({ version: 1, status: refused.status, message: [] })}\n`,
 					);
 				}
 				const text = readFileSync(runtimePathOf(root, taskId), "utf8");
@@ -777,6 +777,7 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 								status,
 								worker_id: textOf(completed, "worker_id"),
 								visible_at: Date.now() + leaseLimit,
+								message: [],
 							}),
 					},
 				]);
