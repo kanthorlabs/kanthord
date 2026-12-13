@@ -1,4 +1,5 @@
 import type { Readable } from "node:stream";
+import { functionOf } from "@kanthord/contracts/src/method.ts";
 import {
 	AgentError,
 	ErrorCode,
@@ -92,7 +93,7 @@ const Stream = z.custom<Readable>(
 		value !== null &&
 		Symbol.asyncIterator in value,
 );
-const Send = z.custom<Send>((value) => typeof value === "function");
+const Send = functionOf<Send>();
 
 export const readMessage = async (
 	stream: Readable,

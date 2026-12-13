@@ -457,8 +457,8 @@ class FileStore {
 		this.#workerId = params.workerId;
 	}
 
-	async acquire(selector: Selector): Promise<Task | undefined> {
-		z.parse(Selector, selector);
+	async acquire(value: Selector): Promise<Task | undefined> {
+		const selector = dataOf(z.safeParse(Selector, value));
 		const candidateList = (await this.#root.readWhole()).taskResultList
 			.filter(
 				(result) =>
@@ -981,7 +981,7 @@ export class FileMission implements Mission {
 	}
 
 	acquire(selector: Selector): Promise<Task | undefined> {
-		return this.#store.acquire(z.parse(Selector, selector));
+		return this.#store.acquire(dataOf(z.safeParse(Selector, selector)));
 	}
 
 	release(input: ReleaseInput): Promise<Outcome> {

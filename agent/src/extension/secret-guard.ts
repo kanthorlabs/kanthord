@@ -11,6 +11,7 @@ import {
 	type ToolResultEvent,
 	type ToolResultEventResult,
 } from "@earendil-works/pi-coding-agent";
+import { withMethod } from "@kanthord/contracts/src/method.ts";
 import { toLine } from "@kanthord/contracts/src/text.ts";
 import {
 	ScanFailedDetail,
@@ -38,22 +39,13 @@ export interface OutputScanner {
 }
 
 const GuardParams = z.object({
-	scanner: z.custom<OutputScanner>(
-		(value) =>
-			isObject(value) &&
-			"scan" in value &&
-			typeof value.scan === "function" &&
-			"redact" in value &&
-			typeof value.redact === "function",
-	),
+	scanner: withMethod<OutputScanner>(["scan", "redact"]),
 });
 export type GuardParams = z.infer<typeof GuardParams>;
 
 const ToolResult = z.custom<ToolResultEvent>(isObject);
 const Context = z.custom<ExtensionContext>(isObject);
-const ExtensionApi = z.custom<Parameters<ExtensionFactory>[0]>(
-	(value) => isObject(value) && "on" in value && typeof value.on === "function",
-);
+const ExtensionApi = withMethod<Parameters<ExtensionFactory>[0]>(["on"]);
 
 interface RedactParams extends GuardParams, ScanParams {}
 

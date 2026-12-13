@@ -1,4 +1,5 @@
 import { KanthordError } from "@kanthord/contracts/src/error.ts";
+import { withMethod } from "@kanthord/contracts/src/method.ts";
 import { Text, toLine } from "@kanthord/contracts/src/text.ts";
 import { ExitCode } from "@kanthord/contracts/src/v1/agent.ts";
 import { z } from "zod";
@@ -17,13 +18,7 @@ export const usage = [
 	"  agent stop <name>",
 ].join("\n");
 
-const Stream = z.custom<NodeJS.WriteStream>(
-	(value) =>
-		typeof value === "object" &&
-		value !== null &&
-		"write" in value &&
-		typeof value.write === "function",
-);
+const Stream = withMethod<NodeJS.WriteStream>(["write"]);
 
 export const write = (
 	stream: NodeJS.WriteStream,

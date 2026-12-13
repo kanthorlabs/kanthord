@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { posix } from "node:path";
 import { finished, type Readable, type Writable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
+import { functionOf } from "@kanthord/contracts/src/method.ts";
 import {
 	AgentError,
 	ContainerError,
@@ -33,7 +34,7 @@ export interface ContainerAgentParams<T> {
 const ContainerAgentParams = z.object({
 	name: z.string(),
 	image: z.string(),
-	read: z.custom<ReadOutput<unknown>>((value) => typeof value === "function"),
+	read: functionOf<ReadOutput<unknown>>(),
 });
 
 export const readNothing: ReadOutput<undefined> = async () => undefined;

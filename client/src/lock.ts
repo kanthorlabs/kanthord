@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { functionOf } from "@kanthord/contracts/src/method.ts";
 import {
 	ClientError,
 	ClientErrorCode,
@@ -55,15 +56,11 @@ interface FreeParams {
 
 const ClientLockParams = z.object({
 	directory: z.string(),
-	lose: z.custom<(error: ClientError) => void>(
-		(value) => typeof value === "function",
-	),
+	lose: functionOf<(error: ClientError) => void>(),
 });
 export type ClientLockParams = z.infer<typeof ClientLockParams>;
 
-const Use = z.custom<() => Promise<unknown>>(
-	(value) => typeof value === "function",
-);
+const Use = functionOf<() => Promise<unknown>>();
 
 const ignore = (): undefined => undefined;
 
