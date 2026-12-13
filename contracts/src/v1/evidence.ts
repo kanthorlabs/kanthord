@@ -10,7 +10,7 @@ import {
 } from "./layout.ts";
 import { asLine, type ReasonOf, trimmed, withReason } from "./reason.ts";
 import type { RecordDefinition } from "./record.ts";
-import { SectionText } from "./section.ts";
+import { LastSectionText } from "./section.ts";
 import { hasCredential, isObjectUrl, isWebUrl } from "./url.ts";
 
 const taskTable = "task";
@@ -71,7 +71,7 @@ export const Evidence = z
 		name: asLine(trimmed().min(1).max(200)),
 		link: Link.optional(),
 		verification: Verification.optional(),
-		content: SectionText.nullable(),
+		content: LastSectionText.nullable(),
 	})
 	.refine(
 		(evidence) =>

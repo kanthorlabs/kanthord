@@ -1,24 +1,56 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { z } from "zod";
 import { hasText, toLineFeed } from "../text.ts";
-import { type ReasonOf, withReason } from "./reason.ts";
+import { withReason } from "./reason.ts";
 
 const nullCharacter = "\u0000";
 const sectionDepth = 2;
+const sectionGap = "\n\n";
+const nextSection = `${sectionGap}## Next`;
 const headingStartList = ["#", "-"];
+const blockStartList = [...headingStartList, "`", "~", "<"];
 
-const canHoldHeading = (text: string): boolean =>
+const hasLineStart = (text: string, startList: string[]): boolean =>
 	text
 		.split("\n")
 		.some((line) =>
-			headingStartList.some((start) => line.trimStart().startsWith(start)),
+			startList.some((start) => line.trimStart().startsWith(start)),
 		);
 
-const hasSectionHeading = (text: string): boolean =>
-	canHoldHeading(text) &&
-	fromMarkdown(text).children.some(
-		(node) => node.type === "heading" && node.depth === sectionDepth,
+const sectionOffsetListOf = (text: string): number[] =>
+	fromMarkdown(text).children.flatMap((node) =>
+		node.type === "heading" && node.depth === sectionDepth
+			? [node.position?.start.offset ?? 0]
+			: [],
 	);
+
+const lastStructureReasonOf = (text: string): string | undefined =>
+	hasLineStart(text, headingStartList) && sectionOffsetListOf(text).length > 0
+		? "heading_in_text"
+		: undefined;
+
+const followedStructureReasonOf = (text: string): string | undefined => {
+	if (!hasLineStart(text, blockStartList)) {
+		return undefined;
+	}
+	const offsetList = sectionOffsetListOf(`${text}${nextSection}`);
+	if (offsetList.some((offset) => offset < text.length)) {
+		return "heading_in_text";
+	}
+	return offsetList.includes(text.length + sectionGap.length)
+		? undefined
+		: "unclosed_block";
+};
+
+const characterReasonOf = (text: string): string | undefined => {
+	if (!hasText(text)) {
+		return "empty";
+	}
+	if (text.includes("\r")) {
+		return "carriage_return";
+	}
+	return text.includes(nullCharacter) ? "null_character" : undefined;
+};
 
 export const trimSection = (text: string): string => {
 	const lineList = toLineFeed(text).split("\n");
@@ -26,20 +58,12 @@ export const trimSection = (text: string): string => {
 	return first === -1 ? "" : lineList.slice(first).join("\n").trimEnd();
 };
 
-const sectionReasonOf: ReasonOf = (text) => {
-	if (!hasText(text)) {
-		return "empty";
-	}
-	if (text.includes("\r")) {
-		return "carriage_return";
-	}
-	if (text.includes(nullCharacter)) {
-		return "null_character";
-	}
-	return hasSectionHeading(text) ? "heading_in_text" : undefined;
-};
-
 export const SectionText = withReason(
 	z.string().overwrite(trimSection),
-	sectionReasonOf,
+	(text) => characterReasonOf(text) ?? followedStructureReasonOf(text),
+);
+
+export const LastSectionText = withReason(
+	z.string().overwrite(trimSection),
+	(text) => characterReasonOf(text) ?? lastStructureReasonOf(text),
 );

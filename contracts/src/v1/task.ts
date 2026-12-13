@@ -7,7 +7,7 @@ import { Label, LabelKey } from "./label.ts";
 import { asLine, type ReasonOf, trimmed } from "./reason.ts";
 import type { ColumnFileDefinition, RecordDefinition } from "./record.ts";
 import { RepositoryBinding } from "./repository.ts";
-import { SectionText } from "./section.ts";
+import { LastSectionText, SectionText } from "./section.ts";
 import { webUrlReasonOf } from "./url.ts";
 
 export const TaskStatus = {
@@ -80,7 +80,7 @@ export const Task = z.strictObject({
 			message: "duplicated_command",
 		}),
 	requirement: SectionText.nullable(),
-	criterion: SectionText.nullable(),
+	criterion: LastSectionText.nullable(),
 });
 export type Task = z.infer<typeof Task>;
 

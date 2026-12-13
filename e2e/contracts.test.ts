@@ -503,6 +503,13 @@ describe("validate a task", { concurrency: true }, () => {
 				change: editTask(verification, "verification: []"),
 			},
 			{
+				name: "a code fence in the last section that the end of the file closes",
+				change: editTask(
+					"keep their behaviour.",
+					"keep their behaviour.\n\n```\nlet a = 1;",
+				),
+			},
+			{
 				name: "a label prefix of 253 characters",
 				change: editTask(
 					"  worker: coder",
@@ -688,6 +695,12 @@ describe("validate a task", { concurrency: true }, () => {
 					"The endpoint\u0000needs no token.",
 				),
 				reason: /task\/task_\w+\/record\.md: error\.task\.file\.null_character/,
+			},
+			{
+				name: "a code fence that is not closed before the next section",
+				change: editTask("## Criterion", "```\nlet a = 1;\n\n## Criterion"),
+				reason:
+					/task\/task_\w+\/record\.md: error\.task\.criterion\.missing_section\n.*task\/task_\w+\/record\.md: error\.task\.requirement\.unclosed_block/,
 			},
 			{
 				name: "a section heading that is inline code",

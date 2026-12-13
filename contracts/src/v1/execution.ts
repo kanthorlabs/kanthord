@@ -2,7 +2,7 @@ import { z } from "zod";
 import { idOf } from "./id.ts";
 import { PlatformKind } from "./platform.ts";
 import type { RecordDefinition } from "./record.ts";
-import { SectionText } from "./section.ts";
+import { LastSectionText } from "./section.ts";
 
 const lastMoment = 8640000000000000;
 
@@ -28,7 +28,7 @@ export const Execution = z
 				message: "duplicated_id",
 			})
 			.refine(isInOrder, { message: "out_of_order" }),
-		error: SectionText.nullable(),
+		error: LastSectionText.nullable(),
 	})
 	.refine(
 		(execution) =>
