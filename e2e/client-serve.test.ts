@@ -92,7 +92,7 @@ const stopLimit = 60_000;
 const endLimit = 30_000;
 const renewPeriod = 10_000;
 const renewMargin = 2_000;
-const unreadableRenewCount = 4;
+const keptRenewCount = 4;
 const noneNetworkReason = `error.container.network.unknown ${JSON.stringify({ network: "kanthord-none" })}`;
 const otherPid = 4242;
 const notRunning = JSON.stringify({ status: "not_running" });
@@ -334,6 +334,13 @@ const assertNotRunning = async (
 const setOwnerReadable = (client: string, isReadable: boolean): void =>
 	chmodSync(ownerFileOf(client), isReadable ? 0o644 : 0o000);
 
+const setLockWritable = (client: string): void => {
+	if (!existsSync(lockOf(client))) {
+		return;
+	}
+	chmodSync(lockOf(client), 0o755);
+};
+
 const invalidLineOf = (file: string, detail: Record<string, unknown>): string =>
 	`${file}: error.client.directory.invalid ${JSON.stringify(detail)}`;
 
@@ -561,7 +568,7 @@ describe("client serve", { concurrency: clientServeLimit }, () => {
 				const stoppedAt = Date.now();
 				setOwnerReadable(place.client, true);
 				assert.ok(
-					stoppedAt - unreadableAt >= unreadableRenewCount * renewPeriod,
+					stoppedAt - unreadableAt >= keptRenewCount * renewPeriod,
 					result.stderr,
 				);
 				assert.ok(stoppedAt < (renewed?.visible_at ?? 0), result.stderr);
@@ -573,6 +580,39 @@ describe("client serve", { concurrency: clientServeLimit }, () => {
 				assert.equal(ownerOf(place.client)?.token, held?.token);
 			} finally {
 				serve.child.kill("SIGKILL");
+			}
+		});
+	});
+
+	test("edge case: a holder that reads its lock but cannot renew it stops as lock_lost with no pid before its window ends", async () => {
+		await withPlace(async (place) => {
+			writeTask(place.root, {
+				id: firstTaskId,
+				binding: "file:///kanthord-none/remote.git#main",
+				verification: [],
+			});
+			const serve = startClient(["serve", "--config", place.config]);
+			try {
+				await waitForHolder(place.client, serve.child.pid);
+				const held = ownerOf(place.client);
+				chmodSync(lockOf(place.client), 0o555);
+				const fixedAt = Date.now();
+				const result = await withLimit(serve.result, lockWindow + endLimit);
+				const stoppedAt = Date.now();
+				assert.ok(
+					stoppedAt - fixedAt >= keptRenewCount * renewPeriod,
+					result.stderr,
+				);
+				assert.ok(stoppedAt < (held?.visible_at ?? 0), result.stderr);
+				assert.equal(result.status, 1, result.stderr);
+				assert.deepEqual(lineListOf(result.stderr), [
+					noneNetworkReason,
+					"error.execution.client.lock_lost",
+				]);
+				assert.deepEqual(ownerOf(place.client), held);
+			} finally {
+				serve.child.kill("SIGKILL");
+				setLockWritable(place.client);
 			}
 		});
 	});
