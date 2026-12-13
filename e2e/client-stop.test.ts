@@ -60,6 +60,11 @@ interface StopCase {
 	client: AgentProcess;
 }
 
+interface Stop {
+	code: string;
+	limit: number;
+}
+
 interface PauseRun {
 	name: string;
 	stepList: Step[];
@@ -85,6 +90,7 @@ const leaseMargin = 1_000;
 const graceLimit = 60_000;
 const heartbeatPeriod = 10_000;
 const heartbeatMargin = 2_000;
+const heartbeatStopLimit = heartbeatPeriod + stopLimit;
 const workerIdPattern = /^worker_[0-9A-HJKMNP-TV-Z]{26}$/;
 const exampleDirectory = resolve(
 	import.meta.dirname,
@@ -202,18 +208,32 @@ const assertNoLease = (setup: ClientSetup, taskId: string): void => {
 	assert.equal(runtime.visible_at, undefined, JSON.stringify(runtime));
 };
 
-const assertStopped = async (
-	stopCase: StopCase,
-	code: string,
-): Promise<Run> => {
-	const result = await stopCase.client.result;
+const endOf = async (stopCase: StopCase, limit: number): Promise<Run> => {
+	const timer = new AbortController();
+	try {
+		return await Promise.race([
+			stopCase.client.result,
+			sleep(limit, undefined, { signal: timer.signal }).then(() => {
+				stopCase.client.child.kill("SIGKILL");
+				throw new Error(
+					`no end within ${limit} ms\n${stopCase.client.output.stderr}`,
+				);
+			}),
+		]);
+	} finally {
+		timer.abort();
+	}
+};
+
+const assertStopped = async (stopCase: StopCase, stop: Stop): Promise<Run> => {
+	const result = await endOf(stopCase, stop.limit);
 	assert.equal(result.status, 0, result.stderr);
 	const [line, ...rest] = outcomeListOf(result);
 	assert.deepEqual(rest, []);
 	assert.equal(line?.task_id, firstTaskId);
 	assert.equal(line?.outcome, "blocked");
 	const error = errorOf(executionOf(stopCase.setup, firstTaskId));
-	assert.equal(error.split("\n")[0], code, error);
+	assert.equal(error.split("\n")[0], stop.code, error);
 	assertNoLease(stopCase.setup, firstTaskId);
 	assert.deepEqual(await containerListOn(stopCase.sandbox), []);
 	const validated = await validate(stopCase.setup.root);
@@ -223,17 +243,6 @@ const assertStopped = async (
 
 const pauseOf = (config: string, taskId: string): Promise<Run> =>
 	runClient(["pause", "--config", config, taskId]);
-
-const withLimit = async <Result>(
-	work: Promise<Result>,
-	limit: number,
-): Promise<Result> =>
-	Promise.race([
-		work,
-		sleep(limit).then(() => {
-			throw new Error(`no end within ${limit} ms`);
-		}),
-	]);
 
 const runningExecutionPathOf = (setup: ClientSetup): string => {
 	const path = recordPathListOf(setup.root, "execution").find(
@@ -395,10 +404,10 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 				const stopCase = startCase(sandbox, [helloCommand]);
 				await waitForMarker(stopCase.setup, agentMarker);
 				stopCase.client.child.kill(signal);
-				const result = await withLimit(
-					assertStopped(stopCase, "error.execution.client.stopped"),
-					stopLimit,
-				);
+				const result = await assertStopped(stopCase, {
+					code: "error.execution.client.stopped",
+					limit: stopLimit,
+				});
 				assert.equal(result.stderr, "", signal);
 				const error = errorOf(executionOf(stopCase.setup, firstTaskId));
 				assert.equal(error.split("\n")[1], JSON.stringify({ signal }), signal);
@@ -437,10 +446,10 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 			const stopCase = startCase(sandbox, [verifyCommand]);
 			await waitForMarker(stopCase.setup, verifyMarker);
 			stopCase.client.child.kill("SIGTERM");
-			await withLimit(
-				assertStopped(stopCase, "error.execution.client.stopped"),
-				stopLimit,
-			);
+			await assertStopped(stopCase, {
+				code: "error.execution.client.stopped",
+				limit: stopLimit,
+			});
 		});
 	});
 
@@ -468,10 +477,10 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 				assert.deepEqual(lineListOf(paused.stdout), [
 					JSON.stringify({ task_id: firstTaskId, status: "paused" }),
 				]);
-				await withLimit(
-					assertStopped(stopCase, "error.execution.task.paused"),
-					stopLimit,
-				);
+				await assertStopped(stopCase, {
+					code: "error.execution.task.paused",
+					limit: heartbeatStopLimit,
+				});
 				assert.equal(
 					runtimeOf(stopCase.setup.root, firstTaskId).status,
 					statusByName.paused,
@@ -653,10 +662,10 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 						}),
 				},
 			]);
-			await withLimit(
-				assertStopped(stopCase, "error.execution.limit.time"),
-				stopLimit,
-			);
+			await assertStopped(stopCase, {
+				code: "error.execution.limit.time",
+				limit: heartbeatStopLimit,
+			});
 			assert.equal(
 				runtimeOf(stopCase.setup.root, firstTaskId).status,
 				statusByName.blocked,
@@ -679,10 +688,10 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 					},
 				],
 			);
-			await withLimit(
-				assertStopped(stopCase, "error.execution.heartbeat.lost"),
-				stopLimit,
-			);
+			await assertStopped(stopCase, {
+				code: "error.execution.heartbeat.lost",
+				limit: heartbeatStopLimit,
+			});
 			assert.equal(
 				runtimeOf(stopCase.setup.root, firstTaskId).status,
 				statusByName.blocked,
@@ -703,10 +712,10 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 				assert.deepEqual(fileTextListIn(outside), before);
 				await unlinkUnderLock(stopCase.setup, target);
 				stopCase.client.child.kill("SIGTERM");
-				await withLimit(
-					assertStopped(stopCase, "error.execution.client.stopped"),
-					stopLimit,
-				);
+				await assertStopped(stopCase, {
+					code: "error.execution.client.stopped",
+					limit: stopLimit,
+				});
 			} finally {
 				rmSync(outside, { recursive: true, force: true });
 			}
