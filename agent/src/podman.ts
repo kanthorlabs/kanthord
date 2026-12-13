@@ -33,7 +33,7 @@ export const isSystemError = (error: unknown): error is SystemError => {
 	);
 };
 
-export const podman = (argumentList: string[]): Promise<PodmanResult> => {
+export const podman = async (argumentList: string[]): Promise<PodmanResult> => {
 	const input = z.parse(TextList, argumentList);
 	return new Promise((settle) => {
 		const child = spawn("podman", input, {
@@ -71,7 +71,7 @@ export interface PodmanByteResult {
 	isMissing: boolean;
 }
 
-export const podmanByte = (
+export const podmanByte = async (
 	argumentList: string[],
 ): Promise<PodmanByteResult> => {
 	const input = z.parse(TextList, argumentList);

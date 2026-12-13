@@ -242,7 +242,7 @@ export const withLock = async <Result>(
 	}
 };
 
-export const clientLockOwnerOf = (
+export const clientLockOwnerOf = async (
 	directory: string,
 ): Promise<ClientLockOwner | undefined> =>
 	readDirectoryFile(

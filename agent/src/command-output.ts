@@ -64,7 +64,7 @@ const resultOf = (pair: TailPair, params: ResultParams): ExecResult => ({
 	isMissing: params.isMissing,
 });
 
-export const execTail = (argumentList: string[]): Promise<ExecResult> => {
+export const execTail = async (argumentList: string[]): Promise<ExecResult> => {
 	const input = z.parse(TextList, argumentList);
 	return new Promise((settle) => {
 		const pair = {

@@ -20,7 +20,7 @@ export const usage = [
 
 const Stream = withMethod<NodeJS.WriteStream>(["write"]);
 
-export const write = (
+export const write = async (
 	stream: NodeJS.WriteStream,
 	text: string,
 ): Promise<void> => {
@@ -31,7 +31,7 @@ export const write = (
 	});
 };
 
-export const writeText = (
+export const writeText = async (
 	stream: NodeJS.WriteStream,
 	text: string,
 ): Promise<void> => write(z.parse(Stream, stream), `${z.parse(Text, text)}\n`);

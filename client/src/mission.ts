@@ -365,7 +365,7 @@ class FileRoot {
 		return readDirectory(this.path);
 	}
 
-	readTask(taskId: string): Promise<DirectoryResult> {
+	async readTask(taskId: string): Promise<DirectoryResult> {
 		return readDirectoryPart(this.path, [z.parse(Text, taskId)]);
 	}
 
@@ -376,13 +376,13 @@ class FileRoot {
 		);
 	}
 
-	writeRuntime(taskId: string, runtime: TaskRuntime): Promise<void> {
+	async writeRuntime(taskId: string, runtime: TaskRuntime): Promise<void> {
 		const file = runtimeFileOf(z.parse(Text, taskId));
 		z.parse(TaskRuntime, runtime);
 		return replaceFile(join(this.path, file), writeRuntime(runtime));
 	}
 
-	writeExecution(execution: Execution): Promise<void> {
+	async writeExecution(execution: Execution): Promise<void> {
 		z.parse(Execution, execution);
 		return replaceFile(
 			join(this.path, recordFileOf(executionDirectoryOf(placeOf(execution)))),
@@ -437,7 +437,7 @@ class FileRoot {
 		await rename(draft, target);
 	}
 
-	underLock<Result>(
+	async underLock<Result>(
 		taskId: string,
 		use: () => Promise<Result>,
 	): Promise<Result> {
@@ -944,15 +944,15 @@ class FileExecution implements MissionExecution {
 		this.#store = z.parse(Store, store);
 	}
 
-	open(input: OpenInput): Promise<Execution> {
+	async open(input: OpenInput): Promise<Execution> {
 		return this.#store.open(dataOf(z.safeParse(OpenInput, input)));
 	}
 
-	close(input: CloseInput): Promise<Execution> {
+	async close(input: CloseInput): Promise<Execution> {
 		return this.#store.close(dataOf(z.safeParse(CloseInput, input)));
 	}
 
-	heartbeat(input: HeartbeatInput): Promise<Heartbeat> {
+	async heartbeat(input: HeartbeatInput): Promise<Heartbeat> {
 		return this.#store.heartbeat(dataOf(z.safeParse(HeartbeatInput, input)));
 	}
 }
@@ -964,7 +964,7 @@ class FileEvidence implements MissionEvidence {
 		this.#store = z.parse(Store, store);
 	}
 
-	add(input: EvidenceInput): Promise<void> {
+	async add(input: EvidenceInput): Promise<void> {
 		return this.#store.add(dataOf(z.safeParse(EvidenceInput, input)));
 	}
 }
@@ -980,11 +980,11 @@ export class FileMission implements Mission {
 		this.evidence = new FileEvidence(this.#store);
 	}
 
-	acquire(selector: Selector): Promise<Task | undefined> {
+	async acquire(selector: Selector): Promise<Task | undefined> {
 		return this.#store.acquire(dataOf(z.safeParse(Selector, selector)));
 	}
 
-	release(input: ReleaseInput): Promise<Outcome> {
+	async release(input: ReleaseInput): Promise<Outcome> {
 		return this.#store.release(dataOf(z.safeParse(ReleaseInput, input)));
 	}
 
