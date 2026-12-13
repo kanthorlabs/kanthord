@@ -146,11 +146,12 @@ Closed after the DbC check of pull request #41:
 
 ## Ruled with issue #117
 
-The human ruled F17 and F18 of the weekly DbC report of 2026-12-12 on 2026-12-13, in the review of issue #117. F17 is recorded in R72.
+The human ruled F17 and F18 of the weekly DbC report of 2026-12-12 on 2026-12-13, in the review of issue #117. F17 is recorded in R72, F18a in R83 and F18b in R84.
 
 | # | Ruling |
 | - | ------ |
 | R83 | Ruled by the human on 2026-12-13 (F18a of issue #117). `lastExecutionOf` refuses a list of outcomes in which an item before the last one is not `blocked`, with `error.task.outcome.invalid`. Only the last execution of a task can be running or completed. The reason: an exported function verifies its input, as `outcomeOf` does by R47, also when its callers today pass only lists that `readDirectory` checked (issue #127). Two-way: no stored format changes. |
+| R84 | Ruled by the human on 2026-12-13 (F18b of issue #117). `SectionText` refuses a text that holds a level 2 heading, in the `#` form or in the underline form, with the reason `heading_in_text`. So `Execution.error`, `Evidence.content`, `Task.requirement`, `Task.criterion` and the sections of `CoderOutput` refuse it at every door: a record file, a row in memory and the writer. The code stays `error.<entity>.<column>.heading_in_text`. The writer keeps its check that the text it wrote reads back the same. The reason: a value that the schema accepts and no file can hold fails only when the worker writes it, far from the step that made it (issue #127). One-way: an exported schema refuses more. No stored file changes, because the writer refused such a text already. |
 
 ## The root
 
