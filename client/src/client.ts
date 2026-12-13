@@ -17,6 +17,7 @@ import {
 	type ClientConfig,
 	ClientError,
 	ClientErrorCode,
+	type ClientLockOwner,
 	parseClientConfig,
 } from "@kanthord/contracts/src/v1/client.ts";
 import type { PlatformKind } from "@kanthord/contracts/src/v1/platform.ts";
@@ -29,7 +30,7 @@ import {
 	ClientLock,
 	clientLockOwnerOf,
 	isLockStale,
-	lockTokenOf,
+	readLockToken,
 } from "./lock.ts";
 import { FileGiver, FileMission } from "./mission.ts";
 import { report, writeLine } from "./output.ts";
@@ -526,6 +527,14 @@ const isRunning = (pid: number): boolean => {
 	}
 };
 
+const isGiven = async (
+	directory: string,
+	owner: ClientLockOwner,
+): Promise<boolean> => {
+	const read = await readLockToken(directory);
+	return read.isRead && read.token !== owner.token;
+};
+
 const signalOf = (pid: number): boolean => {
 	try {
 		process.kill(pid, "SIGTERM");
@@ -549,10 +558,7 @@ export const stopClient = async (
 	}
 	const deadline = Date.now() + stopLimitMs;
 	while (Date.now() < deadline) {
-		if (
-			!isRunning(owner.pid) ||
-			(await lockTokenOf(directory)) !== owner.token
-		) {
+		if (!isRunning(owner.pid) || (await isGiven(directory, owner))) {
 			return { pid: owner.pid };
 		}
 		await sleep(pollMs);

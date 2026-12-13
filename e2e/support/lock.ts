@@ -21,6 +21,8 @@ const waitSpread = 10;
 const busyReasonList = ["EEXIST", "ENOTEMPTY", "EISDIR"];
 const goneReason = "ENOENT";
 const staleAgeMs = LOCK_STALE_AGE_SECOND * millisecondPerSecond;
+const giveReadLimit = 5;
+const giveRetryMs = 20;
 
 const Owner = z.strictObject({
 	token: z.string(),
@@ -28,6 +30,13 @@ const Owner = z.strictObject({
 	at: z.int(),
 });
 type Owner = z.infer<typeof Owner>;
+
+const Token = z.looseObject({ token: z.string() });
+
+interface TokenRead {
+	isRead: boolean;
+	token: string | undefined;
+}
 
 interface SystemError {
 	code: string;
@@ -99,8 +108,38 @@ const removeAway = (path: string, away: string): void => {
 	rmSync(away, { recursive: true, force: true });
 };
 
+const tokenOfText = (text: string): string | undefined => {
+	try {
+		return Token.parse(JSON.parse(text)).token;
+	} catch {
+		return undefined;
+	}
+};
+
+const textOf = (file: string): string | undefined => {
+	try {
+		return readFileSync(file, "utf8");
+	} catch (error) {
+		requireGone(error);
+		return undefined;
+	}
+};
+
+const tokenOf = (directory: string): string | undefined => {
+	const text = textOf(join(directory, lockName, ownerFile));
+	return text === undefined ? undefined : tokenOfText(text);
+};
+
+const readToken = (directory: string): TokenRead => {
+	try {
+		return { isRead: true, token: tokenOf(directory) };
+	} catch {
+		return { isRead: false, token: undefined };
+	}
+};
+
 const removeStale = (stale: Owner, params: LockParams): void => {
-	if (ownerOf(params.directory)?.token !== stale.token) {
+	if (readToken(params.directory).token !== stale.token) {
 		return;
 	}
 	removeAway(
@@ -155,8 +194,19 @@ const take = async (params: LockParams): Promise<void> => {
 	}
 };
 
-const give = (params: LockParams): void => {
-	if (ownerOf(params.directory)?.token !== params.token) {
+const givenTokenOf = async (directory: string): Promise<string | undefined> => {
+	for (let attempt = 1; attempt < giveReadLimit; attempt += 1) {
+		const read = readToken(directory);
+		if (read.isRead) {
+			return read.token;
+		}
+		await sleep(giveRetryMs);
+	}
+	return tokenOf(directory);
+};
+
+const give = async (params: LockParams): Promise<void> => {
+	if ((await givenTokenOf(params.directory)) !== params.token) {
 		return;
 	}
 	removeAway(
@@ -174,6 +224,6 @@ export const withLock = async <Result>(
 	try {
 		return await use();
 	} finally {
-		give(params);
+		await give(params);
 	}
 };
