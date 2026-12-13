@@ -254,7 +254,7 @@ At `f48276b`. Each one changes what a baseline means.
 
 ## Ruled so far
 
-Ruled by the human on 2026-12-08, R6 to R30 on 2026-12-12, and R31 to R44 on 2026-12-13, in the plan of layer 4a, in a walk of one decision at a time. A ruling of this slice is recorded here, so that a ruling number is unique in slice 4.
+Ruled by the human on 2026-12-08, R6 to R30 on 2026-12-12, and R31 to R46 on 2026-12-13, in the plan of layer 4a, in a walk of one decision at a time and, for R45 and R46, in the review of pull request #124. A ruling of this slice is recorded here, so that a ruling number is unique in slice 4.
 
 | # | Ruling |
 | - | ------ |
@@ -302,6 +302,8 @@ Ruled by the human on 2026-12-08, R6 to R30 on 2026-12-12, and R31 to R44 on 202
 | R42 | Layer 4a is proved by one run of `evals/src/hello.ts` with `anthropic/claude-sonnet-5-5:high`, and KanthorD holds no limit of cost for the layer: the human sets a limit at each model provider. Who builds runs each trial and each run that the work needs, and asks for none. The pull request reports the cost that pi wrote. R28 and the limit of cost of R3, which layer 4b builds, do not change. It was E36. Two-way: a cost for each run. |
 | R43 | What a run leaves on `kanthord-verify` stays: the branch and the pull request. Nothing of KanthorD deletes on a remote in this layer, and the human closes what a run left. It was E37, ruled as recommended. Two-way. |
 | R44 | A teammate of the human builds layer 4a with three credentials of their own: a subscription login of Anthropic in a credential directory on their machine (R5, R6, R33, R35); a personal access token of GitHub with the rights of the token of R15, as `E2E_GH_TOKEN` in their `.env`, which `git.host.github.variable` names (R37); and the SSH key of their machine, with the right to write to `kanthorlabs/kanthord-verify`, for Git (R36). The planning makes no credential: who builds runs T123 to T127 of the plan of 4a first, before any code. Level 1: a credential. |
+| R45 | `ModelReference` refuses a whitespace or a control character anywhere in a model reference, after the trim, with `malformed_model`, at each door: `Llm`, `RunInput`, `client.json`, the option `--model` and the column `model` of R39. pi names no model so, and a line break in a column breaks the record. It was E38 of the plan of 4a, raised by F121 of its DbC run, and ruled as recommended in the review of pull request #124. One-way: a schema that refuses what it accepted. Level 2. |
+| R46 | One function reads the repository of GitHub of a binding and of the external `github.repository` from the parts that `parseRepository` gives, in the place of the two prefixes of `hostRepositoryOf`: the protocol `ssh`, the host `github.com`, the user `git` or none, the port none or `22`, and two parts of a path, `.git` optional. It names `github.com/<owner>/<repo>`. Any other address gets no pull request, as a host alias does (R38). It was E39 of the plan of 4a, raised by F124 of its DbC run, and ruled as recommended in the review of pull request #124. This widens the forms of R147 of slice 3. One-way: the meaning of a key of a task. Level 2. |
 
 ## Trial T9: the authentication file of pi on a mount
 
