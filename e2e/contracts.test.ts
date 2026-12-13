@@ -1451,7 +1451,7 @@ describe("new task", { concurrency: true }, () => {
 	});
 
 	test("edge case: refuses a root that holds the task table under another case on every file system, and writes nothing", async () => {
-		for (const name of ["TASK", "Task", "ta\u017fk"]) {
+		for (const name of ["TASK", "Task", "ta\u017fk", "tas\u212a"]) {
 			await withDirectory(async (directory) => {
 				mkdirSync(join(directory, name));
 				refuse(
