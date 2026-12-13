@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { KanthordError } from "../error.ts";
-import { digit, isEvery, letter } from "../text.ts";
+import { withMethod } from "../method.ts";
+import { digit, isEvery, letter, Text } from "../text.ts";
 import { asLine, type ReasonOf, trimmed } from "./reason.ts";
 import { hasCredential, isWebUrl, WebUrl } from "./url.ts";
 
@@ -64,16 +65,17 @@ const githubPathOf = (text: string): string | undefined => {
 };
 
 export const githubRepositoryReasonOf: ReasonOf = (text) => {
-	if (githubPathOf(text) !== undefined) {
+	const input = z.parse(Text, text);
+	if (githubPathOf(input) !== undefined) {
 		return undefined;
 	}
-	return isWebUrl(text) && hasCredential(text)
+	return isWebUrl(input) && hasCredential(input)
 		? "credential_in_url"
 		: "malformed_github_repository";
 };
 
 export const hostRepositoryOf = (text: string): string | undefined => {
-	const path = githubPathOf(text);
+	const path = githubPathOf(z.parse(Text, text));
 	return path === undefined ? undefined : `${githubHost}/${path}`;
 };
 
@@ -112,3 +114,5 @@ export interface GitHost {
 	pr(input: PrInput): Promise<Pr>;
 	view(input: PrViewInput): Promise<PrView>;
 }
+
+export const GitHost = withMethod<GitHost>(["pr", "view"]);

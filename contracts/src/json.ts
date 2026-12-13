@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { digit } from "./text.ts";
 
 export interface JsonPlace {
@@ -32,7 +33,7 @@ class JsonScanner {
 	at = 0;
 
 	constructor(text: string) {
-		this.#text = text;
+		this.#text = z.parse(z.string(), text);
 	}
 
 	scan(): void {
@@ -230,11 +231,12 @@ class JsonScanner {
 }
 
 export const jsonPlaceOf = (text: string): JsonPlace => {
-	const scanner = new JsonScanner(text);
+	const input = z.parse(z.string(), text);
+	const scanner = new JsonScanner(input);
 	scanner.scan();
 	const before = lineBreakList.reduce(
 		(part, lineBreak) => part.replaceAll(lineBreak, lineFeed),
-		text.slice(0, scanner.at),
+		input.slice(0, scanner.at),
 	);
 	const lineStart = before.lastIndexOf(lineFeed) + 1;
 	return {

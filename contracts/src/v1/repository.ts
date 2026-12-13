@@ -1,5 +1,6 @@
+import { z } from "zod";
 import { KanthordError } from "../error.ts";
-import { hasControlCharacter, hasWhitespace } from "../text.ts";
+import { hasControlCharacter, hasWhitespace, Text } from "../text.ts";
 import { type ReasonOf, trimmed, withReason } from "./reason.ts";
 import { authorityOf } from "./url.ts";
 
@@ -165,7 +166,7 @@ const checkUrl = (url: URL, address: string): void => {
 };
 
 export const parseRepository = (text: string): Repository => {
-	const binding = text.trim();
+	const binding = z.parse(Text, text).trim();
 	const hash = binding.indexOf(positionSeparator);
 	if (hash === -1) {
 		fail("missing_position");
@@ -206,7 +207,11 @@ export const RepositoryBinding = withReason(trimmed(), refusalReasonOf);
 
 const anyPosition = "main";
 
-export const isRepositoryAddress = (text: string): boolean =>
-	text.trim() === text &&
-	!text.includes(positionSeparator) &&
-	refusalReasonOf(`${text}${positionSeparator}${anyPosition}`) === undefined;
+export const isRepositoryAddress = (text: string): boolean => {
+	const input = z.parse(Text, text);
+	return (
+		input.trim() === input &&
+		!input.includes(positionSeparator) &&
+		refusalReasonOf(`${input}${positionSeparator}${anyPosition}`) === undefined
+	);
+};

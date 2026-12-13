@@ -2,18 +2,27 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { frontmatterFromMarkdown } from "mdast-util-frontmatter";
 import { frontmatter } from "micromark-extension-frontmatter";
 import { parse, stringify } from "yaml";
-import type { z } from "zod";
+import { z } from "zod";
 import { type KanthordError, throwAny } from "../error.ts";
-import { toLineFeed } from "../text.ts";
+import { Text, toLineFeed } from "../text.ts";
 import { RecordFormatError, RecordValueError } from "./error.ts";
 import { trimSection } from "./section.ts";
 
 export const contractVersion = 1;
 
+export const ColumnFileDefinition = z.object({
+	entity: z.string(),
+	schema: z.instanceof(z.ZodType),
+});
+
 export interface ColumnFileDefinition<Row> {
 	entity: string;
 	schema: z.ZodType<Row>;
 }
+
+export const RecordDefinition = ColumnFileDefinition.extend({
+	sectionList: z.array(z.string()),
+});
 
 export interface RecordDefinition<Row> extends ColumnFileDefinition<Row> {
 	sectionList: string[];
@@ -51,10 +60,11 @@ interface FormatParams {
 	sectionByColumn: Record<string, string>;
 }
 
-interface RowParams {
-	candidate: unknown;
-	missingList: string[];
-}
+const RowParams = z.object({
+	candidate: z.unknown(),
+	missingList: z.array(z.string()),
+});
+type RowParams = z.infer<typeof RowParams>;
 
 type Issue = z.core.$ZodIssue;
 
@@ -284,6 +294,8 @@ export const errorListOfRow = <Row>(
 	definition: ColumnFileDefinition<Row>,
 	params: RowParams,
 ): KanthordError[] => {
+	z.parse(ColumnFileDefinition, definition);
+	z.parse(RowParams, params);
 	const parsed = definition.schema.safeParse(params.candidate);
 	return parsed.success
 		? []
@@ -309,7 +321,7 @@ const forbiddenPathListOf = (value: unknown, path: string[]): string[][] => {
 };
 
 export const forbiddenKeyPathListOf = (value: unknown): string[][] =>
-	forbiddenPathListOf(value, []);
+	forbiddenPathListOf(z.parse(z.unknown(), value), []);
 
 const errorListOfKey = (
 	entity: string,
@@ -340,11 +352,13 @@ export const readRecord = <Row>(
 	definition: RecordDefinition<Row>,
 	file: string,
 ): Row => {
+	z.parse(RecordDefinition, definition);
+	const content = z.safeParse(Text, file);
 	const scope = `error.${definition.entity}`;
-	if (typeof file !== "string") {
+	if (!content.success) {
 		throw new RecordFormatError(`${scope}.file.invalid_type`);
 	}
-	const text = sanitizeFile(file);
+	const text = sanitizeFile(content.data);
 	const fileReason = fileReasonOf(text);
 	if (fileReason !== undefined) {
 		throw new RecordFormatError(`${scope}.file.${fileReason}`);
@@ -400,10 +414,14 @@ const formatRecord = <Row>(
 	return `---\n${stringify(frontmatter)}---\n\n${sectionList.join("\n")}`;
 };
 
+const RowValue = z.record(z.string(), z.unknown());
+
 export const writeRecord = <Row extends Record<string, unknown>>(
 	definition: RecordDefinition<Row>,
 	row: Row,
 ): string => {
+	z.parse(RecordDefinition, definition);
+	z.parse(RowValue, row);
 	const scope = `error.${definition.entity}`;
 	throwAny(
 		[

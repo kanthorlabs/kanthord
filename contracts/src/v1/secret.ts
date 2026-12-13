@@ -44,7 +44,7 @@ interface Place {
 export const redactedPrefix = "redacted.secret.";
 
 export const redactedMarkOf = (kind: SecretKind): string =>
-	`${redactedPrefix}${z.enum(SecretKind).parse(kind)}`;
+	`${redactedPrefix}${z.parse(z.enum(SecretKind), kind)}`;
 
 const isOrdered = (place: Place): boolean => place.start < place.end;
 
@@ -1382,7 +1382,7 @@ const byOrder = (left: SecretMatch, right: SecretMatch): number =>
 	left.start - right.start;
 
 export const secretMatchListOf = (text: string): SecretMatch[] => {
-	const input = z.string().parse(text);
+	const input = z.parse(z.string(), text);
 	const view = viewOf(input);
 	const lineFeedList = lineFeedListOf(input);
 	return viewFoundListOf(view)
@@ -1423,7 +1423,7 @@ const mergedOf = (matchList: SecretMatch[]): SecretMatch[] => {
 };
 
 export const redactSecret = (text: string): string => {
-	const input = z.string().parse(text);
+	const input = z.parse(z.string(), text);
 	const partList: string[] = [];
 	let at = 0;
 	for (const match of mergedOf(secretMatchListOf(input))) {

@@ -1,5 +1,7 @@
 import { parseDocument } from "yaml";
+import { z } from "zod";
 import { throwAny } from "../error.ts";
+import { Text } from "../text.ts";
 import { RecordFormatError } from "./error.ts";
 import { contractVersion, errorListOfRow } from "./record.ts";
 import { type TaskRuntime, taskRuntimeDefinition } from "./task.ts";
@@ -27,14 +29,15 @@ const hasDuplicatedKey = (text: string): boolean =>
 	parseDocument(text).errors.some((error) => error.code === duplicatedKeyCode);
 
 export const readRuntime = (file: string): TaskRuntime => {
-	if (typeof file !== "string") {
+	const content = z.safeParse(Text, file);
+	if (!content.success) {
 		throw new RecordFormatError(`${scope}.runtime.malformed`, {
 			detail: { reason: "The runtime file is not a text" },
 		});
 	}
-	const text = file.startsWith(byteOrderMark)
-		? file.slice(byteOrderMark.length)
-		: file;
+	const text = content.data.startsWith(byteOrderMark)
+		? content.data.slice(byteOrderMark.length)
+		: content.data;
 	const value = parseJson(text);
 	if (!isMap(value)) {
 		throw new RecordFormatError(`${scope}.runtime.malformed`, {
@@ -62,7 +65,10 @@ export const readRuntime = (file: string): TaskRuntime => {
 	return taskRuntimeDefinition.schema.parse(candidate);
 };
 
+const RuntimeValue = z.record(z.string(), z.unknown());
+
 export const writeRuntime = (runtime: TaskRuntime): string => {
+	z.parse(RuntimeValue, runtime);
 	throwAny(
 		errorListOfRow(taskRuntimeDefinition, {
 			candidate: runtime,

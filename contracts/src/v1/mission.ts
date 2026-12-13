@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { KanthordError } from "../error.ts";
+import { withMethod } from "../method.ts";
 import { Verification } from "./evidence.ts";
 import type { Execution } from "./execution.ts";
 import { idOf } from "./id.ts";
@@ -92,6 +93,12 @@ export interface MissionExecution {
 	heartbeat(input: HeartbeatInput): Promise<Heartbeat>;
 }
 
+export const MissionExecution = withMethod<MissionExecution>([
+	"open",
+	"close",
+	"heartbeat",
+]);
+
 export interface MissionEvidence {
 	add(input: EvidenceInput): Promise<void>;
 }
@@ -102,6 +109,8 @@ export interface Mission {
 	readonly evidence: MissionEvidence;
 	release(input: ReleaseInput): Promise<Outcome>;
 }
+
+export const Mission = withMethod<Mission>(["acquire", "release"]);
 
 export const PauseInput = z.strictObject({
 	taskId: idOf("task"),

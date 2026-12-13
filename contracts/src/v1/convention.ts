@@ -115,7 +115,9 @@ const nodeOf = (schema: z.ZodType): Node => {
 
 export const checkConvention = (schema: z.ZodType): void => {
 	throwAny(
-		columnListOf(nodeOf(schema)).flatMap(errorListOf),
+		columnListOf(nodeOf(z.parse(z.instanceof(z.ZodType), schema))).flatMap(
+			errorListOf,
+		),
 		"error.convention.schema.invalid",
 	);
 };

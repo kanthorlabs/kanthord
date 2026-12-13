@@ -1,6 +1,6 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { z } from "zod";
-import { hasText, toLineFeed } from "../text.ts";
+import { hasText, Text, toLineFeed } from "../text.ts";
 import { withReason } from "./reason.ts";
 
 const nullCharacter = "\u0000";
@@ -53,7 +53,7 @@ const characterReasonOf = (text: string): string | undefined => {
 };
 
 export const trimSection = (text: string): string => {
-	const lineList = toLineFeed(text).split("\n");
+	const lineList = toLineFeed(z.parse(Text, text)).split("\n");
 	const first = lineList.findIndex(hasText);
 	return first === -1 ? "" : lineList.slice(first).join("\n").trimEnd();
 };

@@ -14,19 +14,22 @@ const isCode = (text: string): boolean => {
 
 const Code = z.string().refine(isCode);
 
-export type ErrorDetail = Record<string, unknown>;
+export const ErrorDetail = z.record(z.string(), z.unknown());
+export type ErrorDetail = z.infer<typeof ErrorDetail>;
 
-export interface ErrorParams {
-	detail?: ErrorDetail;
-	cause?: unknown;
-}
+const ErrorParams = z.object({
+	detail: ErrorDetail.optional(),
+	cause: z.unknown().optional(),
+});
+export type ErrorParams = z.infer<typeof ErrorParams>;
 
 export class KanthordError extends Error {
 	readonly code: string;
 	detail: ErrorDetail;
 
 	constructor(code: string, params: ErrorParams = {}) {
-		super(Code.parse(code), { cause: params.cause });
+		z.parse(ErrorParams, params);
+		super(z.parse(Code, code), { cause: params.cause });
 		this.name = new.target.name;
 		this.code = code;
 		this.detail = params.detail ?? {};
@@ -34,6 +37,7 @@ export class KanthordError extends Error {
 }
 
 export const errorListOf = (error: unknown): KanthordError[] => {
+	z.parse(z.unknown(), error);
 	if (error instanceof KanthordError) {
 		return [error];
 	}
@@ -43,8 +47,12 @@ export const errorListOf = (error: unknown): KanthordError[] => {
 	throw error;
 };
 
+const ErrorList = z.array(z.instanceof(KanthordError));
+
 export const throwAny = (errorList: KanthordError[], code: string): void => {
+	z.parse(ErrorList, errorList);
+	const message = z.parse(Code, code);
 	if (errorList.length > 0) {
-		throw new AggregateError(errorList, Code.parse(code));
+		throw new AggregateError(errorList, message);
 	}
 };

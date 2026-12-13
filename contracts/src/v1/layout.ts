@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { Text } from "../text.ts";
+
 export const tableList = ["task", "execution", "evidence"] as const;
 export type Table = (typeof tableList)[number];
 
@@ -11,40 +14,47 @@ export const nameListByTable: Record<Table, string[]> = {
 	evidence: [recordFile],
 };
 
-export interface ExecutionPlace {
-	taskId: string;
-	executionId: string;
-}
+const ExecutionPlace = z.object({
+	taskId: z.string(),
+	executionId: z.string(),
+});
+export type ExecutionPlace = z.infer<typeof ExecutionPlace>;
 
-export interface EvidencePlace extends ExecutionPlace {
-	evidenceId: string;
-}
+const EvidencePlace = ExecutionPlace.extend({
+	evidenceId: z.string(),
+});
+export type EvidencePlace = z.infer<typeof EvidencePlace>;
 
-export const taskDirectoryOf = (taskId: string): string => `task/${taskId}`;
+export const taskDirectoryOf = (taskId: string): string =>
+	`task/${z.parse(Text, taskId)}`;
 
-export const executionDirectoryOf = (place: ExecutionPlace): string =>
-	`${taskDirectoryOf(place.taskId)}/execution/${place.executionId}`;
+export const executionDirectoryOf = (place: ExecutionPlace): string => {
+	const input = z.parse(ExecutionPlace, place);
+	return `${taskDirectoryOf(input.taskId)}/execution/${input.executionId}`;
+};
 
-export const evidenceDirectoryOf = (place: EvidencePlace): string =>
-	`${executionDirectoryOf(place)}/evidence/${place.evidenceId}`;
+export const evidenceDirectoryOf = (place: EvidencePlace): string => {
+	const input = z.parse(EvidencePlace, place);
+	return `${executionDirectoryOf(input)}/evidence/${input.evidenceId}`;
+};
 
 export const recordFileOf = (directory: string): string =>
-	`${directory}/${recordFile}`;
+	`${z.parse(Text, directory)}/${recordFile}`;
 
 export const runtimeFileOf = (taskId: string): string =>
-	`${taskDirectoryOf(taskId)}/${runtimeFile}`;
+	`${taskDirectoryOf(z.parse(Text, taskId))}/${runtimeFile}`;
 
 export const fileDirectoryOf = (place: ExecutionPlace): string =>
-	`${executionDirectoryOf(place)}/${fileDirectory}`;
+	`${executionDirectoryOf(z.parse(ExecutionPlace, place))}/${fileDirectory}`;
 
 const fileScheme = "file:";
 const fileLinkRoot = `${fileScheme}///`;
 
 export const isFileLink = (text: string): boolean =>
-	text.startsWith(fileScheme);
+	z.parse(Text, text).startsWith(fileScheme);
 
 export const fileLinkOf = (place: string): string =>
-	`${fileLinkRoot}${place.split("/").map(encodeURIComponent).join("/")}`;
+	`${fileLinkRoot}${z.parse(Text, place).split("/").map(encodeURIComponent).join("/")}`;
 
 const decodedOf = (part: string): string | undefined => {
 	try {
@@ -54,14 +64,17 @@ const decodedOf = (part: string): string | undefined => {
 	}
 };
 
-export const partListOf = (link: string): (string | undefined)[] =>
-	link.startsWith(fileLinkRoot)
-		? link.slice(fileLinkRoot.length).split("/").map(decodedOf)
+export const partListOf = (link: string): (string | undefined)[] => {
+	const input = z.parse(Text, link);
+	return input.startsWith(fileLinkRoot)
+		? input.slice(fileLinkRoot.length).split("/").map(decodedOf)
 		: [undefined];
+};
 
-export const placeOf = (link: string): string => partListOf(link).join("/");
+export const placeOf = (link: string): string =>
+	partListOf(z.parse(Text, link)).join("/");
 
 const linkExecutionPosition = 3;
 
 export const linkExecutionIdOf = (link: string): string | undefined =>
-	partListOf(link)[linkExecutionPosition];
+	partListOf(z.parse(Text, link))[linkExecutionPosition];

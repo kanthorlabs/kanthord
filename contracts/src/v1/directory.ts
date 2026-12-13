@@ -1,8 +1,10 @@
 import type { Dirent, Stats } from "node:fs";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { z } from "zod";
 import { errorListOf, type KanthordError, throwAny } from "../error.ts";
 import { mapInParallel } from "../parallel.ts";
+import { Text } from "../text.ts";
 import {
 	DirectoryLayoutError,
 	RecordLinkError,
@@ -1032,16 +1034,23 @@ const taskId = idOf("task");
 const isTaskId = (name: string): boolean =>
 	taskId.safeParse(name).data === name;
 
-export const readDirectory = async (root: string): Promise<DirectoryResult> => {
+export const readDirectory = async (
+	directory: string,
+): Promise<DirectoryResult> => {
+	const root = z.parse(Text, directory);
 	const params = { root, errorList: [] };
 	const nameList = await taskNameListOf(params);
 	return resultOf(params.errorList, await readTaskList(nameList, root));
 };
 
+const TaskIdList = z.array(z.string());
+
 export const readDirectoryPart = async (
-	root: string,
-	taskIdList: string[],
+	directory: string,
+	idList: string[],
 ): Promise<DirectoryResult> => {
+	const root = z.parse(Text, directory);
+	const taskIdList = z.parse(TaskIdList, idList);
 	const params = { root, errorList: [] };
 	const nameList = (await isDirectory(taskPlace, params))
 		? [...new Set(taskIdList)].filter(isTaskId).sort()

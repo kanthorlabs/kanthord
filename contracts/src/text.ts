@@ -1,13 +1,22 @@
+import { z } from "zod";
+
+export const Text = z.string();
+export const TextList = z.array(Text);
+
 export const digit = "0123456789";
 export const lowerLetter = "abcdefghijklmnopqrstuvwxyz";
 export const upperLetter = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 export const letter = `${lowerLetter}${upperLetter}`;
 
-export const isEvery = (text: string, allowed: string): boolean =>
-	[...text].every((character) => allowed.includes(character));
+export const isEvery = (text: string, allowed: string): boolean => {
+	const allowedText = z.parse(Text, allowed);
+	return [...z.parse(Text, text)].every((character) =>
+		allowedText.includes(character),
+	);
+};
 
 export const hasWhitespace = (text: string): boolean =>
-	[...text].some((character) => character.trim() === "");
+	[...z.parse(Text, text)].some((character) => character.trim() === "");
 
 const lineTerminator = "\n\r\u000b\u000c\u0085\u2028\u2029";
 const lastControlCode = 31;
@@ -27,10 +36,10 @@ const isControl = (character: string): boolean => {
 };
 
 export const isSingleLine = (text: string): boolean =>
-	![...text].some(isLineTerminator);
+	![...z.parse(Text, text)].some(isLineTerminator);
 
 export const hasControlCharacter = (text: string): boolean =>
-	[...text].some(isControl);
+	[...z.parse(Text, text)].some(isControl);
 
 const escapeLength = 4;
 
@@ -38,7 +47,7 @@ const escapeOf = (character: string): string =>
 	`\\u${character.charCodeAt(0).toString(16).padStart(escapeLength, "0")}`;
 
 export const toLine = (text: string): string =>
-	[...text]
+	[...z.parse(Text, text)]
 		.map((character) =>
 			isLineTerminator(character) || isControl(character)
 				? escapeOf(character)
@@ -46,13 +55,18 @@ export const toLine = (text: string): string =>
 		)
 		.join("");
 
-export const hasText = (text: string): boolean => text.trim() !== "";
+export const hasText = (text: string): boolean =>
+	z.parse(Text, text).trim() !== "";
 
 export const toLineFeed = (text: string): string =>
-	text.replaceAll("\r\n", "\n");
+	z.parse(Text, text).replaceAll("\r\n", "\n");
 
-export const isSnakeCase = (text: string): boolean =>
-	lowerLetter.includes(text.charAt(0)) &&
-	text
-		.split("_")
-		.every((part) => part !== "" && isEvery(part, `${lowerLetter}${digit}`));
+export const isSnakeCase = (text: string): boolean => {
+	const input = z.parse(Text, text);
+	return (
+		lowerLetter.includes(input.charAt(0)) &&
+		input
+			.split("_")
+			.every((part) => part !== "" && isEvery(part, `${lowerLetter}${digit}`))
+	);
+};

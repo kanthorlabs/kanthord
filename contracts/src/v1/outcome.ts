@@ -6,17 +6,15 @@ import { Task, TaskStatus } from "./task.ts";
 
 export type Outcome = typeof TaskStatus.completed | typeof TaskStatus.blocked;
 
-export interface OutcomeParams {
-	task: Task;
-	execution: Execution;
-	evidenceList: Evidence[];
-}
+const EvidenceList = z.array(Evidence);
 
 export const lastRoundOf = (evidenceList: Evidence[]): number =>
-	evidenceList.reduce(
-		(round, evidence) => Math.max(round, evidence.verification?.round ?? 0),
-		0,
-	);
+	z
+		.parse(EvidenceList, evidenceList)
+		.reduce(
+			(round, evidence) => Math.max(round, evidence.verification?.round ?? 0),
+			0,
+		);
 
 const hasPassed = (command: string, evidenceList: Evidence[]): boolean => {
 	const resultList = evidenceList.filter(
@@ -27,14 +25,15 @@ const hasPassed = (command: string, evidenceList: Evidence[]): boolean => {
 	);
 };
 
-const Params = z.strictObject({
+const OutcomeParams = z.strictObject({
 	task: Task,
 	execution: Execution,
 	evidenceList: z.array(Evidence),
 });
+export type OutcomeParams = z.infer<typeof OutcomeParams>;
 
-const checked = (params: OutcomeParams): OutcomeParams => {
-	const parsed = Params.safeParse(params);
+export const outcomeOf = (input: OutcomeParams): Outcome | undefined => {
+	const parsed = z.safeParse(OutcomeParams, input);
 	if (!parsed.success) {
 		throw new RecordValueError("error.outcome.record.invalid", {
 			detail: {
@@ -42,11 +41,7 @@ const checked = (params: OutcomeParams): OutcomeParams => {
 			},
 		});
 	}
-	return parsed.data;
-};
-
-export const outcomeOf = (input: OutcomeParams): Outcome | undefined => {
-	const params = checked(input);
+	const params = parsed.data;
 	if (params.execution.task_id !== params.task.id) {
 		throw new RecordLinkError("error.execution.task_id.mismatch", {
 			detail: { execution: params.execution.id },

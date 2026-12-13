@@ -40,7 +40,14 @@ export type Label = z.infer<typeof Label>;
 export const Selector = Label;
 export type Selector = z.infer<typeof Selector>;
 
-export const matchSelector = (selector: Selector, label: Label): boolean =>
-	Object.entries(selector).every(
-		([key, value]) => Object.hasOwn(label, key) && label[key] === value,
+export const matchSelector = (selector: Selector, label: Label): boolean => {
+	const isValid =
+		z.safeParse(Selector, selector).success &&
+		z.safeParse(Label, label).success;
+	return (
+		isValid &&
+		Object.entries(selector).every(
+			([key, value]) => Object.hasOwn(label, key) && label[key] === value,
+		)
 	);
+};

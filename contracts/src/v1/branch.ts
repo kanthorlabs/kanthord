@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { Text } from "../text.ts";
 import { LabelKey } from "./label.ts";
 import { trimmed } from "./reason.ts";
 
@@ -30,7 +32,8 @@ const placeholderOf = (name: string): BranchPart | undefined => {
 		: undefined;
 };
 
-export const branchPartListOf = (pattern: string): BranchPart[] | undefined => {
+export const branchPartListOf = (text: string): BranchPart[] | undefined => {
+	const pattern = z.parse(Text, text);
 	const partList: BranchPart[] = [];
 	let at = 0;
 	while (at < pattern.length) {

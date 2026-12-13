@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { z } from "zod";
 import { errorListOf, KanthordError } from "../error.ts";
-import { hasText } from "../text.ts";
+import { hasText, Text } from "../text.ts";
 import { type ReasonOf, withReason } from "./reason.ts";
-import { type RecordDefinition, readRecord } from "./record.ts";
+import { RecordDefinition, readRecord } from "./record.ts";
 import { LastSectionText, SectionText } from "./section.ts";
 
 export const Door = {
@@ -155,10 +155,12 @@ const decisionReasonOf: ReasonOf = (text) => {
 
 export const DecisionList = withReason(SectionText, decisionReasonOf);
 
-export const decisionListOf = (text: string): Decision[] =>
-	(listOf(text)?.children ?? []).flatMap(
-		(item) => decisionOf(text, item) ?? [],
+export const decisionListOf = (text: string): Decision[] => {
+	const input = z.parse(Text, text);
+	return (listOf(input)?.children ?? []).flatMap(
+		(item) => decisionOf(input, item) ?? [],
 	);
+};
 
 const CoderOutputFile = z.strictObject({
 	summary: SectionText,
@@ -183,6 +185,14 @@ const verdictOf = (file: CoderOutputFile): ReadVerdict => {
 export const CoderOutput = CoderOutputFile.transform(
 	(file): CoderOutput => ({ ...file, verdict: verdictOf(file) }),
 );
+
+export const CoderOutputValue = CoderOutputFile.extend({
+	verdict: z.literal([
+		OutputVerdict.finished,
+		OutputVerdict.remaining,
+		OutputVerdict.blocker,
+	]),
+});
 
 export const coderOutputDefinition: OutputDefinition<CoderOutput> = {
 	entity: "output",
@@ -294,8 +304,8 @@ const openOutputFileOf = (): OpenOutputFile => {
 	return openOutputFile;
 };
 
-const partListOf = (pathname: string): string[] => {
-	if (!isPathname(pathname)) {
+const partListOf = (pathname: string | undefined): string[] => {
+	if (pathname === undefined || !isPathname(pathname)) {
 		throw new OutputFileError(OutputErrorCode.fileMalformedPathname);
 	}
 	return pathname.split(pathnameSeparator);
@@ -333,12 +343,13 @@ export class FileOutputSource<T extends Output> implements OutputSource<T> {
 	readonly #directory: string;
 
 	constructor(definition: OutputDefinition<T>, directory: string) {
+		z.parse(RecordDefinition, definition);
 		this.#definition = definition;
-		this.#directory = directory;
+		this.#directory = z.parse(Text, directory);
 	}
 
 	async read(location: string): Promise<T> {
-		const partList = partListOf(location);
+		const partList = partListOf(z.safeParse(Text, location).data);
 		const handle = await openOutputFileOf()(this.#directory, partList);
 		try {
 			return readRecord(this.#definition, await readHandle(handle));
@@ -348,7 +359,7 @@ export class FileOutputSource<T extends Output> implements OutputSource<T> {
 	}
 
 	async check(location: string): Promise<OutputCheck<T>> {
-		partListOf(location);
+		partListOf(z.safeParse(Text, location).data);
 		try {
 			const output = await this.read(location);
 			return { verdict: output.verdict, errors: [], output };
