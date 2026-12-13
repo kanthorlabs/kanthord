@@ -34,6 +34,7 @@ export interface AgentProcess {
 export interface AgentParams {
 	env?: NodeJS.ProcessEnv;
 	isGroup?: boolean;
+	umask?: string;
 }
 
 export interface StepUsage {
@@ -151,14 +152,22 @@ export const uniqueId = (): string =>
 
 const groupScript = '"$0" "$@"; sleep 600';
 
+const umaskScriptOf = (umask: string): string =>
+	`umask ${umask} && exec "$0" "$@"`;
+
 const commandListOf = (
 	file: string,
 	argumentList: string[],
 	params: AgentParams,
-): string[] =>
-	params.isGroup === true
-		? ["sh", "-c", groupScript, process.execPath, file, ...argumentList]
-		: [process.execPath, file, ...argumentList];
+): string[] => {
+	const nodeList = [process.execPath, file, ...argumentList];
+	if (params.isGroup === true) {
+		return ["sh", "-c", groupScript, ...nodeList];
+	}
+	return params.umask === undefined
+		? nodeList
+		: ["sh", "-c", umaskScriptOf(params.umask), ...nodeList];
+};
 
 const start = (
 	file: string,

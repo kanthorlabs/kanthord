@@ -553,6 +553,30 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 		}
 	});
 
+	test("edge case: client pause that cannot read the owner file of its task lock when it gives the lock exits with 1, names the file and the reason, and leaves the lock in place", async () => {
+		await withPauseRoot("available", async (config, root) => {
+			const taskId = onlyTaskIdOf(root);
+			const lock = join(root, "task", taskId, ".lock");
+			const owner = join(lock, "owner.json");
+			const result = await runClient(["pause", "--config", config, taskId], {
+				umask: "0400",
+			});
+			chmodSync(lock, 0o755);
+			chmodSync(owner, 0o644);
+			chmodSync(runtimePathOf(root, taskId), 0o644);
+			assert.equal(result.status, 1, result.stdout);
+			assert.equal(result.stdout, "");
+			assert.deepEqual(lineListOf(result.stderr), [
+				`${owner}: error.client.directory.invalid ${JSON.stringify({ reason: "EACCES" })}`,
+			]);
+			assert.equal(
+				typeof JSON.parse(readFileSync(owner, "utf8")).token,
+				"string",
+			);
+			assert.equal(runtimeOf(root, taskId).status, statusByName.paused);
+		});
+	});
+
 	test("edge case: client pause and validate refuse a root whose task table or execution directory is a symbolic link or cannot be searched, and nothing behind it changes", async () => {
 		const executionPlace = `task/${executingTaskId}/execution`;
 		const linkedPlaceList: LinkedPlace[] = [

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -89,6 +90,10 @@ const acquirePeriod = 10_000;
 const lockWindow = 60_000;
 const stopLimit = 60_000;
 const endLimit = 30_000;
+const renewPeriod = 10_000;
+const renewMargin = 2_000;
+const unreadableRenewCount = 4;
+const noneNetworkReason = `error.container.network.unknown ${JSON.stringify({ network: "kanthord-none" })}`;
 const otherPid = 4242;
 const notRunning = JSON.stringify({ status: "not_running" });
 const statusByName = {
@@ -207,7 +212,7 @@ const withPlace = async (use: (place: Place) => Promise<void>) => {
 const startSleeper = async (isDeaf: boolean): Promise<AgentProcess> => {
 	const child = spawn(process.execPath, [
 		"-e",
-		`${isDeaf ? 'process.on("SIGTERM", () => undefined);' : ""} setInterval(() => undefined, 1000); process.stdout.write("ready\\n");`,
+		`${isDeaf ? 'process.on("SIGTERM", () => process.stdout.write("term\\n"));' : ""} setInterval(() => undefined, 1000); process.stdout.write("ready\\n");`,
 	]);
 	const output = { stdout: "", stderr: "" };
 	child.stdout.setEncoding("utf8");
@@ -325,6 +330,9 @@ const assertNotRunning = async (
 		assert.deepEqual(ownerOf(place.client), owner);
 	}
 };
+
+const setOwnerReadable = (client: string, isReadable: boolean): void =>
+	chmodSync(ownerFileOf(client), isReadable ? 0o644 : 0o000);
 
 const invalidLineOf = (file: string, detail: Record<string, unknown>): string =>
 	`${file}: error.client.directory.invalid ${JSON.stringify(detail)}`;
@@ -525,6 +533,47 @@ describe("client serve", { concurrency: clientServeLimit }, () => {
 		});
 	});
 
+	test("edge case: a holder that cannot read its lock during a renewal keeps the lock, renews it once it reads it again, and stops as lock_lost only when its window is about to end", async () => {
+		await withPlace(async (place) => {
+			writeTask(place.root, {
+				id: firstTaskId,
+				binding: "file:///kanthord-none/remote.git#main",
+				verification: [],
+			});
+			const serve = startClient(["serve", "--config", place.config]);
+			try {
+				await waitForHolder(place.client, serve.child.pid);
+				const held = ownerOf(place.client);
+				setOwnerReadable(place.client, false);
+				await sleep(renewPeriod + renewMargin);
+				setOwnerReadable(place.client, true);
+				assert.equal(serve.child.exitCode, null, serve.output.stderr);
+				assert.deepEqual(ownerOf(place.client), held);
+				await waitFor(
+					() =>
+						(ownerOf(place.client)?.visible_at ?? 0) > (held?.visible_at ?? 0),
+				);
+				assert.equal(ownerOf(place.client)?.token, held?.token);
+				setOwnerReadable(place.client, false);
+				const unreadableAt = Date.now();
+				const result = await withLimit(serve.result, lockWindow + endLimit);
+				setOwnerReadable(place.client, true);
+				assert.ok(
+					Date.now() - unreadableAt >= unreadableRenewCount * renewPeriod,
+					result.stderr,
+				);
+				assert.equal(result.status, 1, result.stderr);
+				assert.deepEqual(lineListOf(result.stderr), [
+					noneNetworkReason,
+					"error.execution.client.lock_lost",
+				]);
+				assert.equal(ownerOf(place.client)?.token, held?.token);
+			} finally {
+				serve.child.kill("SIGKILL");
+			}
+		});
+	});
+
 	test("edge case: a worker that is not ready prints its reason once, waits, and takes the task once its network exists", async () => {
 		await withSandbox(workStepList, async (sandbox) => {
 			const network = `${sandbox.network}-late`;
@@ -709,7 +758,7 @@ describe("client serve", { concurrency: clientServeLimit }, () => {
 		);
 	});
 
-	test("edge case: client stop gives up with stop.timeout after its limit when the process of the lock ignores SIGTERM, and sends no SIGKILL", async () => {
+	test("edge case: client stop gives up with stop.timeout after its limit when the process of the lock ignores SIGTERM, also while it cannot read the lock, and sends no SIGKILL", async () => {
 		await withPlace(async (place) => {
 			const sleeper = await startSleeper(true);
 			const pid = sleeper.child.pid ?? 0;
@@ -720,7 +769,11 @@ describe("client serve", { concurrency: clientServeLimit }, () => {
 					visible_at: Date.now() + 3 * lockWindow,
 				});
 				const startedAt = Date.now();
-				const result = await stopOf(place.config);
+				const stop = startClient(["stop", "--config", place.config]);
+				await waitFor(() => sleeper.output.stdout.includes("term"));
+				setOwnerReadable(place.client, false);
+				const result = await stop.result;
+				setOwnerReadable(place.client, true);
 				assert.equal(result.status, 1, result.stderr);
 				assert.equal(result.stdout, "");
 				assert.deepEqual(lineListOf(result.stderr), [
