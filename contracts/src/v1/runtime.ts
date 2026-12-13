@@ -65,15 +65,15 @@ export const readRuntime = (file: string): TaskRuntime => {
 	return taskRuntimeDefinition.schema.parse(candidate);
 };
 
-const RuntimeValue = z.record(z.string(), z.unknown());
-
 export const writeRuntime = (runtime: TaskRuntime): string => {
-	z.parse(RuntimeValue, runtime);
+	const parsed = z.safeParse(taskRuntimeDefinition.schema, runtime);
 	throwAny(
-		errorListOfRow(taskRuntimeDefinition, {
-			candidate: runtime,
-			missingList: [],
-		}),
+		parsed.success
+			? []
+			: errorListOfRow(taskRuntimeDefinition, {
+					candidate: runtime,
+					missingList: [],
+				}),
 		`${scope}.runtime.invalid`,
 	);
 	const columnByName = {

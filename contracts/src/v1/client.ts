@@ -101,7 +101,9 @@ export const ClientLockOwner = z.strictObject({
 export type ClientLockOwner = z.infer<typeof ClientLockOwner>;
 
 const Issue = z
-	.custom<z.core.$ZodIssue>((value) => typeof value === "object")
+	.custom<z.core.$ZodIssue>(
+		(value) => typeof value === "object" && value !== null,
+	)
 	.optional();
 
 export const issuePathOf = (

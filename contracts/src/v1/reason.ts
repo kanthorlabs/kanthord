@@ -1,10 +1,11 @@
 import { z } from "zod";
+import { functionOf } from "../method.ts";
 import { hasControlCharacter, isSingleLine } from "../text.ts";
 
 export type ReasonOf = (text: string) => string | undefined;
 
 const StringSchema = z.instanceof(z.ZodString);
-const ReasonOf = z.custom<ReasonOf>((value) => typeof value === "function");
+const ReasonOf = functionOf<ReasonOf>();
 
 export const withReason = (schema: z.ZodString, reasonOf: ReasonOf) => {
 	const base = z.parse(StringSchema, schema);

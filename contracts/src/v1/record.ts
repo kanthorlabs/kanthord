@@ -414,14 +414,12 @@ const formatRecord = <Row>(
 	return `---\n${stringify(frontmatter)}---\n\n${sectionList.join("\n")}`;
 };
 
-const RowValue = z.record(z.string(), z.unknown());
-
 export const writeRecord = <Row extends Record<string, unknown>>(
 	definition: RecordDefinition<Row>,
 	row: Row,
 ): string => {
 	z.parse(RecordDefinition, definition);
-	z.parse(RowValue, row);
+	z.parse(z.unknown(), row);
 	const scope = `error.${definition.entity}`;
 	throwAny(
 		[
