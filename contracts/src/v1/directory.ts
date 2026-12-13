@@ -992,10 +992,12 @@ const resultOf = (
 	);
 	const taskResultList = taskReadList.flatMap(taskResultListOf);
 	throwAny(
-		taskResultList.flatMap((taskResult) => [
-			...afterCompletedErrorListOf(taskResult),
-			...statusErrorListOf(taskResult),
-		]),
+		taskResultList.flatMap((taskResult) => {
+			const afterCompletedList = afterCompletedErrorListOf(taskResult);
+			return afterCompletedList.length > 0
+				? afterCompletedList
+				: statusErrorListOf(taskResult);
+		}),
 		invalidCode,
 	);
 	return {

@@ -2421,6 +2421,19 @@ describe("validate several executions", { concurrency: true }, () => {
 				reason: new RegExp(`^${afterCompletedReason.source}\n$`),
 			},
 			{
+				name: "a blocked execution after a completed one, of a task that is still completed",
+				change: (directory) => {
+					completeFirstExecution(directory);
+					edit({
+						directory,
+						path: pathListOf(directory, "execution")[1] ?? "",
+						from: "## Error\n",
+						to: "## Error\n\nerror.agent.run.failed\n",
+					});
+				},
+				reason: new RegExp(`^${afterCompletedReason.source}\n$`),
+			},
+			{
 				name: "each of two executions after a completed one",
 				change: (directory) => {
 					completeFirstExecution(directory);

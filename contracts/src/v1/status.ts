@@ -83,9 +83,12 @@ const Status = z.literal(Object.values(TaskStatus));
 
 const Row = z.literal(Object.values(LastExecution));
 
-const OutcomeList = z.array(
-	z.literal([TaskStatus.completed, TaskStatus.blocked]).optional(),
-);
+const isBlockedBeforeLast = (outcomeList: (Outcome | undefined)[]): boolean =>
+	outcomeList.slice(0, -1).every((outcome) => outcome === TaskStatus.blocked);
+
+const OutcomeList = z
+	.array(z.literal([TaskStatus.completed, TaskStatus.blocked]).optional())
+	.refine(isBlockedBeforeLast);
 
 const Params = z.strictObject({
 	from: Status,
