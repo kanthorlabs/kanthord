@@ -135,7 +135,7 @@ Every agent report and every pull request description uses this shape, in this o
 - Write a unit test only for what neither of them can cover.
 - A test file lives in `e2e/`. A test file outside `e2e/` is an exception: `checks/e2e-first.json` lists it with its kind and the reason that no E2E test can cover it. A new entry is a level 2 decision. Check: `checks/e2e-first.ts`.
 - An E2E test runs our own programs end to end. It fakes only an external platform, for example GitHub, Slack or Jira. Everything that we control is the real one, for example the database and the file system. Check: `checks/e2e-boundary.ts` refuses, inside `e2e/`, an import from outside `e2e/` and `mock` of `node:test`. Gap: no check decides whether a faked thing is external.
-- Verify every schema and every parameter with zod.
+- A public door verifies its input with zod, a private one trusts it. Check: `checks/input-check.ts`; its message gives the exact form, and #127 holds the rulings.
 
 ## 13. Happy case first, then the edge cases
 
