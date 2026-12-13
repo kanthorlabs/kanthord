@@ -96,6 +96,8 @@ const fileOf = (opened: Opened, pathname: string): string =>
 		join(
 			opened.directory,
 			"root",
+			"task",
+			taskId,
 			"execution",
 			opened.execution.id,
 			"file",
@@ -117,7 +119,17 @@ const addFrom = (opened: Opened, file: EvidenceFile): Promise<void> =>
 	});
 
 const evidenceCountOf = (opened: Opened): number =>
-	readdirSync(join(opened.directory, "root", "evidence")).length;
+	readdirSync(
+		join(
+			opened.directory,
+			"root",
+			"task",
+			taskId,
+			"execution",
+			opened.execution.id,
+			"evidence",
+		),
+	).length;
 
 test("happy case: each evidence keeps the file that it links", async () => {
 	await withOpened(async (opened) => {

@@ -6,22 +6,36 @@ export const runtimeFile = "runtime.json";
 export const fileDirectory = "file";
 
 export const nameListByTable: Record<Table, string[]> = {
-	task: [recordFile, runtimeFile],
-	execution: [recordFile, fileDirectory],
+	task: [recordFile, runtimeFile, "execution"],
+	execution: [recordFile, fileDirectory, "evidence"],
 	evidence: [recordFile],
 };
 
-export const recordDirectoryOf = (table: Table, id: string): string =>
-	`${table}/${id}`;
+export interface ExecutionPlace {
+	taskId: string;
+	executionId: string;
+}
 
-export const recordFileOf = (table: Table, id: string): string =>
-	`${recordDirectoryOf(table, id)}/${recordFile}`;
+export interface EvidencePlace extends ExecutionPlace {
+	evidenceId: string;
+}
+
+export const taskDirectoryOf = (taskId: string): string => `task/${taskId}`;
+
+export const executionDirectoryOf = (place: ExecutionPlace): string =>
+	`${taskDirectoryOf(place.taskId)}/execution/${place.executionId}`;
+
+export const evidenceDirectoryOf = (place: EvidencePlace): string =>
+	`${executionDirectoryOf(place)}/evidence/${place.evidenceId}`;
+
+export const recordFileOf = (directory: string): string =>
+	`${directory}/${recordFile}`;
 
 export const runtimeFileOf = (taskId: string): string =>
-	`${recordDirectoryOf("task", taskId)}/${runtimeFile}`;
+	`${taskDirectoryOf(taskId)}/${runtimeFile}`;
 
-export const fileDirectoryOf = (executionId: string): string =>
-	`${recordDirectoryOf("execution", executionId)}/${fileDirectory}`;
+export const fileDirectoryOf = (place: ExecutionPlace): string =>
+	`${executionDirectoryOf(place)}/${fileDirectory}`;
 
 const fileScheme = "file:";
 const fileLinkRoot = `${fileScheme}///`;
@@ -46,3 +60,8 @@ export const partListOf = (link: string): (string | undefined)[] =>
 		: [undefined];
 
 export const placeOf = (link: string): string => partListOf(link).join("/");
+
+const linkExecutionPosition = 3;
+
+export const linkExecutionIdOf = (link: string): string | undefined =>
+	partListOf(link)[linkExecutionPosition];

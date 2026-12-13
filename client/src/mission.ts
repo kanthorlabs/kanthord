@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+	lstat,
 	mkdir,
 	readdir,
 	readFile,
@@ -7,8 +8,9 @@ import {
 	rm,
 	writeFile,
 } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { KanthordError } from "@kanthord/contracts/src/error.ts";
+import { mapInParallel } from "@kanthord/contracts/src/parallel.ts";
 import { toLine } from "@kanthord/contracts/src/text.ts";
 import {
 	type DirectoryResult,
@@ -30,12 +32,15 @@ import {
 	type Selector,
 } from "@kanthord/contracts/src/v1/label.ts";
 import {
+	type ExecutionPlace,
+	evidenceDirectoryOf,
+	executionDirectoryOf,
 	fileDirectoryOf,
 	fileLinkOf,
-	recordDirectoryOf,
 	recordFile,
 	recordFileOf,
 	runtimeFileOf,
+	taskDirectoryOf,
 } from "@kanthord/contracts/src/v1/layout.ts";
 import {
 	CloseInput,
@@ -74,7 +79,6 @@ import {
 import type { z } from "zod";
 import { HEARTBEAT_GRACE_SECOND, LEASE_LIMIT_SECOND } from "./constant.ts";
 import { withLock } from "./lock.ts";
-import { RecordOwner } from "./record-owner.ts";
 import { redactDetail, redactText } from "./redact.ts";
 
 export interface FileMissionParams {
@@ -116,8 +120,7 @@ interface EndParams {
 }
 
 interface RecordWrite {
-	table: "execution" | "evidence";
-	id: string;
+	directory: string;
 	text: string;
 }
 
@@ -211,6 +214,29 @@ const refuseFoldedPart = async (
 	}
 };
 
+const isPresent = async (path: string): Promise<boolean> => {
+	try {
+		return (await lstat(path)).isDirectory();
+	} catch {
+		return false;
+	}
+};
+
+const readExecutionAt = async (
+	path: string,
+): Promise<Execution | undefined> => {
+	try {
+		return readRecord(executionDefinition, await readFile(path, "utf8"));
+	} catch {
+		return undefined;
+	}
+};
+
+const placeOf = (execution: Execution): ExecutionPlace => ({
+	taskId: execution.task_id,
+	executionId: execution.id,
+});
+
 const checkedOf = <Schema extends z.ZodType>(
 	schema: Schema,
 	value: unknown,
@@ -303,21 +329,18 @@ const taskNotHeldOf = (taskId: string): MissionError =>
 
 class FileRoot {
 	readonly path: string;
-	readonly #owner: RecordOwner;
+	readonly #taskIdByExecutionId = new Map<string, string>();
 
 	constructor(path: string) {
 		this.path = path;
-		this.#owner = new RecordOwner(path);
 	}
 
-	async readWhole(): Promise<DirectoryResult> {
-		const directory = await readDirectory(this.path);
-		this.#owner.learn(directory);
-		return directory;
+	readWhole(): Promise<DirectoryResult> {
+		return readDirectory(this.path);
 	}
 
-	async readTask(taskId: string): Promise<DirectoryResult> {
-		return readDirectoryPart(this.path, await this.#owner.partOf(taskId));
+	readTask(taskId: string): Promise<DirectoryResult> {
+		return readDirectoryPart(this.path, [taskId]);
 	}
 
 	async resultOf(taskId: string): Promise<TaskResult | undefined> {
@@ -341,39 +364,60 @@ class FileRoot {
 
 	writeExecution(execution: Execution): Promise<void> {
 		return replaceFile(
-			join(this.path, recordFileOf("execution", execution.id)),
+			join(this.path, recordFileOf(executionDirectoryOf(placeOf(execution)))),
 			writeRecord(executionDefinition, execution),
 		);
 	}
 
+	remember(execution: Execution): void {
+		this.#taskIdByExecutionId.set(execution.id, execution.task_id);
+	}
+
 	async executionOf(executionId: string): Promise<Execution | undefined> {
-		try {
-			return readRecord(
-				executionDefinition,
-				await readFile(
-					join(this.path, recordFileOf("execution", executionId)),
-					"utf8",
-				),
-			);
-		} catch {
+		const taskId = await this.#taskIdOf(executionId);
+		if (taskId === undefined) {
 			return undefined;
 		}
+		const execution = await readExecutionAt(
+			join(
+				this.path,
+				recordFileOf(executionDirectoryOf({ taskId, executionId })),
+			),
+		);
+		if (execution?.task_id !== taskId) {
+			return undefined;
+		}
+		this.remember(execution);
+		return execution;
+	}
+
+	async #taskIdOf(executionId: string): Promise<string | undefined> {
+		const known = this.#taskIdByExecutionId.get(executionId);
+		if (known !== undefined) {
+			return known;
+		}
+		const taskIdList = (await nameListOf(join(this.path, "task"))).filter(
+			(name) => name.startsWith("task_"),
+		);
+		const foundList = await mapInParallel(taskIdList, (taskId) =>
+			isPresent(join(this.path, executionDirectoryOf({ taskId, executionId }))),
+		);
+		return taskIdList.find((_taskId, position) => foundList[position]);
 	}
 
 	async writeNew(write: RecordWrite): Promise<void> {
-		const table = join(this.path, write.table);
-		const draft = join(table, `.${write.id}`);
+		const target = join(this.path, write.directory);
+		const draft = join(dirname(target), `.${basename(target)}`);
 		await mkdir(draft, { recursive: true });
 		await writeFile(join(draft, recordFile), write.text);
-		await rename(draft, join(table, write.id));
+		await rename(draft, target);
 	}
 
-	async underLock<Result>(
+	underLock<Result>(
 		taskId: string,
 		use: () => Promise<Result>,
 	): Promise<Result> {
-		await this.#owner.refresh();
-		return withLock(join(this.path, recordDirectoryOf("task", taskId)), use);
+		return withLock(join(this.path, taskDirectoryOf(taskId)), use);
 	}
 }
 
@@ -472,10 +516,10 @@ class FileStore {
 			}
 			const execution = this.#newExecution(result, input.platform);
 			await this.#root.writeNew({
-				table: "execution",
-				id: execution.id,
+				directory: executionDirectoryOf(placeOf(execution)),
 				text: writeRecord(executionDefinition, execution),
 			});
+			this.#root.remember(execution);
 			return execution;
 		});
 	}
@@ -488,11 +532,11 @@ class FileStore {
 			const place =
 				input.file === undefined
 					? undefined
-					: `${fileDirectoryOf(current.id)}/${input.file.pathname}`;
+					: `${fileDirectoryOf(placeOf(current))}/${input.file.pathname}`;
 			const created =
 				input.file === undefined
 					? undefined
-					: await this.#copy(input.file, current.id);
+					: await this.#copy(input.file, placeOf(current));
 			try {
 				await this.#writeEvidence(current, {
 					id: newId("evidence"),
@@ -606,8 +650,7 @@ class FileStore {
 			now,
 		});
 		await this.#root.writeNew({
-			table: "execution",
-			id: ended.id,
+			directory: executionDirectoryOf(placeOf(ended)),
 			text: writeRecord(executionDefinition, ended),
 		});
 		await this.#move({
@@ -678,9 +721,12 @@ class FileStore {
 		execution: Execution,
 		evidence: Evidence,
 	): Promise<void> {
+		const directory = evidenceDirectoryOf({
+			...placeOf(execution),
+			evidenceId: evidence.id,
+		});
 		await this.#root.writeNew({
-			table: "evidence",
-			id: evidence.id,
+			directory,
 			text: writeRecord(evidenceDefinition, evidence),
 		});
 		try {
@@ -689,22 +735,19 @@ class FileStore {
 				evidence: [...execution.evidence, evidence.id].sort(),
 			});
 		} catch (error) {
-			await rm(
-				join(this.#root.path, recordDirectoryOf("evidence", evidence.id)),
-				{
-					recursive: true,
-					force: true,
-				},
-			);
+			await rm(join(this.#root.path, directory), {
+				recursive: true,
+				force: true,
+			});
 			throw error;
 		}
 	}
 
 	async #copy(
 		file: EvidenceFile,
-		executionId: string,
+		place: ExecutionPlace,
 	): Promise<string | undefined> {
-		const directory = join(this.#root.path, fileDirectoryOf(executionId));
+		const directory = join(this.#root.path, fileDirectoryOf(place));
 		await refuseFoldedPart(directory, file.pathname);
 		const text = redactText(await readSource(file.source));
 		const target = join(directory, file.pathname);

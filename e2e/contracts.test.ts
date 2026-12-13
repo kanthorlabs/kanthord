@@ -74,7 +74,9 @@ const recordFile = "record.md";
 const runtimeFile = "runtime.json";
 const executionId = "execution_01M97XEYRE88BQE94WCW644Y64";
 const completedExecutionId = "execution_01M97XEYRDEXXFFW2QQCVZ46F4";
-const fileLinkPrefix = `file:///execution/${completedExecutionId}/file/`;
+const completedTaskId = "task_01M97XEYRDEXXFFW2QQCVZ46F3";
+const completedExecutionPath = `task/${completedTaskId}/execution/${completedExecutionId}`;
+const fileLinkPrefix = `file:///${completedExecutionPath}/file/`;
 const outputLink = `${fileLinkPrefix}output.md`;
 const oddName = "a b#c?d%e \u00e9.txt";
 const taskIdLine = "id: task_01M97XEYRA9D1B7D0JV2Y94545";
@@ -134,11 +136,34 @@ const validateAfter = (example: string, change: Change): Promise<Run> =>
 		return contract(["validate", directory]);
 	});
 
-const recordDirectoryListOf = (directory: string, table: string): string[] =>
-	readdirSync(join(directory, table))
-		.filter((name) => name.startsWith(`${table}_`))
-		.sort()
-		.map((name) => `${table}/${name}`);
+const parentTableByTable: Record<string, string> = {
+	execution: "task",
+	evidence: "execution",
+};
+
+const lastPartOf = (path: string): string => path.split("/").at(-1) ?? "";
+
+const recordNameListIn = (directory: string, tablePath: string): string[] => {
+	const table = lastPartOf(tablePath);
+	return existsSync(join(directory, tablePath))
+		? readdirSync(join(directory, tablePath))
+				.filter((name) => name.startsWith(`${table}_`))
+				.map((name) => `${tablePath}/${name}`)
+		: [];
+};
+
+const recordDirectoryListOf = (directory: string, table: string): string[] => {
+	const parentTable = parentTableByTable[table];
+	const tablePathList =
+		parentTable === undefined
+			? [table]
+			: recordDirectoryListOf(directory, parentTable).map(
+					(parent) => `${parent}/${table}`,
+				);
+	return tablePathList
+		.flatMap((tablePath) => recordNameListIn(directory, tablePath))
+		.sort((first, second) => (lastPartOf(first) < lastPartOf(second) ? -1 : 1));
+};
 
 const pathListOf = (directory: string, table: string): string[] =>
 	recordDirectoryListOf(directory, table).map(
@@ -240,9 +265,7 @@ const workerIdPrefix = "worker_id: ";
 
 const lastWorkerIdOf = (directory: string): string => {
 	const taskId = idOf(pathOf(directory, "task"));
-	const executionPathList = existsSync(join(directory, "execution"))
-		? pathListOf(directory, "execution")
-		: [];
+	const executionPathList = pathListOf(directory, "execution");
 	const line = executionPathList
 		.map((path) => readFileSync(join(directory, path), "utf8"))
 		.filter((record) => record.includes(`\ntask_id: ${taskId}\n`))
@@ -277,7 +300,11 @@ const writeStatus = (directory: string, name: StatusName): void => {
 const otherId = (id: string): string =>
 	`${id.slice(0, -1)}${id.endsWith("0") ? "1" : "0"}`;
 
-const idOf = (path: string): string => path.split("/")[1] ?? "";
+const idOf = (path: string): string =>
+	path
+		.split("/")
+		.filter((part) => part !== recordFile)
+		.at(-1) ?? "";
 
 const refuse = (result: Run, reason: RegExp): void => {
 	assert.equal(result.status, 1, result.output);
@@ -322,8 +349,13 @@ const acceptEach = async (
 	assert.deepEqual(failureList.flat(), []);
 };
 
+const tableDirectoryOf = (directory: string, table: string): string =>
+	table === "execution"
+		? join(directory, "task", completedTaskId, "execution")
+		: join(directory, completedExecutionPath, "evidence");
+
 const fileDirectoryOf = (directory: string): string =>
-	join(directory, "execution", completedExecutionId, "file");
+	join(directory, completedExecutionPath, "file");
 
 const outputFileOf = (directory: string): string =>
 	join(fileDirectoryOf(directory), "output.md");
@@ -1488,10 +1520,25 @@ describe("validate an execution", { concurrency: true }, () => {
 			{
 				name: "a name that starts with a dot, in the execution table, in the evidence table and in a record directory",
 				change: (directory) => {
-					mkdirSync(join(directory, "execution", `.${executionId}`));
-					mkdirSync(join(directory, "evidence", ".evidence_draft"));
+					mkdirSync(
+						join(
+							directory,
+							"task",
+							completedTaskId,
+							"execution",
+							`.${executionId}`,
+						),
+					);
+					mkdirSync(
+						join(
+							directory,
+							completedExecutionPath,
+							"evidence",
+							".evidence_draft",
+						),
+					);
 					writeFileSync(
-						join(directory, "execution", completedExecutionId, ".record.md"),
+						join(directory, completedExecutionPath, ".record.md"),
 						"text",
 					);
 				},
@@ -1580,8 +1627,8 @@ describe("validate an execution", { concurrency: true }, () => {
 				{
 					name: `the ${table} table that is a file`,
 					change: (directory: string) => {
-						rmSync(join(directory, table), { recursive: true });
-						writeFileSync(join(directory, table), "text");
+						rmSync(tableDirectoryOf(directory, table), { recursive: true });
+						writeFileSync(tableDirectoryOf(directory, table), "text");
 					},
 					reason: new RegExp(
 						`${table}: error\\.directory\\.${table}\\.not_a_directory`,
@@ -1590,8 +1637,14 @@ describe("validate an execution", { concurrency: true }, () => {
 				{
 					name: `the ${table} table that is a symbolic link`,
 					change: (directory: string) => {
-						renameSync(join(directory, table), join(directory, "elsewhere"));
-						symlinkSync(join(directory, "elsewhere"), join(directory, table));
+						renameSync(
+							tableDirectoryOf(directory, table),
+							join(directory, "elsewhere"),
+						);
+						symlinkSync(
+							join(directory, "elsewhere"),
+							tableDirectoryOf(directory, table),
+						);
 					},
 					reason: new RegExp(
 						`${table}: error\\.directory\\.${table}\\.symbolic_link`,
@@ -1600,7 +1653,10 @@ describe("validate an execution", { concurrency: true }, () => {
 				{
 					name: `a file in the ${table} table that is no record directory`,
 					change: (directory: string) => {
-						writeFileSync(join(directory, table, "note.txt"), "text");
+						writeFileSync(
+							join(tableDirectoryOf(directory, table), "note.txt"),
+							"text",
+						);
 					},
 					reason: new RegExp(
 						`${table}/note\\.txt: error\\.directory\\.${table}\\.unknown_name`,
@@ -1609,7 +1665,10 @@ describe("validate an execution", { concurrency: true }, () => {
 				{
 					name: `a record directory of the ${table} table that is a file`,
 					change: (directory: string) => {
-						writeFileSync(join(directory, table, `${table}_note`), "text");
+						writeFileSync(
+							join(tableDirectoryOf(directory, table), `${table}_note`),
+							"text",
+						);
 					},
 					reason: new RegExp(
 						`${table}/${table}_note: error\\.directory\\.record\\.not_a_directory`,
@@ -1619,17 +1678,12 @@ describe("validate an execution", { concurrency: true }, () => {
 			{
 				name: "an execution table whose name is in another case",
 				change: (directory) => {
-					renameSync(
-						join(directory, "execution"),
-						join(directory, "execution.tmp"),
-					);
-					renameSync(
-						join(directory, "execution.tmp"),
-						join(directory, "Execution"),
-					);
+					const table = tableDirectoryOf(directory, "execution");
+					renameSync(table, `${table}.tmp`);
+					renameSync(`${table}.tmp`, join(dirname(table), "Execution"));
 				},
 				reason:
-					/evidence\/evidence_\w+\/record\.md: error\.evidence\.execution_id\.unknown/,
+					/task\/task_\w+\/Execution: error\.directory\.record\.unknown_name/,
 			},
 			{
 				name: "a file directory whose name is in another case",
@@ -1639,7 +1693,7 @@ describe("validate an execution", { concurrency: true }, () => {
 					renameSync(`${path}.tmp`, join(dirname(path), "FILE"));
 				},
 				reason:
-					/^execution\/execution_\w+\/FILE: error\.directory\.record\.unknown_name\nevidence\/evidence_\w+\/record\.md: error\.evidence\.link\.missing_file/,
+					/^task\/task_\w+\/execution\/execution_\w+\/FILE: error\.directory\.record\.unknown_name\ntask\/task_\w+\/execution\/execution_\w+\/evidence\/evidence_\w+\/record\.md: error\.evidence\.link\.missing_file/,
 			},
 			{
 				name: "a named pipe under the file directory",
@@ -1647,7 +1701,7 @@ describe("validate an execution", { concurrency: true }, () => {
 					execFileSync("mkfifo", [join(fileDirectoryOf(directory), "pipe")]);
 				},
 				reason:
-					/^execution\/execution_\w+\/file\/pipe: error\.directory\.file\.not_a_file\n$/,
+					/^task\/task_\w+\/execution\/execution_\w+\/file\/pipe: error\.directory\.file\.not_a_file\n$/,
 			},
 			{
 				name: "a file of an ended execution whose name holds a line feed and that no evidence links",
@@ -1655,7 +1709,7 @@ describe("validate an execution", { concurrency: true }, () => {
 					writeFileSync(join(fileDirectoryOf(directory), "a\nb.log"), "text");
 				},
 				reason:
-					/^execution\/execution_\w+\/file\/a\\u000ab\.log: error\.directory\.file\.unlinked\n$/,
+					/^task\/task_\w+\/execution\/execution_\w+\/file\/a\\u000ab\.log: error\.directory\.file\.unlinked\n$/,
 			},
 			{
 				name: "a file directory that is a file",
@@ -1680,7 +1734,7 @@ describe("validate an execution", { concurrency: true }, () => {
 				name: "a runtime file in the record directory of an execution",
 				change: (directory) => {
 					writeFileSync(
-						join(directory, "execution", completedExecutionId, runtimeFile),
+						join(directory, completedExecutionPath, runtimeFile),
 						'{"version": 1, "status": 3}',
 					);
 				},
@@ -1708,7 +1762,7 @@ describe("validate an execution", { concurrency: true }, () => {
 				change: (directory) => {
 					applyChange(directory, running);
 					writeFileSync(
-						join(directory, "execution", completedExecutionId, "build.log"),
+						join(directory, completedExecutionPath, "build.log"),
 						"x",
 					);
 				},
@@ -1724,7 +1778,7 @@ describe("validate an execution", { concurrency: true }, () => {
 					/execution\/execution_\w+\/file\/leak: error\.directory\.file\.symbolic_link/,
 			},
 			{
-				name: "an execution of a task that the root does not hold",
+				name: "an execution whose task id names another task than the directory that holds it",
 				change: (directory) => {
 					const id = idOf(pathOf(directory, "task"));
 					applyChange(
@@ -1733,14 +1787,20 @@ describe("validate an execution", { concurrency: true }, () => {
 					);
 				},
 				reason:
-					/execution\/execution_\w+\/record\.md: error\.execution\.task_id\.unknown/,
+					/execution\/execution_\w+\/record\.md: error\.execution\.task_id\.directory_mismatch/,
 			},
 			{
 				name: "an id that differs from the name of the record directory",
 				change: (directory) => {
 					renameSync(
-						join(directory, "execution", completedExecutionId),
-						join(directory, "execution", otherId(completedExecutionId)),
+						join(directory, completedExecutionPath),
+						join(
+							directory,
+							"task",
+							completedTaskId,
+							"execution",
+							otherId(completedExecutionId),
+						),
 					);
 				},
 				reason:
@@ -1765,7 +1825,13 @@ describe("validate an execution", { concurrency: true }, () => {
 				name: "a record directory with no record file",
 				change: (directory) => {
 					mkdirSync(
-						join(directory, "execution", otherId(completedExecutionId)),
+						join(
+							directory,
+							"task",
+							completedTaskId,
+							"execution",
+							otherId(completedExecutionId),
+						),
 					);
 				},
 				reason:
@@ -1777,6 +1843,8 @@ describe("validate an execution", { concurrency: true }, () => {
 					mkdirSync(
 						join(
 							directory,
+							"task",
+							completedTaskId,
 							"execution",
 							otherId(completedExecutionId),
 							recordFile,
@@ -1826,7 +1894,7 @@ describe("validate an execution", { concurrency: true }, () => {
 					/execution\/execution_\w+\/record\.md: error\.execution\.evidence\.duplicated_id/,
 			},
 			{
-				name: "an evidence of another execution",
+				name: "an evidence whose execution id names another execution than the directory that holds it",
 				change: (directory) => {
 					const id = idOf(pathOf(directory, "execution"));
 					rmSync(join(fileDirectoryOf(directory), "verification", "1.txt"));
@@ -1842,15 +1910,15 @@ describe("validate an execution", { concurrency: true }, () => {
 					]);
 				},
 				reason:
-					/evidence\/evidence_\w+\/record\.md: error\.evidence\.execution_id\.unknown/,
+					/evidence\/evidence_\w+\/record\.md: error\.evidence\.execution_id\.directory_mismatch/,
 			},
 			{
-				name: "an evidence without an execution",
+				name: "an evidence in the directory of an execution with no record file",
 				change: (directory) => {
-					rmSync(join(directory, "execution"), { recursive: true });
+					rmSync(join(directory, completedExecutionPath, recordFile));
 				},
 				reason:
-					/evidence\/evidence_\w+\/record\.md: error\.evidence\.execution_id\.unknown/,
+					/execution\/execution_\w+\/record\.md: error\.directory\.record\.missing/,
 			},
 			{
 				name: "a verification of a command that the task does not hold",
@@ -1866,14 +1934,14 @@ describe("validate an execution", { concurrency: true }, () => {
 				change: (directory) => {
 					const id = idOf(pathOf(directory, "evidence"));
 					const copyId = otherId(idOf(evidencePathOf(directory, 2)));
-					cpSync(
-						join(directory, "evidence", id),
-						join(directory, "evidence", copyId),
-						{ recursive: true },
-					);
+					const source = dirname(pathOf(directory, "evidence"));
+					const target = join(dirname(source), copyId);
+					cpSync(join(directory, source), join(directory, target), {
+						recursive: true,
+					});
 					edit({
 						directory,
-						path: `evidence/${copyId}/${recordFile}`,
+						path: `${target}/${recordFile}`,
 						from: id,
 						to: copyId,
 					});
@@ -1960,9 +2028,11 @@ describe("validate an execution", { concurrency: true }, () => {
 				`${fileLinkPrefix}../../../task/secret`,
 				`${fileLinkPrefix}door/../output.md`,
 				`${fileLinkPrefix}%2e%2e/record.md`,
-				`file:///execution/${completedExecutionId}/file`,
-				`file:///execution/${completedExecutionId}/record.md`,
-				`file:///execution/${completedExecutionId}/output.md`,
+				`file:///execution/${completedExecutionId}/file/output.md`,
+				`file:///${completedExecutionPath}/file`,
+				`file:///${completedExecutionPath}/record.md`,
+				`file:///${completedExecutionPath}/output.md`,
+				`file:///task/${otherId(completedTaskId)}/execution/${completedExecutionId}/file/output.md`,
 				`file:///file/${completedExecutionId}/output.md`,
 				"file:///file/output.md",
 				"file:///output.md",
@@ -1979,12 +2049,12 @@ describe("validate an execution", { concurrency: true }, () => {
 				"https:///user:secret@example.com/output.md",
 				`${outputLink}/`,
 				`${fileLinkPrefix}/output.md`,
-				`execution/${completedExecutionId}/file/output.md`,
-				`/execution/${completedExecutionId}/file/output.md`,
-				`file://execution/${completedExecutionId}/file/output.md`,
-				`file://localhost/execution/${completedExecutionId}/file/output.md`,
-				`file:/execution/${completedExecutionId}/file/output.md`,
-				`FILE:///execution/${completedExecutionId}/file/output.md`,
+				`${completedExecutionPath}/file/output.md`,
+				`/${completedExecutionPath}/file/output.md`,
+				`file://${completedExecutionPath}/file/output.md`,
+				`file://localhost/${completedExecutionPath}/file/output.md`,
+				`file:/${completedExecutionPath}/file/output.md`,
+				`FILE:///${completedExecutionPath}/file/output.md`,
 				`${fileLinkPrefix}%6Futput.md`,
 				`${fileLinkPrefix}log%2Foutput.md`,
 				`${fileLinkPrefix}output.md%00`,
@@ -2032,14 +2102,21 @@ describe("validate an execution", { concurrency: true }, () => {
 			{
 				name: "a link to a file of another execution",
 				change: (directory) => {
-					const other = join(directory, "execution", executionId, "file");
+					const other = join(
+						directory,
+						"task",
+						completedTaskId,
+						"execution",
+						executionId,
+						"file",
+					);
 					mkdirSync(other, { recursive: true });
 					writeFileSync(join(other, "output.md"), "x");
 					applyChange(
 						directory,
 						editEvidence(2, {
 							from: outputLink,
-							to: `file:///execution/${executionId}/file/output.md`,
+							to: `file:///task/${completedTaskId}/execution/${executionId}/file/output.md`,
 						}),
 					);
 				},
@@ -2056,17 +2133,28 @@ describe("validate an execution", { concurrency: true }, () => {
 				reason: symbolicLinkReason,
 			},
 			...[
-				["execution", completedExecutionId, "file"],
-				["execution", completedExecutionId],
-				["execution"],
-			].map((partList) => ({
-				name: `a link through ${partList.join("/")} that is a symbolic link`,
+				{
+					partList: [completedExecutionPath, "file"],
+					reason: symbolicLinkReason,
+				},
+				{
+					partList: [completedExecutionPath],
+					reason:
+						/task\/task_\w+\/execution\/execution_\w+: error\.directory\.record\.symbolic_link/,
+				},
+				{
+					partList: ["task", completedTaskId, "execution"],
+					reason:
+						/task\/task_\w+\/execution: error\.directory\.execution\.symbolic_link/,
+				},
+			].map((linked) => ({
+				name: `a link through ${linked.partList.join("/")} that is a symbolic link`,
 				change: (directory: string) => {
-					const path = join(directory, ...partList);
+					const path = join(directory, ...linked.partList);
 					renameSync(path, join(directory, "elsewhere"));
 					symlinkSync(join(directory, "elsewhere"), path);
 				},
-				reason: symbolicLinkReason,
+				reason: linked.reason,
 			})),
 		]);
 	});
@@ -2077,7 +2165,7 @@ const thirdExecutionId = "execution_01M981GB8XVZ5VE0P64ZNP9VR4";
 const lastEndLine = "ended_at: 1765098600000\n";
 
 const afterCompletedReason =
-	/execution\/execution_01M981GB8WVZ5VE0P64ZNP9VR4\/record\.md: error\.directory\.execution\.after_completed/;
+	/task\/task_\w+\/execution\/execution_01M981GB8WVZ5VE0P64ZNP9VR4\/record\.md: error\.directory\.execution\.after_completed/;
 
 interface ExecutionDraft {
 	id: string;
@@ -2099,10 +2187,17 @@ const executionRecordOf = (id: string, lineList: string[]): string =>
 		"",
 	].join("\n");
 
+const taskIdPrefix = "task_id: ";
+
 const writeExecution = (directory: string, draft: ExecutionDraft): void => {
-	mkdirSync(join(directory, "execution", draft.id), { recursive: true });
+	const taskId =
+		draft.lineList
+			.find((line) => line.startsWith(taskIdPrefix))
+			?.slice(taskIdPrefix.length) ?? "";
+	const path = join(directory, "task", taskId, "execution", draft.id);
+	mkdirSync(path, { recursive: true });
 	writeFileSync(
-		join(directory, "execution", draft.id, recordFile),
+		join(path, recordFile),
 		executionRecordOf(draft.id, draft.lineList),
 	);
 };
@@ -2210,7 +2305,7 @@ describe("validate several executions", { concurrency: true }, () => {
 					});
 				},
 				reason:
-					/execution\/execution_\w+\/record\.md: error\.execution\.evidence\.belongs_to_other/,
+					/execution\/execution_\w+\/record\.md: error\.execution\.evidence\.missing_record/,
 			},
 		]);
 	});
@@ -2256,7 +2351,7 @@ describe("validate several executions", { concurrency: true }, () => {
 					applyChange(directory, setStatus("blocked"));
 				},
 				reason: new RegExp(
-					`^${afterCompletedReason.source}\nexecution/${thirdExecutionId}/record\\.md: error\\.directory\\.execution\\.after_completed\n$`,
+					`^${afterCompletedReason.source}\ntask/${retriedTaskId}/execution/${thirdExecutionId}/record\\.md: error\\.directory\\.execution\\.after_completed\n$`,
 				),
 			},
 		]);
@@ -2353,17 +2448,6 @@ describe("validate several tasks", { concurrency: true }, () => {
 	test("edge case: refuses a task that breaks a rule beside tasks that keep it, and names its files", async () => {
 		await refuseEach("several", [
 			{
-				name: "an execution of a task that the root does not hold",
-				change: (directory) => {
-					rmSync(join(directory, "task", severalTaskIdList[1] ?? ""), {
-						recursive: true,
-					});
-				},
-				reason: new RegExp(
-					`^execution/${severalExecutionIdList[1]}/record\\.md: error\\.execution\\.task_id\\.unknown\n$`,
-				),
-			},
-			{
 				name: "two running executions of one task",
 				change: (directory) => {
 					writeExecution(directory, {
@@ -2375,7 +2459,7 @@ describe("validate several tasks", { concurrency: true }, () => {
 					});
 				},
 				reason: new RegExp(
-					`^task/${severalTaskIdList[1]}: error\\.directory\\.execution\\.multiple_running \\{"count":2\\}\nexecution/${severalExecutionIdList[1]}/record\\.md: error\\.directory\\.execution\\.running_not_last\n$`,
+					`^task/${severalTaskIdList[1]}: error\\.directory\\.execution\\.multiple_running \\{"count":2\\}\ntask/${severalTaskIdList[1]}/execution/${severalExecutionIdList[1]}/record\\.md: error\\.directory\\.execution\\.running_not_last\n$`,
 				),
 			},
 			{
@@ -2392,7 +2476,7 @@ describe("validate several tasks", { concurrency: true }, () => {
 					applyChange(directory, setStatus("blocked"));
 				},
 				reason: new RegExp(
-					`^execution/${laterExecutionId}/record\\.md: error\\.directory\\.execution\\.after_completed\n$`,
+					`^task/${severalTaskIdList[0]}/execution/${laterExecutionId}/record\\.md: error\\.directory\\.execution\\.after_completed\n$`,
 				),
 			},
 			{
@@ -2415,7 +2499,7 @@ describe("validate several tasks", { concurrency: true }, () => {
 					to: "  - pnpm run lint",
 				},
 				reason:
-					/^evidence\/evidence_\w+\/record\.md: error\.evidence\.verification\.unknown_command \{"command":"pnpm run check"\}\n$/,
+					/^task\/task_\w+\/execution\/execution_\w+\/evidence\/evidence_\w+\/record\.md: error\.evidence\.verification\.unknown_command \{"command":"pnpm run check"\}\n$/,
 			},
 			{
 				name: "a task with no runtime file beside two tasks with one",
@@ -2636,7 +2720,7 @@ describe("outcome", { concurrency: true }, () => {
 	});
 });
 
-const heldExecutionPath = `execution/${severalExecutionIdList[1]}/${recordFile}`;
+const heldExecutionPath = `task/${severalTaskIdList[1]}/execution/${severalExecutionIdList[1]}/${recordFile}`;
 const heldLease = `"worker_id": "${workerId}",\n\t"visible_at": 1765101599000`;
 const heartbeatLine = "heartbeat_at: 1765098010000";
 
@@ -2658,7 +2742,7 @@ const runtimeOf = (status: number, column: string): RuntimeWrite =>
 
 const heartbeatErrorOf = (code: string): RegExp =>
 	new RegExp(
-		`^execution/execution_\\w+/record\\.md: error\\.execution\\.heartbeat_at\\.${code} \\{"path":"heartbeat_at"\\}\n`,
+		`^task/task_\\w+/execution/execution_\\w+/record\\.md: error\\.execution\\.heartbeat_at\\.${code} \\{"path":"heartbeat_at"\\}\n`,
 	);
 
 const runtimeErrorOf = (code: string, path: string): RegExp =>

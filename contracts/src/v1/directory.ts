@@ -10,19 +10,19 @@ import {
 } from "./error.ts";
 import { type Evidence, evidenceDefinition } from "./evidence.ts";
 import { type Execution, executionDefinition } from "./execution.ts";
+import { idOf } from "./id.ts";
 import {
 	fileDirectory,
-	fileDirectoryOf,
 	fileLinkOf,
 	isFileLink,
 	nameListByTable,
 	placeOf as placeOfLink,
-	recordDirectoryOf,
 	recordFile,
 	recordFileOf,
 	runtimeFile,
 	runtimeFileOf,
 	type Table,
+	taskDirectoryOf,
 } from "./layout.ts";
 import { type Outcome, outcomeOf } from "./outcome.ts";
 import { type RecordDefinition, readRecord } from "./record.ts";
@@ -56,20 +56,16 @@ export interface DirectoryResult {
 	evidenceList: Evidence[];
 }
 
-export type DirectoryPart = Record<Table, string[]>;
-
 interface Identified {
 	id: string;
 }
 
 interface LayoutParams {
 	root: string;
-	rootNameList: string[];
 	errorList: KanthordError[];
 }
 
 interface FileEntry {
-	executionId: string;
 	place: string;
 	entry: Dirent;
 }
@@ -84,53 +80,49 @@ interface FileRead<Value> extends Place {
 	parse: (text: string) => Value;
 }
 
-interface RecordDirectory {
+interface RecordPlace {
 	table: Table;
 	name: string;
+	parent: string;
+}
+
+interface RecordDirectory extends RecordPlace {
+	path: string;
 	nameList: string[];
 }
 
-interface TaskEntry {
+interface Owner {
+	column: string;
+	id: string;
+}
+
+interface OwnedParams extends LayoutParams {
+	owner: Owner;
+}
+
+interface TaskRead {
 	id: string;
 	task: Task | undefined;
 	runtime: TaskRuntime | undefined;
+	executionList: Execution[];
+	evidenceList: Evidence[];
+	errorList: KanthordError[];
 }
 
-interface NameSource {
-	nameListOf(table: Table, params: LayoutParams): Promise<string[] | undefined>;
-	checkTaskList(nameList: string[] | undefined, params: LayoutParams): void;
+interface TaskParams extends LayoutParams {
+	directory: RecordDirectory;
+	task: Task | undefined;
+	runtime: TaskRuntime | undefined;
+	executionList: Execution[];
+	evidenceList: Evidence[];
 }
 
 interface ExecutionParams extends LayoutParams {
-	taskIdList: string[];
-}
-
-interface EvidenceParams extends LayoutParams {
-	taskList: Task[];
-	executionList: Execution[];
-	evidenceList: Evidence[];
+	directory: RecordDirectory;
+	task: Task | undefined;
+	execution: Execution | undefined;
 	fileEntryList: FileEntry[];
-}
-
-interface FileParams {
-	fileEntryList: FileEntry[];
-	executionList: Execution[];
 	evidenceList: Evidence[];
-}
-
-interface OutcomeParams {
-	taskEntryList: TaskEntry[];
-	executionList: Execution[];
-	evidenceList: Evidence[];
-}
-
-interface SystemError {
-	code: string;
-}
-
-interface Collected<Value> {
-	value: Value;
-	errorList: KanthordError[];
 }
 
 interface EvidenceRead {
@@ -139,41 +131,23 @@ interface EvidenceRead {
 }
 
 interface LinkCheck {
-	evidence: Evidence;
 	link: string;
 	hasSymbolicLink: boolean;
 }
 
-type Read<Item, Value, Params extends LayoutParams> = (
-	item: Item,
-	params: Params,
-) => Promise<Value>;
+interface FileParams {
+	fileEntryList: FileEntry[];
+	execution: Execution | undefined;
+	evidenceList: Evidence[];
+}
+
+interface SystemError {
+	code: string;
+}
 
 type Kind = "missing" | "directory" | "symbolic_link" | "other";
 
 const invalidCode = "error.directory.record.invalid";
-
-const collectAll = <Item, Value, Params extends LayoutParams>(
-	itemList: Item[],
-	read: Read<Item, Value, Params>,
-	params: Params,
-): Promise<Collected<Value>[]> =>
-	mapInParallel(itemList, async (item) => {
-		const own = { ...params, errorList: [] };
-		return { value: await read(item, own), errorList: own.errorList };
-	});
-
-const readAll = async <Item, Value, Params extends LayoutParams>(
-	itemList: Item[],
-	read: Read<Item, Value, Params>,
-	params: Params,
-): Promise<Value[]> => {
-	const collectedList = await collectAll(itemList, read, params);
-	for (const collected of collectedList) {
-		params.errorList.push(...collected.errorList);
-	}
-	return collectedList.map((collected) => collected.value);
-};
 
 const statOf = async (path: string): Promise<Stats | undefined> => {
 	try {
@@ -275,13 +249,11 @@ const unknownNameErrorListOf = (
 	);
 
 const recordNameListOf = async (
+	place: Place,
 	table: Table,
 	params: LayoutParams,
 ): Promise<string[] | undefined> => {
-	const place = { file: table, scope: table };
-	const nameList = params.rootNameList.includes(table)
-		? await nameListOf(place, params)
-		: undefined;
+	const nameList = await nameListOf(place, params);
 	if (nameList === undefined) {
 		return undefined;
 	}
@@ -297,23 +269,40 @@ const recordNameListOf = async (
 	return recordNameList;
 };
 
-const recordDirectoryListOf = async (
+const childNameListOf = async (
+	directory: RecordDirectory,
 	table: Table,
-	name: string,
 	params: LayoutParams,
-): Promise<RecordDirectory[]> => {
-	const place = { file: recordDirectoryOf(table, name), scope: "record" };
+): Promise<string[]> => {
+	if (!directory.nameList.includes(table)) {
+		return [];
+	}
+	const place = { file: `${directory.path}/${table}`, scope: table };
+	return (await recordNameListOf(place, table, params)) ?? [];
+};
+
+const pathOfRecord = (record: RecordPlace): string =>
+	record.parent === ""
+		? `${record.table}/${record.name}`
+		: `${record.parent}/${record.table}/${record.name}`;
+
+const readRecordDirectory = async (
+	record: RecordPlace,
+	params: LayoutParams,
+): Promise<RecordDirectory | undefined> => {
+	const path = pathOfRecord(record);
+	const place = { file: path, scope: "record" };
 	const nameList = await nameListOf(place, params);
 	if (nameList === undefined) {
-		return [];
+		return undefined;
 	}
 	params.errorList.push(
 		...unknownNameErrorListOf(
 			place,
-			nameList.filter((item) => !nameListByTable[table].includes(item)),
+			nameList.filter((item) => !nameListByTable[record.table].includes(item)),
 		),
 	);
-	return [{ table, name, nameList }];
+	return { ...record, path, nameList };
 };
 
 const errorListOfRead = (error: unknown, scope: string): KanthordError[] =>
@@ -366,7 +355,7 @@ const readRecordFile = async <Row extends Identified>(
 	directory: RecordDirectory,
 	params: LayoutParams,
 ): Promise<Row | undefined> => {
-	const file = recordFileOf(directory.table, directory.name);
+	const file = recordFileOf(directory.path);
 	const row = await readFileOf(
 		{
 			file,
@@ -388,31 +377,31 @@ const readRecordFile = async <Row extends Identified>(
 	return row;
 };
 
-const readTaskEntry = async (
-	id: string,
-	params: LayoutParams,
-): Promise<TaskEntry> => {
-	const directory = (await recordDirectoryListOf("task", id, params))[0];
-	if (directory === undefined) {
-		return { id, task: undefined, runtime: undefined };
+const readOwnedRecordFile = async <Row extends Identified>(
+	definition: RecordDefinition<Row>,
+	directory: RecordDirectory,
+	params: OwnedParams,
+): Promise<Row | undefined> => {
+	const owner = params.owner;
+	const row = await readRecordFile(definition, directory, params);
+	const ownerId =
+		row === undefined ? undefined : Reflect.get(row, owner.column);
+	if (row !== undefined && ownerId !== owner.id) {
+		params.errorList.push(
+			new RecordLinkError(
+				`error.${definition.entity}.${owner.column}.directory_mismatch`,
+				{ detail: { file: recordFileOf(directory.path) } },
+			),
+		);
+		return undefined;
 	}
-	return {
-		id,
-		task: await readRecordFile(taskDefinition, directory, params),
-		runtime: await readFileOf(
-			{
-				file: runtimeFileOf(id),
-				scope: "runtime",
-				isListed: directory.nameList.includes(runtimeFile),
-				parse: readRuntime,
-			},
-			params,
-		),
-	};
+	return row;
 };
 
-const emptySectionErrorListOf = (taskEntry: TaskEntry): KanthordError[] => {
-	const { task, runtime } = taskEntry;
+const emptySectionErrorListOf = (
+	task: Task | undefined,
+	runtime: TaskRuntime | undefined,
+): KanthordError[] => {
 	if (
 		task === undefined ||
 		runtime === undefined ||
@@ -423,36 +412,15 @@ const emptySectionErrorListOf = (taskEntry: TaskEntry): KanthordError[] => {
 	return emptyColumnListOf(task).map(
 		(column) =>
 			new RecordValueError(`error.task.${column}.empty`, {
-				detail: { file: recordFileOf("task", task.id), path: column },
+				detail: { file: recordFileOf(taskDirectoryOf(task.id)), path: column },
 			}),
 	);
-};
-
-const readExecution = async (
-	directory: RecordDirectory,
-	params: ExecutionParams,
-): Promise<Execution[]> => {
-	const execution = await readRecordFile(
-		executionDefinition,
-		directory,
-		params,
-	);
-	if (execution === undefined) {
-		return [];
-	}
-	if (!params.taskIdList.includes(execution.task_id)) {
-		params.errorList.push(
-			new RecordLinkError("error.execution.task_id.unknown", {
-				detail: { file: recordFileOf("execution", execution.id) },
-			}),
-		);
-	}
-	return [execution];
 };
 
 const orderErrorListOf = (
 	execution: Execution,
 	previous: Execution | undefined,
+	params: TaskParams,
 ): KanthordError[] => {
 	if (previous === undefined) {
 		return [];
@@ -460,31 +428,24 @@ const orderErrorListOf = (
 	if (previous.ended_at === undefined) {
 		return [
 			new DirectoryLayoutError("error.directory.execution.running_not_last", {
-				detail: { file: recordFileOf("execution", previous.id) },
+				detail: { file: executionFileOf(previous, params) },
 			}),
 		];
 	}
 	return execution.started_at < previous.ended_at
 		? [
 				new RecordLinkError("error.execution.started_at.before_previous_end", {
-					detail: { file: recordFileOf("execution", execution.id) },
+					detail: { file: executionFileOf(execution, params) },
 				}),
 			]
 		: [];
 };
 
-const executionListOf = (
-	taskId: string,
-	executionList: Execution[],
-): Execution[] =>
-	executionList.filter((execution) => execution.task_id === taskId);
+const executionFileOf = (execution: Execution, params: TaskParams): string =>
+	recordFileOf(`${params.directory.path}/execution/${execution.id}`);
 
-const taskOrderErrorListOf = (
-	taskId: string,
-	executionList: Execution[],
-): KanthordError[] => {
-	const ownList = executionListOf(taskId, executionList);
-	const runningList = ownList.filter(
+const taskOrderErrorListOf = (params: TaskParams): KanthordError[] => {
+	const runningList = params.executionList.filter(
 		(execution) => execution.ended_at === undefined,
 	);
 	const countErrorList =
@@ -494,7 +455,7 @@ const taskOrderErrorListOf = (
 						"error.directory.execution.multiple_running",
 						{
 							detail: {
-								file: recordDirectoryOf("task", taskId),
+								file: params.directory.path,
 								count: runningList.length,
 							},
 						},
@@ -503,10 +464,29 @@ const taskOrderErrorListOf = (
 			: [];
 	return [
 		...countErrorList,
-		...ownList.flatMap((execution, position) =>
-			orderErrorListOf(execution, ownList[position - 1]),
+		...params.executionList.flatMap((execution, position) =>
+			orderErrorListOf(execution, params.executionList[position - 1], params),
 		),
 	];
+};
+
+const holderErrorListOf = (
+	execution: Execution,
+	params: TaskParams,
+): KanthordError[] => {
+	const runtime = params.runtime;
+	const isHeld =
+		execution.ended_at !== undefined ||
+		runtime === undefined ||
+		!leaseStatusList.includes(runtime.status) ||
+		runtime.worker_id === execution.worker_id;
+	return isHeld
+		? []
+		: [
+				new RecordLinkError("error.execution.worker_id.not_holder", {
+					detail: { file: executionFileOf(execution, params) },
+				}),
+			];
 };
 
 const isInside = (parent: string, child: string): boolean => {
@@ -530,24 +510,27 @@ const hasSymbolicLink = async (
 	return false;
 };
 
+const fileDirectoryPathOf = (directory: RecordDirectory): string =>
+	`${directory.path}/${fileDirectory}`;
+
 const isInsideFileDirectory = (
-	evidence: Evidence,
+	directory: RecordDirectory,
 	link: string,
 	params: LayoutParams,
 ): boolean => {
 	const base = resolve(params.root);
 	return isInside(
-		join(base, fileDirectoryOf(evidence.execution_id)),
+		join(base, fileDirectoryPathOf(directory)),
 		resolve(base, placeOfLink(link)),
 	);
 };
 
 const linkErrorCodeOf = (
 	check: LinkCheck,
-	params: EvidenceParams,
+	params: ExecutionParams,
 ): string | undefined => {
 	const place = placeOfLink(check.link);
-	if (!isInsideFileDirectory(check.evidence, check.link, params)) {
+	if (!isInsideFileDirectory(params.directory, check.link, params)) {
 		return "error.evidence.link.outside_file_directory";
 	}
 	if (check.hasSymbolicLink) {
@@ -559,42 +542,37 @@ const linkErrorCodeOf = (
 	return isFile ? undefined : "error.evidence.link.missing_file";
 };
 
+const evidenceFileOf = (evidence: Evidence, params: ExecutionParams): string =>
+	recordFileOf(`${params.directory.path}/evidence/${evidence.id}`);
+
 const checkLink = (
 	evidence: Evidence,
 	read: EvidenceRead,
-	params: EvidenceParams,
+	params: ExecutionParams,
 ): void => {
 	if (evidence.link === undefined || !isFileLink(evidence.link)) {
 		return;
 	}
 	const code = linkErrorCodeOf(
-		{ evidence, link: evidence.link, hasSymbolicLink: read.hasSymbolicLink },
+		{ link: evidence.link, hasSymbolicLink: read.hasSymbolicLink },
 		params,
 	);
 	if (code !== undefined) {
 		params.errorList.push(
 			new RecordLinkError(code, {
-				detail: {
-					file: recordFileOf("evidence", evidence.id),
-					link: evidence.link,
-				},
+				detail: { file: evidenceFileOf(evidence, params), link: evidence.link },
 			}),
 		);
 	}
 };
 
-const ownerErrorListOf = (
+const unlistedErrorListOf = (
 	evidence: Evidence,
-	execution: Execution | undefined,
+	params: ExecutionParams,
 ): KanthordError[] => {
-	if (execution === undefined) {
-		return [
-			new RecordLinkError("error.evidence.execution_id.unknown", {
-				detail: { file: recordFileOf("evidence", evidence.id) },
-			}),
-		];
-	}
+	const execution = params.execution;
 	if (
+		execution === undefined ||
 		execution.evidence.includes(evidence.id) ||
 		execution.ended_at === undefined
 	) {
@@ -603,50 +581,24 @@ const ownerErrorListOf = (
 	return [
 		new RecordLinkError("error.execution.evidence.unlisted", {
 			detail: {
-				file: recordFileOf("execution", execution.id),
+				file: recordFileOf(params.directory.path),
 				evidence: evidence.id,
 			},
 		}),
 	];
 };
 
-const checkExecutionOf = (
-	evidence: Evidence,
-	execution: Execution | undefined,
-	params: EvidenceParams,
-): void => {
-	const otherList = params.executionList.filter(
-		(other) => other !== execution && other.evidence.includes(evidence.id),
-	);
-	params.errorList.push(
-		...ownerErrorListOf(evidence, execution),
-		...otherList.map(
-			(other) =>
-				new RecordLinkError("error.execution.evidence.belongs_to_other", {
-					detail: {
-						file: recordFileOf("execution", other.id),
-						evidence: evidence.id,
-					},
-				}),
-		),
-	);
-};
-
 const checkVerification = (
 	evidence: Evidence,
-	task: Task | undefined,
-	params: EvidenceParams,
+	params: ExecutionParams,
 ): void => {
 	const command = evidence.verification?.command;
 	if (command === undefined) {
 		return;
 	}
-	const detail = { file: recordFileOf("evidence", evidence.id), command };
+	const detail = { file: evidenceFileOf(evidence, params), command };
 	const isRepeated = params.evidenceList.some(
-		(other) =>
-			other !== evidence &&
-			other.execution_id === evidence.execution_id &&
-			other.verification?.command === command,
+		(other) => other !== evidence && other.verification?.command === command,
 	);
 	if (isRepeated) {
 		params.errorList.push(
@@ -655,6 +607,7 @@ const checkVerification = (
 			}),
 		);
 	}
+	const task = params.task;
 	if (task !== undefined && !task.verification.includes(command)) {
 		params.errorList.push(
 			new RecordLinkError("error.evidence.verification.unknown_command", {
@@ -666,14 +619,13 @@ const checkVerification = (
 
 const linkedSymbolicLinkOf = async (
 	evidence: Evidence | undefined,
-	params: LayoutParams,
+	params: ExecutionParams,
 ): Promise<boolean> => {
 	const link = evidence?.link;
 	const isChecked =
-		evidence !== undefined &&
 		link !== undefined &&
 		isFileLink(link) &&
-		isInsideFileDirectory(evidence, link, params);
+		isInsideFileDirectory(params.directory, link, params);
 	if (!isChecked) {
 		return false;
 	}
@@ -681,47 +633,48 @@ const linkedSymbolicLinkOf = async (
 	return hasSymbolicLink(base, resolve(base, placeOfLink(link)));
 };
 
-const readEvidenceFile = async (
-	directory: RecordDirectory,
-	params: LayoutParams,
+const readEvidence = async (
+	name: string,
+	params: ExecutionParams,
 ): Promise<EvidenceRead> => {
-	const evidence = await readRecordFile(evidenceDefinition, directory, params);
+	const directory = await readRecordDirectory(
+		{ table: "evidence", name, parent: params.directory.path },
+		params,
+	);
+	if (directory === undefined) {
+		return { evidence: undefined, hasSymbolicLink: false };
+	}
+	const evidence = await readOwnedRecordFile(evidenceDefinition, directory, {
+		...params,
+		owner: { column: "execution_id", id: params.directory.name },
+	});
 	return {
 		evidence,
 		hasSymbolicLink: await linkedSymbolicLinkOf(evidence, params),
 	};
 };
 
-const checkEvidence = (read: EvidenceRead, params: EvidenceParams): void => {
+const checkEvidence = (read: EvidenceRead, params: ExecutionParams): void => {
 	const evidence = read.evidence;
 	if (evidence === undefined) {
 		return;
 	}
-	const execution = params.executionList.find(
-		(candidate) => candidate.id === evidence.execution_id,
-	);
-	const task = params.taskList.find(
-		(candidate) => candidate.id === execution?.task_id,
-	);
 	params.evidenceList.push(evidence);
-	checkExecutionOf(evidence, execution, params);
-	checkVerification(evidence, task, params);
+	params.errorList.push(...unlistedErrorListOf(evidence, params));
+	checkVerification(evidence, params);
 	checkLink(evidence, read, params);
 };
 
 const missingRecordErrorListOf = (
-	execution: Execution,
-	idList: string[],
+	nameList: string[],
+	params: ExecutionParams,
 ): KanthordError[] =>
-	execution.evidence
-		.filter((id) => !idList.includes(id))
+	(params.execution?.evidence ?? [])
+		.filter((id) => !nameList.includes(id))
 		.map(
 			(id) =>
 				new RecordLinkError("error.execution.evidence.missing_record", {
-					detail: {
-						file: recordFileOf("execution", execution.id),
-						evidence: id,
-					},
+					detail: { file: recordFileOf(params.directory.path), evidence: id },
 				}),
 		);
 
@@ -735,14 +688,13 @@ const fileEntryListOf = async (
 	directory: RecordDirectory,
 	params: LayoutParams,
 ): Promise<FileEntry[]> => {
-	const place = { file: fileDirectoryOf(directory.name), scope: "file" };
+	const place = { file: fileDirectoryPathOf(directory), scope: "file" };
 	const isListed = directory.nameList.includes(fileDirectory);
 	const entryList =
 		isListed && (await isDirectory(place, params))
 			? ((await readEntryList(place, readFileEntryList, params)) ?? [])
 			: [];
 	return entryList.map((entry) => ({
-		executionId: directory.name,
 		place: placeOf(entry, params.root),
 		entry,
 	}));
@@ -757,14 +709,13 @@ const fileErrorOf = (reason: string, fileEntry: FileEntry): KanthordError =>
 	});
 
 const fileErrorListOf = (params: FileParams): KanthordError[] => {
-	const runningList = params.executionList
-		.filter((execution) => execution.ended_at === undefined)
-		.map((execution) => execution.id);
+	const isRunning =
+		params.execution !== undefined && params.execution.ended_at === undefined;
 	const linkList = params.evidenceList.map((evidence) => evidence.link);
 	const unlinkedList = params.fileEntryList.filter(
 		(fileEntry) =>
 			fileEntry.entry.isFile() &&
-			!runningList.includes(fileEntry.executionId) &&
+			!isRunning &&
 			!linkList.includes(fileLinkOf(fileEntry.place)),
 	);
 	return [
@@ -778,9 +729,108 @@ const fileErrorListOf = (params: FileParams): KanthordError[] => {
 	];
 };
 
-const afterCompletedErrorListOf = (
-	executionOutcomeList: ExecutionOutcome[],
-): KanthordError[] => {
+const readExecution = async (
+	name: string,
+	params: TaskParams,
+): Promise<void> => {
+	const directory = await readRecordDirectory(
+		{ table: "execution", name, parent: params.directory.path },
+		params,
+	);
+	if (directory === undefined) {
+		return;
+	}
+	const execution = await readOwnedRecordFile(executionDefinition, directory, {
+		...params,
+		owner: { column: "task_id", id: params.directory.name },
+	});
+	const executionParams: ExecutionParams = {
+		root: params.root,
+		errorList: params.errorList,
+		directory,
+		task: params.task,
+		execution,
+		fileEntryList: await fileEntryListOf(directory, params),
+		evidenceList: [],
+	};
+	const evidenceNameList = await childNameListOf(directory, "evidence", params);
+	params.errorList.push(
+		...missingRecordErrorListOf(evidenceNameList, executionParams),
+	);
+	for (const evidenceName of evidenceNameList) {
+		checkEvidence(
+			await readEvidence(evidenceName, executionParams),
+			executionParams,
+		);
+	}
+	params.errorList.push(...fileErrorListOf(executionParams));
+	params.executionList.push(...(execution === undefined ? [] : [execution]));
+	params.evidenceList.push(...executionParams.evidenceList);
+};
+
+const emptyTaskReadOf = (id: string, errorList: KanthordError[]): TaskRead => ({
+	id,
+	task: undefined,
+	runtime: undefined,
+	executionList: [],
+	evidenceList: [],
+	errorList,
+});
+
+const readTask = async (name: string, root: string): Promise<TaskRead> => {
+	const errorList: KanthordError[] = [];
+	const params = { root, errorList };
+	const directory = await readRecordDirectory(
+		{ table: "task", name, parent: "" },
+		params,
+	);
+	if (directory === undefined) {
+		return emptyTaskReadOf(name, errorList);
+	}
+	const task = await readRecordFile(taskDefinition, directory, params);
+	const runtime = await readFileOf(
+		{
+			file: runtimeFileOf(name),
+			scope: "runtime",
+			isListed: directory.nameList.includes(runtimeFile),
+			parse: readRuntime,
+		},
+		params,
+	);
+	errorList.push(...emptySectionErrorListOf(task, runtime));
+	const taskParams: TaskParams = {
+		...params,
+		directory,
+		task,
+		runtime,
+		executionList: [],
+		evidenceList: [],
+	};
+	for (const executionName of await childNameListOf(
+		directory,
+		"execution",
+		params,
+	)) {
+		await readExecution(executionName, taskParams);
+	}
+	errorList.push(
+		...taskOrderErrorListOf(taskParams),
+		...taskParams.executionList.flatMap((execution) =>
+			holderErrorListOf(execution, taskParams),
+		),
+	);
+	return {
+		id: name,
+		task,
+		runtime,
+		executionList: taskParams.executionList,
+		evidenceList: taskParams.evidenceList,
+		errorList,
+	};
+};
+
+const afterCompletedErrorListOf = (taskResult: TaskResult): KanthordError[] => {
+	const executionOutcomeList = taskResult.executionOutcomeList;
 	const completedPosition = executionOutcomeList.findIndex(
 		(item) => item.outcome === TaskStatus.completed,
 	);
@@ -790,7 +840,11 @@ const afterCompletedErrorListOf = (
 	return executionOutcomeList.slice(completedPosition + 1).map(
 		(item) =>
 			new DirectoryLayoutError("error.directory.execution.after_completed", {
-				detail: { file: recordFileOf("execution", item.executionId) },
+				detail: {
+					file: recordFileOf(
+						`${taskDirectoryOf(taskResult.taskId)}/execution/${item.executionId}`,
+					),
+				},
 			}),
 	);
 };
@@ -812,24 +866,18 @@ const statusErrorListOf = (taskResult: TaskResult): KanthordError[] => {
 			];
 };
 
-const taskResultListOf = (
-	taskEntry: TaskEntry,
-	params: OutcomeParams,
-): TaskResult[] => {
-	const { task, runtime } = taskEntry;
+const taskResultListOf = (taskRead: TaskRead): TaskResult[] => {
+	const { task, runtime } = taskRead;
 	if (task === undefined || runtime === undefined) {
 		return [];
 	}
-	const executionOutcomeList = executionListOf(
-		task.id,
-		params.executionList,
-	).map((execution) => ({
+	const executionOutcomeList = taskRead.executionList.map((execution) => ({
 		executionId: execution.id,
 		execution,
 		outcome: outcomeOf({
 			task,
 			execution,
-			evidenceList: params.evidenceList.filter(
+			evidenceList: taskRead.evidenceList.filter(
 				(evidence) => evidence.execution_id === execution.id,
 			),
 		}),
@@ -845,179 +893,71 @@ const taskResultListOf = (
 	];
 };
 
-const holderErrorListOf = (
-	execution: Execution,
-	taskEntryList: TaskEntry[],
-): KanthordError[] => {
-	const runtime = taskEntryList.find(
-		(taskEntry) => taskEntry.id === execution.task_id,
-	)?.runtime;
-	const isHeld =
-		execution.ended_at !== undefined ||
-		runtime === undefined ||
-		!leaseStatusList.includes(runtime.status) ||
-		runtime.worker_id === execution.worker_id;
-	return isHeld
-		? []
-		: [
-				new RecordLinkError("error.execution.worker_id.not_holder", {
-					detail: { file: recordFileOf("execution", execution.id) },
-				}),
-			];
-};
-
-class WholeSource implements NameSource {
-	nameListOf(
-		table: Table,
-		params: LayoutParams,
-	): Promise<string[] | undefined> {
-		return recordNameListOf(table, params);
-	}
-
-	checkTaskList(nameList: string[] | undefined, params: LayoutParams): void {
-		const isMissing =
-			nameList?.length === 0 || !params.rootNameList.includes("task");
-		if (isMissing) {
-			params.errorList.push(
-				new DirectoryLayoutError("error.directory.task.missing", {
-					detail: { file: "task" },
-				}),
-			);
-		}
-	}
-}
-
-class PartSource implements NameSource {
-	readonly #part: DirectoryPart;
-
-	constructor(part: DirectoryPart) {
-		this.#part = part;
-	}
-
-	async nameListOf(table: Table, params: LayoutParams): Promise<string[]> {
-		const nameList = [...new Set(this.#part[table])].sort();
-		const kindList = await mapInParallel(nameList, (name) =>
-			kindOf(join(params.root, recordDirectoryOf(table, name))),
-		);
-		return nameList.filter(
-			(name, position) =>
-				name.startsWith(`${table}_`) && kindList[position] !== "missing",
-		);
-	}
-
-	checkTaskList(): void {}
-}
-
-const readTaskEntryList = async (
-	source: NameSource,
-	params: LayoutParams,
-): Promise<TaskEntry[]> => {
-	const nameList = await source.nameListOf("task", params);
-	source.checkTaskList(nameList, params);
-	const taskEntryList = await readAll(nameList ?? [], readTaskEntry, params);
-	params.errorList.push(...taskEntryList.flatMap(emptySectionErrorListOf));
-	return taskEntryList;
-};
-
-const readRecordDirectoryList = async (
-	source: NameSource,
-	table: Table,
-	params: LayoutParams,
-): Promise<RecordDirectory[]> =>
-	(
-		await readAll(
-			(await source.nameListOf(table, params)) ?? [],
-			(name: string, own: LayoutParams) =>
-				recordDirectoryListOf(table, name, own),
-			params,
-		)
-	).flat();
-
-const readWith = async (
-	root: string,
-	source: NameSource,
-): Promise<DirectoryResult> => {
-	const errorList: KanthordError[] = [];
-	const params = {
-		root,
-		rootNameList: await readRootNameList(root),
-		errorList,
-	};
-	const taskEntryList = await readTaskEntryList(source, params);
-	const taskIdList = taskEntryList.map((taskEntry) => taskEntry.id);
-	const executionDirectoryList = await readRecordDirectoryList(
-		source,
-		"execution",
-		params,
+const resultOf = (
+	errorList: KanthordError[],
+	taskReadList: TaskRead[],
+): DirectoryResult => {
+	throwAny(
+		[...errorList, ...taskReadList.flatMap((taskRead) => taskRead.errorList)],
+		invalidCode,
 	);
-	const executionList = (
-		await readAll(executionDirectoryList, readExecution, {
-			...params,
-			taskIdList,
-		})
-	).flat();
-	const fileEntryList = (
-		await readAll(executionDirectoryList, fileEntryListOf, params)
-	).flat();
-	const evidenceIdList = (await source.nameListOf("evidence", params)) ?? [];
-	const evidenceList: Evidence[] = [];
-	const evidenceParams = {
-		...params,
-		taskList: taskEntryList.flatMap((taskEntry) => taskEntry.task ?? []),
-		executionList,
-		evidenceList,
-		fileEntryList,
-	};
-	errorList.push(
-		...taskIdList.flatMap((taskId) =>
-			taskOrderErrorListOf(taskId, executionList),
-		),
-		...executionList.flatMap((execution) =>
-			missingRecordErrorListOf(execution, evidenceIdList),
-		),
-		...executionList.flatMap((execution) =>
-			holderErrorListOf(execution, taskEntryList),
-		),
-	);
-	const evidenceDirectoryList = (
-		await readAll(
-			evidenceIdList,
-			(name: string, own: LayoutParams) =>
-				recordDirectoryListOf("evidence", name, own),
-			params,
-		)
-	).flat();
-	const evidenceReadList = await collectAll(
-		evidenceDirectoryList,
-		readEvidenceFile,
-		params,
-	);
-	for (const evidenceRead of evidenceReadList) {
-		errorList.push(...evidenceRead.errorList);
-		checkEvidence(evidenceRead.value, evidenceParams);
-	}
-	const outcomeParams = { taskEntryList, executionList, evidenceList };
-	errorList.push(
-		...fileErrorListOf({ fileEntryList, executionList, evidenceList }),
-	);
-	throwAny(errorList, invalidCode);
-	const taskResultList = taskEntryList.flatMap((taskEntry) =>
-		taskResultListOf(taskEntry, outcomeParams),
-	);
+	const taskResultList = taskReadList.flatMap(taskResultListOf);
 	throwAny(
 		taskResultList.flatMap((taskResult) => [
-			...afterCompletedErrorListOf(taskResult.executionOutcomeList),
+			...afterCompletedErrorListOf(taskResult),
 			...statusErrorListOf(taskResult),
 		]),
 		invalidCode,
 	);
-	return { taskResultList, evidenceList };
+	return {
+		taskResultList,
+		evidenceList: taskReadList.flatMap((taskRead) => taskRead.evidenceList),
+	};
 };
 
-export const readDirectory = (root: string): Promise<DirectoryResult> =>
-	readWith(root, new WholeSource());
+const readTaskList = (nameList: string[], root: string): Promise<TaskRead[]> =>
+	mapInParallel(nameList, (name) => readTask(name, root));
 
-export const readDirectoryPart = (
+const taskNameListOf = async (params: LayoutParams): Promise<string[]> => {
+	const rootNameList = await readRootNameList(params.root);
+	const nameList = rootNameList.includes("task")
+		? await recordNameListOf({ file: "task", scope: "task" }, "task", params)
+		: undefined;
+	const isMissing = nameList?.length === 0 || !rootNameList.includes("task");
+	if (isMissing) {
+		params.errorList.push(
+			new DirectoryLayoutError("error.directory.task.missing", {
+				detail: { file: "task" },
+			}),
+		);
+	}
+	return nameList ?? [];
+};
+
+const taskId = idOf("task");
+
+const isTaskId = (name: string): boolean =>
+	taskId.safeParse(name).data === name;
+
+export const readDirectory = async (root: string): Promise<DirectoryResult> => {
+	const params = { root, errorList: [] };
+	const nameList = await taskNameListOf(params);
+	return resultOf(params.errorList, await readTaskList(nameList, root));
+};
+
+export const readDirectoryPart = async (
 	root: string,
-	part: DirectoryPart,
-): Promise<DirectoryResult> => readWith(root, new PartSource(part));
+	taskIdList: string[],
+): Promise<DirectoryResult> => {
+	const nameList = [...new Set(taskIdList)].filter(isTaskId).sort();
+	const kindList = await mapInParallel(nameList, (name) =>
+		kindOf(join(root, taskDirectoryOf(name))),
+	);
+	return resultOf(
+		[],
+		await readTaskList(
+			nameList.filter((_name, position) => kindList[position] !== "missing"),
+			root,
+		),
+	);
+};

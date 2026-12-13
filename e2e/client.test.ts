@@ -26,6 +26,7 @@ import {
 	startClient,
 	withSandbox,
 } from "./support/agent.ts";
+import { recordListOf } from "./support/client.ts";
 import {
 	githubToken,
 	keyBodyLine,
@@ -292,12 +293,6 @@ const fileListOf = (directory: string): string[] =>
 				.map((entry) => relative(directory, join(entry.parentPath, entry.name)))
 				.sort()
 		: [];
-
-const recordListOf = (root: string, table: string): string[] =>
-	(existsSync(join(root, table)) ? readdirSync(join(root, table)) : [])
-		.filter((name) => name.startsWith(`${table}_`))
-		.sort()
-		.map((name) => readFileSync(join(root, table, name, "record.md"), "utf8"));
 
 const statusOf = (root: string, taskId: string): number =>
 	JSON.parse(readFileSync(join(root, "task", taskId, "runtime.json"), "utf8"))

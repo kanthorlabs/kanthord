@@ -247,7 +247,11 @@ const expireClientLock = (setup: ClientSetup): void => {
 
 const writeBrokenTask = (root: string): string[] => {
 	const taskDirectory = join(root, "task", brokenTaskId);
-	const executionDirectory = join(root, "execution", brokenExecutionId);
+	const executionDirectory = join(
+		taskDirectory,
+		"execution",
+		brokenExecutionId,
+	);
 	mkdirSync(taskDirectory, { recursive: true });
 	mkdirSync(executionDirectory, { recursive: true });
 	writeFileSync(join(taskDirectory, "record.md"), "broken\n");
@@ -274,7 +278,7 @@ const writeBrokenTask = (root: string): string[] => {
 	);
 	return [
 		`task/${brokenTaskId}/record.md`,
-		`execution/${brokenExecutionId}/record.md`,
+		`task/${brokenTaskId}/execution/${brokenExecutionId}/record.md`,
 	];
 };
 

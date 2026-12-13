@@ -8,6 +8,7 @@ import {
 	type Clause,
 	copyOf,
 	fileListOf,
+	fileOf,
 	type Probe,
 	replaceIn,
 	runCommand,
@@ -66,7 +67,7 @@ const endLineOf = (record: string): string => {
 const readWithTwoRunning = (): unknown => {
 	const directory = copyOf(retried);
 	const recordDirectoryList = fileListOf(
-		join(directory, "execution"),
+		join(fileOf(join(directory, "task"), "task_"), "execution"),
 		"execution_",
 	);
 	for (const recordDirectory of recordDirectoryList) {

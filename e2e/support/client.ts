@@ -6,7 +6,7 @@ import {
 	readFileSync,
 	writeFileSync,
 } from "node:fs";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 import {
 	type AgentProcess,
 	buildImage,
@@ -224,11 +224,30 @@ export const fileListOf = (directory: string): string[] =>
 				.sort()
 		: [];
 
+const parentTableByTable: Record<string, string> = {
+	execution: "task",
+	evidence: "execution",
+};
+
+const recordDirectoryListOf = (root: string, table: string): string[] => {
+	const parentTable = parentTableByTable[table];
+	const parentList =
+		parentTable === undefined
+			? [root]
+			: recordDirectoryListOf(root, parentTable);
+	return parentList
+		.flatMap((parent) =>
+			(existsSync(join(parent, table)) ? readdirSync(join(parent, table)) : [])
+				.filter((name) => name.startsWith(`${table}_`))
+				.map((name) => join(parent, table, name)),
+		)
+		.sort((first, second) => (basename(first) < basename(second) ? -1 : 1));
+};
+
 export const recordPathListOf = (root: string, table: string): string[] =>
-	(existsSync(join(root, table)) ? readdirSync(join(root, table)) : [])
-		.filter((name) => name.startsWith(`${table}_`))
-		.sort()
-		.map((name) => join(root, table, name, "record.md"));
+	recordDirectoryListOf(root, table).map((directory) =>
+		join(directory, "record.md"),
+	);
 
 export const recordListOf = (root: string, table: string): string[] =>
 	recordPathListOf(root, table).map((path) => readFileSync(path, "utf8"));

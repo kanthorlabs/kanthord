@@ -3,9 +3,9 @@ import { hasControlCharacter, isSingleLine } from "../text.ts";
 import { idOf } from "./id.ts";
 import {
 	fileDirectory,
-	fileDirectoryOf,
 	fileLinkOf,
 	isFileLink,
+	linkExecutionIdOf,
 	partListOf,
 } from "./layout.ts";
 import { asLine, type ReasonOf, trimmed, withReason } from "./reason.ts";
@@ -13,8 +13,9 @@ import type { RecordDefinition } from "./record.ts";
 import { SectionText } from "./section.ts";
 import { hasCredential, isObjectUrl, isWebUrl } from "./url.ts";
 
+const taskTable = "task";
 const executionTable = "execution";
-const filePartCount = 4;
+const filePartCount = 6;
 const lastExitCode = 255;
 const nullCharacter = "\u0000";
 
@@ -38,8 +39,9 @@ const fileLinkReasonOf: ReasonOf = (text) => {
 		return "malformed_pattern";
 	}
 	const isOutside =
-		partList[0] !== executionTable ||
-		partList[2] !== fileDirectory ||
+		partList[0] !== taskTable ||
+		partList[2] !== executionTable ||
+		partList[4] !== fileDirectory ||
 		partList.length < filePartCount ||
 		partList.some((part) => part === "." || part === "..");
 	if (isOutside) {
@@ -81,9 +83,7 @@ export const Evidence = z
 		(evidence) =>
 			evidence.link === undefined ||
 			!isFileLink(evidence.link) ||
-			evidence.link.startsWith(
-				`${fileLinkOf(fileDirectoryOf(evidence.execution_id))}/`,
-			),
+			linkExecutionIdOf(evidence.link) === evidence.execution_id,
 		{ message: "outside_execution_directory", path: ["link"] },
 	);
 export type Evidence = z.infer<typeof Evidence>;
