@@ -45,7 +45,7 @@ At `a9e59a7`, with pi 1.8.0. The script of the first point is `.run/plan-4a/leve
 In scope:
 
 - The thinking level: `llm.thinking`, the level in `--model` of `agent run`, and the refusal of a level that the model does not have (R31, R32).
-- The credential of the model provider, as two concerns (R33): the mount, `platform.container.credential`, and where the agent finds the credential, `llm.credential`. The option `--credential` of `agent run` fills both. `authPath` of the session entry (E29).
+- The credential of the model provider, as two concerns (R33): the mount, `platform.container.credential`, and where the agent finds the credential, `llm.credential`. The option `--credential` of `agent run` fills both. `authPath` of the session entry (R33).
 - The hosted remote: the three forms of R36 as one table, with the rows `file` and `ssh` built, and the credential of `gh` (R37).
 - The variant of an execution: two columns of the execution record, `model` and `revision` (R39).
 - `evals/`: one script that runs the scenario `hello` into `.dev/evals/<run>/`, and its E2E test (R41).
@@ -63,12 +63,18 @@ Out of scope:
 
 ## The contract changes
 
-Each one is level 2. One-way: R33 and R35 (a security boundary), R36 (a security boundary), R37 (a credential), R38 (the meaning of a key of a task) and R39 (a stored data format).
+Each one is level 2. One-way: R33 and R35 (a security boundary), R36 (a security boundary), R37 (a credential), R38 (the meaning of a key of a task) and R39 (a stored data format). E38 and E39 are one-way too, and wait for the human.
 
 ```ts
 export const ThinkingLevel = z.enum([
 	"off", "minimal", "low", "medium", "high", "xhigh", "max",
 ]);
+
+export const FileCredential = z.strictObject({
+	kind: z.literal("file"),
+	path: AbsolutePath,
+});
+export const LlmCredential = z.discriminatedUnion("kind", [FileCredential]);
 
 export const Llm = z.strictObject({
 	model: ModelReference,
@@ -77,12 +83,6 @@ export const Llm = z.strictObject({
 	base_url: WebUrl.optional(),
 	credential: LlmCredential.optional(),
 });
-
-export const FileCredential = z.strictObject({
-	kind: z.literal("file"),
-	path: AbsolutePath,
-});
-export const LlmCredential = z.discriminatedUnion("kind", [FileCredential]);
 
 export const ContainerLlm = Llm.extend({
 	credential: FileCredential.extend({
@@ -143,7 +143,6 @@ New error codes, proposed:
 | `error.agent.run.unsupported` | The input of `run` breaks the schema of its platform kind (R34). Before the session entry starts. | `platform`, `path` |
 | `error.container.credential.unmounted` | `llm.credential` is given, and the platform was started with no credential directory. Before the session entry starts. | `path` |
 | `error.container.credential.missing` | The file that `llm.credential.path` names is not in the credential directory, or is no regular file (R35). | `source`, `path` |
-
 | `error.git_host.variable.missing` | `client.json` names a `variable` of a Git host, and the environment of the client does not hold it. At the start of the client, exit 1, before any task is taken. | `name` |
 
 R37, the credential of the tool of a Git host. Ruled by the human, with the default.
@@ -288,13 +287,13 @@ T120 and T121 ran on 2026-12-13, on macOS (Podman 5.5.2, Node 24.15) and on Linu
 | T120 | **Ran** (`t120-thinking.mjs`). `createAgentSession` on the host with the fake, for each level of pi with Sonnet 5.5, for `off`, `high`, `xhigh` and `max` with Sonnet 4.6, and four `run`s of one session file. **The level reaches the request.** Sonnet 4.6: `high` sends `thinking: { type: "adaptive" }` and `output_config: { effort: "high" }`; `off` sends `thinking: { type: "disabled" }`. Sonnet 5.5: each level sends `output_config: { effort: "low" }` at the top, and the level as a message of the role `system` at the end of `messages`, `output_config: { effort: "high" }` for `high`. **A level that the model does not have changes with no error:** `off` and `minimal` run as `low` on Sonnet 5.5, `xhigh` runs as `max` on Sonnet 4.6, and `session.thinkingLevel` and the session file name the level that ran. `getAvailableThinkingLevels()` gives `low` to `max` for Sonnet 5.5, and `off`, `minimal`, `low`, `medium`, `high`, `max` for Sonnet 4.6, before any request. **A second `run` takes the level that the caller gives,** and the session file adds an entry for it. With no level, it takes the last level of the file. A later request keeps the level message of each earlier `run`. So row 2 of the tests asserts `output_config.effort` of the request, with Sonnet 4.6. | Nothing |
 | T121 | **Ran** (`t121-credential-read.mjs`). `agent run` with a made-up `auth.json` that holds an OAuth login of Anthropic and a key of OpenRouter, on a read-write mount at `/credential`, and four tool calls: `cat`, `read`, `base64` and `cut -c1-60` of the file. **The guard of 2d left no token in the session file and in no request:** `cat` and `cut` gave `redacted.secret.anthropic_or_openai_api_key` for each of the three, and `read` was refused with `error.secret.read.refused`. **The output of `base64` reached the next request whole,** as trial T5 of slice 2 found for each encoding. **The standard output of `agent run` held each token once, in `tool_execution_update`,** which streams the output before the guard (R25 of slice 2, R87 of slice 3). The worker writes that line into `event.jsonl` of the client directory, which is never published (R84 of slice 3). The file of the host did not change. | Nothing |
 | T122 | Moved to the layer that builds the row `https` (R36): the helper, by `git credential fill`: the token for `https://github.com`, nothing for another host, and nothing in `ps` or in the settings of the copy. | Nothing |
-| T128 | **Ran on 2026-12-13, on macOS, read-only, with `git ls-remote`** (`.run/plan-4a/ssh.sh`). Git over `ssh` with the environment of `gitEnvironment`, `protocol.allow=never`, `protocol.ssh.allow=always` and `BatchMode=yes`. **It works with no `SSH_AUTH_SOCK`,** for `git@github.com:kanthorlabs/kanthord-verify.git` and for the alias `kanthorlabs.github.com`. **A host with no known key fails with "Host key verification failed", exit 128, and no prompt.** Not tried: a push, Linux, and a key whose passphrase only an agent holds. | Nothing |
 | T123 | A real request in the container with the login directory on a read-write mount: Sonnet 5.5 at `high`. The cost that pi reports, whether pi renews and writes the file, and whether `PI_OFFLINE` lets the renewal through. It answers "not tried" of T9 and of T11. | The login directory |
 | T124 | Two containers on one login directory: whether the lock of pi holds through the mount. | The login directory |
-| T129 | **Ran on 2026-12-13, on macOS** (`.run/plan-4a/fake-ssh.sh`). A fake `ssh` first on the `PATH`, which runs the command of Git that it gets against a local directory. With the environment of T128, a clone and a push to `git@github.com:example/repo.git` reach a local bare repository, with no network. The fake got `git-upload-pack 'example/repo.git'` and `git-receive-pack 'example/repo.git'`. **So an E2E test can run the row `ssh`,** with a fake of the host as `e2e/fake/gh.ts` is one. | Nothing |
 | T125 | A fetch and a push over `ssh` to `kanthord-verify` with the key of the machine of who builds, and a push that the network ends. | The key |
 | T126 | The real `gh` with `GH_TOKEN`: `pr list`, `pr create`, `pr edit`, a body of more than 65,536 characters, and an HTML block that is not closed. Left by the plan of 3e. Also `pr list --head <branch>` when a fork holds an open pull request from a branch of the same name: `GhGitHost` edits the first one that `gh` lists. | `.env` |
-| T127 | The time of `SessionManager.open` on the session file of the real run. Left by the plan of 3c. | T123 |
+| T127 | The time of `SessionManager.open` on the session file of the real request of T123. Left by the plan of 3c. | T123 |
+| T128 | **Ran on 2026-12-13, on macOS, read-only, with `git ls-remote`** (`.run/plan-4a/ssh.sh`). Git over `ssh` with the environment of `gitEnvironment`, `protocol.allow=never`, `protocol.ssh.allow=always` and `BatchMode=yes`. **It works with no `SSH_AUTH_SOCK`,** for `git@github.com:kanthorlabs/kanthord-verify.git` and for the alias `kanthorlabs.github.com`. **A host with no known key fails with "Host key verification failed", exit 128, and no prompt.** Not tried: a push, Linux, and a key whose passphrase only an agent holds. | Nothing |
+| T129 | **Ran on 2026-12-13, on macOS** (`.run/plan-4a/fake-ssh.sh`). A fake `ssh` first on the `PATH`, which runs the command of Git that it gets against a local directory. With the environment of T128, a clone and a push to `git@github.com:example/repo.git` reach a local bare repository, with no network. The fake got `git-upload-pack 'example/repo.git'` and `git-receive-pack 'example/repo.git'`. **So an E2E test can run the row `ssh`,** with a fake of the host as `e2e/fake/gh.ts` is one. | Nothing |
 
 ## What the DbC run showed
 
@@ -324,10 +323,10 @@ Each one is an E2E test with the fake model provider.
 | 4 | `agent-mount.test.ts`, new edge case: the credential file | The form of T9: the fake receives the key of the mounted file, with no `--env`. A write by pi reaches the file of the host. A `--mount` on `/credential` is `system_agent_target`. A missing file and a file inside `.pi` of the home directory of the test are refused, each with its code and no container. A directory with a second entry runs to exit 0, with the one warning line on the standard error first (R35). |
 | 5 | `client.test.ts`, the happy case | The execution record holds `model`, as `anthropic/claude-sonnet-4-6:off`, and `revision`, as 40 hexadecimal characters with or without `-dirty`, or `unknown` (R39). |
 | 6 | `client.test.ts`, new edge case: the credential of `client.json` | The task completes with a key that only the file holds. A `client.json` with the credential kind `binding` is `error.client.config.invalid` at `llm.credential.kind`, and one with the path `/work/auth.json` at `llm.credential.path`, each with exit 1 and no task taken (R34). An `llm.credential` with no `platform.container.credential` ends the execution with `error.container.credential.unmounted`, and no request reaches the fake. |
-| 6b | `agent/src/agent.test.ts`, new edge case: an input that the platform does not accept | `run` with the kind `binding`, and with a path outside `/credential`, is refused with `error.agent.run.unsupported` and the path of the issue. A unit test: no program reaches `run` with such an input, because `agent run` makes the kind `file` below `/credential`, and `parseClientConfig` refuses another one. The file is in `checks/e2e-first.json` already. |
-| 6c | `contracts/src/v1/client.test.ts` or the E2E case of row 6 | Each schema of `platformSchema` refuses nothing that the base schema needs: the example `client.json` of each kind passes both. TypeScript cannot prove that a view is narrower than its base. |
+| 6b | `agent/src/agent.test.ts`, new edge case: an input that the platform does not accept | `run` with the kind `binding`, and with a path outside `/credential`, is refused with `error.agent.run.unsupported` and the path of the issue. A unit test: no program reaches `run` with such an input, because `agent run` makes the kind `file` below `/credential`, and `parseClientConfig` refuses another one. The file is in `checks/e2e-first.json` already, and its reason gains this case: a level 2 change. |
+| 6c | `contracts/src/v1/client.test.ts` or the E2E case of row 6 | Each schema of `platformSchema` refuses nothing that the base schema needs: the example `client.json` of each kind passes both. TypeScript cannot prove that a view is narrower than its base. `contracts/src/v1/client.test.ts` does not exist: the unit form needs a new entry of `checks/e2e-first.json`, a level 2 decision, so the E2E case comes first. |
 | 7 | `client-pr.test.ts`, new edge case: the token of the host | With `variable`, the fake `gh` sees `GH_TOKEN` with the value of that variable, and not the `GH_TOKEN` of the test. With no `variable`, it sees the `GH_TOKEN` of the test, and none when the test sets none. A named variable that the environment does not hold is `error.git_host.variable.missing`, exit 1, and no task is taken (R37). |
-| 8 | `client.test.ts`, the case of a refused protocol | An `https` binding is `error.repository.protocol.refused` with `{"protocol":"https"}`, and no longer an `ssh` one (R36). An `ssh` binding to a host that nothing serves is `error.repository.fetch.failed`, with no prompt and no hang. This changes what the case asserts: level 2. |
+| 8 | `client.test.ts`, the case of a refused protocol | An `https` binding is `error.repository.protocol.refused` with `{"protocol":"https"}`, and no longer an `ssh` one (R36). An `ssh` binding to a closed port of the loopback, for example `ssh://git@127.0.0.1:1/example/repo.git`, is `error.repository.fetch.failed`, with no prompt and no hang. This changes what the case asserts: level 2. |
 | 8b | `client-pr.test.ts`, new edge case: a binding over `ssh` | With the fake `ssh`, a task that binds `git@github.com:example/repo.git#main` completes: the fetch and the push reach the remote of the test, and the fake got one `git-upload-pack` and one `git-receive-pack`, and the `SSH_AUTH_SOCK` of the client (F122). |
 | 8c | `client-pr.test.ts`, new edge case: the target of the pull request | With the fake `ssh` and the fake `gh`, in one test: no external gives `--repo github.com/example/repo` and `--base main`, and the work starts at `main`; an external with `#epic` gives `--base epic`, and the first commit of the agent has the tip of `epic` as its parent; an external with a position that the remote does not hold ends the execution with `error.repository.position.missing`, and the fake model provider got no request. A `file://` binding with no external still gets no pull request. By E39, a binding `ssh://git@github.com:22/example/repo.git#main` gives `--repo github.com/example/repo` too. |
 | 8d | `contracts.test.ts`, the externals of a task | An external with `#<position>` validates. One with no `#`, with an empty position, or with a position that `checkPosition` refuses, is `error.task.externals.malformed_github_repository`. Each external of the examples and of the tests gains its position: this changes what cases assert, level 2. |
@@ -351,7 +350,7 @@ A push over `ssh` gets a fake in `e2e/`: `e2e/fake/ssh.ts`, a program named `ssh
 | `docs/vocabulary.md` | `thinking level`, `variant`, `scenario`. |
 | `docs/slices/4-evaluation.md` | R31 to R44, and each sentence of an earlier ruling that they change: the pull request of this plan. The build changes the status of 4a. |
 | `docs/slices/2a-agent-in-container.md`, `2b-mount-rule.md` | The usage line, and the rule of the login directory. |
-| `docs/slices/3-worker-and-client.md` | R25, R31, R80, R84, R121, R126 and R147 name the ruling of slice 4 that changes them: the pull request of this plan. |
+| `docs/slices/3-worker-and-client.md` | R25, R31, R80, R84, R121, R126, R128 and R147 name the ruling of slice 4 that changes them: the pull request of this plan. |
 
 No dependency is added.
 
@@ -364,12 +363,12 @@ Of the planning, before any code:
 3. Run the DbC check and T120 and T121. Done on 2026-12-13.
 4. Change this plan by what the DbC check and the trials showed. A finding or a result that breaks a ruling goes back to the human. Done: E38 and E39 go back to the human.
 5. Record R31 to R44 in `4-evaluation.md`, with each sentence of an earlier ruling that they change. Done.
-6. Open the pull request of the plan.
+6. Open the pull request of the plan. Done: #124.
 7. The human rules E38 and E39, as R45 and R46, before the build.
 
 Of the build, in its own issue:
 
-0. Who builds makes the three credentials of R44, and runs T123 to T126.
+0. Who builds makes the three credentials of R44, and runs T123 to T127.
 1. The tests of the table. They fail.
 2. The contract commit that adds, on its own and green.
 3. The agent: the thinking level and the credential file.
