@@ -145,35 +145,17 @@ interface SystemError {
 	code: string;
 }
 
-type Kind = "missing" | "directory" | "symbolic_link" | "other";
+type Kind = "missing" | "directory" | "symbolic_link" | "other" | "unreadable";
+
+interface StatRead {
+	stat: Stats | undefined;
+	kind: Kind;
+	reason: string;
+}
 
 const invalidCode = "error.directory.record.invalid";
 
-const statOf = async (path: string): Promise<Stats | undefined> => {
-	try {
-		return await lstat(path);
-	} catch {
-		return undefined;
-	}
-};
-
-const kindOf = async (path: string): Promise<Kind> => {
-	const stat = await statOf(path);
-	if (stat === undefined) {
-		return "missing";
-	}
-	if (stat.isSymbolicLink()) {
-		return "symbolic_link";
-	}
-	return stat.isDirectory() ? "directory" : "other";
-};
-
-const reasonByKind: Record<Kind, string | undefined> = {
-	missing: undefined,
-	directory: undefined,
-	symbolic_link: "symbolic_link",
-	other: "not_a_directory",
-};
+const missingReasonList = ["ENOENT", "ENOTDIR"];
 
 const isSystemError = (error: unknown): error is SystemError =>
 	error instanceof Error &&
@@ -181,20 +163,59 @@ const isSystemError = (error: unknown): error is SystemError =>
 	"code" in error &&
 	typeof error.code === "string";
 
+const kindOfStat = (stat: Stats): Kind => {
+	if (stat.isSymbolicLink()) {
+		return "symbolic_link";
+	}
+	return stat.isDirectory() ? "directory" : "other";
+};
+
+const statOf = async (path: string): Promise<StatRead> => {
+	try {
+		const stat = await lstat(path);
+		return { stat, kind: kindOfStat(stat), reason: "" };
+	} catch (cause) {
+		const reason = isSystemError(cause) ? cause.code : "";
+		const kind = missingReasonList.includes(reason) ? "missing" : "unreadable";
+		return { stat: undefined, kind, reason };
+	}
+};
+
+const kindOf = async (path: string): Promise<Kind> => (await statOf(path)).kind;
+
+const reasonByKind: Record<Kind, string | undefined> = {
+	missing: undefined,
+	directory: undefined,
+	symbolic_link: "symbolic_link",
+	other: "not_a_directory",
+	unreadable: "unreadable",
+};
+
+const detailOf = (file: string, read: StatRead): Record<string, string> =>
+	read.kind === "unreadable" ? { file, reason: read.reason } : { file };
+
+const unreadableErrorOf = (
+	place: Place,
+	read: StatRead,
+): DirectoryLayoutError =>
+	new DirectoryLayoutError(`error.directory.${place.scope}.unreadable`, {
+		detail: detailOf(place.file, read),
+	});
+
 const isDirectory = async (
 	place: Place,
 	params: LayoutParams,
 ): Promise<boolean> => {
-	const kind = await kindOf(join(params.root, place.file));
-	const reason = reasonByKind[kind];
+	const read = await statOf(join(params.root, place.file));
+	const reason = reasonByKind[read.kind];
 	if (reason !== undefined) {
 		params.errorList.push(
 			new DirectoryLayoutError(`error.directory.${place.scope}.${reason}`, {
-				detail: { file: place.file },
+				detail: detailOf(place.file, read),
 			}),
 		);
 	}
-	return kind === "directory";
+	return read.kind === "directory";
 };
 
 const readEntryList = async <Entry>(
@@ -319,7 +340,12 @@ const readFileOf = async <Value>(
 	params: LayoutParams,
 ): Promise<Value | undefined> => {
 	const path = join(params.root, fileRead.file);
-	const stat = fileRead.isListed ? await statOf(path) : undefined;
+	const read = fileRead.isListed ? await statOf(path) : undefined;
+	if (read?.kind === "unreadable") {
+		params.errorList.push(unreadableErrorOf(fileRead, read));
+		return undefined;
+	}
+	const stat = read?.stat;
 	if (stat === undefined) {
 		params.errorList.push(
 			new DirectoryLayoutError(`error.directory.${fileRead.scope}.missing`, {
@@ -918,10 +944,12 @@ const resultOf = (
 const readTaskList = (nameList: string[], root: string): Promise<TaskRead[]> =>
 	mapInParallel(nameList, (name) => readTask(name, root));
 
+const taskPlace: Place = { file: "task", scope: "task" };
+
 const taskNameListOf = async (params: LayoutParams): Promise<string[]> => {
 	const rootNameList = await readRootNameList(params.root);
 	const nameList = rootNameList.includes("task")
-		? await recordNameListOf({ file: "task", scope: "task" }, "task", params)
+		? await recordNameListOf(taskPlace, "task", params)
 		: undefined;
 	const isMissing = nameList?.length === 0 || !rootNameList.includes("task");
 	if (isMissing) {
@@ -949,12 +977,15 @@ export const readDirectoryPart = async (
 	root: string,
 	taskIdList: string[],
 ): Promise<DirectoryResult> => {
-	const nameList = [...new Set(taskIdList)].filter(isTaskId).sort();
+	const params = { root, errorList: [] };
+	const nameList = (await isDirectory(taskPlace, params))
+		? [...new Set(taskIdList)].filter(isTaskId).sort()
+		: [];
 	const kindList = await mapInParallel(nameList, (name) =>
 		kindOf(join(root, taskDirectoryOf(name))),
 	);
 	return resultOf(
-		[],
+		params.errorList,
 		await readTaskList(
 			nameList.filter((_name, position) => kindList[position] !== "missing"),
 			root,
