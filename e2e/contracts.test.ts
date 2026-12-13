@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, test } from "node:test";
+import { ProcessLimit } from "./support/limit.ts";
 
 interface Run {
 	status: number | null;
@@ -129,12 +130,16 @@ const withDirectory = async <Result>(
 	}
 };
 
+const validateLimit = new ProcessLimit();
+
 const validateAfter = (example: string, change: Change): Promise<Run> =>
-	withDirectory((directory) => {
-		cpSync(join(exampleDirectory, example), directory, { recursive: true });
-		applyChange(directory, change);
-		return contract(["validate", directory]);
-	});
+	validateLimit.run(() =>
+		withDirectory((directory) => {
+			cpSync(join(exampleDirectory, example), directory, { recursive: true });
+			applyChange(directory, change);
+			return contract(["validate", directory]);
+		}),
+	);
 
 const parentTableByTable: Record<string, string> = {
 	execution: "task",
