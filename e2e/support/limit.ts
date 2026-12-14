@@ -50,9 +50,4 @@ export class ProcessLimit {
 		await wait.promise;
 		return new Slot(state);
 	}
-
-	async run<Result>(work: () => Promise<Result>): Promise<Result> {
-		using _slot = await this.take();
-		return await work();
-	}
 }
