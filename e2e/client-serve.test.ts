@@ -48,6 +48,8 @@ import {
 	runtimeOf,
 	runtimePathOf,
 	setupOf,
+	shortTiming,
+	type Timing,
 	takeBusyClientTurn,
 	textOf,
 	validate,
@@ -79,6 +81,20 @@ interface DetachedParams {
 	pid: number;
 }
 
+interface StopLimitCase {
+	name: string;
+	timing: Timing | undefined;
+	limit: number;
+}
+
+interface StopEnd {
+	stopLimitCase: StopLimitCase;
+	result: Run;
+	pid: number;
+	elapsed: number;
+	isAlive: boolean;
+}
+
 interface Place {
 	directory: string;
 	config: string;
@@ -93,13 +109,34 @@ const secondTaskId = "task_01M97XEYRA9D1B7D0JV2Y94562";
 const agentMarker = "agent-marker";
 const agentMarkerStep = bashStepOf(`touch /output/${agentMarker} && sleep 60`);
 const helloCommand = "test -f hello.txt";
-const acquirePeriod = 10_000;
-const lockWindow = 60_000;
-const stopLimit = 60_000;
+const millisecondPerSecond = 1000;
+const acquirePeriod =
+	(shortTiming.acquire_period_second ?? 0) * millisecondPerSecond;
+const lockWindow = (shortTiming.lock_window_second ?? 0) * millisecondPerSecond;
+const renewPeriod = (shortTiming.lock_renew_second ?? 0) * millisecondPerSecond;
+const defaultLockWindow = 60_000;
+const defaultRenewPeriod = 10_000;
+const defaultStopLimit = 60_000;
+const shortStopLimit = 3_000;
+const stopMargin = 10_000;
+const timingMargin = 3_000;
 const endLimit = 30_000;
-const renewPeriod = 10_000;
-const renewMargin = 2_000;
-const keptRenewCount = 4;
+const renewMargin = 1_000;
+const keptRenewCount = lockWindow / renewPeriod - 2;
+const lowestTiming: Timing = {
+	heartbeat_period_second: 1,
+	acquire_period_second: 1,
+	lock_renew_second: 1,
+	lock_window_second: 3,
+	stop_limit_second: 1,
+};
+const highestTiming: Timing = {
+	heartbeat_period_second: 20,
+	acquire_period_second: 3600,
+	lock_renew_second: 1200,
+	lock_window_second: 3600,
+	stop_limit_second: 3600,
+};
 const noneNetworkReason = `error.container.network.unknown ${JSON.stringify({ network: "kanthord-none" })}`;
 const otherPid = 4242;
 const notRunning = JSON.stringify({ status: "not_running" });
@@ -245,7 +282,7 @@ const assertStoppedBy = async (
 	return result;
 };
 
-const placeOf = (directory: string): Place => {
+const placeOf = (directory: string, timing?: Timing): Place => {
 	const place = {
 		directory,
 		config: join(directory, "client.json"),
@@ -255,7 +292,7 @@ const placeOf = (directory: string): Place => {
 	mkdirSync(place.root);
 	writeFileSync(
 		place.config,
-		configOf({ network: "kanthord-none", fake: "kanthord-none" }),
+		configOf({ network: "kanthord-none", fake: "kanthord-none", timing }),
 	);
 	return place;
 };
@@ -278,6 +315,34 @@ const startSleeper = async (isDeaf: boolean): Promise<AgentProcess> => {
 		await wait.next();
 	}
 	return { child, result, output };
+};
+
+const stopEndOf = async (
+	directory: string,
+	stopLimitCase: StopLimitCase,
+): Promise<StopEnd> => {
+	const caseDirectory = join(directory, stopLimitCase.name);
+	mkdirSync(caseDirectory);
+	const place = placeOf(caseDirectory, stopLimitCase.timing);
+	const sleeper = await startSleeper(true);
+	const pid = sleeper.child.pid ?? 0;
+	try {
+		writeOwner(place.client, {
+			token: "deaf",
+			pid,
+			visible_at: Date.now() + 3 * defaultLockWindow,
+		});
+		const startedAt = Date.now();
+		const stop = startClient(["stop", "--config", place.config]);
+		await waitForStdout(sleeper, "term");
+		setOwnerReadable(place.client, false);
+		const result = await stop.result;
+		const elapsed = Date.now() - startedAt;
+		setOwnerReadable(place.client, true);
+		return { stopLimitCase, result, pid, elapsed, isAlive: isAlive(pid) };
+	} finally {
+		sleeper.child.kill("SIGKILL");
+	}
 };
 
 const deadPidOf = async (): Promise<number> => {
@@ -418,7 +483,7 @@ describe("client serve", { concurrency: true }, () => {
 
 	test("happy case: client serve stays on a root with no available task, takes a task written later within one period, and client stop ends it with 0", async () => {
 		await using sandbox = await takeSerialSandbox(workStepList);
-		const setup = setupOf(sandbox);
+		const setup = setupOf(sandbox, shortTiming);
 		writePendingTask(setup);
 		const serve = startServe(setup);
 		await waitForHolder(setup.client, serve.child.pid);
@@ -453,7 +518,7 @@ describe("client serve", { concurrency: true }, () => {
 
 	test("edge case: client run and client serve on a directory that a serve holds are refused as busy, and leave its execution, its container and worker.json as they were", async () => {
 		await using sandbox = await takeSerialSandbox([agentMarkerStep]);
-		const setup = setupOf(sandbox);
+		const setup = setupOf(sandbox, shortTiming);
 		writeFirstTask(setup);
 		const serve = startServe(setup);
 		await waitForMarker(setup, agentMarker);
@@ -492,7 +557,7 @@ describe("client serve", { concurrency: true }, () => {
 
 	test("edge case: a lock that a dead process left is refused before its window passes, and taken after it, and the cleanup ends the execution that it left", async () => {
 		await using sandbox = await takeSerialSandbox([agentMarkerStep]);
-		const setup = setupOf(sandbox);
+		const setup = setupOf(sandbox, shortTiming);
 		writeFirstTask(setup);
 		const serve = startServe(setup);
 		await waitForMarker(setup, agentMarker);
@@ -575,7 +640,7 @@ describe("client serve", { concurrency: true }, () => {
 
 	test("edge case: client serve --detach outlives the process group of its caller, writes its lines to its file, refuses a second detach as busy, and client stop ends it", async () => {
 		await using sandbox = await takeSerialSandbox(workStepList);
-		const setup = setupOf(sandbox);
+		const setup = setupOf(sandbox, shortTiming);
 		writePendingTask(setup);
 		const caller = startClient(
 			["serve", "--config", setup.config, "--detach"],
@@ -594,7 +659,7 @@ describe("client serve", { concurrency: true }, () => {
 
 	test("edge case: a holder that finds another token in its lock stops its execution as lock_lost and exits with 1", async () => {
 		await using sandbox = await takeSerialSandbox([agentMarkerStep]);
-		const setup = setupOf(sandbox);
+		const setup = setupOf(sandbox, shortTiming);
 		writeFirstTask(setup);
 		const serve = startServe(setup);
 		await waitForMarker(setup, agentMarker);
@@ -627,7 +692,7 @@ describe("client serve", { concurrency: true }, () => {
 
 	test("edge case: a holder that cannot read its lock during a renewal keeps the lock, renews it once it reads it again, and stops as lock_lost only when its window is about to end", async () => {
 		using temporary = mkdtempDisposableSync(join(tmpdir(), "kanthord-serve-"));
-		const place = placeOf(temporary.path);
+		const place = placeOf(temporary.path, shortTiming);
 		writeTask(place.root, {
 			id: firstTaskId,
 			binding: "file:///kanthord-none/remote.git#main",
@@ -668,7 +733,7 @@ describe("client serve", { concurrency: true }, () => {
 
 	test("edge case: a holder that reads its lock but cannot renew it stops as lock_lost with no pid before its window ends", async () => {
 		using temporary = mkdtempDisposableSync(join(tmpdir(), "kanthord-serve-"));
-		const place = placeOf(temporary.path);
+		const place = placeOf(temporary.path, shortTiming);
 		writeTask(place.root, {
 			id: firstTaskId,
 			binding: "file:///kanthord-none/remote.git#main",
@@ -702,8 +767,11 @@ describe("client serve", { concurrency: true }, () => {
 	test("edge case: a worker that is not ready prints its reason once, waits, and takes the task once its network exists", async () => {
 		await using sandbox = await takeSerialSandbox(workStepList);
 		const network = `${sandbox.network}-late`;
-		const setup = setupOf(sandbox);
-		writeFileSync(setup.config, configOf({ network, fake: sandbox.fake }));
+		const setup = setupOf(sandbox, shortTiming);
+		writeFileSync(
+			setup.config,
+			configOf({ network, fake: sandbox.fake, timing: shortTiming }),
+		);
 		writeFirstTask(setup);
 		const serve = startServe(setup);
 		const reason = `error.container.network.unknown ${JSON.stringify({ network })}`;
@@ -809,7 +877,7 @@ describe("client serve", { concurrency: true }, () => {
 			...workStepList,
 			...workStepList,
 		]);
-		const setup = setupOf(sandbox);
+		const setup = setupOf(sandbox, shortTiming);
 		writeFirstTask(setup);
 		writeTask(setup.root, {
 			id: secondTaskId,
@@ -836,7 +904,7 @@ describe("client serve", { concurrency: true }, () => {
 			[firstTaskId]: slowStepList,
 			[secondTaskId]: slowStepList,
 		});
-		const setup = setupOf(sandbox);
+		const setup = setupOf(sandbox, shortTiming);
 		const config = JSON.parse(readFileSync(setup.config, "utf8"));
 		writeFileSync(
 			setup.config,
@@ -883,32 +951,81 @@ describe("client serve", { concurrency: true }, () => {
 		assert.equal(validated.status, 0, validated.stdout);
 	});
 
-	test("edge case: client stop gives up with stop.timeout after its limit when the process of the lock ignores SIGTERM, also while it cannot read the lock, and sends no SIGKILL", async () => {
+	test("edge case: client stop gives up with stop.timeout after its limit, the default one or the one of client.json, when the process of the lock ignores SIGTERM, also while it cannot read the lock, and sends no SIGKILL", async () => {
+		using temporary = mkdtempDisposableSync(join(tmpdir(), "kanthord-serve-"));
+		const stopLimitCaseList: StopLimitCase[] = [
+			{ name: "default", timing: undefined, limit: defaultStopLimit },
+			{
+				name: "client.json",
+				timing: { stop_limit_second: shortStopLimit / millisecondPerSecond },
+				limit: shortStopLimit,
+			},
+		];
+		const endList = await Promise.all(
+			stopLimitCaseList.map((stopLimitCase) =>
+				stopEndOf(temporary.path, stopLimitCase),
+			),
+		);
+		for (const end of endList) {
+			const name = end.stopLimitCase.name;
+			assert.equal(end.result.status, 1, `${name}: ${end.result.stderr}`);
+			assert.equal(end.result.stdout, "", name);
+			assert.deepEqual(
+				lineListOf(end.result.stderr),
+				[`error.client.stop.timeout ${JSON.stringify({ pid: end.pid })}`],
+				name,
+			);
+			assert.ok(
+				end.elapsed >= end.stopLimitCase.limit,
+				`${name}: ${end.elapsed}`,
+			);
+			assert.ok(
+				end.elapsed < end.stopLimitCase.limit + stopMargin,
+				`${name}: ${end.elapsed}`,
+			);
+			assert.equal(end.isAlive, true, name);
+		}
+	});
+
+	test("edge case: a client.json with no timing keeps the default lock window and renewal, and a timing on each bound is accepted", async () => {
 		using temporary = mkdtempDisposableSync(join(tmpdir(), "kanthord-serve-"));
 		const place = placeOf(temporary.path);
-		const sleeper = await startSleeper(true);
-		const pid = sleeper.child.pid ?? 0;
+		writeTask(place.root, {
+			id: firstTaskId,
+			binding: "file:///kanthord-none/remote.git#main",
+			verification: [],
+		});
+		const startedAt = Date.now();
+		const serve = startClient(["serve", "--config", place.config]);
 		try {
-			writeOwner(place.client, {
-				token: "deaf",
-				pid,
-				visible_at: Date.now() + 3 * lockWindow,
-			});
-			const startedAt = Date.now();
-			const stop = startClient(["stop", "--config", place.config]);
-			await waitForStdout(sleeper, "term");
-			setOwnerReadable(place.client, false);
-			const result = await stop.result;
-			setOwnerReadable(place.client, true);
-			assert.equal(result.status, 1, result.stderr);
-			assert.equal(result.stdout, "");
-			assert.deepEqual(lineListOf(result.stderr), [
-				`error.client.stop.timeout ${JSON.stringify({ pid })}`,
-			]);
-			assert.ok(Date.now() - startedAt >= stopLimit);
-			assert.equal(isAlive(pid), true);
+			await waitForHolder(place.client, serve.child.pid);
+			const heldAt = Date.now();
+			const held = ownerOf(place.client);
+			const heldVisibleAt = held?.visible_at ?? 0;
+			assert.ok(
+				heldVisibleAt - startedAt >= defaultLockWindow,
+				JSON.stringify(held),
+			);
+			assert.ok(
+				heldVisibleAt - heldAt <= defaultLockWindow,
+				JSON.stringify(held),
+			);
+			await waitForRenewal(place.client, held);
+			const renewal = (ownerOf(place.client)?.visible_at ?? 0) - heldVisibleAt;
+			assert.ok(renewal >= defaultRenewPeriod, String(renewal));
+			assert.ok(renewal < defaultRenewPeriod + timingMargin, String(renewal));
 		} finally {
-			sleeper.child.kill("SIGKILL");
+			serve.child.kill("SIGKILL");
+		}
+		for (const timing of [lowestTiming, highestTiming]) {
+			writeFileSync(
+				place.config,
+				configOf({ network: "kanthord-none", fake: "kanthord-none", timing }),
+			);
+			const result = await stopOf(place.config);
+			assert.equal(result.status, 0, result.stderr);
+			assert.deepEqual(lineListOf(result.stdout), [notRunning]);
+			assert.equal(result.stderr, "");
 		}
 	});
 });
