@@ -445,6 +445,34 @@ export const releaseTurn = (name: string): void => {
 
 export type HeldSandbox = Sandbox & AsyncDisposable;
 
+class SandboxLease implements HeldSandbox {
+	readonly id: string;
+	readonly directory: string;
+	readonly network: string;
+	readonly fake: string;
+	readonly config: string;
+	readonly work: string;
+	readonly session: string;
+	readonly log: string;
+	readonly #stack: AsyncDisposableStack;
+
+	constructor(sandbox: Sandbox, stack: AsyncDisposableStack) {
+		this.id = sandbox.id;
+		this.directory = sandbox.directory;
+		this.network = sandbox.network;
+		this.fake = sandbox.fake;
+		this.config = sandbox.config;
+		this.work = sandbox.work;
+		this.session = sandbox.session;
+		this.log = sandbox.log;
+		this.#stack = stack;
+	}
+
+	[Symbol.asyncDispose](): Promise<void> {
+		return this.#stack.disposeAsync();
+	}
+}
+
 export const sandboxOf = async (script: Script): Promise<HeldSandbox> => {
 	await using stack = new AsyncDisposableStack();
 	const slot = await takeAgentSlot();
@@ -458,8 +486,7 @@ export const sandboxOf = async (script: Script): Promise<HeldSandbox> => {
 	}
 	await podman(["network", "create", "--internal", sandbox.network]);
 	await startFake(sandbox, script);
-	const held = stack.move();
-	return { ...sandbox, [Symbol.asyncDispose]: held.disposeAsync.bind(held) };
+	return new SandboxLease(sandbox, stack.move());
 };
 
 export const baseUrlOf = (sandbox: Sandbox): string =>
