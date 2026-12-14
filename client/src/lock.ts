@@ -10,7 +10,7 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { functionOf } from "@kanthord/contracts/src/method.ts";
+import { withMethod } from "@kanthord/contracts/src/method.ts";
 import {
 	ClientError,
 	ClientErrorCode,
@@ -94,18 +94,20 @@ interface FreeParams {
 
 const ClientLockParams = z.object({
 	directory: z.string(),
-	lose: functionOf<(error: ClientError) => void>(),
 });
 export type ClientLockParams = z.infer<typeof ClientLockParams>;
 
-const Use = functionOf<() => Promise<unknown>>();
-
-const Give = functionOf<() => Promise<void>>();
+export interface Givable {
+	give(): Promise<void>;
+}
 
 export interface Held<Result> {
 	result: Result;
 	left: unknown;
 }
+
+const Work = z.instanceof(Promise);
+const GivableShape = withMethod<Givable>(["give"]);
 
 const HeldShape = z.object({ result: z.unknown(), left: z.unknown() });
 
@@ -379,28 +381,21 @@ const give = async (params: LockParams): Promise<void> => {
 	);
 };
 
-const heldOf = async <Result>(
-	use: () => Promise<Result>,
-	giveUsed: () => Promise<void>,
+export const heldOf = async <Result>(
+	work: Promise<Result>,
+	lock: Givable,
 ): Promise<Held<Result>> => {
+	z.parse(Work, work);
+	z.parse(GivableShape, lock);
 	let result: Result;
 	try {
-		result = await use();
+		result = await work;
 	} catch (error) {
-		await giveUsed().catch(ignore);
+		await lock.give().catch(ignore);
 		throw error;
 	}
-	const left = await giveUsed().then(ignore, errorOf);
+	const left = await lock.give().then(ignore, errorOf);
 	return { result, left };
-};
-
-export const useThenGive = async <Result>(
-	use: () => Promise<Result>,
-	giveUsed: () => Promise<void>,
-): Promise<Held<Result>> => {
-	z.parse(Use, use);
-	z.parse(Give, giveUsed);
-	return heldOf(use, giveUsed);
 };
 
 export const requireGiven = <Result>(held: Held<Result>): Result => {
@@ -411,18 +406,24 @@ export const requireGiven = <Result>(held: Held<Result>): Result => {
 	return held.result;
 };
 
-export const withLock = async <Result>(
-	directory: string,
-	use: () => Promise<Result>,
-): Promise<Held<Result>> => {
-	const lock = {
-		directory: z.parse(z.string(), directory),
-		token: randomUUID(),
-	};
-	z.parse(Use, use);
-	await take(lock);
-	return heldOf(use, () => give(lock));
-};
+export class TaskLock implements Givable {
+	readonly #lock: LockParams;
+
+	constructor(directory: string) {
+		this.#lock = {
+			directory: z.parse(z.string(), directory),
+			token: randomUUID(),
+		};
+	}
+
+	take(): Promise<void> {
+		return take(this.#lock);
+	}
+
+	give(): Promise<void> {
+		return give(this.#lock);
+	}
+}
 
 export const clientLockOwnerOf = async (
 	directory: string,
@@ -461,18 +462,21 @@ const requireFree = (
 	}
 };
 
-export class ClientLock {
-	readonly #params: ClientLockParams;
+export class ClientLock implements Givable {
 	readonly #lock: LockParams;
 	readonly #renewal = new AbortController();
+	readonly #lost = new AbortController();
 	#keeping: Promise<void> = Promise.resolve();
 	#isLost = false;
 	#visibleAt = 0;
 
 	constructor(params: ClientLockParams) {
 		z.parse(ClientLockParams, params);
-		this.#params = params;
 		this.#lock = { directory: params.directory, token: randomUUID() };
+	}
+
+	get signal(): AbortSignal {
+		return this.#lost.signal;
 	}
 
 	async take(): Promise<void> {
@@ -582,7 +586,7 @@ export class ClientLock {
 		this.#renewal.abort();
 		const owner = await looseOwnerOf(this.#lock.directory);
 		const isOther = owner !== undefined && owner.token !== this.#lock.token;
-		this.#params.lose(
+		this.#lost.abort(
 			new ClientError(ClientErrorCode.lockLost, {
 				detail: isOther ? { pid: owner.pid } : {},
 			}),

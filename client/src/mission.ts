@@ -10,7 +10,6 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { KanthordError } from "@kanthord/contracts/src/error.ts";
-import { functionOf } from "@kanthord/contracts/src/method.ts";
 import { Limit } from "@kanthord/contracts/src/parallel.ts";
 import { Text, toLine } from "@kanthord/contracts/src/text.ts";
 import {
@@ -79,7 +78,7 @@ import {
 } from "@kanthord/contracts/src/v1/task.ts";
 import { z } from "zod";
 import { HEARTBEAT_GRACE_SECOND, LEASE_LIMIT_SECOND } from "./constant.ts";
-import { type Held, requireGiven, withLock } from "./lock.ts";
+import { type Held, heldOf, requireGiven, TaskLock } from "./lock.ts";
 import { report } from "./output.ts";
 import { redactDetail, redactText } from "./redact.ts";
 
@@ -99,6 +98,8 @@ const FileGiverParams = z.object({
 	root: z.string(),
 });
 export type FileGiverParams = z.infer<typeof FileGiverParams>;
+
+const Work = z.instanceof(Promise);
 
 export interface EndedExecution {
 	taskId: string;
@@ -134,8 +135,6 @@ const RecordWrite = z.object({
 	text: z.string(),
 });
 type RecordWrite = z.infer<typeof RecordWrite>;
-
-const Use = functionOf<() => Promise<unknown>>();
 
 interface Undelivered {
 	execution: Execution;
@@ -460,13 +459,16 @@ class FileRoot {
 		await rename(draft, target);
 	}
 
-	async underLock<Result>(
-		taskId: string,
-		use: () => Promise<Result>,
-	): Promise<Result> {
+	async lock(taskId: string): Promise<TaskLock> {
 		const directory = taskDirectoryOf(z.parse(Text, taskId));
-		z.parse(Use, use);
-		const held = await withLock(join(this.path, directory), use);
+		const lock = new TaskLock(join(this.path, directory));
+		await lock.take();
+		return lock;
+	}
+
+	async held<Result>(lock: TaskLock, work: Promise<Result>): Promise<Result> {
+		z.parse(Work, work);
+		const held = await heldOf(work, z.parse(z.instanceof(TaskLock), lock));
 		return this.#isLeftReported ? reportedOf(held) : requireGiven(held);
 	}
 }
@@ -502,24 +504,27 @@ class FileStore {
 
 	async release(value: ReleaseInput): Promise<Outcome> {
 		const input = dataOf(z.safeParse(ReleaseInput, value));
-		return this.#root.underLock(input.taskId, async () => {
-			const result = await this.#heldOf(input.taskId);
-			const last = lastOf(result);
-			if (last === undefined || last.execution.worker_id !== this.#workerId) {
-				throw taskNotHeldOf(input.taskId);
-			}
-			if (last.outcome === undefined) {
-				throw new MissionError(MissionErrorCode.executionRunning, {
-					detail: { execution: last.executionId },
-				});
-			}
-			await this.#move({
-				result,
-				to: this.#releaseStatusOf(result, last.outcome),
-				lease: noLease,
+		const lock = await this.#root.lock(input.taskId);
+		return this.#root.held(lock, this.#releaseLocked(input));
+	}
+
+	async #releaseLocked(input: ReleaseInput): Promise<Outcome> {
+		const result = await this.#heldOf(input.taskId);
+		const last = lastOf(result);
+		if (last === undefined || last.execution.worker_id !== this.#workerId) {
+			throw taskNotHeldOf(input.taskId);
+		}
+		if (last.outcome === undefined) {
+			throw new MissionError(MissionErrorCode.executionRunning, {
+				detail: { execution: last.executionId },
 			});
-			return last.outcome;
+		}
+		await this.#move({
+			result,
+			to: this.#releaseStatusOf(result, last.outcome),
+			lease: noLease,
 		});
+		return last.outcome;
 	}
 
 	#releaseStatusOf(result: TaskResult, outcome: Outcome): TaskStatus {
@@ -588,132 +593,147 @@ class FileStore {
 	}
 
 	async #takeTask(taskId: string): Promise<Task | undefined> {
-		return this.#root.underLock(taskId, async () => {
-			const result = await this.#resultOf(taskId);
-			if (result.status !== TaskStatus.available) {
-				return undefined;
-			}
-			await this.#move({
-				result,
-				to: TaskStatus.executing,
-				lease: {
-					worker_id: this.#workerId,
-					visible_at: Date.now() + leaseLimitMs,
-				},
-			});
-			return result.task;
+		const lock = await this.#root.lock(taskId);
+		return this.#root.held(lock, this.#takeTaskLocked(taskId));
+	}
+
+	async #takeTaskLocked(taskId: string): Promise<Task | undefined> {
+		const result = await this.#resultOf(taskId);
+		if (result.status !== TaskStatus.available) {
+			return undefined;
+		}
+		await this.#move({
+			result,
+			to: TaskStatus.executing,
+			lease: {
+				worker_id: this.#workerId,
+				visible_at: Date.now() + leaseLimitMs,
+			},
 		});
+		return result.task;
 	}
 
 	async open(value: OpenInput): Promise<Execution> {
 		const input = dataOf(z.safeParse(OpenInput, value));
-		return this.#root.underLock(input.taskId, async () => {
-			const result = await this.#resultOf(input.taskId);
-			if (result.status !== TaskStatus.executing) {
-				throw new MissionError(MissionErrorCode.taskNotExecuting, {
-					detail: { task: input.taskId, status: result.status },
-				});
-			}
-			this.#requireHolder(result);
-			const last = lastOf(result);
-			if (last !== undefined && last.outcome === undefined) {
-				throw new MissionError(MissionErrorCode.executionRunning, {
-					detail: { execution: last.executionId },
-				});
-			}
-			const execution = this.#newExecution(result, input.platform);
-			await this.#root.writeNew({
-				directory: executionDirectoryOf(placeOf(execution)),
-				text: writeRecord(executionDefinition, execution),
+		const lock = await this.#root.lock(input.taskId);
+		return this.#root.held(lock, this.#openLocked(input));
+	}
+
+	async #openLocked(input: OpenInput): Promise<Execution> {
+		const result = await this.#resultOf(input.taskId);
+		if (result.status !== TaskStatus.executing) {
+			throw new MissionError(MissionErrorCode.taskNotExecuting, {
+				detail: { task: input.taskId, status: result.status },
 			});
-			this.#root.remember(execution);
-			return execution;
+		}
+		this.#requireHolder(result);
+		const last = lastOf(result);
+		if (last !== undefined && last.outcome === undefined) {
+			throw new MissionError(MissionErrorCode.executionRunning, {
+				detail: { execution: last.executionId },
+			});
+		}
+		const execution = this.#newExecution(result, input.platform);
+		await this.#root.writeNew({
+			directory: executionDirectoryOf(placeOf(execution)),
+			text: writeRecord(executionDefinition, execution),
 		});
+		this.#root.remember(execution);
+		return execution;
 	}
 
 	async add(value: EvidenceInput): Promise<void> {
 		const input = dataOf(z.safeParse(EvidenceInput, value));
 		const execution = await this.#runningOf(input.executionId);
-		await this.#root.underLock(execution.task_id, async () => {
-			const current = await this.#runningOf(input.executionId);
-			await this.#resultOf(current.task_id);
-			const place =
-				input.file === undefined
-					? undefined
-					: `${fileDirectoryOf(placeOf(current))}/${input.file.pathname}`;
-			const created =
-				input.file === undefined
-					? undefined
-					: await this.#copy(input.file, placeOf(current));
-			try {
-				await this.#writeEvidence(current, {
-					id: newId("evidence"),
-					execution_id: current.id,
-					name: nameOf(input.name),
-					link: place === undefined ? input.link : fileLinkOf(place),
-					verification: input.verification,
-					content: null,
-				});
-			} catch (error) {
-				await this.#removeCopy(place);
-				await removeDirectory(created);
-				throw error;
-			}
-		});
+		const lock = await this.#root.lock(execution.task_id);
+		await this.#root.held(lock, this.#addLocked(input));
+	}
+
+	async #addLocked(input: EvidenceInput): Promise<void> {
+		const current = await this.#runningOf(input.executionId);
+		await this.#resultOf(current.task_id);
+		const place =
+			input.file === undefined
+				? undefined
+				: `${fileDirectoryOf(placeOf(current))}/${input.file.pathname}`;
+		const created =
+			input.file === undefined
+				? undefined
+				: await this.#copy(input.file, placeOf(current));
+		try {
+			await this.#writeEvidence(current, {
+				id: newId("evidence"),
+				execution_id: current.id,
+				name: nameOf(input.name),
+				link: place === undefined ? input.link : fileLinkOf(place),
+				verification: input.verification,
+				content: null,
+			});
+		} catch (error) {
+			await this.#removeCopy(place);
+			await removeDirectory(created);
+			throw error;
+		}
 	}
 
 	async close(value: CloseInput): Promise<Execution> {
 		const input = dataOf(z.safeParse(CloseInput, value));
 		const execution = await this.#runningOf(input.executionId);
-		return this.#root.underLock(execution.task_id, async () => {
-			const current = await this.#runningOf(input.executionId);
-			const runtime = (await this.#resultOf(current.task_id)).runtime;
-			const isWaiting = runtime.message.some((message) =>
-				isOfExecution(message, current),
-			);
-			if (isWaiting && input.error === undefined) {
-				throw new MissionError(MissionErrorCode.messageWaiting, {
-					detail: { execution: current.id },
-				});
-			}
-			const ended = await this.#endedOf({
-				execution: await this.#leaveUndelivered({
-					execution: current,
-					runtime,
-				}),
-				error: input.error,
-				now: Date.now(),
+		const lock = await this.#root.lock(execution.task_id);
+		return this.#root.held(lock, this.#closeLocked(input));
+	}
+
+	async #closeLocked(input: CloseInput): Promise<Execution> {
+		const current = await this.#runningOf(input.executionId);
+		const runtime = (await this.#resultOf(current.task_id)).runtime;
+		const isWaiting = runtime.message.some((message) =>
+			isOfExecution(message, current),
+		);
+		if (isWaiting && input.error === undefined) {
+			throw new MissionError(MissionErrorCode.messageWaiting, {
+				detail: { execution: current.id },
 			});
-			await this.#root.writeExecution(ended);
-			return ended;
+		}
+		const ended = await this.#endedOf({
+			execution: await this.#leaveUndelivered({
+				execution: current,
+				runtime,
+			}),
+			error: input.error,
+			now: Date.now(),
 		});
+		await this.#root.writeExecution(ended);
+		return ended;
 	}
 
 	async heartbeat(value: HeartbeatInput): Promise<Heartbeat> {
 		const input = dataOf(z.safeParse(HeartbeatInput, value));
 		const execution = await this.#knownOf(input.executionId);
-		return this.#root.underLock(execution.task_id, async () => {
-			const current = await this.#knownOf(input.executionId);
-			if (current.worker_id !== this.#workerId) {
-				throw taskNotHeldOf(current.task_id);
-			}
-			const runtime = (await this.#resultOf(current.task_id)).runtime;
-			if (current.ended_at !== undefined) {
-				return { execution: current, status: runtime.status, message: [] };
-			}
-			const now = Date.now();
-			const error = judgeErrorOf({ execution: current, runtime, now });
-			if (error !== undefined) {
-				return this.#judge({ execution: current, error, now });
-			}
-			const message = await this.#take(current, runtime);
-			const beaten: Execution = {
-				...current,
-				heartbeat_at: Math.max(now, current.started_at),
-			};
-			await this.#root.writeExecution(beaten);
-			return { execution: beaten, status: runtime.status, message };
-		});
+		const lock = await this.#root.lock(execution.task_id);
+		return this.#root.held(lock, this.#heartbeatLocked(input));
+	}
+
+	async #heartbeatLocked(input: HeartbeatInput): Promise<Heartbeat> {
+		const current = await this.#knownOf(input.executionId);
+		if (current.worker_id !== this.#workerId) {
+			throw taskNotHeldOf(current.task_id);
+		}
+		const runtime = (await this.#resultOf(current.task_id)).runtime;
+		if (current.ended_at !== undefined) {
+			return { execution: current, status: runtime.status, message: [] };
+		}
+		const now = Date.now();
+		const error = judgeErrorOf({ execution: current, runtime, now });
+		if (error !== undefined) {
+			return this.#judge({ execution: current, error, now });
+		}
+		const message = await this.#take(current, runtime);
+		const beaten: Execution = {
+			...current,
+			heartbeat_at: Math.max(now, current.started_at),
+		};
+		await this.#root.writeExecution(beaten);
+		return { execution: beaten, status: runtime.status, message };
 	}
 
 	async endLeft(): Promise<EndedExecution[]> {
@@ -723,11 +743,8 @@ class FileStore {
 			.sort();
 		const endedList: EndedExecution[] = [];
 		for (const taskId of taskIdList) {
-			endedList.push(
-				...(await this.#root.underLock(taskId, async () =>
-					this.#endLeftOf(taskId),
-				)),
-			);
+			const lock = await this.#root.lock(taskId);
+			endedList.push(...(await this.#root.held(lock, this.#endLeftOf(taskId))));
 		}
 		return endedList;
 	}
@@ -1061,31 +1078,34 @@ class FileGiverMessage implements GiverMessage {
 		const input = dataOf(z.safeParse(MessageInput, value));
 		const text = textOf(input.text);
 		await requireTask(this.#root, input.taskId);
-		return this.#root.underLock(input.taskId, async () => {
-			const result = await requireTask(this.#root, input.taskId);
-			if (result.status !== TaskStatus.executing) {
-				throw new MissionError(MissionErrorCode.taskNotExecuting, {
-					detail: { task: input.taskId, status: result.status },
-				});
-			}
-			const execution = runningExecutionOf(result);
-			if (result.runtime.message.length >= MESSAGE_WAIT_LIMIT) {
-				throw new MissionError(MissionErrorCode.messageTooMany, {
-					detail: { limit: MESSAGE_WAIT_LIMIT },
-				});
-			}
-			const message: Message = {
-				id: newId("message"),
-				execution_id: execution.id,
-				text,
-				created_at: Math.max(Date.now(), execution.started_at),
-			};
-			await this.#root.writeRuntime(result.taskId, {
-				...result.runtime,
-				message: [...result.runtime.message, message],
+		const lock = await this.#root.lock(input.taskId);
+		return this.#root.held(lock, this.#addLocked(input, text));
+	}
+
+	async #addLocked(input: MessageInput, text: string): Promise<Message> {
+		const result = await requireTask(this.#root, input.taskId);
+		if (result.status !== TaskStatus.executing) {
+			throw new MissionError(MissionErrorCode.taskNotExecuting, {
+				detail: { task: input.taskId, status: result.status },
 			});
-			return message;
+		}
+		const execution = runningExecutionOf(result);
+		if (result.runtime.message.length >= MESSAGE_WAIT_LIMIT) {
+			throw new MissionError(MissionErrorCode.messageTooMany, {
+				detail: { limit: MESSAGE_WAIT_LIMIT },
+			});
+		}
+		const message: Message = {
+			id: newId("message"),
+			execution_id: execution.id,
+			text,
+			created_at: Math.max(Date.now(), execution.started_at),
+		};
+		await this.#root.writeRuntime(result.taskId, {
+			...result.runtime,
+			message: [...result.runtime.message, message],
 		});
+		return message;
 	}
 }
 
@@ -1104,22 +1124,25 @@ export class FileGiver implements Giver {
 	async pause(value: PauseInput): Promise<TaskRuntime> {
 		const input = dataOf(z.safeParse(PauseInput, value));
 		await this.#requireTask(input.taskId);
-		return this.#root.underLock(input.taskId, async () => {
-			const result = await this.#requireTask(input.taskId);
-			if (result.status === TaskStatus.paused) {
-				return result.runtime;
-			}
-			const status = moveStatus({
-				from: result.status,
-				to: TaskStatus.paused,
-				lastExecution: lastExecutionKindOf(result),
-				mover: Mover.giver,
-				task: result.task,
-			});
-			const runtime: TaskRuntime = { ...result.runtime, status };
-			await this.#root.writeRuntime(result.taskId, runtime);
-			return runtime;
+		const lock = await this.#root.lock(input.taskId);
+		return this.#root.held(lock, this.#pauseLocked(input));
+	}
+
+	async #pauseLocked(input: PauseInput): Promise<TaskRuntime> {
+		const result = await this.#requireTask(input.taskId);
+		if (result.status === TaskStatus.paused) {
+			return result.runtime;
+		}
+		const status = moveStatus({
+			from: result.status,
+			to: TaskStatus.paused,
+			lastExecution: lastExecutionKindOf(result),
+			mover: Mover.giver,
+			task: result.task,
 		});
+		const runtime: TaskRuntime = { ...result.runtime, status };
+		await this.#root.writeRuntime(result.taskId, runtime);
+		return runtime;
 	}
 
 	#requireTask(taskId: string): Promise<TaskResult> {
