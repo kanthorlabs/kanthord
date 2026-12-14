@@ -1,4 +1,6 @@
-import { functionOf, withMethod } from "@kanthord/contracts/src/method.ts";
+import { setTimeout as sleep } from "node:timers/promises";
+import { withMethod } from "@kanthord/contracts/src/method.ts";
+import { Limit } from "@kanthord/contracts/src/parallel.ts";
 import type {
 	Heartbeat,
 	MissionExecution,
@@ -13,8 +15,7 @@ import {
 const PulseParams = z.object({
 	execution: withMethod<Pick<MissionExecution, "heartbeat">>(["heartbeat"]),
 	executionId: z.string(),
-	answer: functionOf<(heartbeat: Heartbeat) => void>(),
-	silence: functionOf<() => void>(),
+	alone: z.instanceof(Limit),
 });
 export type PulseParams = z.infer<typeof PulseParams>;
 
@@ -23,62 +24,61 @@ const periodMs = HEARTBEAT_PERIOD_SECOND * millisecondPerSecond;
 const retryMs = HEARTBEAT_RETRY_SECOND * millisecondPerSecond;
 const graceMs = HEARTBEAT_GRACE_SECOND * millisecondPerSecond;
 
-export class Pulse {
+export class Pulse implements AsyncIterable<Heartbeat> {
 	readonly #params: PulseParams;
+	readonly #ending = new AbortController();
 	#answeredAt = Date.now();
-	#timer: NodeJS.Timeout | undefined;
-	#isEnded = false;
+	#isSilent = false;
 
 	constructor(params: PulseParams) {
 		z.parse(PulseParams, params);
 		this.#params = params;
 	}
 
-	start(): void {
-		this.#schedule(periodMs);
+	get isSilent(): boolean {
+		return this.#isSilent;
 	}
 
 	end(): void {
-		this.#isEnded = true;
-		clearTimeout(this.#timer);
+		this.#ending.abort();
 	}
 
-	#schedule(delayMs: number): void {
-		if (this.#isEnded) {
-			return;
+	async *[Symbol.asyncIterator](): AsyncGenerator<Heartbeat> {
+		let delayMs = periodMs;
+		while (await this.#wait(delayMs)) {
+			using _slot = await this.#params.alone.take();
+			const heartbeat = await this.#beat();
+			if (heartbeat !== undefined && !this.#ending.signal.aborted) {
+				yield heartbeat;
+			}
+			delayMs = heartbeat === undefined ? retryMs : periodMs;
+			if (heartbeat === undefined && !this.#isWithinGrace()) {
+				this.#isSilent = !this.#ending.signal.aborted;
+				this.end();
+			}
 		}
-		this.#timer = setTimeout(() => this.#beat(), delayMs);
 	}
 
-	async #beat(): Promise<void> {
+	#wait(delayMs: number): Promise<boolean> {
+		const signal = this.#ending.signal;
+		return signal.aborted
+			? Promise.resolve(false)
+			: sleep(delayMs, true, { signal }).catch(() => false);
+	}
+
+	async #beat(): Promise<Heartbeat | undefined> {
 		try {
 			const heartbeat = await this.#params.execution.heartbeat({
 				executionId: this.#params.executionId,
 			});
 			this.#answeredAt = Date.now();
-			this.#answer(heartbeat);
+			return heartbeat;
 		} catch {
-			this.#retry();
+			return undefined;
 		}
 	}
 
-	#answer(heartbeat: Heartbeat): void {
-		if (this.#isEnded) {
-			return;
-		}
-		this.#params.answer(heartbeat);
-		this.#schedule(periodMs);
-	}
-
-	#retry(): void {
-		if (this.#isEnded) {
-			return;
-		}
-		if (Date.now() - this.#answeredAt < graceMs) {
-			this.#schedule(retryMs);
-			return;
-		}
-		this.end();
-		this.#params.silence();
+	#isWithinGrace(): boolean {
+		return Date.now() - this.#answeredAt < graceMs;
 	}
 }

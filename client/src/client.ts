@@ -29,10 +29,10 @@ import { gitHostMapOf } from "./git-host.ts";
 import {
 	ClientLock,
 	clientLockOwnerOf,
+	heldOf,
 	isLockStale,
 	readLockToken,
 	requireGiven,
-	useThenGive,
 } from "./lock.ts";
 import { FileGiver, FileMission } from "./mission.ts";
 import { report, writeLine } from "./output.ts";
@@ -476,18 +476,18 @@ export const runClient = async (
 	}
 	const path = pathListOf(file, config);
 	await makeDirectory(path.directory);
-	const lock = new ClientLock({
-		directory: path.directory,
-		lose: (error) => lose(clientStop, error),
-	});
+	const lock = new ClientLock({ directory: path.directory });
+	lock.signal.addEventListener(
+		"abort",
+		() => lose(clientStop, lock.signal.reason),
+		{ once: true },
+	);
 	await lock.take();
-	const held = await useThenGive(
-		async () =>
-			exitCodeOf(
-				clientStop,
-				await runWorkerSet(await workerSetOf(path, config), clientStop),
-			),
-		() => lock.give(),
+	const held = await heldOf(
+		workerSetOf(path, config)
+			.then((workerSet) => runWorkerSet(workerSet, clientStop))
+			.then((code) => exitCodeOf(clientStop, code)),
+		lock,
 	);
 	return requireGiven(held);
 };
