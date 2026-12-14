@@ -86,6 +86,7 @@ const CoderWorkerParams = z.object({
 	gitHostMap: z.custom<ReadonlyMap<GitHostKind, GitHost>>(
 		(value) => value instanceof Map,
 	),
+	heartbeatPeriodMs: z.int().positive(),
 });
 export type CoderWorkerParams = z.infer<typeof CoderWorkerParams>;
 
@@ -450,6 +451,7 @@ export class CoderWorker {
 			execution: this.#params.mission.execution,
 			executionId: execution.id,
 			alone: attempt.alone,
+			periodMs: this.#params.heartbeatPeriodMs,
 		});
 		this.#current = attempt;
 		if (this.#stopReason !== undefined) {

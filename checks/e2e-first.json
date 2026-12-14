@@ -22,7 +22,7 @@
 	{
 		"path": "client/src/worker/inbox.test.ts",
 		"kind": "unit",
-		"reason": "No program puts a heartbeat between two `run` calls of the agent, because no constant becomes a parameter: a test cannot hold a message before the first `run`, or after a settle until the `run` of the send-back (S1 and S3 of R159, R158 of slice 3)."
+		"reason": "No program puts a heartbeat between two `run` calls of the agent at a time that a test chooses: nothing that a test controls holds the worker between the open of the execution and the first `run`, or between a settle and the `run` of the send-back, so a test cannot hold a message there, even with a heartbeat period of 1 second from `client.json` (S1 and S3 of R159, R158 and R168 of slice 3)."
 	},
 	{
 		"path": "contracts/src/input.test.ts",

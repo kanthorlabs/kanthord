@@ -60,6 +60,11 @@ interface ConfigCase {
 	line: string;
 }
 
+interface TimingCase {
+	timing: unknown;
+	path: string[];
+}
+
 interface OutputText {
 	summary: string;
 	remaining: string;
@@ -86,6 +91,26 @@ const outputSendBack =
 const stateSendBack =
 	"The working directory /work holds changes that are not committed.";
 const lineSeparator = "\u2028";
+const timingCaseList: TimingCase[] = [
+	{ timing: [], path: [] },
+	{ timing: { extra: 1 }, path: ["extra"] },
+	{ timing: { heartbeat_period_second: 0 }, path: ["heartbeat_period_second"] },
+	{
+		timing: { heartbeat_period_second: 21 },
+		path: ["heartbeat_period_second"],
+	},
+	{ timing: { acquire_period_second: 1.5 }, path: ["acquire_period_second"] },
+	{ timing: { acquire_period_second: 3601 }, path: ["acquire_period_second"] },
+	{ timing: { lock_renew_second: "10" }, path: ["lock_renew_second"] },
+	{ timing: { lock_window_second: 3601 }, path: ["lock_window_second"] },
+	{ timing: { lock_window_second: 29 }, path: ["lock_renew_second"] },
+	{
+		timing: { lock_renew_second: 2, lock_window_second: 5 },
+		path: ["lock_renew_second"],
+	},
+	{ timing: { stop_limit_second: -1 }, path: ["stop_limit_second"] },
+	{ timing: { stop_limit_second: 3601 }, path: ["stop_limit_second"] },
+];
 const keyMark = "redacted.secret.private_key";
 const keyBodyList = ["first", "second"].map((word) =>
 	Buffer.from(`the ${word} body line of a key `.repeat(3))
@@ -827,6 +852,11 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 				override: { git: { ...gitIdentity, email } },
 				file,
 				line: `${file}: error.client.config.invalid {"path":["git","email"]}`,
+			})),
+			...timingCaseList.map((timingCase) => ({
+				override: { timing: timingCase.timing },
+				file,
+				line: `${file}: error.client.config.invalid ${JSON.stringify({ path: ["timing", ...timingCase.path] })}`,
 			})),
 		];
 		for (const item of caseList) {

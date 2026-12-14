@@ -41,6 +41,8 @@ import {
 	releaseBusyClientTurn,
 	runtimePathOf,
 	setupOf,
+	shortTiming,
+	type Timing,
 	takeBusyClientTurn,
 	validate,
 	waitForMarker,
@@ -109,6 +111,7 @@ interface SendParams {
 }
 
 const clientRunLimit = 1;
+const defaultTiming: Timing = {};
 const firstTaskId = "task_01M9AJMSG0Q3V5X7Z9B1D3F5H1";
 const secondTaskId = "task_01M9AJMSG0Q3V5X7Z9B1D3F5H2";
 const severalTaskId = "task_01M9AJMHTSTP4MSNE988NTZ5J4";
@@ -186,8 +189,11 @@ const ghPlaceOf = (sandbox: Sandbox): GhPlace => {
 	};
 };
 
-const messageSetupOf = (sandbox: Sandbox): MessageSetup => ({
-	...setupOf(sandbox),
+const messageSetupOf = (
+	sandbox: Sandbox,
+	timing: Timing = shortTiming,
+): MessageSetup => ({
+	...setupOf(sandbox, timing),
 	gh: ghPlaceOf(sandbox),
 });
 
@@ -544,7 +550,7 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 	test("happy case: a message sent during a tool call enters the next request, the heartbeat takes it from the root, and the execution keeps it as evidence", async () => {
 		const script: Step[] = [waitStep, ...workStepList, ...spareList];
 		await using sandbox = await sandboxOf(script);
-		const setup = messageSetupOf(sandbox);
+		const setup = messageSetupOf(sandbox, defaultTiming);
 		writeMessageTask(setup, {
 			id: firstTaskId,
 			verification: [helloCommand],
@@ -789,7 +795,7 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 	test("edge case: a message that waits when the task is paused becomes the evidence Undelivered message", async () => {
 		const script: Step[] = [waitStep, ...workStepList, ...spareList];
 		await using sandbox = await sandboxOf(script);
-		const setup = messageSetupOf(sandbox);
+		const setup = messageSetupOf(sandbox, defaultTiming);
 		writeMessageTask(setup, {
 			id: firstTaskId,
 			verification: [helloCommand],
@@ -855,7 +861,7 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 	test("edge case: a private key block of several lines never reaches the root, a request or the session, and a text that starts with a dash needs the separator", async () => {
 		const script: Step[] = [waitStep, ...workStepList, ...spareList];
 		await using sandbox = await sandboxOf(script);
-		const setup = messageSetupOf(sandbox);
+		const setup = messageSetupOf(sandbox, defaultTiming);
 		writeMessageTask(setup, {
 			id: firstTaskId,
 			verification: [helloCommand],
@@ -915,7 +921,7 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 	test("edge case: two messages sent in one heartbeat period both enter, in the order of the commands", async () => {
 		const script: Step[] = [waitStep, ...workStepList, ...spareList];
 		await using sandbox = await sandboxOf(script);
-		const setup = messageSetupOf(sandbox);
+		const setup = messageSetupOf(sandbox, defaultTiming);
 		writeMessageTask(setup, {
 			id: firstTaskId,
 			verification: [helloCommand],

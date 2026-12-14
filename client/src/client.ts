@@ -23,7 +23,6 @@ import {
 import type { PlatformKind } from "@kanthord/contracts/src/v1/platform.ts";
 import type { TaskStatus } from "@kanthord/contracts/src/v1/task.ts";
 import { z } from "zod";
-import { ACQUIRE_PERIOD_SECOND, CLIENT_STOP_LIMIT_SECOND } from "./constant.ts";
 import { reasonOf } from "./directory-file.ts";
 import { gitHostMapOf } from "./git-host.ts";
 import {
@@ -54,6 +53,7 @@ interface WorkerSet {
 
 interface ClientStop {
 	mode: ClientMode;
+	acquirePeriodMs: number;
 	reason: KanthordError | undefined;
 	lost: KanthordError | undefined;
 	workerList: CoderWorker[];
@@ -121,8 +121,6 @@ const lineFile = "line.jsonl";
 const errorFile = "error.log";
 const stopSignalList: NodeJS.Signals[] = ["SIGTERM", "SIGINT", "SIGHUP"];
 const millisecondPerSecond = 1000;
-const acquirePeriodMs = ACQUIRE_PERIOD_SECOND * millisecondPerSecond;
-const stopLimitMs = CLIENT_STOP_LIMIT_SECOND * millisecondPerSecond;
 const pollMs = 100;
 const parentStep = "..";
 const runningReason = "EPERM";
@@ -323,9 +321,9 @@ const serveOnce = async (
 };
 
 const waitPeriod = (clientStop: ClientStop): Promise<void> =>
-	sleep(acquirePeriodMs, undefined, { signal: clientStop.wait.signal }).catch(
-		ignore,
-	);
+	sleep(clientStop.acquirePeriodMs, undefined, {
+		signal: clientStop.wait.signal,
+	}).catch(ignore);
 
 const serveWorker = async (
 	worker: CoderWorker,
@@ -377,6 +375,8 @@ const workerSetOf = async (
 						repositoryConfig: config.repository ?? {},
 						identity,
 						gitHostMap,
+						heartbeatPeriodMs:
+							config.timing.heartbeat_period_second * millisecondPerSecond,
 					}),
 				];
 	});
@@ -464,6 +464,7 @@ export const runClient = async (
 	const mode = z.parse(z.enum(ClientMode), clientMode);
 	const clientStop: ClientStop = {
 		mode,
+		acquirePeriodMs: 0,
 		reason: undefined,
 		lost: undefined,
 		workerList: [],
@@ -471,12 +472,18 @@ export const runClient = async (
 	};
 	listen(clientStop);
 	const config = await readConfig(file);
+	clientStop.acquirePeriodMs =
+		config.timing.acquire_period_second * millisecondPerSecond;
 	if (config.worker.length === 0) {
 		throw new ClientError(ClientErrorCode.workerMissing, { detail: { file } });
 	}
 	const path = pathListOf(file, config);
 	await makeDirectory(path.directory);
-	const lock = new ClientLock({ directory: path.directory });
+	const lock = new ClientLock({
+		directory: path.directory,
+		windowMs: config.timing.lock_window_second * millisecondPerSecond,
+		renewMs: config.timing.lock_renew_second * millisecondPerSecond,
+	});
 	lock.signal.addEventListener(
 		"abort",
 		() => lose(clientStop, lock.signal.reason),
@@ -558,7 +565,8 @@ export const stopClient = async (
 	if (!isLive || !signalOf(owner.pid)) {
 		return { pid: undefined };
 	}
-	const deadline = Date.now() + stopLimitMs;
+	const deadline =
+		Date.now() + config.timing.stop_limit_second * millisecondPerSecond;
 	while (Date.now() < deadline) {
 		if (!isRunning(owner.pid) || (await isGiven(directory, owner))) {
 			return { pid: owner.pid };

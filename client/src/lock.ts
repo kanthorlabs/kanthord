@@ -17,11 +17,7 @@ import {
 	ClientLockOwner,
 } from "@kanthord/contracts/src/v1/client.ts";
 import { z } from "zod";
-import {
-	CLIENT_LOCK_RENEW_SECOND,
-	CLIENT_LOCK_WINDOW_SECOND,
-	LOCK_STALE_AGE_SECOND,
-} from "./constant.ts";
+import { LOCK_STALE_AGE_SECOND } from "./constant.ts";
 import {
 	readDirectoryFile,
 	readDirectoryText,
@@ -43,8 +39,6 @@ const goneLimit = 3;
 const giveReadLimit = 5;
 const giveRetryMs = 20;
 const staleAgeMs = LOCK_STALE_AGE_SECOND * millisecondPerSecond;
-const windowMs = CLIENT_LOCK_WINDOW_SECOND * millisecondPerSecond;
-const renewMs = CLIENT_LOCK_RENEW_SECOND * millisecondPerSecond;
 
 const Owner = z.strictObject({
 	token: z.string(),
@@ -94,6 +88,8 @@ interface FreeParams {
 
 const ClientLockParams = z.object({
 	directory: z.string(),
+	windowMs: z.int().positive(),
+	renewMs: z.int().positive(),
 });
 export type ClientLockParams = z.infer<typeof ClientLockParams>;
 
@@ -464,6 +460,8 @@ const requireFree = (
 
 export class ClientLock implements Givable {
 	readonly #lock: LockParams;
+	readonly #windowMs: number;
+	readonly #renewMs: number;
 	readonly #renewal = new AbortController();
 	readonly #lost = new AbortController();
 	#keeping: Promise<void> = Promise.resolve();
@@ -473,6 +471,8 @@ export class ClientLock implements Givable {
 	constructor(params: ClientLockParams) {
 		z.parse(ClientLockParams, params);
 		this.#lock = { directory: params.directory, token: randomUUID() };
+		this.#windowMs = params.windowMs;
+		this.#renewMs = params.renewMs;
 	}
 
 	get signal(): AbortSignal {
@@ -510,7 +510,9 @@ export class ClientLock implements Givable {
 	}
 
 	#waitRenewal(signal: AbortSignal): Promise<boolean> {
-		return sleep(renewMs, true, { signal, ref: false }).catch(() => false);
+		return sleep(this.#renewMs, true, { signal, ref: false }).catch(
+			() => false,
+		);
 	}
 
 	async #tryTake(): Promise<boolean> {
@@ -537,7 +539,7 @@ export class ClientLock implements Givable {
 		return {
 			token: this.#lock.token,
 			pid: process.pid,
-			visible_at: Date.now() + windowMs,
+			visible_at: Date.now() + this.#windowMs,
 		};
 	}
 
@@ -559,7 +561,7 @@ export class ClientLock implements Givable {
 	}
 
 	#isEnding(): boolean {
-		return Date.now() + renewMs >= this.#visibleAt;
+		return Date.now() + this.#renewMs >= this.#visibleAt;
 	}
 
 	async #write(): Promise<void> {

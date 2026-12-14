@@ -42,9 +42,18 @@ export interface Runtime {
 	visible_at?: number;
 }
 
+export interface Timing {
+	heartbeat_period_second?: number;
+	acquire_period_second?: number;
+	lock_renew_second?: number;
+	lock_window_second?: number;
+	stop_limit_second?: number;
+}
+
 export interface ConfigParams {
 	network: string;
 	fake: string;
+	timing?: Timing;
 }
 
 export interface FileEdit {
@@ -53,6 +62,12 @@ export interface FileEdit {
 }
 
 export const keyVariable = "ANTHROPIC_API_KEY";
+export const shortTiming: Timing = {
+	heartbeat_period_second: 1,
+	acquire_period_second: 1,
+	lock_renew_second: 2,
+	lock_window_second: 10,
+};
 const busyClientTurn = "busy-client";
 export const gitIdentity = {
 	name: "KanthorD",
@@ -185,12 +200,13 @@ export const configOf = (params: ConfigParams): string =>
 			platform: { container: { network: params.network } },
 			git: gitIdentity,
 			worker: [{ kind: "coder", selector: { worker: "coder" } }],
+			...(params.timing === undefined ? {} : { timing: params.timing }),
 		},
 		null,
 		"\t",
 	);
 
-export const setupOf = (sandbox: Sandbox): ClientSetup => {
+export const setupOf = (sandbox: Sandbox, timing?: Timing): ClientSetup => {
 	const base = join(sandbox.directory, "setup");
 	mkdirSync(base);
 	const setup = {
@@ -200,7 +216,10 @@ export const setupOf = (sandbox: Sandbox): ClientSetup => {
 		remote: makeRemote(base),
 	};
 	mkdirSync(setup.root);
-	writeFileSync(setup.config, configOf(sandbox));
+	writeFileSync(
+		setup.config,
+		configOf({ network: sandbox.network, fake: sandbox.fake, timing }),
+	);
 	return setup;
 };
 

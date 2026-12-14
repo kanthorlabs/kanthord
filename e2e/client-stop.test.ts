@@ -49,6 +49,7 @@ import {
 	runtimePathOf,
 	sessionFileListIn,
 	setupOf,
+	shortTiming,
 	startRun,
 	takeBusyClientTurn,
 	textOf,
@@ -130,8 +131,12 @@ const unreadLockList: UnreadLock[] = [
 const leaseLimit = 3_600_000;
 const leaseMargin = 1_000;
 const graceLimit = 60_000;
-const heartbeatPeriod = 10_000;
+const millisecondPerSecond = 1000;
+const heartbeatPeriod =
+	(shortTiming.heartbeat_period_second ?? 0) * millisecondPerSecond;
 const heartbeatMargin = 2_000;
+const heartbeatHoldSecond =
+	(heartbeatPeriod + heartbeatMargin) / millisecondPerSecond;
 const heartbeatStopLimit = heartbeatPeriod + stopLimit;
 const workerIdPattern = /^worker_[0-9A-HJKMNP-TV-Z]{26}$/;
 const exampleDirectory = resolve(
@@ -193,7 +198,7 @@ interface TaskShape {
 }
 
 const startCase = (sandbox: Sandbox, verification: string[]): StopCase => {
-	const setup = setupOf(sandbox);
+	const setup = setupOf(sandbox, shortTiming);
 	writeTaskOf(setup, { id: firstTaskId, verification });
 	return { sandbox, setup, client: startRun(setup) };
 };
@@ -414,7 +419,9 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 		await using sandbox = await sandboxOf([
 			helloStep,
 			commitStep,
-			bashStepOf(`touch /output/${agentMarker} && sleep 12`),
+			bashStepOf(
+				`touch /output/${agentMarker} && sleep ${heartbeatHoldSecond}`,
+			),
 			outputStep,
 			doneStep,
 		]);

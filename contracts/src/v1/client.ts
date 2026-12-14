@@ -66,6 +66,43 @@ export const RepositoryConfig = z.strictObject({
 });
 export type RepositoryConfig = z.infer<typeof RepositoryConfig>;
 
+export const HEARTBEAT_GRACE_SECOND = 60;
+export const HEARTBEAT_PERIOD_SECOND = 10;
+export const ACQUIRE_PERIOD_SECOND = 10;
+export const CLIENT_LOCK_RENEW_SECOND = 10;
+export const CLIENT_LOCK_WINDOW_SECOND = 60;
+export const CLIENT_STOP_LIMIT_SECOND = 60;
+export const TIMING_LIMIT_SECOND = 3600;
+export const TIMING_ROUND_MINIMUM = 3;
+
+const secondOf = (limit: number, fallback: number) =>
+	z.int().min(1).max(limit).default(fallback);
+
+export const ClientTiming = z
+	.strictObject({
+		heartbeat_period_second: secondOf(
+			HEARTBEAT_GRACE_SECOND / TIMING_ROUND_MINIMUM,
+			HEARTBEAT_PERIOD_SECOND,
+		),
+		acquire_period_second: secondOf(TIMING_LIMIT_SECOND, ACQUIRE_PERIOD_SECOND),
+		lock_renew_second: secondOf(
+			TIMING_LIMIT_SECOND / TIMING_ROUND_MINIMUM,
+			CLIENT_LOCK_RENEW_SECOND,
+		),
+		lock_window_second: secondOf(
+			TIMING_LIMIT_SECOND,
+			CLIENT_LOCK_WINDOW_SECOND,
+		),
+		stop_limit_second: secondOf(TIMING_LIMIT_SECOND, CLIENT_STOP_LIMIT_SECOND),
+	})
+	.refine(
+		(timing) =>
+			timing.lock_renew_second * TIMING_ROUND_MINIMUM <=
+			timing.lock_window_second,
+		{ path: ["lock_renew_second"] },
+	);
+export type ClientTiming = z.infer<typeof ClientTiming>;
+
 const RepositoryAddress = z
 	.string()
 	.refine(isRepositoryAddress, "malformed_address");
@@ -82,6 +119,7 @@ export const ClientConfig = z.strictObject({
 	git: ClientGit,
 	repository: z.record(RepositoryAddress, RepositoryConfig).optional(),
 	worker: z.array(WorkerConfig),
+	timing: ClientTiming.prefault({}),
 });
 export type ClientConfig = z.infer<typeof ClientConfig>;
 
