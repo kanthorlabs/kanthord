@@ -1,6 +1,6 @@
 # Slice 4b: measurement
 
-Status: planning, in issue #153. Ruled so far by the human on 2026-12-14, in a walk of one decision at a time: E49 as R51, E50 as R52, E51 as R53, E46 as R54, E47 as R55, R56 on the order of the planning and of the build, and E48 as R57. E52, E53 and E54 are two-way, and the agent decided them at level 3. E55 as R58, E56 as R59 and E57 as R60. No decision is open. Not built. Read against `main` at `7ef6f73`. The human approved the ranges on 2026-12-14: E46 to E65, T130 to T139, R51 to R70 and F130 to F139.
+Status: planning, in issue #153. Ruled so far by the human on 2026-12-14, in a walk of one decision at a time: E49 as R51, E50 as R52, E51 as R53, E46 as R54, E47 as R55, R56 on the order of the planning and of the build, and E48 as R57. E52, E53 and E54 are two-way, and the agent decided them at level 3. E55 as R58, E56 as R59 and E57 as R60, E58 as R61, and E59 as a confirmation of R57. No decision is open. Not built. Read against `main` at `7ef6f73`. The human approved the ranges on 2026-12-14: E46 to E65, T130 to T139, R51 to R70 and F130 to F139.
 
 `4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R46, and R51 on of this plan. A ruling of slice 3 is named as "R25 of slice 3".
 
@@ -43,7 +43,7 @@ At `7ef6f73`, with pi 1.8.0.
 | E55 | The name and the form of the limit of cost (R51). | **Ruled as R58, as recommended:** `llm.cost_limit_usd`, optional, a number above 0, in USD. `agent run` gains no option. | One-way: a field of a public configuration file. Level 2. |
 | E56 | The error code of R53. | **Ruled as R59, as recommended:** `error.agent.model.unpriced`, with `{model}`, exit 65, and no request. | One-way: a stored error code. Level 2. |
 | E57 | The measurement of an execution that a client left when it died. | **Ruled as R60, as recommended:** a client that starts again reads the `event.jsonl` of each execution that it left, and writes its measurement in the close of `endLeft`. The human: a cleanup, as the move to `blocked` is. | One-way: what a stored record holds. |
-| E58 | How a refused call is known (R57, T130). The code is in the text of the result only. | Open. The human keeps the refusal in the hook `tool_call`: a refusal in `tool_result` broke the guard. Refused for that reason: a code in `details`, which pi 1.8.0 does not let a blocked call hold. |  |
+| E58 | How a refused call is known (R57, T130). The code is in the text of the result only. | **Ruled as R61, in the form that the human asked for:** a call with `isError: true` is refused when its tool is `read` and its first text starts with `error.secret.read.refused `, else failed. A refused call is no failed call. The human keeps the refusal in the hook `tool_call`: a refusal in `tool_result` broke the guard. Refused: a code in `details`, which pi 1.8.0 does not let a blocked call hold; any text that starts with `error.`, which mixes a refusal and an error of a scan; the code with no tool, which a command can print. | One-way: the meaning of a stored number. |
 | E59 | The `turn_end` that pi adds after a stop, with `stopReason: aborted` and a usage of 0 (T132). | **Ruled by the human: it counts as a turn,** as R57 says. The recommendation was to skip it. Tokens and cost do not change. | One-way: the meaning of a stored number. |
 
 ## The measurement (R54)
@@ -70,7 +70,7 @@ measurement:
 - **In the database,** the column is one JSON column (plan ruling 31).
 - **Each example of `contracts/example/`** that ends an execution of the worker shows it, in the contract commit.
 
-## What each number counts (R57)
+## What each number counts (R57, R61)
 
 Each number covers each round and each send-back of one execution.
 
@@ -80,13 +80,22 @@ Each number covers each round and each send-back of one execution.
 | `llm.input`, `llm.output`, `llm.cache_read`, `llm.cache_write` | The sum of `usage` over each turn | `turn_end.message.usage` |
 | `llm.cost` | The sum of `usage.cost.total` | `turn_end.message.usage` |
 | `tool.call` | Each tool call that ended | `tool_execution_end` |
-| `tool.failed` | A call with `isError: true`, a refused call included | `tool_execution_end` |
-| `tool.refused` | A call that the secret guard ended with `error.secret.read.refused` | `tool_execution_end` |
+| `tool.refused` | A call with `isError: true`, of the tool `read`, whose first text starts with `error.secret.read.refused ` (R61) | `tool_execution_end` |
+| `tool.failed` | Each other call with `isError: true` (R61) | `tool_execution_end` |
 
-- **`refused` is at most `failed`, which is at most `call`.** `validate` checks it.
-- **`error.secret.scan.failed` counts as failed, and not as refused:** the guard could not decide, so nothing was refused for a secret.
-- **A call with a start and no end is not counted,** for example at a stop in the middle of a call.
-- **Not verified yet:** how a refused read shows in `tool_execution_end`. T130 reads it, and a code that the line does not hold goes back to the human.
+```
+isError: false                                   call +1
+isError: true, tool read, first text starts
+           with "error.secret.read.refused "      call +1, refused +1
+isError: true, any other                          call +1, failed +1
+```
+
+- **`failed` plus `refused` is at most `call`.** `validate` checks it.
+- **`error.secret.scan.failed` counts as failed:** the guard could not decide, so nothing was refused for a secret.
+- **The tool `read` is in the rule** because the guard blocks that tool only, in the hook `tool_call` (`guardRead`). A command that prints the code and fails counts as failed.
+- **A failed call is no mistake of the agent:** a command that exits with a code other than 0 counts, a run of tests that fail on purpose included.
+- **A call with a start and no end is not counted,** for example at a stop in the middle of a call. T132 shows that pi still ends a call that a stop broke, as failed.
+- **T130 read how a refused read shows in `tool_execution_end`:** the code is in the text only, and E58 went back to the human.
 
 ## Reading `event.jsonl` (E52, R60)
 
