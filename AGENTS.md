@@ -137,8 +137,9 @@ Every agent report and every pull request description uses this shape, in this o
 
 - Branches are linear: no `else`, no branch inside a branch except an `if` inside a loop, no function inside a function unless a call receives it. Check: `checks/linear-branch.ts`.
 
-## 15. Work in a worktree
+## 14. Work in a worktree
 
 - Every task runs in a git worktree under `.dev/`, on its own branch: `git worktree add .dev/<branch> -b <branch>`.
+- After `git worktree add`, run `pnpm install --frozen-lockfile --offline` in the worktree.
 - The main checkout is used only for work on `main`.
 - Gap: no check refuses work on a branch other than `main` in the main checkout.
