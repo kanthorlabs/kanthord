@@ -1,5 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { chmod, mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import {
+	chmod,
+	lstat,
+	mkdir,
+	rename,
+	rm,
+	stat,
+	writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { functionOf } from "@kanthord/contracts/src/method.ts";
@@ -255,6 +263,13 @@ const requireGone = (error: unknown): void => {
 	}
 };
 
+const openMoved = async (away: string): Promise<void> => {
+	const status = await lstat(away).catch(ignore);
+	if (status?.isDirectory()) {
+		await chmod(away, movedMode).catch(ignore);
+	}
+};
+
 const removeAway = async (path: string, away: string): Promise<void> => {
 	try {
 		await rename(path, away);
@@ -262,7 +277,7 @@ const removeAway = async (path: string, away: string): Promise<void> => {
 		requireGone(error);
 		return;
 	}
-	await chmod(away, movedMode).catch(ignore);
+	await openMoved(away);
 	await rm(away, { recursive: true, force: true });
 };
 

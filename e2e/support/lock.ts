@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
 	chmodSync,
+	lstatSync,
 	mkdirSync,
 	readFileSync,
 	renameSync,
@@ -116,15 +117,21 @@ const removeAway = (path: string, away: string): void => {
 		requireGone(error);
 		return;
 	}
-	chmodMoved(away);
+	openMoved(away);
 	rmSync(away, { recursive: true, force: true });
 };
 
-const chmodMoved = (away: string): void => {
+const openMoved = (away: string): void => {
 	try {
-		chmodSync(away, movedMode);
+		chmodDirectory(away);
 	} catch {
 		return;
+	}
+};
+
+const chmodDirectory = (away: string): void => {
+	if (lstatSync(away).isDirectory()) {
+		chmodSync(away, movedMode);
 	}
 };
 
