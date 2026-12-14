@@ -136,3 +136,9 @@ Every agent report and every pull request description uses this shape, in this o
 ## 13. Linear branches
 
 - Branches are linear: no `else`, no branch inside a branch except an `if` inside a loop, no function inside a function unless a call receives it. Check: `checks/linear-branch.ts`.
+
+## 14. Work in a worktree
+
+- Every task, a feature and a bug fix alike, starts with `node --run worktree -- <type>/#<issueNumber>-<alias>`, from the main checkout or from any worktree. The command checks the branch name, fetches `main`, adds the worktree `.dev/<issueNumber>-<alias>` on the new branch from `origin/main`, and installs it with its git hooks. Check: `e2e/gate.test.ts` for the command.
+- The task runs only inside its worktree. The main checkout is used only for work on `main`.
+- Gap: no check refuses work on a branch other than `main` in the main checkout, or a worktree made without the command.

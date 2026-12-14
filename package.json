@@ -13,7 +13,8 @@
 		"check": "biome check --error-on-warnings . && node checks/no-suppressions.ts && node checks/e2e-first.ts && tsc --noEmit && node --test",
 		"contract": "node contracts/src/command.ts",
 		"format": "biome check --write .",
-		"prepare": "husky"
+		"prepare": "husky",
+		"worktree": "node checks/worktree.ts"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.10",
