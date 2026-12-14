@@ -132,14 +132,14 @@ const withDirectory = async <Result>(
 
 const validateLimit = new ProcessLimit();
 
-const validateAfter = (example: string, change: Change): Promise<Run> =>
-	validateLimit.run(() =>
-		withDirectory((directory) => {
-			cpSync(join(exampleDirectory, example), directory, { recursive: true });
-			applyChange(directory, change);
-			return contract(["validate", directory]);
-		}),
-	);
+const validateAfter = async (example: string, change: Change): Promise<Run> => {
+	using _slot = await validateLimit.take();
+	return await withDirectory((directory) => {
+		cpSync(join(exampleDirectory, example), directory, { recursive: true });
+		applyChange(directory, change);
+		return contract(["validate", directory]);
+	});
+};
 
 const parentTableByTable: Record<string, string> = {
 	execution: "task",

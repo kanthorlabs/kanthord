@@ -1,39 +1,53 @@
 import { availableParallelism } from "node:os";
 
+interface LimitState {
+	size: number;
+	runningCount: number;
+	waitingList: PromiseWithResolvers<void>[];
+}
+
+const give = (state: LimitState): void => {
+	const next = state.waitingList.shift();
+	if (next === undefined) {
+		state.runningCount -= 1;
+		return;
+	}
+	next.resolve();
+};
+
+class Slot implements Disposable {
+	readonly #state: LimitState;
+	#isGiven = false;
+
+	constructor(state: LimitState) {
+		this.#state = state;
+	}
+
+	[Symbol.dispose](): void {
+		if (this.#isGiven) {
+			return;
+		}
+		this.#isGiven = true;
+		give(this.#state);
+	}
+}
+
 export class ProcessLimit {
-	readonly #size: number;
-	readonly #waitingList: (() => void)[] = [];
-	#runningCount = 0;
+	readonly #state: LimitState;
 
 	constructor(size: number = availableParallelism()) {
-		this.#size = size;
+		this.#state = { size, runningCount: 0, waitingList: [] };
 	}
 
-	async run<Result>(work: () => Promise<Result>): Promise<Result> {
-		await this.#take();
-		try {
-			return await work();
-		} finally {
-			this.#give();
+	async take(): Promise<Disposable> {
+		const state = this.#state;
+		if (state.runningCount < state.size) {
+			state.runningCount += 1;
+			return new Slot(state);
 		}
-	}
-
-	async #take(): Promise<void> {
-		if (this.#runningCount < this.#size) {
-			this.#runningCount += 1;
-			return;
-		}
-		await new Promise<void>((settle) => {
-			this.#waitingList.push(settle);
-		});
-	}
-
-	#give(): void {
-		const next = this.#waitingList.shift();
-		if (next === undefined) {
-			this.#runningCount -= 1;
-			return;
-		}
-		next();
+		const wait = Promise.withResolvers<void>();
+		state.waitingList.push(wait);
+		await wait.promise;
+		return new Slot(state);
 	}
 }

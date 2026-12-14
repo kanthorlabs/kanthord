@@ -51,6 +51,7 @@ import {
 	waitForMarker,
 	writeTask,
 } from "./support/client.ts";
+import { ProcessLimit } from "./support/limit.ts";
 
 interface Owner {
 	token: string;
@@ -82,7 +83,8 @@ interface Place {
 	client: string;
 }
 
-const clientServeLimit = 1;
+const containerTestLimit = 1;
+const containerLimit = new ProcessLimit(containerTestLimit);
 const firstTaskId = "task_01M97XEYRA9D1B7D0JV2Y94561";
 const secondTaskId = "task_01M97XEYRA9D1B7D0JV2Y94562";
 const agentMarker = "agent-marker";
@@ -346,11 +348,12 @@ const setLockWritable = (client: string): void => {
 const invalidLineOf = (file: string, detail: Record<string, unknown>): string =>
 	`${file}: error.client.directory.invalid ${JSON.stringify(detail)}`;
 
-describe("client serve", { concurrency: clientServeLimit }, () => {
+describe("client serve", { concurrency: true }, () => {
 	before(takeBusyClientTurn);
 	after(releaseBusyClientTurn);
 
 	test("happy case: client serve stays on a root with no available task, takes a task written later within one period, and client stop ends it with 0", async () => {
+		using _slot = await containerLimit.take();
 		await withSandbox(workStepList, async (sandbox) => {
 			const setup = setupOf(sandbox);
 			writePendingTask(setup);
@@ -387,6 +390,7 @@ describe("client serve", { concurrency: clientServeLimit }, () => {
 	});
 
 	test("edge case: client run and client serve on a directory that a serve holds are refused as busy, and leave its execution, its container and worker.json as they were", async () => {
+		using _slot = await containerLimit.take();
 		await withSandbox([agentMarkerStep], async (sandbox) => {
 			const setup = setupOf(sandbox);
 			writeFirstTask(setup);
@@ -427,6 +431,7 @@ describe("client serve", { concurrency: clientServeLimit }, () => {
 	});
 
 	test("edge case: a lock that a dead process left is refused before its window passes, and taken after it, and the cleanup ends the execution that it left", async () => {
+		using _slot = await containerLimit.take();
 		await withSandbox([agentMarkerStep], async (sandbox) => {
 			const setup = setupOf(sandbox);
 			writeFirstTask(setup);
@@ -511,6 +516,7 @@ describe("client serve", { concurrency: clientServeLimit }, () => {
 	});
 
 	test("edge case: client serve --detach outlives the process group of its caller, writes its lines to its file, refuses a second detach as busy, and client stop ends it", async () => {
+		using _slot = await containerLimit.take();
 		await withSandbox(workStepList, async (sandbox) => {
 			const setup = setupOf(sandbox);
 			writePendingTask(setup);
@@ -531,6 +537,7 @@ describe("client serve", { concurrency: clientServeLimit }, () => {
 	});
 
 	test("edge case: a holder that finds another token in its lock stops its execution as lock_lost and exits with 1", async () => {
+		using _slot = await containerLimit.take();
 		await withSandbox([agentMarkerStep], async (sandbox) => {
 			const setup = setupOf(sandbox);
 			writeFirstTask(setup);
@@ -642,6 +649,7 @@ describe("client serve", { concurrency: clientServeLimit }, () => {
 	});
 
 	test("edge case: a worker that is not ready prints its reason once, waits, and takes the task once its network exists", async () => {
+		using _slot = await containerLimit.take();
 		await withSandbox(workStepList, async (sandbox) => {
 			const network = `${sandbox.network}-late`;
 			const setup = setupOf(sandbox);
@@ -748,6 +756,7 @@ describe("client serve", { concurrency: clientServeLimit }, () => {
 	});
 
 	test("edge case: a reader of the standard output that is gone loses the lines, and client run still ends every task with 0", async () => {
+		using _slot = await containerLimit.take();
 		await withSandbox([...workStepList, ...workStepList], async (sandbox) => {
 			const setup = setupOf(sandbox);
 			writeFirstTask(setup);
@@ -772,6 +781,7 @@ describe("client serve", { concurrency: clientServeLimit }, () => {
 	});
 
 	test("edge case: two workers of one serve run two tasks of one repository at once on one copy, and both complete", async () => {
+		using _slot = await containerLimit.take();
 		const slowStepList: Step[] = [bashStepOf("sleep 5"), ...workStepList];
 		await withSandbox(
 			{ [firstTaskId]: slowStepList, [secondTaskId]: slowStepList },
