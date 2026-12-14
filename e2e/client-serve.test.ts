@@ -8,6 +8,8 @@ import {
 	readFileSync,
 	renameSync,
 	rmSync,
+	statSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -457,6 +459,28 @@ describe("client serve", { concurrency: clientServeLimit }, () => {
 			assert.deepEqual(await containerListOn(sandbox), []);
 			const validated = await validate(setup.root);
 			assert.equal(validated.status, 0, validated.stdout);
+		});
+	});
+
+	test("edge case: client run that breaks a stale lock which is a symbolic link removes only the link, and leaves the mode and the files of its target as they were", async () => {
+		await withPlace(async (place) => {
+			const target = join(place.directory, "target");
+			const owner = { token: "linked", pid: 999999, visible_at: 1 };
+			mkdirSync(target);
+			chmodSync(target, 0o755);
+			writeFileSync(join(target, "owner.json"), JSON.stringify(owner));
+			mkdirSync(place.client);
+			symlinkSync(target, lockOf(place.client));
+			const result = await runClient(["run", "--config", place.config]);
+			assert.deepEqual(lineListOf(result.stderr), [
+				"task: error.directory.task.missing",
+			]);
+			assert.equal(statSync(target).mode & 0o777, 0o755);
+			assert.deepEqual(
+				JSON.parse(readFileSync(join(target, "owner.json"), "utf8")),
+				owner,
+			);
+			assert.equal(existsSync(lockOf(place.client)), false);
 		});
 	});
 

@@ -10,6 +10,7 @@ import {
 	rmSync,
 	statSync,
 	symlinkSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +24,7 @@ import {
 	runClient,
 	type Sandbox,
 	type Step,
+	startClient,
 	withSandbox,
 } from "./support/agent.ts";
 import {
@@ -65,6 +67,14 @@ interface Stop {
 	limit: number;
 }
 
+interface UnreadLock {
+	name: string;
+	age: number;
+	wait: number;
+	lockMode: number;
+	ownerMode: number;
+}
+
 interface PauseRun {
 	name: string;
 	stepList: Step[];
@@ -85,6 +95,32 @@ const agentMarkerStep = bashStepOf(`touch /output/${agentMarker} && sleep 60`);
 const verifyCommand = `touch /work/${verifyMarker} && sleep 600`;
 const helloCommand = "test -f hello.txt";
 const stopLimit = 15_000;
+const staleAge = 30_000;
+const staleWait = 3_000;
+const pauseLimit = 15_000;
+const unreadLockList: UnreadLock[] = [
+	{
+		name: "older than the stale age",
+		age: 2 * staleAge,
+		wait: 0,
+		lockMode: 0o755,
+		ownerMode: 0o000,
+	},
+	{
+		name: "left by a holder under umask 0400",
+		age: 2 * staleAge,
+		wait: 0,
+		lockMode: 0o377,
+		ownerMode: 0o266,
+	},
+	{
+		name: "younger than the stale age",
+		age: staleAge - staleWait,
+		wait: staleWait - 1_000,
+		lockMode: 0o755,
+		ownerMode: 0o000,
+	},
+];
 const leaseLimit = 3_600_000;
 const leaseMargin = 1_000;
 const graceLimit = 60_000;
@@ -208,16 +244,14 @@ const assertNoLease = (setup: ClientSetup, taskId: string): void => {
 	assert.equal(runtime.visible_at, undefined, JSON.stringify(runtime));
 };
 
-const endOf = async (stopCase: StopCase, limit: number): Promise<Run> => {
+const endOf = async (client: AgentProcess, limit: number): Promise<Run> => {
 	const timer = new AbortController();
 	try {
 		return await Promise.race([
-			stopCase.client.result,
+			client.result,
 			sleep(limit, undefined, { signal: timer.signal }).then(() => {
-				stopCase.client.child.kill("SIGKILL");
-				throw new Error(
-					`no end within ${limit} ms\n${stopCase.client.output.stderr}`,
-				);
+				client.child.kill("SIGKILL");
+				throw new Error(`no end within ${limit} ms\n${client.output.stderr}`);
 			}),
 		]);
 	} finally {
@@ -226,7 +260,7 @@ const endOf = async (stopCase: StopCase, limit: number): Promise<Run> => {
 };
 
 const assertStopped = async (stopCase: StopCase, stop: Stop): Promise<Run> => {
-	const result = await endOf(stopCase, stop.limit);
+	const result = await endOf(stopCase.client, stop.limit);
 	assert.equal(result.status, 0, result.stderr);
 	const [line, ...rest] = outcomeListOf(result);
 	assert.deepEqual(rest, []);
@@ -346,6 +380,19 @@ const unlinkUnderLock = (setup: ClientSetup, target: string): Promise<void> =>
 		rmSync(executionTableOf(setup));
 		renameSync(target, executionTableOf(setup));
 	});
+
+const writeUnreadLock = (lock: string, unread: UnreadLock): void => {
+	const owner = join(lock, "owner.json");
+	const at = Date.now() - unread.age;
+	mkdirSync(lock);
+	writeFileSync(owner, JSON.stringify({ token: "unread", pid: 999999, at }));
+	chmodSync(owner, unread.ownerMode);
+	utimesSync(owner, at / 1000, at / 1000);
+	chmodSync(lock, unread.lockMode);
+};
+
+const dotNameListIn = (directory: string): string[] =>
+	readdirSync(directory).filter((name) => name.startsWith("."));
 
 const onlyTaskIdOf = (root: string): string =>
 	readdirSync(join(root, "task")).find((name) => name.startsWith("task_")) ??
@@ -591,6 +638,56 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 				/^error\.task\.move\.unknown \{"from":0,"to":-2,/,
 			);
 			assert.equal(lineListOf(refused.stderr).length, 1, refused.stderr);
+		});
+	});
+
+	test("edge case: client pause on a task whose lock owner file cannot be read, also a lock left under umask 0400, breaks the lock only once the file is older than the stale age, refuses a lock whose owner file it cannot even stat, and never waits forever", async () => {
+		for (const unread of unreadLockList) {
+			await withPauseRoot("available", async (config, root) => {
+				const taskId = onlyTaskIdOf(root);
+				const directory = join(root, "task", taskId);
+				writeUnreadLock(join(directory, ".lock"), unread);
+				const start = Date.now();
+				const result = await endOf(
+					startClient(["pause", "--config", config, taskId]),
+					pauseLimit,
+				);
+				assert.equal(result.status, 0, `${unread.name}: ${result.stderr}`);
+				assert.deepEqual(lineListOf(result.stdout), [
+					JSON.stringify({ task_id: taskId, status: "paused" }),
+				]);
+				assert.ok(Date.now() - start >= unread.wait, unread.name);
+				assert.equal(runtimeOf(root, taskId).status, statusByName.paused);
+				assert.deepEqual(dotNameListIn(directory), [], unread.name);
+			});
+		}
+		await withPauseRoot("available", async (config, root) => {
+			const taskId = onlyTaskIdOf(root);
+			const lock = join(root, "task", taskId, ".lock");
+			const owner = join(lock, "owner.json");
+			const text = readFileSync(runtimePathOf(root, taskId), "utf8");
+			writeUnreadLock(lock, {
+				name: "that cannot be searched",
+				age: 2 * staleAge,
+				wait: 0,
+				lockMode: 0o600,
+				ownerMode: 0o000,
+			});
+			try {
+				const result = await endOf(
+					startClient(["pause", "--config", config, taskId]),
+					pauseLimit,
+				);
+				assert.equal(result.status, 1, result.stdout);
+				assert.equal(result.stdout, "");
+				assert.deepEqual(lineListOf(result.stderr), [
+					`${owner}: error.client.directory.invalid ${JSON.stringify({ reason: "EACCES" })}`,
+				]);
+			} finally {
+				chmodSync(lock, 0o755);
+			}
+			assert.equal(statSync(owner).isFile(), true);
+			assert.equal(readFileSync(runtimePathOf(root, taskId), "utf8"), text);
 		});
 	});
 
