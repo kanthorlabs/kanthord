@@ -154,6 +154,14 @@ const failingTest = testSourceOf(
 	"});",
 );
 const pushReason = /The gate fails on refs\/heads\/feat\/#1-init at /;
+const docTest = testSourceOf(
+	...caseOf("test", '"happy case: the documents hold"'),
+);
+const codeTest = testSourceOf(
+	'test("happy case: the code holds", () => {',
+	"\tassert.equal(1, 2);",
+	"});",
+);
 const gateRun = "Running the gate on";
 const sumParams = "export interface SumParams {\n\textra: number;\n}\n";
 const marker = "// allow-regex: the standard defines this pattern";
@@ -2106,6 +2114,17 @@ describe("commit", { concurrency: true }, () => {
 	});
 });
 
+const pushFrom = async (
+	directory: string,
+	attempt: CommitAttempt,
+): Promise<Run> => {
+	accept(
+		await git(directory, ["switch", "--quiet", "-C", attempt.branch, "main"]),
+	);
+	accept(await commitIn(directory, attempt));
+	return push(directory, [attempt.branch]);
+};
+
 describe("push", { concurrency: true }, () => {
 	const semantic = {
 		branch: "feat/#1-init",
@@ -2189,6 +2208,77 @@ describe("push", { concurrency: true }, () => {
 			}),
 		);
 		accept(await push(directory, [semantic.branch]));
+	});
+
+	test("edge case: runs the document tests for a push of documents, the static checks and the changed tests for a push of E2E tests, and the full gate for any other push", async () => {
+		using project = projectDirectory();
+		const directory = project.path;
+		await writeRepository(directory);
+		using remote = remoteDirectory();
+		await addRemote(directory, remote.path);
+		accept(
+			await commitIn(directory, {
+				branch: "main",
+				message: "chore: add the base",
+				fileByPath: {
+					"e2e/skills.test.ts": docTest,
+					"e2e/code.test.ts": codeTest,
+				},
+			}),
+		);
+		accept(
+			await git(directory, [
+				"push",
+				"--quiet",
+				"--no-verify",
+				"origin",
+				"main",
+			]),
+		);
+		const doc = await pushFrom(directory, {
+			branch: "docs/#1-plan",
+			message: "docs: add the plan",
+			fileByPath: {
+				"docs/plan.md": "# Plan\n",
+				"AGENTS.md": "# Agents\n",
+				".agents/skills/probe/SKILL.md": "---\nname: probe\n---\n",
+			},
+		});
+		accept(doc);
+		assert.match(doc.output, /with the doc scope/);
+		assert.match(doc.output, /the documents hold/);
+		assert.doesNotMatch(doc.output, /the code holds/);
+		assert.doesNotMatch(doc.output, /Checked \d+ files/);
+		refuse(
+			await pushFrom(directory, {
+				branch: "test/#2-extra",
+				message: "test: add a test",
+				fileByPath: {
+					"e2e/extra.test.ts": `// note\n${passingTest}`,
+				},
+			}),
+			/A code comment is forbidden/,
+		);
+		const tested = await pushFrom(directory, {
+			branch: "test/#2-extra",
+			message: "test: add a test",
+			fileByPath: {
+				"e2e/extra.test.ts": passingTest,
+				"docs/plan.md": "# Plan\n",
+			},
+		});
+		accept(tested);
+		assert.match(tested.output, /with the test scope/);
+		assert.match(tested.output, /pass 1/);
+		assert.doesNotMatch(tested.output, /the code holds|the documents hold/);
+		const code = await pushFrom(directory, {
+			branch: "feat/#3-code",
+			message: "feat: add the code",
+			fileByPath: { "src/extra.ts": cleanSource, "docs/plan.md": "# Plan\n" },
+		});
+		refuse(code, /The gate fails on refs\/heads\/feat\/#3-code at /);
+		assert.match(code.output, /with the full scope/);
+		assert.match(code.output, /the code holds/);
 	});
 });
 
