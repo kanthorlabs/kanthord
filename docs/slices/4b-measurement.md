@@ -1,6 +1,6 @@
 # Slice 4b: measurement
 
-Status: planning, in issue #153. Ruled so far by the human on 2026-12-14, in a walk of one decision at a time: E49 as R51, E50 as R52, E51 as R53, E46 as R54, E47 as R55, R56 on the order of the planning and of the build, and E48 as R57. E52, E53 and E54 are two-way, and the agent decided them at level 3. E55 as R58, E56 as R59 and E57 as R60, E58 as R61, and E59 as a confirmation of R57. E60 as R62 and E61 as R63. E62 is open. Not built. Read against `main` at `7ef6f73`. The human approved the ranges on 2026-12-14: E46 to E65, T130 to T139, R51 to R70 and F130 to F139.
+Status: planned, in issue #153. Ruled so far by the human on 2026-12-14, in a walk of one decision at a time: E49 as R51, E50 as R52, E51 as R53, E46 as R54, E47 as R55, R56 on the order of the planning and of the build, and E48 as R57. E52, E53 and E54 are two-way, and the agent decided them at level 3. E55 as R58, E56 as R59 and E57 as R60, E58 as R61, and E59 as a confirmation of R57. E60 as R62, E61 as R63, E62 as R64, and the fix of F130 as R65. No decision is open. Not built. Read against `main` at `7ef6f73`. The human approved the ranges on 2026-12-14: E46 to E65, T130 to T139, R51 to R70 and F130 to F139.
 
 `4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R46, and R51 on of this plan. A ruling of slice 3 is named as "R25 of slice 3".
 
@@ -47,7 +47,7 @@ At `7ef6f73`, with pi 1.8.0.
 | E59 | The `turn_end` that pi adds after a stop, with `stopReason: aborted` and a usage of 0 (T132). | **Ruled by the human: it counts as a turn,** as R57 says. The recommendation was to skip it. Tokens and cost do not change. | One-way: the meaning of a stored number. |
 | E60 | The usage that pi puts on the result of a tool (T131): a call of the global `models` of a `codemode` script. | **Ruled as R62, as recommended:** `result.usage` of each `tool_execution_end` adds to the tokens and the cost of `llm`, and not to `llm.turn`. The limit of cost counts it too. | One-way: the meaning of a stored number. |
 | E61 | What a model with no price is (R53, T134). | **Ruled as R63, as recommended:** its price of `input` and its price of `output` are both 0. A price of 0 for the cache alone does not count. | One-way: the condition of an error code. |
-| E62 | How the cost is stored. A sum of floats gives `0.9008999999999985` (T137). | Open. | |
+| E62 | How the cost is stored. A sum of floats gives `0.9008999999999985` (T137). | **Ruled as R64, as recommended:** `close` rounds `llm.cost` to 6 decimal places. The running cost of the limit is not rounded. | One-way: a stored data format. |
 
 ## The measurement (R54)
 
@@ -161,7 +161,7 @@ export const TurnEndLine = z.looseObject({
 ```
 
 - **`Execution` gains one refine:** `measurement` only with `ended_at`, `before_ended_at` at `measurement`. Only `close` writes it.
-- **The cost is stored rounded:** E62.
+- **The cost is stored rounded to 6 decimal places** (R64).
 - **`llm.cost_limit_usd` is in `client.json` and in the input of `run`,** the one schema of R52 of slice 3. `agent run` gains no option (R58).
 - **The examples of `contracts/example/`** that end an execution of the worker show `measurement`, in the contract commit.
 
@@ -178,7 +178,7 @@ The `dbc` skill ran on what this layer builds on: `TurnEndLine` and `EventUsage`
 
 | # | Finding | Severity | Door of the fix | Where 4b settles it |
 | - | ------- | -------- | --------------- | ------------------- |
-| F130 | `ToolExecutionEndLine` has no `result`, so a line with a usage of a tool result of the wrong form, or with no list of content, passes; `TurnEndLine` takes any role. No program reads the two schemas today. | known gap | one-way | The contract changes above |
+| F130 | `ToolExecutionEndLine` has no `result`, so a line with a usage of a tool result of the wrong form, or with no list of content, passes; `TurnEndLine` takes any role. No program reads the two schemas today. | known gap | one-way | The contract changes above, ruled as R65 |
 
 What held: each `turn_end` and `tool_execution_end` line of pi 1.8.0 from T130 and T132 passes, the aborted `turn_end` of a stop included; a token count refuses -1, 1.5, a text, `null`, 2^53 and `1e400`; a cost refuses a negative number, a text and `1e400`; a `__proto__` key changes no count; `isError` refuses a text, 1 and a missing value; the watch of `settle.ts` passes each byte to the file unchanged and in order, for chunks of 1 and 7 bytes, characters of 2 to 4 bytes, empty lines and CRLF; it settles on a cut `agent_settled` line, and not on the text of one inside another line.
 
@@ -229,11 +229,11 @@ No dependency is added.
 
 Of the planning, before any code:
 
-1. The human rules the ranges and each decision. Done on 2026-12-14, but E62.
+1. The human rules the ranges and each decision. Done on 2026-12-14.
 2. Open the issue and the branch `docs/#153-plan-layer-4b` in a worktree under `.dev/`. Done.
 3. Run the DbC check and T130 to T132 and T134 to T137. Done on 2026-12-14.
 4. Change this plan by what the DbC check and the trials showed. A finding or a result that breaks a ruling goes back to the human. Done: E58, E60 and E61 went back to the human.
-5. Record each ruling in `4-evaluation.md`, with each sentence of an earlier ruling that it changes. Done for R51 to R63.
+5. Record each ruling in `4-evaluation.md`, with each sentence of an earlier ruling that it changes. Done for R51 to R65.
 6. Open the pull request of the plan.
 
 Of the build, in its own issue, after layer 4a is built (rule 9, R56):
