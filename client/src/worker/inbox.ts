@@ -1,14 +1,7 @@
 import type { Writable } from "node:stream";
-import { functionOf, withMethod } from "@kanthord/contracts/src/method.ts";
+import { withMethod } from "@kanthord/contracts/src/method.ts";
 import { Message } from "@kanthord/contracts/src/v1/task.ts";
 import { z } from "zod";
-
-export type Keep = (message: Message) => void;
-
-const InboxParams = z.object({
-	keep: functionOf<Keep>(),
-});
-export type InboxParams = z.infer<typeof InboxParams>;
 
 const MessageList = z.array(Message);
 const Stream = withMethod<Writable>(["write", "end"]);
@@ -17,34 +10,29 @@ export const messageLineOf = (message: Message): string =>
 	`${JSON.stringify({ text: z.parse(Message, message).text })}\n`;
 
 export class Inbox {
-	readonly #params: InboxParams;
 	readonly #heldList: Message[] = [];
 	#stream: Writable | undefined;
 	#isStopped = false;
-
-	constructor(params: InboxParams) {
-		z.parse(InboxParams, params);
-		this.#params = params;
-	}
 
 	get isWaiting(): boolean {
 		return this.#heldList.length > 0;
 	}
 
-	add(messageList: Message[]): void {
+	add(messageList: Message[]): Message[] {
 		z.parse(MessageList, messageList);
 		this.#heldList.push(...messageList);
-		this.#write();
+		return this.#write();
 	}
 
-	open(stream: Writable): void {
+	open(stream: Writable): Message[] {
 		z.parse(Stream, stream);
 		this.close();
 		this.#stream = this.#isStopped ? undefined : stream;
-		this.#write();
+		const writtenList = this.#write();
 		if (this.#isStopped) {
 			stream.end();
 		}
+		return writtenList;
 	}
 
 	close(): void {
@@ -53,11 +41,7 @@ export class Inbox {
 	}
 
 	takeFirst(): Message | undefined {
-		const message = this.#isStopped ? undefined : this.#heldList.shift();
-		if (message !== undefined) {
-			this.#params.keep(message);
-		}
-		return message;
+		return this.#isStopped ? undefined : this.#heldList.shift();
 	}
 
 	stop(): Message[] {
@@ -66,14 +50,15 @@ export class Inbox {
 		return this.#heldList.splice(0);
 	}
 
-	#write(): void {
+	#write(): Message[] {
 		const stream = this.#stream;
 		if (stream === undefined || stream.writableEnded) {
-			return;
+			return [];
 		}
-		for (const message of this.#heldList.splice(0)) {
+		const writtenList = this.#heldList.splice(0);
+		for (const message of writtenList) {
 			stream.write(messageLineOf(message));
-			this.#params.keep(message);
 		}
+		return writtenList;
 	}
 }

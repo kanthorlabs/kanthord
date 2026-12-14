@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { PassThrough, type Writable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { errorListOf, KanthordError } from "@kanthord/contracts/src/error.ts";
+import { Limit } from "@kanthord/contracts/src/parallel.ts";
 import { GitIdentity } from "@kanthord/contracts/src/v1/agent.ts";
 import {
 	ClientError,
@@ -23,6 +24,7 @@ import {
 import { Selector } from "@kanthord/contracts/src/v1/label.ts";
 import {
 	type Heartbeat,
+	type HeartbeatInput,
 	Mission,
 	MissionError,
 	MissionErrorCode,
@@ -134,7 +136,7 @@ interface Attempt {
 	heartbeatAt: number | undefined;
 	inbox: Inbox;
 	keeping: Promise<void>;
-	beating: Promise<void>;
+	alone: Limit;
 	round: number;
 	resultList: VerificationResult[];
 	prView: PrView | undefined;
@@ -435,11 +437,9 @@ export class CoderWorker {
 			lost: undefined,
 			isSilent: false,
 			heartbeatAt: undefined,
-			inbox: new Inbox({
-				keep: (message) => this.#keep(attempt, message),
-			}),
+			inbox: new Inbox(),
 			keeping: Promise.resolve(),
-			beating: Promise.resolve(),
+			alone: new Limit(1),
 			round: 0,
 			resultList: [],
 			prView: undefined,
@@ -449,18 +449,15 @@ export class CoderWorker {
 		};
 		const pulse = new Pulse({
 			execution: {
-				heartbeat: (input) =>
-					this.#alone(attempt, () => mission.execution.heartbeat(input)),
+				heartbeat: (input) => this.#heartbeatAlone(attempt, input),
 			},
 			executionId: execution.id,
-			answer: (heartbeat) => this.#hear(attempt, heartbeat),
-			silence: () => this.#silence(attempt),
 		});
 		this.#current = attempt;
 		if (this.#stopReason !== undefined) {
 			this.#stopAttempt(attempt, this.#stopReason);
 		}
-		pulse.start();
+		void this.#listen(attempt, pulse).catch(ignore);
 		try {
 			return { isAcquired: true, line: await this.#finish(attempt, pulse) };
 		} finally {
@@ -480,8 +477,8 @@ export class CoderWorker {
 		}
 		const isClosed =
 			attempt.closing !== Closing.open ||
-			(await this.#alone(attempt, () => this.#close(attempt, error)).catch(
-				(closeError) => this.#requireJudged(attempt, closeError),
+			(await this.#close(attempt, error).catch((closeError) =>
+				this.#requireJudged(attempt, closeError),
 			));
 		if (!isClosed || attempt.closing === Closing.judged) {
 			return lineOf(attempt, TaskStatus.blocked);
@@ -492,6 +489,7 @@ export class CoderWorker {
 	}
 
 	async #close(attempt: Attempt, error: unknown): Promise<boolean> {
+		using _slot = await attempt.alone.take();
 		await attempt.keeping;
 		await this.#addUndelivered(attempt);
 		await this.#addOutput(attempt);
@@ -503,13 +501,21 @@ export class CoderWorker {
 		return this.#closed(attempt, Closing.closed);
 	}
 
-	#alone<Result>(
+	async #heartbeatAlone(
 		attempt: Attempt,
-		work: () => Promise<Result>,
-	): Promise<Result> {
-		const result = attempt.beating.then(work);
-		attempt.beating = result.then(ignore, ignore);
-		return result;
+		input: HeartbeatInput,
+	): Promise<Heartbeat> {
+		using _slot = await attempt.alone.take();
+		return await this.#params.mission.execution.heartbeat(input);
+	}
+
+	async #listen(attempt: Attempt, pulse: Pulse): Promise<void> {
+		for await (const heartbeat of pulse) {
+			this.#hear(attempt, heartbeat);
+		}
+		if (pulse.isSilent) {
+			this.#silence(attempt);
+		}
 	}
 
 	async #closeWork(attempt: Attempt): Promise<boolean> {
@@ -572,7 +578,7 @@ export class CoderWorker {
 			return;
 		}
 		attempt.heartbeatAt = heartbeat.execution.heartbeat_at;
-		attempt.inbox.add(heartbeat.message);
+		this.#keepList(attempt, attempt.inbox.add(heartbeat.message));
 		if (heartbeat.status !== TaskStatus.executing) {
 			this.#stopAttempt(attempt, stopErrorOf(attempt, heartbeat));
 		}
@@ -682,9 +688,7 @@ export class CoderWorker {
 
 	async #endWork(attempt: Attempt, error: unknown): Promise<boolean> {
 		while (!attempt.inbox.isWaiting) {
-			const isClosed = await this.#alone(attempt, () =>
-				this.#closeLast(attempt, error),
-			);
+			const isClosed = await this.#closeLast(attempt, error);
 			if (isClosed) {
 				return true;
 			}
@@ -693,6 +697,7 @@ export class CoderWorker {
 	}
 
 	async #closeLast(attempt: Attempt, error: unknown): Promise<boolean> {
+		using _slot = await attempt.alone.take();
 		await this.#takeLast(attempt);
 		if (attempt.inbox.isWaiting) {
 			return false;
@@ -716,6 +721,7 @@ export class CoderWorker {
 	async #roundPromptOf(attempt: Attempt): Promise<string> {
 		await this.#viewPr(attempt);
 		const message = attempt.inbox.takeFirst();
+		this.#keepList(attempt, message === undefined ? [] : [message]);
 		attempt.round += 1;
 		return roundPromptOf({
 			message: message?.text ?? "",
@@ -864,18 +870,16 @@ export class CoderWorker {
 
 	async #settle(attempt: Attempt, params: TurnParams): Promise<Settle> {
 		const message = new PassThrough();
-		const event = settleWatchOf({
-			file: params.guard.event,
-			settle: () => attempt.inbox.close(),
-		});
-		attempt.inbox.open(message);
+		const watch = settleWatchOf({ file: params.guard.event });
+		void watch.settled.then(() => attempt.inbox.close());
+		this.#keepList(attempt, attempt.inbox.open(message));
 		try {
 			return await params.guard.agent
 				.run({
 					prompt: params.prompt,
 					output: outputPathname,
 					llm: this.#params.llm,
-					event,
+					event: watch.file,
 					message,
 				})
 				.then(settleOf, outputErrorOf);
@@ -914,12 +918,14 @@ export class CoderWorker {
 		return result.exitCode;
 	}
 
-	#keep(attempt: Attempt, message: Message): void {
-		attempt.keeping = attempt.keeping
-			.then(() =>
-				this.#addMessage(attempt, { name: messageEvidenceName, message }),
-			)
-			.catch(ignore);
+	#keepList(attempt: Attempt, messageList: Message[]): void {
+		for (const message of messageList) {
+			attempt.keeping = attempt.keeping
+				.then(() =>
+					this.#addMessage(attempt, { name: messageEvidenceName, message }),
+				)
+				.catch(ignore);
+		}
 	}
 
 	async #addUndelivered(attempt: Attempt): Promise<void> {

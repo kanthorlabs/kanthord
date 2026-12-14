@@ -1,13 +1,17 @@
 import { Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
-import { functionOf, withMethod } from "@kanthord/contracts/src/method.ts";
+import { withMethod } from "@kanthord/contracts/src/method.ts";
 import { z } from "zod";
 
 const SettleWatchParams = z.object({
 	file: withMethod<Writable>(["write"]),
-	settle: functionOf<() => void>(),
 });
 export type SettleWatchParams = z.infer<typeof SettleWatchParams>;
+
+export interface SettleWatch {
+	file: Writable;
+	settled: Promise<void>;
+}
 
 const settledType = "agent_settled";
 const lineFeed = "\n";
@@ -29,28 +33,29 @@ const isSettledLine = (line: string): boolean =>
 interface SettleScan {
 	decoder: StringDecoder;
 	rest: string;
-	settle: () => void;
+	settled: PromiseWithResolvers<void>;
 }
 
 const scan = (state: SettleScan, text: string): void => {
 	const lineList = `${state.rest}${text}`.split(lineFeed);
 	state.rest = lineList.pop() ?? "";
 	if (lineList.some(isSettledLine)) {
-		state.settle();
+		state.settled.resolve();
 	}
 };
 
-export const settleWatchOf = (params: SettleWatchParams): Writable => {
+export const settleWatchOf = (params: SettleWatchParams): SettleWatch => {
 	z.parse(SettleWatchParams, params);
 	const state: SettleScan = {
 		decoder: new StringDecoder("utf8"),
 		rest: "",
-		settle: params.settle,
+		settled: Promise.withResolvers<void>(),
 	};
-	return new Writable({
+	const file = new Writable({
 		write: (chunk: Buffer, _encoding, callback) => {
 			scan(state, state.decoder.write(chunk));
 			params.file.write(chunk, callback);
 		},
 	});
+	return { file, settled: state.settled.promise };
 };
