@@ -220,7 +220,7 @@ Ruled as R1.
 2. Write `e2e/fake/model-provider.ts` and `e2e/agent.test.ts`. The tests fail. Commit nothing yet.
 3. Add the package, the container build file and the commands until all cases pass.
 4. Commit the contract in `contracts/src/v1/agent.ts` on its own, then the tests with the code that makes them pass. No commit holds a test that fails.
-5. Report in the shape of rule 8 and open the pull request.
+5. Report in the shape of rule 7 and open the pull request.
 
 ## Done when
 

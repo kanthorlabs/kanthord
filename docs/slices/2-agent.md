@@ -8,7 +8,7 @@ Our agent runs from one command inside a container. It completes a prompt agains
 
 ## Layers
 
-The plan says that this slice is cut when it starts. Each layer is one verifiable result on top of the layers that it needs (`AGENTS.md` rule 10). R19 rules which layer needs which, and the order.
+The plan says that this slice is cut when it starts. Each layer is one verifiable result on top of the layers that it needs (`AGENTS.md` rule 9). R19 rules which layer needs which, and the order.
 
 | # | Layer | Plan file | What proves it |
 | - | ----- | --------- | -------------- |
@@ -49,7 +49,7 @@ The human ruled one plan file, one session and one pull request for each layer (
 2. Before a layer changes the contract of the layer before it, its session runs the `dbc` skill on that contract. The skill asks for it. Layer 2b is the first one: it adds error codes to the contract of 2a. Layer 2e changes that contract too. Layer 2d changes the contract of 2c, the detection of a secret (R45).
 3. The human rules the open decisions of that plan file.
 4. The session builds the layer behind one issue, one branch and one pull request. It commits a test only together with the code that makes it pass, a fix of a review included. No commit holds a test that fails.
-5. A layer starts when the layers that it needs are merged, in the wave of R19. A stream starts no new layer before its current one is merged (rule 6). A quiz is optional and gates nothing (rule 7).
+5. A layer starts when the layers that it needs are merged, in the wave of R19. A stream starts no new layer before its current one is merged (rule 6). A quiz is optional and gates nothing (the `quiz` skill).
 
 This file holds what the layers share: the trials, the rulings and the open decisions. A ruling of any layer is recorded in the table below, so that a ruling number is unique in slice 2.
 
@@ -107,7 +107,7 @@ The plan of slice 3 is `3-worker-and-client.md`, in issue #66. The human ruled i
 
 ## Before the build of 2a starts
 
-Nothing blocks it. Every decision is ruled, no quiz gates the start (rule 7), and the install of pi does not wait (R18).
+Nothing blocks it. Every decision is ruled, no quiz gates the start (the `quiz` skill), and the install of pi does not wait (R18).
 
 ## Trials
 

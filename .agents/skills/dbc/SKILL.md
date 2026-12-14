@@ -254,7 +254,7 @@ Then write `.dev/findings/README.md`: one row for each finding with its severity
 
 ## 10. Report
 
-Report in the shape of `AGENTS.md` rule 8.
+Report in the shape of `AGENTS.md` rule 7.
 
 - **Conclusion:** how many clauses and probes ran, how many findings, and which findings need a ruling before the next slice. Copy each number from the first lines of the report: `Probes: ... Held: ... Broken: ... Invalid: ...` and `Clauses: ...`. Never count lines yourself.
 - **One-way decisions:** none made. Name the findings whose fix is one-way.

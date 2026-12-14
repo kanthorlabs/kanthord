@@ -1,6 +1,6 @@
 ---
 name: quiz
-description: Quiz the human on one merged pull request to help recall, as AGENTS.md rule 7 describes. Use it after a slice merges, for the weekly spot check of a random merged pull request, or when the human asks for a quiz. Run it only in a session that did not write the pull request.
+description: Quiz the human on one merged pull request to help recall. A quiz is optional and never gates a slice, a merge or a new slice. Use it after a slice merges, for the weekly spot check of a random merged pull request, or when the human asks for a quiz. Run it only in a session that did not write the pull request.
 ---
 
 # /quiz
@@ -11,7 +11,16 @@ Usage: `/skill:quiz [<pull request number> | spot]`
 - **With `spot`:** run the weekly spot check of one random merged pull request.
 - **With no argument:** run the slice quiz of the oldest merged pull request that has no passed quiz.
 
-`AGENTS.md` rule 7 defines both kinds. A quiz is optional and helps the human recall. It never gates a slice.
+## The rules of a quiz
+
+This skill is the only place where these rules live. `AGENTS.md` does not hold them, because a quiz is optional.
+
+- **Optional.** A quiz helps the human recall knowledge. It never gates a slice, a merge or a new slice.
+- **Slice quiz.** When the human asks, after a slice merges, an agent that did not write it asks the human three to five questions about its `one-way` decisions and its contract changes. The human passes when every answer passes.
+- **Grading.** Every question has one main point worth 40 points and one to three support points that share the other 60. An answer passes with 60 points or more. After each answer, the agent gives the score and explains each missed point, and offers no retake.
+- **Retake at the end.** After the last question, for each failed answer, the human either retakes it with a new question or orders a change.
+- **Weekly spot check.** Once a week, an agent picks one merged pull request at random and quizzes the human in depth on it, internals included.
+- **Gaps.** A gap that a quiz finds becomes a check (`AGENTS.md` rule 3) or a ruling in `AGENTS.md` or a contract.
 
 Follow the steps in order.
 
@@ -133,4 +142,4 @@ Gaps:
 
 Write `Gaps: none` when the quiz found none.
 
-A gap becomes a check or a ruling, as rule 7 requires. Do not write the check or the ruling yourself. The human hands each gap to a working session.
+A gap becomes a check or a ruling, as "The rules of a quiz" requires. Do not write the check or the ruling yourself. The human hands each gap to a working session.

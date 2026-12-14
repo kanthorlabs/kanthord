@@ -76,22 +76,12 @@ The goal of these rules: the human spends attention only on what cannot be undon
 
 ## 6. Limit work in progress
 
-- At most two agent streams run at the same time.
+- At most three agent streams run at the same time.
 - Work is cut into slices. A slice is one pull request that delivers one verifiable result.
 - A stream does not start a new slice until its current slice is done.
 - A slice is done when its checks pass and it is merged.
 
-## 7. Quizzes and spot checks
-
-- Quizzes help the human recall knowledge. They are optional and never gate a slice, a merge or a new slice.
-
-- **Slice quiz.** When the human asks, after a slice merges, an agent that did not write it asks the human three to five questions about its `one-way` decisions and its contract changes. The human passes when every answer passes.
-- **Grading.** Every question has one main point worth 40 points and one to three support points that share the other 60. An answer passes with 60 points or more. After each answer, the agent gives the score and explains each missed point, and offers no retake.
-- **Retake at the end.** After the last question, for each failed answer, the human either retakes it with a new question or orders a change.
-- **Weekly spot check.** Once a week, an agent picks one merged pull request at random and quizzes the human in depth on it, internals included.
-- A gap that a quiz finds becomes a check (rule 3) or a ruling in this file.
-
-## 8. One shape for every report
+## 7. One shape for every report
 
 Every agent report and every pull request description uses this shape, in this order:
 
@@ -109,7 +99,7 @@ Every agent report and every pull request description uses this shape, in this o
 - The conclusion comes first, always. No preamble before it.
 - A breach or an uncovered decision (rule 2) goes into the conclusion, not into the details.
 
-## 9. Built-in first
+## 8. Built-in first
 
 - Use what the runtime and the platform already provide before anything else: the standard library, built-in modules and web-standard APIs.
 - Add a dependency only when both conditions hold:
@@ -117,18 +107,18 @@ Every agent report and every pull request description uses this shape, in this o
   2. The benefit outweighs the cost. The cost covers maintenance, security exposure, transitive dependencies, size and lock-in.
 - A pull request that adds a dependency names the built-in it considered, the gap, and the cost. Adding a dependency is a level 2 decision (rule 5).
 
-## 10. Grow in layers
+## 9. Grow in layers
 
 - Build the smallest end-to-end version first. Then add each capability on top of a base that already works.
 - Never trade a working product for unfinished complexity.
 - Never build level N+1 before level N is verified.
 
-## 11. No code comments
+## 10. No code comments
 
 - Code comments are forbidden. Code is the single source of truth for behavior: names, structure and types make the functionality self-evident without narration.
 - Only a human has the right to add a logic comment.
 
-## 12. E2E first, then integration, then unit
+## 11. E2E first, then integration, then unit
 
 - The first test for a capability is an E2E test.
 - Write an integration test only for what an E2E test cannot cover.
@@ -137,12 +127,12 @@ Every agent report and every pull request description uses this shape, in this o
 - An E2E test runs our own programs end to end. It fakes only an external platform, for example GitHub, Slack or Jira. Everything that we control is the real one, for example the database and the file system. Check: `checks/e2e-boundary.ts` refuses, inside `e2e/`, an import from outside `e2e/` and `mock` of `node:test`. Gap: no check decides whether a faked thing is external.
 - A public door verifies its input with zod, a private one trusts it. Check: `checks/input-check.ts`; its message gives the exact form, and #127 holds the rulings.
 
-## 13. Happy case first, then the edge cases
+## 12. Happy case first, then the edge cases
 
 - The first test of a suite is its happy case. A suite has one happy case. Check: `checks/happy-case-first.ts`.
 - Every other test covers an edge case that the product must handle, and its title says so. Check: `checks/happy-case-first.ts` for the title. Gap: no check decides whether the product must handle the case.
 - Related edge cases share one test and one setup. A test is never declared in a loop: the loop over the cases goes inside the test. Check: `checks/happy-case-first.ts` for the loop. Gap: no check decides whether two cases are related.
 
-## 14. Linear branches
+## 13. Linear branches
 
 - Branches are linear: no `else`, no branch inside a branch except an `if` inside a loop, no function inside a function unless a call receives it. Check: `checks/linear-branch.ts`.

@@ -132,7 +132,7 @@ The unit test file is the one that 2c creates for the limit of a scan (R46). Thi
 5. Add the `tool_result` handler until every case passes. Touch only `agent/src/extension/`, that contract file and the test files.
 6. Commit the change of `contracts/src/v1/secret.ts` on its own: the place of the value, the end of a key and `redactSecret`. Then commit the tests with the code that makes them pass. No commit holds a test that fails.
 7. If 2e merged first, check that no event line but `tool_execution_update` holds what the guard took out.
-8. Report in the shape of rule 8 and open the pull request. Its first line says that it touches a contract.
+8. Report in the shape of rule 7 and open the pull request. Its first line says that it touches a contract.
 
 ## Done when
 

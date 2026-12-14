@@ -12,7 +12,7 @@ In scope:
 
 - Root files: `package.json`, `pnpm-lock.yaml`, `.gitignore`, `tsconfig.json`, `biome.json`.
 - The gate: Biome (format and lint), the type check, the tests.
-- The check for `AGENTS.md` rule 11 (no code comments).
+- The check for `AGENTS.md` rule 10 (no code comments).
 - The E2E test of the gate itself, in `e2e/`.
 - Git hooks, installed by husky: the gate and the branch name check before a commit, and the commit message check.
 - The checks for a semantic commit message and a semantic branch name.
@@ -21,7 +21,7 @@ In scope:
 
 Out of scope:
 
-- Product directories. `contracts/`, `agent/`, `client/`, `server/`, `apps/` and `evals/` are created by the slice that first needs them (rule 10).
+- Product directories. `contracts/`, `agent/`, `client/`, `server/`, `apps/` and `evals/` are created by the slice that first needs them (rule 9).
 - Containers. Slice 2 adds the first one.
 
 ## E2E test, written first
@@ -68,7 +68,7 @@ A Biome JavaScript plugin walks every token of a file and reports each comment. 
 | D1 | Where pull requests live | `kanthorlabs/kanthord` on GitHub, remote `git@kanthorlabs.github.com:kanthorlabs/kanthord.git`. Each slice is one pull request, and GitHub Actions runs the gate. |
 | D2 | Dependencies of this slice | Approved: the four in the table below. |
 | D3 | Rows for the delegation table in `AGENTS.md` | Approved and added. |
-| D4 | Human exception to rule 11 | None for now. The human grants permission to write a comment when one is needed. |
+| D4 | Human exception to rule 10 | None for now. The human grants permission to write a comment when one is needed. |
 | D5 | Mechanism of the comment check | The Biome JavaScript plugin. The human accepts the limits of Biome in exchange for its speed. An agent reports each limit that the work reaches, and the human decides. |
 | D6 | Package manager | pnpm. |
 | D7 | Install scripts | pnpm does not run the install script of a dependency unless the project allows it. No dependency is allowed. Versions are exact. |
@@ -88,7 +88,7 @@ All six are development dependencies with exact versions.
 | `typescript` | 7.0.2 | Node strips types but does not check them | The type check. | One binary. |
 | `@types/node` | 24.19.4 | None exists | Types of the Node built-ins. | Types only. |
 | `husky` | 9.1.7 | `git config core.hooksPath` | The human ruled husky. It installs the hooks on `pnpm install`. | 4 kB, no dependency. |
-| `zod` | 4.6.7 | None exists | `AGENTS.md` rule 12: zod verifies the parameters of the check commands. | No dependency. |
+| `zod` | 4.6.7 | None exists | `AGENTS.md` rule 11: zod verifies the parameters of the check commands. | No dependency. |
 
 ## Steps
 
@@ -97,7 +97,7 @@ All six are development dependencies with exact versions.
 3. Write `e2e/gate.test.ts`. It fails, because no gate exists.
 4. Add the root files, the dependencies and the checks until all cases pass.
 5. Add the hooks and the GitHub Actions workflow.
-6. Report in the shape of `AGENTS.md` rule 8.
+6. Report in the shape of `AGENTS.md` rule 7.
 
 ## Done when
 

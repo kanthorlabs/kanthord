@@ -34,7 +34,7 @@ Ruled as R10. The human asked for it on 2026-12-12.
 
 ## Layers
 
-Each layer is one verifiable result on top of the layer before it (`AGENTS.md` rule 10), with its own plan file, session and pull request, as in slice 2.
+Each layer is one verifiable result on top of the layer before it (`AGENTS.md` rule 9), with its own plan file, session and pull request, as in slice 2.
 
 | # | Layer | What proves it |
 | - | ----- | -------------- |
@@ -54,7 +54,7 @@ A scenario is a task (requirement, criterion, verification, label) and a reposit
 Three sources came first, on 2026-12-08. Since R8 and R11 they fill the guard set, and two more sets exist: see "Scenario sets".
 
 1. **The scenario of slice 3.** Layer 4a runs it.
-2. **A merged pull request of this repository, replayed.** The position is the parent commit of the pull request. The requirement is the text of its issue. The verification is the tests of that pull request and the gate. Each slice writes its E2E test first (rule 12), so a merged pull request carries its own verification, and it has one known good answer.
+2. **A merged pull request of this repository, replayed.** The position is the parent commit of the pull request. The requirement is the text of its issue. The verification is the tests of that pull request and the gate. Each slice writes its E2E test first (rule 11), so a merged pull request carries its own verification, and it has one known good answer.
 3. **An execution of dogfooding that went wrong** (slice 5). The task, its position and its verification are frozen as a scenario. The fix is proved on it, and it stays as a guard against the same failure.
 
 A scenario runs several times for one variant, because a model does not give the same output twice. This repository has measured it once: two runs of the `dbc` skill with the same text found 48 items together and shared 34 of them (`.agents/skills/dbc/SKILL.md`, "One run is not the whole answer").

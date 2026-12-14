@@ -324,7 +324,7 @@ Unit tests of R158: `client/src/worker/inbox.test.ts` holds S1 and S3, a message
 | `docs/slices/3-worker-and-client.md` | The status of 3g. |
 | `docs/vocabulary.md` | `message`: also the record in `runtime.json` that `client message` writes and the heartbeat takes; `round`: one more `run` of the same session for the messages that came after the settle. |
 
-The pull request of this plan changes `docs/plan.md` (plan ruling 55), `docs/slices/3-worker-and-client.md` (R149 to R162, the layer 3g, "One shot and with messages", "One execution") and `docs/slices/5-dogfooding.md` (the hold time). `AGENTS.md`, `package.json` and the workflows do not change. No dependency is added (`AGENTS.md` rule 9).
+The pull request of this plan changes `docs/plan.md` (plan ruling 55), `docs/slices/3-worker-and-client.md` (R149 to R162, the layer 3g, "One shot and with messages", "One execution") and `docs/slices/5-dogfooding.md` (the hold time). `AGENTS.md`, `package.json` and the workflows do not change. No dependency is added (`AGENTS.md` rule 8).
 
 ## Steps
 
@@ -336,7 +336,7 @@ The pull request of this plan changes `docs/plan.md` (plan ruling 55), `docs/sli
 6. Change the contract and every `runtime.json` of the examples and the tests. Commit it on its own, so that it is green.
 7. Build the take, the two rules of `close`, the worker side with the round, `GitHost.view`, `client message` and the fix of F111, until every case passes. Commit the tests with the code that makes them pass.
 8. Run `.dev/dbc/slice-3g/probe.ts` again: the probes of F111 turn round to held, and the probe of the key `message` turns round to the contract of 3g. Run `node --run check` on `homelab`.
-9. Report in the shape of rule 8, and open the pull request. Its first line says that it touches a contract.
+9. Report in the shape of rule 7, and open the pull request. Its first line says that it touches a contract.
 
 ## Done when
 

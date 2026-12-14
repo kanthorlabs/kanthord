@@ -156,7 +156,7 @@ The internals, level 3: `agent/src/input.ts`, `agent/src/container.ts`, `agent/s
 4. Write `e2e/agent-message.test.ts`. The tests fail. Commit nothing yet.
 5. Change `agent run` and the session entry until every case passes.
 6. Commit `contracts/src/v1/agent.ts` on its own, then the tests with the code that makes them pass. No commit holds a test that fails.
-7. Report in the shape of rule 8 and open the pull request. Its first line says that it touches a contract.
+7. Report in the shape of rule 7 and open the pull request. Its first line says that it touches a contract.
 
 ## Done when
 

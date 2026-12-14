@@ -156,7 +156,7 @@ No integration or unit test: every case is reached by a command.
 | `docs/plan.md` | The name of layer 3f in the row of slice 3: client serve. |
 | `docs/slices/5-dogfooding.md` | The row "The client runs in the background from a command, and a second command stops it" names `client serve --detach` and `client stop`. |
 
-`AGENTS.md`, `package.json` and the workflows do not change. No dependency is added: the lock, the session of `--detach` and the signal are built into Node (`AGENTS.md` rule 9).
+`AGENTS.md`, `package.json` and the workflows do not change. No dependency is added: the lock, the session of `--detach` and the signal are built into Node (`AGENTS.md` rule 8).
 
 ## Steps
 
@@ -168,7 +168,7 @@ No integration or unit test: every case is reached by a command.
 6. Change the contract: the error codes and the detail of R134. Commit it on its own, so that it is green.
 7. Build the lock, `serve`, `--detach`, `stop`, and the fixes of F100 to F103, until every case passes. Commit the tests with the code that makes them pass.
 8. Run `.dev/dbc/slice-3f/probe.ts` again: the probes of F100 to F103 turn round to the rulings. Run `node --run check` on `homelab`.
-9. Report in the shape of rule 8, and open the pull request. Its first line says that it touches a contract.
+9. Report in the shape of rule 7, and open the pull request. Its first line says that it touches a contract.
 
 ## Done when
 

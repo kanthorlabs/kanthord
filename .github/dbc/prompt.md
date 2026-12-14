@@ -12,7 +12,7 @@ This is the weekly run in GitHub Actions. Nobody answers during the run.
 
 Your last message is the report. The human reads it on a phone on Saturday morning, before the work of the day starts. A script puts it into a GitHub issue, under a line that already gives the counts and the titles of the new and the fixed findings.
 
-- Use the shape of `AGENTS.md` rule 8.
+- Use the shape of `AGENTS.md` rule 7.
 - The first sentence of the conclusion says what changed since the last report. When nothing is new and nothing is fixed, it says exactly that.
 - The conclusion then names the one finding that the human must rule or fix first, and why.
 - "Details" has four parts, in this order: "New this week" with what the probe observed and the recommendation for each finding, "Fixed since the last report", "Accepted by a ruling", and "Still open" with one line for each finding. Leave a part out when it is empty.

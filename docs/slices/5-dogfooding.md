@@ -14,7 +14,7 @@ Ruled as R1.
 
 - **Its proof differs.** Slice 4 proves a measurement that can be repeated. This slice proves a way of working with a human in it.
 - **An evaluation takes no message, and dogfooding needs one.** A message makes two executions impossible to compare. In dogfooding a message is itself a number: the fewer an execution needs, the better the agent and the worker are.
-- **The order follows rule 10.** The measurement of slice 4 is the base. Dogfooding without it collects nothing that can be compared.
+- **The order follows rule 9.** The measurement of slice 4 is the base. Dogfooding without it collects nothing that can be compared.
 - **Its life differs.** An evaluation ends in minutes. Dogfooding goes on for as long as KanthorD is built.
 
 ## Roles
@@ -53,7 +53,7 @@ human + orchestrator ──plan──► task ──► worker ──► agent r
 3. **Start.** The client runs in the background and outlives the command that started it. A harness cannot hold a process open between two of its steps.
 4. **Watch.** One command waits until something happens or a time passes: the execution ended, the agent settled, or a limit was reached. It prints what happened since the last call.
 5. **Message.** When the direction is wrong, the orchestrator sends a message. Each message is counted.
-6. **Collect.** The worker has made the pull request, with the report of rule 8 from the output of its agent. The orchestrator reads the outcome, the evidence and the pull request. For a task that is `blocked`, it reads the handoff and answers: resume or fresh.
+6. **Collect.** The worker has made the pull request, with the report of rule 7 from the output of its agent. The orchestrator reads the outcome, the evidence and the pull request. For a task that is `blocked`, it reads the handoff and answers: resume or fresh.
 
 **Measure.** The measurement of slice 4, and four more groups:
 
@@ -125,7 +125,7 @@ Ruled as R7 and R8: a contract defines what an agent produces for its worker, an
 Why the worker needs more than slice 2a gives, which is the last text of the agent and an exit code:
 
 - **The limit of cost.** The worker stops an execution at its limit (R6), so it must know the cost while the agent runs.
-- **The pull request.** The worker makes it (R5), in the shape of rule 8. It needs what was done, and each decision with its door.
+- **The pull request.** The worker makes it (R5), in the shape of rule 7. It needs what was done, and each decision with its door.
 - **The end.** The worker must know whether the agent says that it is done or that it cannot go on. The first leads to the verification. The second leads to a handoff.
 - **T8.** One settle covered two answers, so the last text does not show what happened.
 
@@ -265,10 +265,10 @@ What T10 showed:
 
 Proposed. Each one becomes a check in the layer that builds it, where code can decide it (rule 3).
 
-- **A slice never waits for a worker.** When a task ended as `blocked` twice, the orchestrator takes it back and does it itself. The record says so, and the task becomes a scenario. This is rule 10: never trade a working product for unfinished complexity.
+- **A slice never waits for a worker.** When a task ended as `blocked` twice, the orchestrator takes it back and does it itself. The record says so, and the task becomes a scenario. This is rule 9: never trade a working product for unfinished complexity.
 - **A worker gets no unruled decision.** The orchestrator raises a `one-way` decision and a decision at level 1 or 2 before it gives the task. An agent that finds one names it as its blocker, and it does not go past it on a guess (rule 2).
 - **The rules of the repository reach the agent.** The agent loads `AGENTS.md` from its working directory (R3 of slice 2). The verification of a task of this repository is the gate.
-- **The human still reads only the `one-way` decisions.** The pull request of a worker has the shape of rule 8. A quiz is optional and gates nothing (rule 7). When the human asks for one, a session that is not the orchestrator gives it.
+- **The human still reads only the `one-way` decisions.** The pull request of a worker has the shape of rule 7. A quiz is optional and gates nothing (the `quiz` skill). When the human asks for one, a session that is not the orchestrator gives it.
 - **Nothing is published unchecked** (plan ruling 47). A session file, a file of events, the patch of a checkpoint and a record of dogfooding pass the scanner of slice 2c before they leave the machine. The body of a pull request passes it too.
 - **No dogfooding before slice 2d and slice 4.** Before 2d, the output of a command can carry a secret into the session file. Before slice 4, nothing is measured.
 

@@ -549,7 +549,7 @@ Ruling 32 (singular names) is not part of this test. The singular name lint enfo
 2. Write `e2e/contracts.test.ts`, the selector test and the ruling test. They fail.
 3. Add the package, the schemas, the reader, the writer and the commands until all cases pass.
 4. Add the example roots.
-5. Report in the shape of `AGENTS.md` rule 8 and open the pull request.
+5. Report in the shape of `AGENTS.md` rule 7 and open the pull request.
 
 ## Done when
 

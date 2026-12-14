@@ -160,7 +160,7 @@ The cases of 2e in `e2e/agent-output.test.ts` change their call only, from `vali
 5. Change the contract and the command until every case passes.
 6. Commit the contract on its own, with the command and the call form of the cases of 2e, so that it is green. Then the new tests, then the docs. No commit holds a test that fails.
 7. Run the probes of `.dev/dbc/slice-2e/` again. The probes of F37 and F38 take the new form, F37 with a link at the first and at a middle part of `pathname`, and the probe of F39 reads the output from the result. Each must hold.
-8. Report in the shape of rule 8 and open the pull request. Its first line says that it touches a contract.
+8. Report in the shape of rule 7 and open the pull request. Its first line says that it touches a contract.
 
 ## Done when
 

@@ -10,7 +10,7 @@ Status: built, in issue #89. Planned in issue #76, against `main` at `e7a8aee`, 
 
 ## Why
 
-Layer 3a turns the agent into code: `ContainerPlatform` and `ContainerAgent<T>`. Nothing yet takes a task, writes an execution or runs a verification: slice 1 left "a program that makes a move" to the worker of slice 3. Layer 3b is the smallest end to end client (`AGENTS.md` rule 10), and 3c to 3g build on it.
+Layer 3a turns the agent into code: `ContainerPlatform` and `ContainerAgent<T>`. Nothing yet takes a task, writes an execution or runs a verification: slice 1 left "a program that makes a move" to the worker of slice 3. Layer 3b is the smallest end to end client (`AGENTS.md` rule 9), and 3c to 3g build on it.
 
 ## What the DbC run showed
 
@@ -485,7 +485,7 @@ No unit test: every case above is reached by a program.
 7. Change the contract until the cases of `e2e/contracts.test.ts` pass. Commit it on its own, with the examples and the docs of slice 1, so that it is green.
 8. Add `client/`, `Platform.run` and the lint until every case passes. Commit the tests with the code that makes them pass.
 9. Run `.dev/dbc/slice-1/probe-3b.ts` again: the probes of F60, F62, F63, F64, F65 and F67 change to the rule of the rulings, and each must hold.
-10. Report in the shape of rule 8 and open the pull request. Its first line says that it touches a contract.
+10. Report in the shape of rule 7 and open the pull request. Its first line says that it touches a contract.
 
 ## Done when
 

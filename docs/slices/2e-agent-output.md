@@ -41,7 +41,7 @@ In scope:
 
 - `contracts/src/v1/output.ts`: the schema of the output file, and the list of the events of pi that this contract relies on. A contract file of its own, because 2d runs at the same time. Its own commit.
 - `contracts/src/v1/agent.ts`: the standard output of `agent prompt` and `agent run` becomes the event lines.
-- `contracts/src/command.ts`: a subcommand that checks an output file by its schema and prints each error code. The worker of slice 3 calls the same function. An E2E test needs a program to run (rule 12).
+- `contracts/src/command.ts`: a subcommand that checks an output file by its schema and prints each error code. The worker of slice 3 calls the same function. An E2E test needs a program to run (rule 11).
 - `agent prompt`: it subscribes to the session and prints each event of pi (R25).
 - `e2e/agent-output.test.ts`, a test file of its own.
 - The expectations of the 2a cases in `e2e/agent.test.ts` that read the standard output. Each one is a level 2 change, listed in the pull request.
@@ -311,7 +311,7 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 5. Change `agent prompt` and add `validate-output` until every case passes.
 6. Commit `contracts/src/v1/output.ts` and the change of `contracts/src/v1/agent.ts` on their own, then the tests with the code that makes them pass. No commit holds a test that fails.
 7. If 2d merged first, check that no line but `tool_execution_update` holds what the guard of 2d took out. If 2d did not merge first, the pull request says that 2d must check it. → 2d did not merge first: the pull request of 2d checks it.
-8. Report in the shape of rule 8 and open the pull request. Its first line says that it touches a contract.
+8. Report in the shape of rule 7 and open the pull request. Its first line says that it touches a contract.
 
 ## Done when
 

@@ -257,7 +257,7 @@ Level 3 or two-way. Listed for the report.
 
 `e2e/agent.test.ts` gains one case: **after 3a**, two `agent run` with one session directory leave two session files, and the second request holds nothing of the first, the clause of the DbC run that `agent run` must keep.
 
-`agent/src/agent.test.ts`, a unit test of `ContainerAgent` in `agent/src/agent.ts`: a `run` before `start()`, a `run` while one is in flight, and a `run` after `stop()` give `error.agent.run.not_started`, `error.agent.run.busy` and `error.agent.run.not_started`. A `run` after a `run` that threw is no case of it: case 10 of `e2e/client.test.ts` covers it (rule 12). Its entry in `checks/e2e-first.json`: "No program calls `run` of one agent twice at once, or before `start()`." **After 3a.**
+`agent/src/agent.test.ts`, a unit test of `ContainerAgent` in `agent/src/agent.ts`: a `run` before `start()`, a `run` while one is in flight, and a `run` after `stop()` give `error.agent.run.not_started`, `error.agent.run.busy` and `error.agent.run.not_started`. A `run` after a `run` that threw is no case of it: case 10 of `e2e/client.test.ts` covers it (rule 11). Its entry in `checks/e2e-first.json`: "No program calls `run` of one agent twice at once, or before `start()`." **After 3a.**
 
 ## Changes to level 1 and level 2 files
 
@@ -288,7 +288,7 @@ Level 3 or two-way. Listed for the report.
 8. Build the loop, the send-back, the state check, the identity and the session file of an instance until every case passes. Commit the tests with the code that makes them pass. → Done.
 9. Run `.dev/dbc/slice-3c/probe.ts` again. The probe of F68 changes to the line that the worker writes, and must hold. The clause of `agent run` must still hold. → Done: 39 of 39 held.
 10. Run the client cases on `homelab` (R45). GitHub Actions is the gate on Linux. → GitHub Actions passed. `homelab` did not answer.
-11. Report in the shape of rule 8 and open the pull request. Its first line says that it touches a contract.
+11. Report in the shape of rule 7 and open the pull request. Its first line says that it touches a contract.
 
 ## Done when
 

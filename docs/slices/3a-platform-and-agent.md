@@ -259,7 +259,7 @@ No unit test and no integration test is planned in 3a, so `checks/e2e-first.json
 5. Commit the tests with the code that makes them pass. Then commit the part of the contract that removes, on its own: the old `RunInput` and `MountTarget.modelFile` of `contracts/src/v1/agent.ts`, which no code uses any more.
 6. Run the gate on the Mac, and the agent tests on `homelab` (R45). GitHub Actions is the gate on Linux.
 7. Run the probes of `.dev/dbc/slice-2a` again, with the image built first. F41 and F42 must hold. The clauses of `RunInput` change to the new schemas, by D13.
-8. Report in the shape of rule 8 and open the pull request. Its first line says that it touches a contract.
+8. Report in the shape of rule 7 and open the pull request. Its first line says that it touches a contract.
 
 ## Done when
 

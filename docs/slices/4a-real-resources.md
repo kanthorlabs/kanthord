@@ -125,7 +125,7 @@ agent run [--name <name>] [--mount <source>:<target>[:ro|:rw]]... [--env <name>]
 - R45: `ModelReference` refuses a text with a whitespace or a control character anywhere, after the trim, with `malformed_model`, at each door (F121).
 - `agent run` reads the text into `llm.model` and `llm.thinking`, as it reads `--env` into `llm.variables`. `client.json` keeps the two keys.
 
-R34, what a platform kind accepts. The human asked for one mechanism that a later pair of a platform and anything else reuses, and for zod (rule 12).
+R34, what a platform kind accepts. The human asked for one mechanism that a later pair of a platform and anything else reuses, and for zod (rule 11).
 
 - **Each platform kind has one zod schema,** in `platformSchema`. It is a view of `client.json` that names only what the kind narrows: for the container, a credential of the kind `file` with a path below `/credential`. A new platform kind does not compile until it has a schema.
 - **`ClientConfig` has one `.check`.** It parses the file with the schema of each kind under `platform` and passes each issue on. `parseClientConfig` does not change: the first issue gives `error.client.config.invalid` with its path, before any task is taken.
@@ -334,7 +334,7 @@ Each one is an E2E test with the fake model provider.
 | 9 | `contracts.test.ts` | Each example validates with the two columns. An execution with no `model`, with a `model` that has no level, or with no `revision`, is refused, and so is a `revision` of 39, 41, 63 or 65 characters, or with a capital letter. |
 | 10 | `e2e/evals.test.ts`, new: the happy case | `evals/src/hello.ts` with the fake model provider, the fake `ssh` and the fake `gh`: the root validates, the task is `completed`, and the output names the variant. |
 
-A push over `ssh` gets a fake in `e2e/`: `e2e/fake/ssh.ts`, a program named `ssh` first on the `PATH` of the client of the test, in the form of T129. GitHub over `ssh` is an external platform, so rule 12 allows the fake. Row 8b uses it.
+A push over `ssh` gets a fake in `e2e/`: `e2e/fake/ssh.ts`, a program named `ssh` first on the `PATH` of the client of the test, in the form of T129. GitHub over `ssh` is an external platform, so rule 11 allows the fake. Row 8b uses it.
 
 ## Changes to level 1 and level 2 files
 
