@@ -17,6 +17,7 @@ import {
 	type ClientConfig,
 	ClientError,
 	ClientErrorCode,
+	type ClientLockOwner,
 	parseClientConfig,
 } from "@kanthord/contracts/src/v1/client.ts";
 import type { PlatformKind } from "@kanthord/contracts/src/v1/platform.ts";
@@ -29,7 +30,9 @@ import {
 	ClientLock,
 	clientLockOwnerOf,
 	isLockStale,
-	lockTokenOf,
+	readLockToken,
+	requireGiven,
+	useThenGive,
 } from "./lock.ts";
 import { FileGiver, FileMission } from "./mission.ts";
 import { report, writeLine } from "./output.ts";
@@ -478,15 +481,15 @@ export const runClient = async (
 		lose: (error) => lose(clientStop, error),
 	});
 	await lock.take();
-	try {
-		const code = await runWorkerSet(
-			await workerSetOf(path, config),
-			clientStop,
-		);
-		return exitCodeOf(clientStop, code);
-	} finally {
-		await lock.give();
-	}
+	const held = await useThenGive(
+		async () =>
+			exitCodeOf(
+				clientStop,
+				await runWorkerSet(await workerSetOf(path, config), clientStop),
+			),
+		() => lock.give(),
+	);
+	return requireGiven(held);
 };
 
 export const pauseTask = async (
@@ -526,6 +529,14 @@ const isRunning = (pid: number): boolean => {
 	}
 };
 
+const isGiven = async (
+	directory: string,
+	owner: ClientLockOwner,
+): Promise<boolean> => {
+	const read = await readLockToken(directory);
+	return read.isRead && read.token !== owner.token;
+};
+
 const signalOf = (pid: number): boolean => {
 	try {
 		process.kill(pid, "SIGTERM");
@@ -549,10 +560,7 @@ export const stopClient = async (
 	}
 	const deadline = Date.now() + stopLimitMs;
 	while (Date.now() < deadline) {
-		if (
-			!isRunning(owner.pid) ||
-			(await lockTokenOf(directory)) !== owner.token
-		) {
+		if (!isRunning(owner.pid) || (await isGiven(directory, owner))) {
 			return { pid: owner.pid };
 		}
 		await sleep(pollMs);

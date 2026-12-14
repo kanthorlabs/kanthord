@@ -14,7 +14,11 @@ import {
 	CLIENT_LOCK_WINDOW_SECOND,
 	LOCK_STALE_AGE_SECOND,
 } from "./constant.ts";
-import { readDirectoryFile, reasonOf } from "./directory-file.ts";
+import {
+	readDirectoryFile,
+	readDirectoryText,
+	reasonOf,
+} from "./directory-file.ts";
 
 const lockName = ".lock";
 const ownerFile = "owner.json";
@@ -25,6 +29,8 @@ const busyReasonList = ["EEXIST", "ENOTEMPTY", "EISDIR"];
 const clientBusyReasonList = [...busyReasonList, "ENOTDIR"];
 const goneReason = "ENOENT";
 const goneLimit = 3;
+const giveReadLimit = 5;
+const giveRetryMs = 20;
 const staleAgeMs = LOCK_STALE_AGE_SECOND * millisecondPerSecond;
 const windowMs = CLIENT_LOCK_WINDOW_SECOND * millisecondPerSecond;
 const renewMs = CLIENT_LOCK_RENEW_SECOND * millisecondPerSecond;
@@ -37,6 +43,11 @@ const Owner = z.strictObject({
 type Owner = z.infer<typeof Owner>;
 
 const Token = z.looseObject({ token: z.string() });
+
+export interface LockTokenRead {
+	isRead: boolean;
+	token: string | undefined;
+}
 
 interface LockParams {
 	directory: string;
@@ -62,7 +73,18 @@ export type ClientLockParams = z.infer<typeof ClientLockParams>;
 
 const Use = functionOf<() => Promise<unknown>>();
 
+const Give = functionOf<() => Promise<void>>();
+
+export interface Held<Result> {
+	result: Result;
+	left: unknown;
+}
+
+const HeldShape = z.object({ result: z.unknown(), left: z.unknown() });
+
 const ignore = (): undefined => undefined;
+
+const errorOf = (error: unknown): unknown => error;
 
 const ownerPathOf = (directory: string): string =>
 	join(directory, lockName, ownerFile);
@@ -77,18 +99,29 @@ const ownerOf = async (directory: string): Promise<Owner | undefined> => {
 	}
 };
 
-export const lockTokenOf = async (
-	path: string,
-): Promise<string | undefined> => {
-	const directory = z.parse(z.string(), path);
+const tokenOfText = (text: string): string | undefined => {
 	try {
-		return Token.parse(
-			JSON.parse(await readFile(ownerPathOf(directory), "utf8")),
-		).token;
+		return Token.parse(JSON.parse(text)).token;
 	} catch {
 		return undefined;
 	}
 };
+
+const lockTokenOf = async (directory: string): Promise<string | undefined> => {
+	const text = await readDirectoryText(ownerPathOf(directory));
+	return text === undefined ? undefined : tokenOfText(text);
+};
+
+const tokenReadOf = async (directory: string): Promise<LockTokenRead> => {
+	try {
+		return { isRead: true, token: await lockTokenOf(directory) };
+	} catch {
+		return { isRead: false, token: undefined };
+	}
+};
+
+export const readLockToken = (path: string): Promise<LockTokenRead> =>
+	tokenReadOf(z.parse(z.string(), path));
 
 const requireBusy = (error: unknown, reasonList: string[]): boolean => {
 	if (!reasonList.includes(reasonOf(error))) {
@@ -142,7 +175,7 @@ const removeStale = async (
 	staleToken: string,
 	params: LockParams,
 ): Promise<void> => {
-	if ((await lockTokenOf(params.directory)) !== staleToken) {
+	if ((await tokenReadOf(params.directory)).token !== staleToken) {
 		return;
 	}
 	await removeAway(
@@ -215,8 +248,19 @@ const take = async (params: LockParams): Promise<void> => {
 	}
 };
 
+const givenTokenOf = async (directory: string): Promise<string | undefined> => {
+	for (let attempt = 1; attempt < giveReadLimit; attempt += 1) {
+		const read = await tokenReadOf(directory);
+		if (read.isRead) {
+			return read.token;
+		}
+		await sleep(giveRetryMs);
+	}
+	return lockTokenOf(directory);
+};
+
 const give = async (params: LockParams): Promise<void> => {
-	if ((await lockTokenOf(params.directory)) !== params.token) {
+	if ((await givenTokenOf(params.directory)) !== params.token) {
 		return;
 	}
 	await removeAway(
@@ -225,21 +269,49 @@ const give = async (params: LockParams): Promise<void> => {
 	);
 };
 
+const heldOf = async <Result>(
+	use: () => Promise<Result>,
+	giveUsed: () => Promise<void>,
+): Promise<Held<Result>> => {
+	let result: Result;
+	try {
+		result = await use();
+	} catch (error) {
+		await giveUsed().catch(ignore);
+		throw error;
+	}
+	const left = await giveUsed().then(ignore, errorOf);
+	return { result, left };
+};
+
+export const useThenGive = async <Result>(
+	use: () => Promise<Result>,
+	giveUsed: () => Promise<void>,
+): Promise<Held<Result>> => {
+	z.parse(Use, use);
+	z.parse(Give, giveUsed);
+	return heldOf(use, giveUsed);
+};
+
+export const requireGiven = <Result>(held: Held<Result>): Result => {
+	z.parse(HeldShape, held);
+	if (held.left !== undefined) {
+		throw held.left;
+	}
+	return held.result;
+};
+
 export const withLock = async <Result>(
 	directory: string,
 	use: () => Promise<Result>,
-): Promise<Result> => {
-	z.parse(Use, use);
-	const params = {
+): Promise<Held<Result>> => {
+	const lock = {
 		directory: z.parse(z.string(), directory),
 		token: randomUUID(),
 	};
-	await take(params);
-	try {
-		return await use();
-	} finally {
-		await give(params);
-	}
+	z.parse(Use, use);
+	await take(lock);
+	return heldOf(use, () => give(lock));
 };
 
 export const clientLockOwnerOf = async (
@@ -285,6 +357,7 @@ export class ClientLock {
 	readonly #renewal = new AbortController();
 	#keeping: Promise<void> = Promise.resolve();
 	#isLost = false;
+	#visibleAt = 0;
 
 	constructor(params: ClientLockParams) {
 		z.parse(ClientLockParams, params);
@@ -309,6 +382,9 @@ export class ClientLock {
 	async give(): Promise<void> {
 		this.#renewal.abort();
 		await this.#keeping;
+		if (this.#isLost) {
+			return;
+		}
 		await give(this.#lock);
 	}
 
@@ -324,8 +400,14 @@ export class ClientLock {
 	}
 
 	async #tryTake(): Promise<boolean> {
+		const owner = this.#owner();
+		this.#visibleAt = owner.visible_at;
 		try {
-			return await tryTake(this.#takeParams());
+			return await tryTake({
+				lock: this.#lock,
+				owner,
+				busyReasonList: clientBusyReasonList,
+			});
 		} catch (cause) {
 			throw new ClientError(ClientErrorCode.directoryInvalid, {
 				cause,
@@ -337,14 +419,6 @@ export class ClientLock {
 		}
 	}
 
-	#takeParams(): TakeParams {
-		return {
-			lock: this.#lock,
-			owner: this.#owner(),
-			busyReasonList: clientBusyReasonList,
-		};
-	}
-
 	#owner(): ClientLockOwner {
 		return {
 			token: this.#lock.token,
@@ -354,18 +428,24 @@ export class ClientLock {
 	}
 
 	async #renew(): Promise<void> {
-		if (!(await this.#isHeld())) {
-			await this.#lose();
+		if (!(await this.#check())) {
 			return;
 		}
 		await this.#write();
-		if (!(await this.#isHeld())) {
-			await this.#lose();
-		}
+		await this.#check();
 	}
 
-	async #isHeld(): Promise<boolean> {
-		return (await lockTokenOf(this.#lock.directory)) === this.#lock.token;
+	async #check(): Promise<boolean> {
+		const read = await tokenReadOf(this.#lock.directory);
+		const isHeld = read.isRead && read.token === this.#lock.token;
+		if ((read.isRead && !isHeld) || this.#isEnding()) {
+			await this.#lose();
+		}
+		return isHeld && !this.#isLost;
+	}
+
+	#isEnding(): boolean {
+		return Date.now() + renewMs >= this.#visibleAt;
 	}
 
 	async #write(): Promise<void> {
@@ -374,9 +454,11 @@ export class ClientLock {
 			lockName,
 			`${ownerFile}-draft-${randomUUID()}`,
 		);
+		const owner = this.#owner();
 		try {
-			await writeFile(draft, JSON.stringify(this.#owner()));
+			await writeFile(draft, JSON.stringify(owner));
 			await rename(draft, ownerPathOf(this.#lock.directory));
+			this.#visibleAt = owner.visible_at;
 		} catch {
 			await rm(draft, { force: true }).catch(ignore);
 		}
@@ -389,9 +471,10 @@ export class ClientLock {
 		this.#isLost = true;
 		this.#renewal.abort();
 		const owner = await looseOwnerOf(this.#lock.directory);
+		const isOther = owner !== undefined && owner.token !== this.#lock.token;
 		this.#params.lose(
 			new ClientError(ClientErrorCode.lockLost, {
-				detail: owner === undefined ? {} : { pid: owner.pid },
+				detail: isOther ? { pid: owner.pid } : {},
 			}),
 		);
 	}

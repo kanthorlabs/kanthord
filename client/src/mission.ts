@@ -79,7 +79,8 @@ import {
 } from "@kanthord/contracts/src/v1/task.ts";
 import { z } from "zod";
 import { HEARTBEAT_GRACE_SECOND, LEASE_LIMIT_SECOND } from "./constant.ts";
-import { withLock } from "./lock.ts";
+import { type Held, requireGiven, withLock } from "./lock.ts";
+import { report } from "./output.ts";
 import { redactDetail, redactText } from "./redact.ts";
 
 const FileMissionParams = z.object({
@@ -87,6 +88,12 @@ const FileMissionParams = z.object({
 	workerId: z.string(),
 });
 export type FileMissionParams = z.infer<typeof FileMissionParams>;
+
+const FileRootParams = z.object({
+	path: Text,
+	isLeftReported: z.boolean(),
+});
+type FileRootParams = z.infer<typeof FileRootParams>;
 
 const FileGiverParams = z.object({
 	root: z.string(),
@@ -353,12 +360,22 @@ const leftErrorOf = (params: JudgeParams): MissionError =>
 const taskNotHeldOf = (taskId: string): MissionError =>
 	new MissionError(MissionErrorCode.taskNotHeld, { detail: { task: taskId } });
 
+const reportedOf = <Result>(held: Held<Result>): Result => {
+	if (held.left !== undefined) {
+		report(held.left);
+	}
+	return held.result;
+};
+
 class FileRoot {
 	readonly path: string;
+	readonly #isLeftReported: boolean;
 	readonly #taskIdByExecutionId = new Map<string, string>();
 
-	constructor(path: string) {
-		this.path = z.parse(Text, path);
+	constructor(value: FileRootParams) {
+		const params = z.parse(FileRootParams, value);
+		this.path = params.path;
+		this.#isLeftReported = params.isLeftReported;
 	}
 
 	readWhole(): Promise<DirectoryResult> {
@@ -443,7 +460,8 @@ class FileRoot {
 	): Promise<Result> {
 		const directory = taskDirectoryOf(z.parse(Text, taskId));
 		z.parse(Use, use);
-		return withLock(join(this.path, directory), use);
+		const held = await withLock(join(this.path, directory), use);
+		return this.#isLeftReported ? reportedOf(held) : requireGiven(held);
 	}
 }
 
@@ -453,7 +471,7 @@ class FileStore {
 
 	constructor(value: FileMissionParams) {
 		const params = z.parse(FileMissionParams, value);
-		this.#root = new FileRoot(params.root);
+		this.#root = new FileRoot({ path: params.root, isLeftReported: true });
 		this.#workerId = params.workerId;
 	}
 
@@ -1070,7 +1088,10 @@ export class FileGiver implements Giver {
 	readonly message: GiverMessage;
 
 	constructor(params: FileGiverParams) {
-		this.#root = new FileRoot(z.parse(FileGiverParams, params).root);
+		this.#root = new FileRoot({
+			path: z.parse(FileGiverParams, params).root,
+			isLeftReported: false,
+		});
 		this.message = new FileGiverMessage(this.#root);
 	}
 

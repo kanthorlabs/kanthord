@@ -45,6 +45,9 @@ const textOf = async (file: string): Promise<string | undefined> => {
 	}
 };
 
+export const readDirectoryText = (path: string): Promise<string | undefined> =>
+	textOf(z.parse(Text, path));
+
 export const readDirectoryFile = async <Value>(
 	path: string,
 	schema: z.ZodType<Value>,

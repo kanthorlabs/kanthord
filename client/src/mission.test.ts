@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+	chmodSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -299,6 +300,34 @@ test("edge case: each method of the mission rejects a malformed input with error
 			pendingList.map((pending) =>
 				assert.rejects(pending, (error) => isInputInvalid(error, [])),
 			),
+		);
+	});
+});
+
+test("edge case: close that cannot read the owner file of its task lock when it gives the lock returns the closed execution, reports the file and the reason on the standard error, and leaves the lock in place", async (t) => {
+	await withOpened(async (opened) => {
+		const lock = join(opened.directory, "root", "task", taskId, ".lock");
+		const owner = join(lock, "owner.json");
+		const umask = process.umask(0o400);
+		const written = t.mock.method(process.stderr, "write", () => true);
+		const ended = await opened.mission.execution
+			.close({ executionId: opened.execution.id })
+			.finally(() => {
+				written.mock.restore();
+				process.umask(umask);
+			});
+		chmodSync(lock, 0o755);
+		chmodSync(owner, 0o644);
+		assert.notEqual(ended.ended_at, undefined);
+		assert.deepEqual(
+			written.mock.calls.map((call) => String(call.arguments[0])),
+			[
+				`${owner}: error.client.directory.invalid ${JSON.stringify({ reason: "EACCES" })}\n`,
+			],
+		);
+		assert.equal(
+			typeof JSON.parse(readFileSync(owner, "utf8")).token,
+			"string",
 		);
 	});
 });
