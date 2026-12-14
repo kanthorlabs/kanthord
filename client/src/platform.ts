@@ -4,7 +4,10 @@ import {
 	requireContainer,
 } from "@kanthord/agent/src/platform.ts";
 import { GitIdentity } from "@kanthord/contracts/src/v1/agent.ts";
-import { PlatformConfig } from "@kanthord/contracts/src/v1/client.ts";
+import {
+	HEARTBEAT_GRACE_SECOND,
+	PlatformConfig,
+} from "@kanthord/contracts/src/v1/client.ts";
 import {
 	type Platform,
 	type PlatformFactory,
@@ -12,7 +15,7 @@ import {
 	PlatformParams,
 } from "@kanthord/contracts/src/v1/platform.ts";
 import { z } from "zod";
-import { HEARTBEAT_GRACE_SECOND, LEASE_LIMIT_SECOND } from "./constant.ts";
+import { LEASE_LIMIT_SECOND } from "./constant.ts";
 
 const ClientPlatformFactoryParams = z.object({
 	config: PlatformConfig,

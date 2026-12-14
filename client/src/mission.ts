@@ -12,6 +12,7 @@ import { basename, dirname, join } from "node:path";
 import type { KanthordError } from "@kanthord/contracts/src/error.ts";
 import { Limit } from "@kanthord/contracts/src/parallel.ts";
 import { Text, toLine } from "@kanthord/contracts/src/text.ts";
+import { HEARTBEAT_GRACE_SECOND } from "@kanthord/contracts/src/v1/client.ts";
 import {
 	type DirectoryResult,
 	readDirectory,
@@ -77,7 +78,7 @@ import {
 	TaskStatus,
 } from "@kanthord/contracts/src/v1/task.ts";
 import { z } from "zod";
-import { HEARTBEAT_GRACE_SECOND, LEASE_LIMIT_SECOND } from "./constant.ts";
+import { LEASE_LIMIT_SECOND } from "./constant.ts";
 import { type Held, heldOf, requireGiven, TaskLock } from "./lock.ts";
 import { report } from "./output.ts";
 import { redactDetail, redactText } from "./redact.ts";
