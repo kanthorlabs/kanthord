@@ -11,7 +11,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
 import {
 	type AgentProcess,
@@ -31,6 +31,7 @@ import {
 	configOf,
 	doneStep,
 	errorOf,
+	executionDirectoryOf,
 	fileListOf,
 	helloStep,
 	lineListOf,
@@ -62,6 +63,12 @@ interface GhPlace {
 	log: string;
 	pr: string;
 	body: string;
+	release: string;
+}
+
+interface QueueEvent {
+	type: string;
+	steering?: string[];
 }
 
 interface MessageSetup extends ClientSetup {
@@ -114,12 +121,17 @@ const githubRepository = "git@github.com:example/repo.git";
 const helloCommand = "test -f hello.txt";
 const agentMarker = "agent-marker";
 const verifyMarker = "verify-marker";
-const waitStep = bashStepOf(`touch /output/${agentMarker} && sleep 25`);
+const releaseFile = "release";
+const holdLimitSecond = 120;
+const eventFile = "event.jsonl";
+const queueEventType = "queue_update";
+const holdOf = (marker: string): string =>
+	`touch /output/${marker} && timeout ${holdLimitSecond} sh -c 'until test -f /output/${releaseFile}; do sleep 0.1; done'`;
+const waitStep = bashStepOf(holdOf(agentMarker));
 const onceVerifyOf = (check: string): string =>
-	`test -f /tmp/verified || { touch /tmp/verified /output/${verifyMarker} && sleep 25; }; ${check}`;
+	`test -f /tmp/verified || { touch /tmp/verified && ${holdOf(verifyMarker)}; }; ${check}`;
 const messageTextLimit = 65_536;
 const messageWaitLimit = 100;
-const ghDelay = "25000";
 const ghWaitLimit = 180_000;
 const fakeGh = resolve(import.meta.dirname, "fake", "gh.ts");
 const exampleDirectory = resolve(
@@ -170,6 +182,7 @@ const ghPlaceOf = (sandbox: Sandbox): GhPlace => {
 		log: join(directory, "gh.log"),
 		pr: join(directory, "pr.json"),
 		body: join(directory, "body.md"),
+		release: join(directory, "create-release"),
 	};
 };
 
@@ -266,6 +279,37 @@ const storedRuntimeOf = (root: string, taskId: string): StoredRuntime =>
 const waitForTake = async (root: string, taskId: string): Promise<void> => {
 	const wait = new Wait();
 	while (!(storedRuntimeOf(root, taskId).message.length === 0)) {
+		await wait.next();
+	}
+};
+
+const releaseHold = (setup: ClientSetup, marker: string): void => {
+	writeFileSync(
+		join(executionDirectoryOf(setup), dirname(marker), releaseFile),
+		"",
+	);
+};
+
+const releaseGh = (setup: MessageSetup, count: number): void => {
+	writeFileSync(`${setup.gh.release}.${count}`, "");
+};
+
+const queuedCountOf = (path: string): number => {
+	const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+	return (
+		lineListOf(text.slice(0, text.lastIndexOf("\n") + 1))
+			.map((line): QueueEvent => JSON.parse(line))
+			.filter((event) => event.type === queueEventType)
+			.at(-1)?.steering?.length ?? 0
+	);
+};
+
+const eventPathOf = (setup: ClientSetup, marker: string): string =>
+	join(executionDirectoryOf(setup), dirname(dirname(marker)), eventFile);
+
+const waitForQueued = async (path: string, count: number): Promise<void> => {
+	const wait = new Wait();
+	while (!(queuedCountOf(path) >= count)) {
 		await wait.next();
 	}
 };
@@ -506,7 +550,7 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 			verification: [helloCommand],
 		});
 		const client = startMessageRun(setup);
-		await waitForMarker(setup, agentMarker);
+		const marker = await waitForMarker(setup, agentMarker);
 		const text = "use the v2 endpoint";
 		const sent = requireSent(
 			await send(setup.config, { taskId: firstTaskId, text }),
@@ -519,6 +563,8 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 		);
 		await waitForTake(setup.root, firstTaskId);
 		await requireValid(setup.root);
+		await waitForQueued(eventPathOf(setup, marker), 1);
+		releaseHold(setup, marker);
 		const result = await client.result;
 		await requireCompleted(result, setup);
 		assert.equal(lineOf(result, firstTaskId).execution_id, sent.execution_id);
@@ -579,7 +625,7 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 			github: true,
 		});
 		const client = startMessageRun(setup);
-		await waitForMarker(setup, verifyMarker);
+		const marker = await waitForMarker(setup, verifyMarker);
 		const firstText = "A".repeat(messageTextLimit);
 		const secondText = "B".repeat(messageTextLimit);
 		requireSent(
@@ -590,6 +636,8 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 			await send(setup.config, { taskId: firstTaskId, text: secondText }),
 			firstTaskId,
 		);
+		await waitForTake(setup.root, firstTaskId);
+		releaseHold(setup, marker);
 		const result = await client.result;
 		await requireCompleted(result, setup);
 		assert.ok(
@@ -629,7 +677,7 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 			github: true,
 		});
 		const client = startMessageRun(setup, {
-			FAKE_GH_CREATE_DELAY_MS: ghDelay,
+			FAKE_GH_CREATE_RELEASE: setup.gh.release,
 		});
 		await waitForGh(setup, 1);
 		requireSent(
@@ -639,6 +687,8 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 			}),
 			firstTaskId,
 		);
+		await waitForTake(setup.root, firstTaskId);
+		releaseGh(setup, 1);
 		const result = await client.result;
 		await requireCompleted(result, setup);
 		const link = "https://github.com/example/repo/pull/1";
@@ -691,7 +741,7 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 			});
 		}
 		const client = startMessageRun(setup, {
-			FAKE_GH_CREATE_DELAY_MS: ghDelay,
+			FAKE_GH_CREATE_RELEASE: setup.gh.release,
 			FAKE_GH_PR_STATE: "MERGED",
 		});
 		await waitForGh(setup, 1);
@@ -701,6 +751,8 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 			firstTaskId,
 		);
 		const firstHead = branchHeadOf(setup.remote, firstTaskId);
+		await waitForTake(setup.root, firstTaskId);
+		releaseGh(setup, 1);
 		await waitForGh(setup, 2);
 		requireSent(
 			await send(setup.config, {
@@ -710,6 +762,8 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 			secondTaskId,
 		);
 		const secondHead = branchHeadOf(setup.remote, secondTaskId);
+		await waitForTake(setup.root, secondTaskId);
+		releaseGh(setup, 2);
 		const result = await client.result;
 		assert.equal(result.status, 0, result.stderr);
 		assert.equal(lineOf(result, firstTaskId).outcome, "completed");
@@ -781,12 +835,14 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 			verification: [onceVerifyOf("test -f fixed.txt")],
 		});
 		const client = startMessageRun(setup);
-		await waitForMarker(setup, verifyMarker);
+		const marker = await waitForMarker(setup, verifyMarker);
 		const text = "add fixed.txt";
 		requireSent(
 			await send(setup.config, { taskId: firstTaskId, text }),
 			firstTaskId,
 		);
+		await waitForTake(setup.root, firstTaskId);
+		releaseHold(setup, marker);
 		const result = await client.result;
 		await requireCompleted(result, setup);
 		assert.deepEqual(verificationListOf(setup.root), [
@@ -805,7 +861,7 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 			verification: [helloCommand],
 		});
 		const client = startMessageRun(setup);
-		await waitForMarker(setup, agentMarker);
+		const marker = await waitForMarker(setup, agentMarker);
 		requireSent(
 			await send(setup.config, { taskId: firstTaskId, text: keyBlock }),
 			firstTaskId,
@@ -831,6 +887,8 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 			readFileSync(runtimePathOf(setup.root, firstTaskId), "utf8"),
 			runtimeText,
 		);
+		await waitForQueued(eventPathOf(setup, marker), 2);
+		releaseHold(setup, marker);
 		const result = await client.result;
 		await requireCompleted(result, setup);
 		const textList = [
@@ -863,7 +921,7 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 			verification: [helloCommand],
 		});
 		const client = startMessageRun(setup);
-		await waitForMarker(setup, agentMarker);
+		const marker = await waitForMarker(setup, agentMarker);
 		const textList = ["first: use the v2 endpoint", "second: keep v1 too"];
 		for (const text of textList) {
 			requireSent(
@@ -871,6 +929,8 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 				firstTaskId,
 			);
 		}
+		await waitForQueued(eventPathOf(setup, marker), textList.length);
+		releaseHold(setup, marker);
 		const result = await client.result;
 		await requireCompleted(result, setup);
 		assert.ok(

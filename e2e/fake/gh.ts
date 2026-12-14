@@ -17,6 +17,9 @@ const argumentList = process.argv.slice(2);
 const command = argumentList.slice(0, 2).join(" ");
 const stdinFile = 0;
 const repositoryPartCountList = [2, 3];
+const createCommand = "pr create";
+const releaseLimit = 180_000;
+const releaseWaitStep = 100;
 
 const optionOf = (option: string): string => {
 	const joined = argumentList.find((item) => item.startsWith(`${option}=`));
@@ -110,12 +113,40 @@ const wait = (millisecond: number): void => {
 	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, millisecond);
 };
 
+const createCountOf = (): number =>
+	readFileSync(process.env.FAKE_GH_LOG ?? "", "utf8")
+		.split("\n")
+		.filter((line) => line !== "")
+		.map((line): string[] => JSON.parse(line))
+		.filter((call) => call.slice(0, 2).join(" ") === createCommand).length;
+
+const isReleased = (): boolean => {
+	const release = process.env.FAKE_GH_CREATE_RELEASE ?? "";
+	if (release === "") {
+		return true;
+	}
+	const path = `${release}.${createCountOf()}`;
+	const deadline = Date.now() + releaseLimit;
+	while (!existsSync(path)) {
+		if (Date.now() > deadline) {
+			return false;
+		}
+		wait(releaseWaitStep);
+	}
+	return true;
+};
+
 const createPr = (): number => {
 	const repository = requireRepository();
 	if (repository === undefined) {
 		return 1;
 	}
-	wait(Number(process.env.FAKE_GH_CREATE_DELAY_MS ?? "0"));
+	if (!isReleased()) {
+		console.error(
+			`gh: ${createCommand} was not released in ${releaseLimit} ms`,
+		);
+		return 1;
+	}
 	keepBody();
 	const prList = prListOf();
 	const link = `https://github.com/${ownerRepositoryOf(repository)}/pull/${prList.length + 1}`;
@@ -159,7 +190,7 @@ const handlerByCommand: Record<string, () => number> = {
 	"issue create": createIssue,
 	"label create": accept,
 	"pr list": listPr,
-	"pr create": createPr,
+	[createCommand]: createPr,
 	"pr edit": editPr,
 	"pr view": viewPr,
 };
