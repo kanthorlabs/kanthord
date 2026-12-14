@@ -62,8 +62,6 @@ interface SystemError {
 	code: string;
 }
 
-const ignore = (): undefined => undefined;
-
 const isSystemError = (error: unknown): error is SystemError =>
 	error instanceof Error && "code" in error && typeof error.code === "string";
 
@@ -316,19 +314,20 @@ const give = async (params: LockParams): Promise<void> => {
 	);
 };
 
-export const withLock = async <Result>(
-	directory: string,
-	use: () => Promise<Result>,
-): Promise<Result> => {
+class TaskLock implements AsyncDisposable {
+	readonly #params: LockParams;
+
+	constructor(params: LockParams) {
+		this.#params = params;
+	}
+
+	[Symbol.asyncDispose](): Promise<void> {
+		return give(this.#params);
+	}
+}
+
+export const takeLock = async (directory: string): Promise<AsyncDisposable> => {
 	const params = { directory, token: randomUUID() };
 	await take(params);
-	let result: Result;
-	try {
-		result = await use();
-	} catch (error) {
-		await give(params).catch(ignore);
-		throw error;
-	}
-	await give(params);
-	return result;
+	return new TaskLock(params);
 };

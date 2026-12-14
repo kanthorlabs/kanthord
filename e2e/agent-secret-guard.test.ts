@@ -11,9 +11,9 @@ import {
 	runArgumentList,
 	type Sandbox,
 	type Step,
+	sandboxOf,
 	startAgent,
 	toolResultOf,
-	withSandbox,
 } from "./support/agent.ts";
 import {
 	amazonKey,
@@ -177,20 +177,19 @@ const assertRead = (readCase: ReadCase, block: ContentBlock): void => {
 };
 
 const runReadCaseList = async (readCaseList: ReadCase[]): Promise<void> => {
-	await withSandbox(
-		[...readCaseList.map((item) => readStepOf(item.read)), { text: "done" }],
-		async (sandbox) => {
-			for (const item of readCaseList) {
-				writeWorkFile(sandbox, item);
-			}
-			const run = await agent(runArgumentList(sandbox));
-			assert.equal(run.status, 0, run.stderr);
-			const blockList = resultListOf(sandbox, readCaseList.length);
-			for (const [position, item] of readCaseList.entries()) {
-				assertRead(item, blockList[position] as ContentBlock);
-			}
-		},
-	);
+	await using sandbox = await sandboxOf([
+		...readCaseList.map((item) => readStepOf(item.read)),
+		{ text: "done" },
+	]);
+	for (const item of readCaseList) {
+		writeWorkFile(sandbox, item);
+	}
+	const run = await agent(runArgumentList(sandbox));
+	assert.equal(run.status, 0, run.stderr);
+	const blockList = resultListOf(sandbox, readCaseList.length);
+	for (const [position, item] of readCaseList.entries()) {
+		assertRead(item, blockList[position] as ContentBlock);
+	}
 };
 
 describe("agent secret guard", { concurrency: agentRunLimit }, () => {
@@ -198,29 +197,29 @@ describe("agent secret guard", { concurrency: agentRunLimit }, () => {
 
 	test("happy case: the agent refuses to read a file that holds a secret, and reads a clean file", async () => {
 		const cleanText = "hello from a clean file\n";
-		await withSandbox(
-			[readStepOf("leak.txt"), readStepOf("clean.txt"), { text: "done" }],
-			async (sandbox) => {
-				writeWorkFile(sandbox, {
-					path: "leak.txt",
-					text: `user=${amazonKey}\n`,
-				});
-				writeWorkFile(sandbox, { path: "clean.txt", text: cleanText });
-				const run = await agent(runArgumentList(sandbox));
-				assert.equal(run.status, 0, run.stderr);
-				const [refused, clean] = resultListOf(sandbox, 2);
-				assert.equal(refused?.is_error, true);
-				const refusal = refusalOf(refused);
-				assert.equal(refusal.code, readRefused);
-				assert.deepEqual(RefusedDetail.parse(refusal.detail), {
-					path: `${workTarget}/leak.txt`,
-					secret: amazonSecret(1),
-				});
-				assert.doesNotMatch(textOfBlock(refused), /IOSFODNN7/);
-				assert.notEqual(clean?.is_error, true);
-				assert.equal(textOfBlock(clean), cleanText);
-			},
-		);
+		await using sandbox = await sandboxOf([
+			readStepOf("leak.txt"),
+			readStepOf("clean.txt"),
+			{ text: "done" },
+		]);
+		writeWorkFile(sandbox, {
+			path: "leak.txt",
+			text: `user=${amazonKey}\n`,
+		});
+		writeWorkFile(sandbox, { path: "clean.txt", text: cleanText });
+		const run = await agent(runArgumentList(sandbox));
+		assert.equal(run.status, 0, run.stderr);
+		const [refused, clean] = resultListOf(sandbox, 2);
+		assert.equal(refused?.is_error, true);
+		const refusal = refusalOf(refused);
+		assert.equal(refusal.code, readRefused);
+		assert.deepEqual(RefusedDetail.parse(refusal.detail), {
+			path: `${workTarget}/leak.txt`,
+			secret: amazonSecret(1),
+		});
+		assert.doesNotMatch(textOfBlock(refused), /IOSFODNN7/);
+		assert.notEqual(clean?.is_error, true);
+		assert.equal(textOfBlock(clean), cleanText);
 	});
 
 	test("edge case: each kind of secret is refused, with the code of its kind", async () => {
@@ -238,31 +237,27 @@ describe("agent secret guard", { concurrency: agentRunLimit }, () => {
 	test("edge case: a text that is not a secret is read, also a long base64 line", async () => {
 		const caseList = noSecretTextList.map((text) => ({ text, secret: [] }));
 		const readCaseList = readCaseListOf(caseList, "plain");
-		await withSandbox(
-			[
-				...readCaseList.map((item) => readStepOf(item.read)),
-				readStepOf("plain/base64.txt"),
-				{ text: "done" },
-			],
-			async (sandbox) => {
-				for (const item of readCaseList) {
-					writeWorkFile(sandbox, item);
-				}
-				writeWorkFile(sandbox, {
-					path: "plain/base64.txt",
-					text: `${base64Line}\n`,
-				});
-				const run = await agent(runArgumentList(sandbox));
-				assert.equal(run.status, 0, run.stderr);
-				const blockList = resultListOf(sandbox, readCaseList.length + 1);
-				for (const [position, item] of readCaseList.entries()) {
-					assertRead(item, blockList[position] as ContentBlock);
-				}
-				const long = blockList.at(-1);
-				assert.notEqual(long?.is_error, true);
-				assert.doesNotMatch(textOfBlock(long), /error\.secret\./);
-			},
-		);
+		await using sandbox = await sandboxOf([
+			...readCaseList.map((item) => readStepOf(item.read)),
+			readStepOf("plain/base64.txt"),
+			{ text: "done" },
+		]);
+		for (const item of readCaseList) {
+			writeWorkFile(sandbox, item);
+		}
+		writeWorkFile(sandbox, {
+			path: "plain/base64.txt",
+			text: `${base64Line}\n`,
+		});
+		const run = await agent(runArgumentList(sandbox));
+		assert.equal(run.status, 0, run.stderr);
+		const blockList = resultListOf(sandbox, readCaseList.length + 1);
+		for (const [position, item] of readCaseList.entries()) {
+			assertRead(item, blockList[position] as ContentBlock);
+		}
+		const long = blockList.at(-1);
+		assert.notEqual(long?.is_error, true);
+		assert.doesNotMatch(textOfBlock(long), /error\.secret\./);
 	});
 
 	test("edge case: an exempt path is allowed, and a path that only looks exempt is not", async () => {
@@ -312,63 +307,49 @@ describe("agent secret guard", { concurrency: agentRunLimit }, () => {
 	});
 
 	test("edge case: the guard fails closed on a directory, a FIFO, an empty path and a file above 32 MiB, and reads a file of 32 MiB", async () => {
-		await withSandbox(
-			[
-				{ tool: "bash", input: { command: "mkfifo /tmp/pipe" } },
-				readStepOf("folder"),
-				readStepOf("/tmp/pipe"),
-				readStepOf("large.bin"),
-				readStepOf("limit.bin"),
-				readStepOf(""),
-				{ text: "done" },
-			],
-			async (sandbox) => {
-				mkdirSync(join(sandbox.work, "folder"));
-				for (const [name, size] of [
-					["large.bin", sizeLimit + 1],
-					["limit.bin", sizeLimit],
-				] as const) {
-					writeFileSync(join(sandbox.work, name), "");
-					truncateSync(join(sandbox.work, name), size);
-				}
-				const started = startAgent(runArgumentList(sandbox));
-				const timer = setTimeout(
-					() => started.child.kill("SIGTERM"),
-					hangLimit,
-				);
-				const run = await started.result;
-				clearTimeout(timer);
-				assert.equal(
-					run.status,
-					0,
-					`the FIFO hung the agent run. ${run.stderr}`,
-				);
-				const [fifo, folder, pipe, large, limit, empty] = resultListOf(
-					sandbox,
-					6,
-				);
-				assert.notEqual(fifo?.is_error, true, textOfBlock(fifo));
-				assert.notEqual(limit?.is_error, true, textOfBlock(limit));
-				assert.doesNotMatch(textOfBlock(limit), /error\.secret\./);
-				const pathList = [
-					`${workTarget}/folder`,
-					"/tmp/pipe",
-					`${workTarget}/large.bin`,
-				];
-				for (const [position, block] of [folder, pipe, large].entries()) {
-					assert.equal(block?.is_error, true);
-					const refusal = refusalOf(block);
-					assert.equal(refusal.code, scanFailed);
-					assert.deepEqual(FailedDetail.parse(refusal.detail), {
-						path: pathList[position],
-					});
-				}
-				assert.equal(empty?.is_error, true);
-				const refusal = refusalOf(empty);
-				assert.equal(refusal.code, scanFailed);
-				assert.deepEqual(FailedDetail.parse(refusal.detail), {});
-			},
-		);
+		await using sandbox = await sandboxOf([
+			{ tool: "bash", input: { command: "mkfifo /tmp/pipe" } },
+			readStepOf("folder"),
+			readStepOf("/tmp/pipe"),
+			readStepOf("large.bin"),
+			readStepOf("limit.bin"),
+			readStepOf(""),
+			{ text: "done" },
+		]);
+		mkdirSync(join(sandbox.work, "folder"));
+		for (const [name, size] of [
+			["large.bin", sizeLimit + 1],
+			["limit.bin", sizeLimit],
+		] as const) {
+			writeFileSync(join(sandbox.work, name), "");
+			truncateSync(join(sandbox.work, name), size);
+		}
+		const started = startAgent(runArgumentList(sandbox));
+		const timer = setTimeout(() => started.child.kill("SIGTERM"), hangLimit);
+		const run = await started.result;
+		clearTimeout(timer);
+		assert.equal(run.status, 0, `the FIFO hung the agent run. ${run.stderr}`);
+		const [fifo, folder, pipe, large, limit, empty] = resultListOf(sandbox, 6);
+		assert.notEqual(fifo?.is_error, true, textOfBlock(fifo));
+		assert.notEqual(limit?.is_error, true, textOfBlock(limit));
+		assert.doesNotMatch(textOfBlock(limit), /error\.secret\./);
+		const pathList = [
+			`${workTarget}/folder`,
+			"/tmp/pipe",
+			`${workTarget}/large.bin`,
+		];
+		for (const [position, block] of [folder, pipe, large].entries()) {
+			assert.equal(block?.is_error, true);
+			const refusal = refusalOf(block);
+			assert.equal(refusal.code, scanFailed);
+			assert.deepEqual(FailedDetail.parse(refusal.detail), {
+				path: pathList[position],
+			});
+		}
+		assert.equal(empty?.is_error, true);
+		const refusal = refusalOf(empty);
+		assert.equal(refusal.code, scanFailed);
+		assert.deepEqual(FailedDetail.parse(refusal.detail), {});
 	});
 
 	test("edge case: the guard reads the file that pi reads, by each form of a path and each name that pi tries", async () => {
@@ -401,48 +382,43 @@ describe("agent secret guard", { concurrency: agentRunLimit }, () => {
 				text: leakText,
 			},
 		];
-		await withSandbox(
-			[
-				{ tool: "bash", input: { command: "cp /work/home.txt ~/home.txt" } },
-				readStepOf("~/home.txt"),
-				...readCaseList.map((item) => readStepOf(item.read)),
-				{ text: "done" },
-			],
-			async (sandbox) => {
-				writeWorkFile(sandbox, { path: "home.txt", text: `${amazonLine}\n` });
-				for (const item of readCaseList) {
-					writeWorkFile(sandbox, item);
-				}
-				const run = await agent(runArgumentList(sandbox));
-				assert.equal(run.status, 0, run.stderr);
-				const [, ...blockList] = resultListOf(sandbox, readCaseList.length + 2);
-				for (const [position, block] of blockList.entries()) {
-					const label =
-						position === 0 ? "~/home.txt" : readCaseList[position - 1]?.read;
-					assert.equal(block.is_error, true, label);
-					const refusal = refusalOf(block);
-					assert.equal(refusal.code, readRefused, label);
-					assert.deepEqual(
-						RefusedDetail.parse(refusal.detail).secret,
-						amazonSecret(1),
-						label,
-					);
-				}
-			},
-		);
+		await using sandbox = await sandboxOf([
+			{ tool: "bash", input: { command: "cp /work/home.txt ~/home.txt" } },
+			readStepOf("~/home.txt"),
+			...readCaseList.map((item) => readStepOf(item.read)),
+			{ text: "done" },
+		]);
+		writeWorkFile(sandbox, { path: "home.txt", text: `${amazonLine}\n` });
+		for (const item of readCaseList) {
+			writeWorkFile(sandbox, item);
+		}
+		const run = await agent(runArgumentList(sandbox));
+		assert.equal(run.status, 0, run.stderr);
+		const [, ...blockList] = resultListOf(sandbox, readCaseList.length + 2);
+		for (const [position, block] of blockList.entries()) {
+			const label =
+				position === 0 ? "~/home.txt" : readCaseList[position - 1]?.read;
+			assert.equal(block.is_error, true, label);
+			const refusal = refusalOf(block);
+			assert.equal(refusal.code, readRefused, label);
+			assert.deepEqual(
+				RefusedDetail.parse(refusal.detail).secret,
+				amazonSecret(1),
+				label,
+			);
+		}
 	});
 
 	test("edge case: a file that is not there fails with the error of the read tool", async () => {
-		await withSandbox(
-			[readStepOf("missing.txt"), { text: "done" }],
-			async (sandbox) => {
-				const run = await agent(runArgumentList(sandbox));
-				assert.equal(run.status, 0, run.stderr);
-				const [missing] = resultListOf(sandbox, 1);
-				assert.equal(missing?.is_error, true);
-				assert.doesNotMatch(textOfBlock(missing), /error\.secret\./);
-			},
-		);
+		await using sandbox = await sandboxOf([
+			readStepOf("missing.txt"),
+			{ text: "done" },
+		]);
+		const run = await agent(runArgumentList(sandbox));
+		assert.equal(run.status, 0, run.stderr);
+		const [missing] = resultListOf(sandbox, 1);
+		assert.equal(missing?.is_error, true);
+		assert.doesNotMatch(textOfBlock(missing), /error\.secret\./);
 	});
 
 	test("edge case: a NUL byte neither hides a secret nor joins two variables", async () => {
@@ -469,63 +445,55 @@ describe("agent secret guard", { concurrency: agentRunLimit }, () => {
 	});
 
 	test("edge case: a symbolic link is judged by its real path", async () => {
-		await withSandbox(
-			[
-				readStepOf("e2e/notes.md"),
-				readStepOf("fixture-link.txt"),
-				{ text: "done" },
-			],
-			async (sandbox) => {
-				writeWorkFile(sandbox, { path: ".env", text: `${amazonLine}\n` });
-				writeWorkFile(sandbox, {
-					path: "e2e/fixture.env",
-					text: `${amazonLine}\n`,
-				});
-				symlinkSync("../.env", join(sandbox.work, "e2e", "notes.md"));
-				symlinkSync("e2e/fixture.env", join(sandbox.work, "fixture-link.txt"));
-				const run = await agent(runArgumentList(sandbox));
-				assert.equal(run.status, 0, run.stderr);
-				const [link, fixture] = resultListOf(sandbox, 2);
-				assert.equal(link?.is_error, true);
-				const refusal = refusalOf(link);
-				assert.equal(refusal.code, readRefused);
-				assert.deepEqual(RefusedDetail.parse(refusal.detail), {
-					path: `${workTarget}/.env`,
-					secret: amazonSecret(1),
-				});
-				assert.notEqual(fixture?.is_error, true);
-				assert.equal(textOfBlock(fixture), `${amazonLine}\n`);
-			},
-		);
+		await using sandbox = await sandboxOf([
+			readStepOf("e2e/notes.md"),
+			readStepOf("fixture-link.txt"),
+			{ text: "done" },
+		]);
+		writeWorkFile(sandbox, { path: ".env", text: `${amazonLine}\n` });
+		writeWorkFile(sandbox, {
+			path: "e2e/fixture.env",
+			text: `${amazonLine}\n`,
+		});
+		symlinkSync("../.env", join(sandbox.work, "e2e", "notes.md"));
+		symlinkSync("e2e/fixture.env", join(sandbox.work, "fixture-link.txt"));
+		const run = await agent(runArgumentList(sandbox));
+		assert.equal(run.status, 0, run.stderr);
+		const [link, fixture] = resultListOf(sandbox, 2);
+		assert.equal(link?.is_error, true);
+		const refusal = refusalOf(link);
+		assert.equal(refusal.code, readRefused);
+		assert.deepEqual(RefusedDetail.parse(refusal.detail), {
+			path: `${workTarget}/.env`,
+			secret: amazonSecret(1),
+		});
+		assert.notEqual(fixture?.is_error, true);
+		assert.equal(textOfBlock(fixture), `${amazonLine}\n`);
 	});
 
 	test("edge case: a codemode script that reads a file with a secret is refused inside the script", async () => {
-		await withSandbox(
-			[
-				{
-					tool: "codemode",
-					input: {
-						code: [
-							"try {",
-							'  return { file: await tools.read({ path: "leak.txt" }) };',
-							"} catch (error) {",
-							"  return { refused: String(error?.message ?? error) };",
-							"}",
-						].join("\n"),
-					},
+		await using sandbox = await sandboxOf([
+			{
+				tool: "codemode",
+				input: {
+					code: [
+						"try {",
+						'  return { file: await tools.read({ path: "leak.txt" }) };',
+						"} catch (error) {",
+						"  return { refused: String(error?.message ?? error) };",
+						"}",
+					].join("\n"),
 				},
-				{ text: "done" },
-			],
-			async (sandbox) => {
-				writeWorkFile(sandbox, { path: "leak.txt", text: `${amazonLine}\n` });
-				const run = await agent(runArgumentList(sandbox));
-				assert.equal(run.status, 0, run.stderr);
-				const [result] = resultListOf(sandbox, 1);
-				const output = textOfBlock(result);
-				assert.match(output, /error\.secret\.read\.refused/);
-				assert.match(output, /aws_access_key_id/);
-				assert.doesNotMatch(output, /IOSFODNN7/);
 			},
-		);
+			{ text: "done" },
+		]);
+		writeWorkFile(sandbox, { path: "leak.txt", text: `${amazonLine}\n` });
+		const run = await agent(runArgumentList(sandbox));
+		assert.equal(run.status, 0, run.stderr);
+		const [result] = resultListOf(sandbox, 1);
+		const output = textOfBlock(result);
+		assert.match(output, /error\.secret\.read\.refused/);
+		assert.match(output, /aws_access_key_id/);
+		assert.doesNotMatch(output, /IOSFODNN7/);
 	});
 });

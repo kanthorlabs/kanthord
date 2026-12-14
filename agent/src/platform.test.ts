@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { type DisposableTempDir, mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -14,42 +14,36 @@ import { ContainerPlatform } from "./platform.ts";
 
 const commit = "a".repeat(40);
 
-const withDirectory = (use: (directory: string) => void): void => {
-	const directory = mkdtempSync(join(tmpdir(), "kanthord-platform-"));
-	try {
-		use(directory);
-	} finally {
-		rmSync(directory, { recursive: true, force: true });
-	}
-};
+const temporaryDirectory = (): DisposableTempDir =>
+	mkdtempDisposableSync(join(tmpdir(), "kanthord-platform-"));
 
 test("happy case: a platform with an output directory gives an agent with an output definition", () => {
-	withDirectory((directory) => {
-		const platform = new ContainerPlatform({
-			directory,
-			session: directory,
-			mounts: [],
-			output: directory,
-		});
-		assert.ok(platform.agent({ output: coderOutputDefinition }));
+	using temporary = temporaryDirectory();
+	const directory = temporary.path;
+	const platform = new ContainerPlatform({
+		directory,
+		session: directory,
+		mounts: [],
+		output: directory,
 	});
+	assert.ok(platform.agent({ output: coderOutputDefinition }));
 });
 
 test("edge case: a platform with no output directory refuses an agent with an output definition with error.output.file.missing", () => {
-	withDirectory((directory) => {
-		const platform = new ContainerPlatform({
-			directory,
-			session: directory,
-			mounts: [],
-		});
-		assert.throws(
-			() => platform.agent({ output: coderOutputDefinition }),
-			(error: unknown) =>
-				error instanceof KanthordError &&
-				error.code === OutputErrorCode.fileMissing,
-		);
-		assert.ok(platform.agent({}));
+	using temporary = temporaryDirectory();
+	const directory = temporary.path;
+	const platform = new ContainerPlatform({
+		directory,
+		session: directory,
+		mounts: [],
 	});
+	assert.throws(
+		() => platform.agent({ output: coderOutputDefinition }),
+		(error: unknown) =>
+			error instanceof KanthordError &&
+			error.code === OutputErrorCode.fileMissing,
+	);
+	assert.ok(platform.agent({}));
 });
 
 test("edge case: the repository copy and the output directory follow the rule of PlatformParams in ContainerPlatformParams", () => {

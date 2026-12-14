@@ -53,8 +53,8 @@ const isDoorFile = (file: string): boolean =>
 const isCallable = (value: unknown): value is Callable =>
 	typeof value === "function";
 
-const isClass = (value: Callable): boolean =>
-	Function.prototype.toString.call(value).startsWith(classStart);
+const isClass = (door: Door): boolean =>
+	Function.prototype.toString.call(door.value).startsWith(classStart);
 
 const importOf = async (file: string): Promise<Record<string, unknown>> =>
 	import(pathToFileURL(join(sourceRoot, file)).href);
@@ -92,7 +92,7 @@ const refusalOf = (error: unknown, wrong: unknown): string => {
 const outcomeOf = async (door: Door, wrong: unknown): Promise<string> => {
 	const argumentList = Array.from({ length: door.value.length }, () => wrong);
 	try {
-		const value = isClass(door.value)
+		const value = isClass(door)
 			? Reflect.construct(door.value, argumentList)
 			: await Reflect.apply(door.value, undefined, argumentList);
 		return `returns ${JSON.stringify(value)}`;

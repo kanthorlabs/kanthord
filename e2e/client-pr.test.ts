@@ -16,9 +16,9 @@ import {
 	requestListOf,
 	type Sandbox,
 	type Step,
+	sandboxOf,
 	startClient,
-	waitFor,
-	withSandbox,
+	waitForFile,
 } from "./support/agent.ts";
 import {
 	bashStepOf,
@@ -363,155 +363,154 @@ describe("client run: branch and pull request", {
 	after(releaseBusyClientTurn);
 
 	test("happy case: pushes the commit of the agent to the branch of the pattern and makes the pr with the short body", async () => {
-		await withSandbox(workStepList, async (sandbox) => {
-			const setup = prSetupOf(sandbox, { branch: issuePattern });
-			writePrTask(setup, { id: firstTaskId, annotation: helloAnnotation });
-			const result = await runPr(setup);
-			assert.equal(result.status, 0, result.stderr);
-			assert.equal(result.stderr, "");
-			const line = lineOf(result, firstTaskId);
-			assert.equal(line.outcome, "completed");
-			assert.equal(line.pr, "https://github.com/example/repo/pull/1");
-			const pushed = refOf(setup.remote, helloBranch);
-			assert.notEqual(pushed, "");
+		await using sandbox = await sandboxOf(workStepList);
+		const setup = prSetupOf(sandbox, { branch: issuePattern });
+		writePrTask(setup, { id: firstTaskId, annotation: helloAnnotation });
+		const result = await runPr(setup);
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(result.stderr, "");
+		const line = lineOf(result, firstTaskId);
+		assert.equal(line.outcome, "completed");
+		assert.equal(line.pr, "https://github.com/example/repo/pull/1");
+		const pushed = refOf(setup.remote, helloBranch);
+		assert.notEqual(pushed, "");
+		assert.equal(
+			showOf(setup.remote, { format: "%P", commit: pushed }),
+			refOf(setup.remote, "main"),
+		);
+		assert.equal(
+			git(["-C", setup.remote, "show", `${pushed}:hello.txt`]),
+			"hello\n",
+		);
+		assert.equal(
+			showOf(setup.remote, { format: "%an <%ae> %cn <%ce>", commit: pushed }),
+			`${gitIdentity.name} <${gitIdentity.email}> ${gitIdentity.name} <${gitIdentity.email}>`,
+		);
+		const callList = ghCallListOf(setup);
+		assert.deepEqual(
+			callList.map((call) => call.slice(0, 2).join(" ")),
+			["pr list", "pr create"],
+		);
+		for (const call of callList) {
+			assert.equal(ghOptionOf(call, "--repo"), ghRepository);
+			assert.equal(ghOptionOf(call, "--head"), helloBranch);
+		}
+		assert.equal(ghOptionOf(callList[1], "--base"), "main");
+		assert.equal(ghOptionOf(callList[1], "--title"), "Add hello 61");
+		const execution = executionOf(setup, firstTaskId);
+		const executionId = execution
+			.split("\n")
+			.find((item) => item.startsWith("id: "))
+			?.slice(4);
+		assert.equal(
+			readFileSync(setup.gh.body, "utf8"),
+			[
+				"## Summary",
+				"",
+				"Wrote hello.txt.",
+				"",
+				"## Decisions",
+				"",
+				`- one-way: ${oneWayDecision}`,
+				`- two-way: ${twoWayDecision}`,
+				"",
+				"## Testing",
+				"",
+				`- ${helloCommand}: passed`,
+				"",
+				`KanthorD task ${firstTaskId}, execution ${executionId}.`,
+				"",
+			].join("\n"),
+		);
+		const [evidence, ...rest] = prEvidenceListOf(setup);
+		assert.deepEqual(rest, []);
+		assert.match(
+			evidence ?? "",
+			/^link: https:\/\/github\.com\/example\/repo\/pull\/1$/m,
+		);
+		assert.equal(runtimeOf(setup.root, firstTaskId).status, 3);
+		await requireValid(setup.root);
+		assert.deepEqual(await containerListOn(sandbox), []);
+	});
+
+	test("edge case: a verification that fails and an agent that commits nothing publish nothing, and a task with no github.repository is pushed to the default branch with no pr", async () => {
+		await using sandbox = await sandboxOf([
+			...workStepList,
+			outputStepOf(helloOutput),
+			doneStep,
+			...workStepList,
+		]);
+		const setup = prSetupOf(sandbox);
+		writePrTask(setup, {
+			id: firstTaskId,
+			verification: ["test -f missing.txt"],
+		});
+		writePrTask(setup, { id: secondTaskId, verification: [] });
+		writePrTask(setup, { id: thirdTaskId, github: false });
+		const result = await runPr(setup);
+		assert.equal(result.status, 0, result.stderr);
+		assert.deepEqual(
+			outcomeListOf(result).map((line) => [
+				line.task_id,
+				line.outcome,
+				line.pr,
+			]),
+			[
+				[firstTaskId, "blocked", undefined],
+				[secondTaskId, "completed", undefined],
+				[thirdTaskId, "completed", undefined],
+			],
+		);
+		assert.deepEqual(branchListOf(setup.remote), [
+			`kanthord/${thirdTaskId}`,
+			"main",
+		]);
+		assert.equal(
+			showOf(setup.remote, {
+				format: "%P",
+				commit: `kanthord/${thirdTaskId}`,
+			}),
+			refOf(setup.remote, "main"),
+		);
+		assert.deepEqual(ghCallListOf(setup), []);
+		assert.deepEqual(prEvidenceListOf(setup), []);
+		await requireValid(setup.root);
+	});
+
+	test("edge case: a commit that the verification makes, and a verification that resets HEAD, are not pushed", async () => {
+		await using sandbox = await sandboxOf([...workStepList, ...workStepList]);
+		const setup = prSetupOf(sandbox);
+		writePrTask(setup, {
+			id: firstTaskId,
+			github: false,
+			verification: [
+				"git -c user.name=V -c user.email=v@example.com commit --quiet --allow-empty --message verify",
+			],
+		});
+		writePrTask(setup, {
+			id: secondTaskId,
+			github: false,
+			verification: ["git reset --quiet --hard HEAD~1"],
+		});
+		const result = await runPr(setup);
+		assert.equal(result.status, 0, result.stderr);
+		for (const taskId of [firstTaskId, secondTaskId]) {
+			assert.equal(
+				lineOf(result, taskId).outcome,
+				"completed",
+				`${taskId} ${errorOf(executionOf(setup, taskId))} ${JSON.stringify(recordListOf(setup.root, "evidence"))}`,
+			);
+			const pushed = `kanthord/${taskId}`;
+			assert.equal(
+				showOf(setup.remote, { format: "%s", commit: pushed }),
+				"work",
+				taskId,
+			);
 			assert.equal(
 				showOf(setup.remote, { format: "%P", commit: pushed }),
 				refOf(setup.remote, "main"),
 			);
-			assert.equal(
-				git(["-C", setup.remote, "show", `${pushed}:hello.txt`]),
-				"hello\n",
-			);
-			assert.equal(
-				showOf(setup.remote, { format: "%an <%ae> %cn <%ce>", commit: pushed }),
-				`${gitIdentity.name} <${gitIdentity.email}> ${gitIdentity.name} <${gitIdentity.email}>`,
-			);
-			const callList = ghCallListOf(setup);
-			assert.deepEqual(
-				callList.map((call) => call.slice(0, 2).join(" ")),
-				["pr list", "pr create"],
-			);
-			for (const call of callList) {
-				assert.equal(ghOptionOf(call, "--repo"), ghRepository);
-				assert.equal(ghOptionOf(call, "--head"), helloBranch);
-			}
-			assert.equal(ghOptionOf(callList[1], "--base"), "main");
-			assert.equal(ghOptionOf(callList[1], "--title"), "Add hello 61");
-			const execution = executionOf(setup, firstTaskId);
-			const executionId = execution
-				.split("\n")
-				.find((item) => item.startsWith("id: "))
-				?.slice(4);
-			assert.equal(
-				readFileSync(setup.gh.body, "utf8"),
-				[
-					"## Summary",
-					"",
-					"Wrote hello.txt.",
-					"",
-					"## Decisions",
-					"",
-					`- one-way: ${oneWayDecision}`,
-					`- two-way: ${twoWayDecision}`,
-					"",
-					"## Testing",
-					"",
-					`- ${helloCommand}: passed`,
-					"",
-					`KanthorD task ${firstTaskId}, execution ${executionId}.`,
-					"",
-				].join("\n"),
-			);
-			const [evidence, ...rest] = prEvidenceListOf(setup);
-			assert.deepEqual(rest, []);
-			assert.match(
-				evidence ?? "",
-				/^link: https:\/\/github\.com\/example\/repo\/pull\/1$/m,
-			);
-			assert.equal(runtimeOf(setup.root, firstTaskId).status, 3);
-			await requireValid(setup.root);
-			assert.deepEqual(await containerListOn(sandbox), []);
-		});
-	});
-
-	test("edge case: a verification that fails and an agent that commits nothing publish nothing, and a task with no github.repository is pushed to the default branch with no pr", async () => {
-		await withSandbox(
-			[...workStepList, outputStepOf(helloOutput), doneStep, ...workStepList],
-			async (sandbox) => {
-				const setup = prSetupOf(sandbox);
-				writePrTask(setup, {
-					id: firstTaskId,
-					verification: ["test -f missing.txt"],
-				});
-				writePrTask(setup, { id: secondTaskId, verification: [] });
-				writePrTask(setup, { id: thirdTaskId, github: false });
-				const result = await runPr(setup);
-				assert.equal(result.status, 0, result.stderr);
-				assert.deepEqual(
-					outcomeListOf(result).map((line) => [
-						line.task_id,
-						line.outcome,
-						line.pr,
-					]),
-					[
-						[firstTaskId, "blocked", undefined],
-						[secondTaskId, "completed", undefined],
-						[thirdTaskId, "completed", undefined],
-					],
-				);
-				assert.deepEqual(branchListOf(setup.remote), [
-					`kanthord/${thirdTaskId}`,
-					"main",
-				]);
-				assert.equal(
-					showOf(setup.remote, {
-						format: "%P",
-						commit: `kanthord/${thirdTaskId}`,
-					}),
-					refOf(setup.remote, "main"),
-				);
-				assert.deepEqual(ghCallListOf(setup), []);
-				assert.deepEqual(prEvidenceListOf(setup), []);
-				await requireValid(setup.root);
-			},
-		);
-	});
-
-	test("edge case: a commit that the verification makes, and a verification that resets HEAD, are not pushed", async () => {
-		await withSandbox([...workStepList, ...workStepList], async (sandbox) => {
-			const setup = prSetupOf(sandbox);
-			writePrTask(setup, {
-				id: firstTaskId,
-				github: false,
-				verification: [
-					"git -c user.name=V -c user.email=v@example.com commit --quiet --allow-empty --message verify",
-				],
-			});
-			writePrTask(setup, {
-				id: secondTaskId,
-				github: false,
-				verification: ["git reset --quiet --hard HEAD~1"],
-			});
-			const result = await runPr(setup);
-			assert.equal(result.status, 0, result.stderr);
-			for (const taskId of [firstTaskId, secondTaskId]) {
-				assert.equal(
-					lineOf(result, taskId).outcome,
-					"completed",
-					`${taskId} ${errorOf(executionOf(setup, taskId))} ${JSON.stringify(recordListOf(setup.root, "evidence"))}`,
-				);
-				const pushed = `kanthord/${taskId}`;
-				assert.equal(
-					showOf(setup.remote, { format: "%s", commit: pushed }),
-					"work",
-					taskId,
-				);
-				assert.equal(
-					showOf(setup.remote, { format: "%P", commit: pushed }),
-					refOf(setup.remote, "main"),
-				);
-			}
-		});
+		}
 	});
 
 	test("edge case: a secret in a file, in UTF-16, in a binary file or in a path of the pushed commit refuses the push, and no value reaches the root", async () => {
@@ -546,393 +545,368 @@ describe("client run: branch and pull request", {
 				step: bashStepOf(`touch ${githubToken}.txt`),
 			},
 		];
-		await withSandbox(
+		await using sandbox = await sandboxOf(
 			caseList.flatMap((item) => secretStepListOf(item.step)),
-			async (sandbox) => {
-				const setup = prSetupOf(sandbox);
-				for (const item of caseList) {
-					writePrTask(setup, { id: item.id, verification: [] });
-				}
-				const result = await runPr(setup);
-				assert.equal(result.status, 0, result.stderr);
-				for (const item of caseList) {
-					assert.equal(lineOf(result, item.id).outcome, "blocked", item.path);
-					const [code, detail] = errorOf(executionOf(setup, item.id)).split(
-						"\n",
-					);
-					assert.equal(code, "error.repository.secret.found", item.path);
-					const parsed = JSON.parse(detail ?? "{}");
-					assert.match(parsed.object ?? "", /^[0-9a-f]{40}$/, item.path);
-					assert.equal(parsed.path, item.path);
-					assert.equal(parsed.kind, "github_token", item.path);
-				}
-				assert.deepEqual(branchListOf(setup.remote), ["main"]);
-				assert.deepEqual(ghCallListOf(setup), []);
-				for (const text of snapshotOf(setup.root)) {
-					assert.ok(!text.includes(githubToken), text.split("\n")[0]);
-				}
-				await requireValid(setup.root);
-			},
 		);
+		const setup = prSetupOf(sandbox);
+		for (const item of caseList) {
+			writePrTask(setup, { id: item.id, verification: [] });
+		}
+		const result = await runPr(setup);
+		assert.equal(result.status, 0, result.stderr);
+		for (const item of caseList) {
+			assert.equal(lineOf(result, item.id).outcome, "blocked", item.path);
+			const [code, detail] = errorOf(executionOf(setup, item.id)).split("\n");
+			assert.equal(code, "error.repository.secret.found", item.path);
+			const parsed = JSON.parse(detail ?? "{}");
+			assert.match(parsed.object ?? "", /^[0-9a-f]{40}$/, item.path);
+			assert.equal(parsed.path, item.path);
+			assert.equal(parsed.kind, "github_token", item.path);
+		}
+		assert.deepEqual(branchListOf(setup.remote), ["main"]);
+		assert.deepEqual(ghCallListOf(setup), []);
+		for (const text of snapshotOf(setup.root)) {
+			assert.ok(!text.includes(githubToken), text.split("\n")[0]);
+		}
+		await requireValid(setup.root);
 	});
 
 	test("edge case: a commit in another identity, and a tree with an entry that Git reads as .git, are refused before the push", async () => {
 		const dotGit = "$(printf '.g\\342\\200\\214it')";
-		await withSandbox(
-			[
-				helloStep,
-				bashStepOf(
-					"git add -A && git -c user.name=Other -c user.email=other@example.com commit --quiet --message work",
-				),
-				outputStepOf(helloOutput),
-				doneStep,
-				bashStepOf(
-					`blob=$(echo x | git hash-object -w --stdin) && tree=$(printf '100644 blob %s\\t%s\\n' "$blob" "${dotGit}" | git mktree) && commit=$(git commit-tree -m work -p HEAD "$tree") && git reset --quiet --hard "$commit"`,
-				),
-				outputStepOf(helloOutput),
-				doneStep,
-			],
-			async (sandbox) => {
-				const setup = prSetupOf(sandbox);
-				writePrTask(setup, { id: firstTaskId, verification: [] });
-				writePrTask(setup, { id: secondTaskId, verification: [] });
-				const result = await runPr(setup);
-				assert.equal(result.status, 0, result.stderr);
-				const [authorCode, authorDetail] = errorOf(
-					executionOf(setup, firstTaskId),
-				).split("\n");
-				assert.equal(authorCode, "error.repository.author.unexpected");
-				assert.match(authorDetail ?? "", /^\{"commit":"[0-9a-f]{40}"\}$/);
-				assert.equal(
-					errorOf(executionOf(setup, secondTaskId)).split("\n")[0],
-					"error.repository.bundle.invalid",
-				);
-				assert.deepEqual(
-					outcomeListOf(result).map((line) => line.outcome),
-					["blocked", "blocked"],
-				);
-				assert.deepEqual(branchListOf(setup.remote), ["main"]);
-				assert.deepEqual(ghCallListOf(setup), []);
-			},
+		await using sandbox = await sandboxOf([
+			helloStep,
+			bashStepOf(
+				"git add -A && git -c user.name=Other -c user.email=other@example.com commit --quiet --message work",
+			),
+			outputStepOf(helloOutput),
+			doneStep,
+			bashStepOf(
+				`blob=$(echo x | git hash-object -w --stdin) && tree=$(printf '100644 blob %s\\t%s\\n' "$blob" "${dotGit}" | git mktree) && commit=$(git commit-tree -m work -p HEAD "$tree") && git reset --quiet --hard "$commit"`,
+			),
+			outputStepOf(helloOutput),
+			doneStep,
+		]);
+		const setup = prSetupOf(sandbox);
+		writePrTask(setup, { id: firstTaskId, verification: [] });
+		writePrTask(setup, { id: secondTaskId, verification: [] });
+		const result = await runPr(setup);
+		assert.equal(result.status, 0, result.stderr);
+		const [authorCode, authorDetail] = errorOf(
+			executionOf(setup, firstTaskId),
+		).split("\n");
+		assert.equal(authorCode, "error.repository.author.unexpected");
+		assert.match(authorDetail ?? "", /^\{"commit":"[0-9a-f]{40}"\}$/);
+		assert.equal(
+			errorOf(executionOf(setup, secondTaskId)).split("\n")[0],
+			"error.repository.bundle.invalid",
 		);
+		assert.deepEqual(
+			outcomeListOf(result).map((line) => line.outcome),
+			["blocked", "blocked"],
+		);
+		assert.deepEqual(branchListOf(setup.remote), ["main"]);
+		assert.deepEqual(ghCallListOf(setup), []);
 	});
 
 	test("edge case: a second execution of the same task replaces its branch and updates the open pr, and a second task whose branch is the same is refused", async () => {
-		await withSandbox(
-			[
-				...workStepList,
-				{
-					tool: "write",
-					input: { path: "/work/hello.txt", content: "other\n" },
-				},
-				commitStep,
-				outputStepOf(helloOutput),
-				doneStep,
-				...workStepList,
-			],
-			async (sandbox) => {
-				const setup = prSetupOf(sandbox, { branch: issuePattern });
-				writePrTask(setup, { id: firstTaskId, annotation: helloAnnotation });
-				const first = await runPr(setup, "pr create");
-				assert.equal(first.status, 0, first.stderr);
-				assert.equal(lineOf(first, firstTaskId).outcome, "blocked");
-				assert.equal(
-					errorOf(executionOf(setup, firstTaskId)),
-					`error.git_host.pr.failed\n${JSON.stringify({ reason: "gh: pr create is refused" })}`,
-				);
-				const firstCommit = refOf(setup.remote, helloBranch);
-				assert.notEqual(firstCommit, "");
-				const link = "https://github.com/example/repo/pull/9";
-				writeFileSync(
-					setup.gh.pr,
-					JSON.stringify([
-						{ repository: ghRepository, head: helloBranch, link },
-					]),
-				);
-				await editUnderLock(setup.root, [
-					{
-						path: runtimePathOf(setup.root, firstTaskId),
-						edit: () =>
-							`${JSON.stringify({ version: 1, status: statusByName.available, message: [] })}\n`,
-					},
-				]);
-				writePrTask(setup, { id: secondTaskId, annotation: helloAnnotation });
-				writeFileSync(setup.gh.log, "");
-				const second = await runPr(setup);
-				assert.equal(second.status, 0, second.stderr);
-				assert.equal(
-					lineOf(second, firstTaskId).outcome,
-					"completed",
-					errorOf(executionOf(setup, firstTaskId)),
-				);
-				assert.equal(lineOf(second, firstTaskId).pr, link);
-				const secondCommit = refOf(setup.remote, helloBranch);
-				assert.notEqual(secondCommit, firstCommit);
-				assert.equal(
-					git(["-C", setup.remote, "show", `${secondCommit}:hello.txt`]),
-					"other\n",
-				);
-				assert.deepEqual(
-					ghCallListOf(setup).map((call) => call.slice(0, 2).join(" ")),
-					["pr list", "pr edit"],
-				);
-				assert.equal(ghCallListOf(setup)[1]?.[2], link);
-				assert.equal(lineOf(second, secondTaskId).outcome, "blocked");
-				assert.equal(
-					errorOf(executionOf(setup, secondTaskId)).split("\n")[0],
-					"error.repository.push.failed",
-				);
-				assert.equal(refOf(setup.remote, helloBranch), secondCommit);
-				await requireValid(setup.root);
+		await using sandbox = await sandboxOf([
+			...workStepList,
+			{
+				tool: "write",
+				input: { path: "/work/hello.txt", content: "other\n" },
 			},
+			commitStep,
+			outputStepOf(helloOutput),
+			doneStep,
+			...workStepList,
+		]);
+		const setup = prSetupOf(sandbox, { branch: issuePattern });
+		writePrTask(setup, { id: firstTaskId, annotation: helloAnnotation });
+		const first = await runPr(setup, "pr create");
+		assert.equal(first.status, 0, first.stderr);
+		assert.equal(lineOf(first, firstTaskId).outcome, "blocked");
+		assert.equal(
+			errorOf(executionOf(setup, firstTaskId)),
+			`error.git_host.pr.failed\n${JSON.stringify({ reason: "gh: pr create is refused" })}`,
 		);
+		const firstCommit = refOf(setup.remote, helloBranch);
+		assert.notEqual(firstCommit, "");
+		const link = "https://github.com/example/repo/pull/9";
+		writeFileSync(
+			setup.gh.pr,
+			JSON.stringify([{ repository: ghRepository, head: helloBranch, link }]),
+		);
+		await editUnderLock(setup.root, [
+			{
+				path: runtimePathOf(setup.root, firstTaskId),
+				edit: () =>
+					`${JSON.stringify({ version: 1, status: statusByName.available, message: [] })}\n`,
+			},
+		]);
+		writePrTask(setup, { id: secondTaskId, annotation: helloAnnotation });
+		writeFileSync(setup.gh.log, "");
+		const second = await runPr(setup);
+		assert.equal(second.status, 0, second.stderr);
+		assert.equal(
+			lineOf(second, firstTaskId).outcome,
+			"completed",
+			errorOf(executionOf(setup, firstTaskId)),
+		);
+		assert.equal(lineOf(second, firstTaskId).pr, link);
+		const secondCommit = refOf(setup.remote, helloBranch);
+		assert.notEqual(secondCommit, firstCommit);
+		assert.equal(
+			git(["-C", setup.remote, "show", `${secondCommit}:hello.txt`]),
+			"other\n",
+		);
+		assert.deepEqual(
+			ghCallListOf(setup).map((call) => call.slice(0, 2).join(" ")),
+			["pr list", "pr edit"],
+		);
+		assert.equal(ghCallListOf(setup)[1]?.[2], link);
+		assert.equal(lineOf(second, secondTaskId).outcome, "blocked");
+		assert.equal(
+			errorOf(executionOf(setup, secondTaskId)).split("\n")[0],
+			"error.repository.push.failed",
+		);
+		assert.equal(refOf(setup.remote, helloBranch), secondCommit);
+		await requireValid(setup.root);
 	});
 
 	test("edge case: a push that the remote refuses, and a branch that a person pushed, end the execution blocked", async () => {
-		await withSandbox([...workStepList, ...workStepList], async (sandbox) => {
-			const setup = prSetupOf(sandbox);
-			const hooked = join(sandbox.directory, "setup", "hooked.git");
-			git(["clone", "--quiet", "--bare", setup.remote, hooked]);
-			writeFileSync(
-				join(hooked, "hooks", "pre-receive"),
-				"#!/bin/sh\necho refused by the remote >&2\nexit 1\n",
-			);
-			chmodSync(join(hooked, "hooks", "pre-receive"), 0o755);
-			const person = git([
-				"-C",
-				setup.remote,
-				"commit-tree",
-				"-m",
-				"person",
-				"-p",
-				"main",
-				"main^{tree}",
-			]).trim();
-			git([
-				"-C",
-				setup.remote,
-				"update-ref",
-				`refs/heads/kanthord/${firstTaskId}`,
-				person,
-			]);
-			writePrTask(setup, { id: firstTaskId });
-			writePrTask(setup, {
-				id: secondTaskId,
-				binding: `file://${hooked}#main`,
-			});
-			const result = await runPr(setup);
-			assert.equal(result.status, 0, result.stderr);
-			for (const taskId of [firstTaskId, secondTaskId]) {
-				assert.equal(lineOf(result, taskId).outcome, "blocked", taskId);
-				assert.equal(
-					errorOf(executionOf(setup, taskId)).split("\n")[0],
-					"error.repository.push.failed",
-					taskId,
-				);
-			}
-			assert.equal(refOf(setup.remote, `kanthord/${firstTaskId}`), person);
-			assert.deepEqual(branchListOf(hooked), ["main"]);
-			assert.deepEqual(ghCallListOf(setup), []);
+		await using sandbox = await sandboxOf([...workStepList, ...workStepList]);
+		const setup = prSetupOf(sandbox);
+		const hooked = join(sandbox.directory, "setup", "hooked.git");
+		git(["clone", "--quiet", "--bare", setup.remote, hooked]);
+		writeFileSync(
+			join(hooked, "hooks", "pre-receive"),
+			"#!/bin/sh\necho refused by the remote >&2\nexit 1\n",
+		);
+		chmodSync(join(hooked, "hooks", "pre-receive"), 0o755);
+		const person = git([
+			"-C",
+			setup.remote,
+			"commit-tree",
+			"-m",
+			"person",
+			"-p",
+			"main",
+			"main^{tree}",
+		]).trim();
+		git([
+			"-C",
+			setup.remote,
+			"update-ref",
+			`refs/heads/kanthord/${firstTaskId}`,
+			person,
+		]);
+		writePrTask(setup, { id: firstTaskId });
+		writePrTask(setup, {
+			id: secondTaskId,
+			binding: `file://${hooked}#main`,
 		});
+		const result = await runPr(setup);
+		assert.equal(result.status, 0, result.stderr);
+		for (const taskId of [firstTaskId, secondTaskId]) {
+			assert.equal(lineOf(result, taskId).outcome, "blocked", taskId);
+			assert.equal(
+				errorOf(executionOf(setup, taskId)).split("\n")[0],
+				"error.repository.push.failed",
+				taskId,
+			);
+		}
+		assert.equal(refOf(setup.remote, `kanthord/${firstTaskId}`), person);
+		assert.deepEqual(branchListOf(hooked), ["main"]);
+		assert.deepEqual(ghCallListOf(setup), []);
 	});
 
 	test("edge case: a stop that kills the push after the remote took the branch leaves a lease that the next execution of the task holds", async () => {
-		await withSandbox(
-			[
-				...workStepList,
-				{
-					tool: "write",
-					input: { path: "/work/hello.txt", content: "other\n" },
-				},
-				commitStep,
-				outputStepOf(helloOutput),
-				doneStep,
-			],
-			async (sandbox) => {
-				const setup = prSetupOf(sandbox);
-				writePrTask(setup, { id: firstTaskId, github: false });
-				const marker = join(sandbox.directory, "post-receive");
-				const hook = join(setup.remote, "hooks", "post-receive");
-				mkdirSync(dirname(hook), { recursive: true });
-				writeFileSync(
-					hook,
-					`#!/bin/sh\n[ -e "${marker}" ] && exit 0\n: > "${marker}"\nexec sleep 30\n`,
-				);
-				chmodSync(hook, 0o755);
-				const client = startPr(setup);
-				await waitFor(() => existsSync(marker));
-				client.child.kill("SIGTERM");
-				const stopped = await client.result;
-				assert.equal(stopped.status, 0, stopped.stderr);
-				assert.equal(
-					runtimeOf(setup.root, firstTaskId).status,
-					statusByName.blocked,
-				);
-				const branch = `kanthord/${firstTaskId}`;
-				const firstCommit = refOf(setup.remote, branch);
-				assert.notEqual(firstCommit, "");
-				await editUnderLock(setup.root, [
-					{
-						path: runtimePathOf(setup.root, firstTaskId),
-						edit: () =>
-							`${JSON.stringify({ version: 1, status: statusByName.available, message: [] })}\n`,
-					},
-				]);
-				const second = await runPr(setup);
-				assert.equal(second.status, 0, second.stderr);
-				assert.equal(
-					lineOf(second, firstTaskId).outcome,
-					"completed",
-					errorOf(executionOf(setup, firstTaskId)),
-				);
-				const secondCommit = refOf(setup.remote, branch);
-				assert.notEqual(secondCommit, firstCommit);
-				assert.equal(
-					git(["-C", setup.remote, "show", `${secondCommit}:hello.txt`]),
-					"other\n",
-				);
-				await requireValid(setup.root);
+		await using sandbox = await sandboxOf([
+			...workStepList,
+			{
+				tool: "write",
+				input: { path: "/work/hello.txt", content: "other\n" },
 			},
+			commitStep,
+			outputStepOf(helloOutput),
+			doneStep,
+		]);
+		const setup = prSetupOf(sandbox);
+		writePrTask(setup, { id: firstTaskId, github: false });
+		const marker = join(sandbox.directory, "post-receive");
+		const hook = join(setup.remote, "hooks", "post-receive");
+		mkdirSync(dirname(hook), { recursive: true });
+		writeFileSync(
+			hook,
+			`#!/bin/sh\n[ -e "${marker}" ] && exit 0\n: > "${marker}"\nexec sleep 30\n`,
 		);
+		chmodSync(hook, 0o755);
+		const client = startPr(setup);
+		await waitForFile(marker);
+		client.child.kill("SIGTERM");
+		const stopped = await client.result;
+		assert.equal(stopped.status, 0, stopped.stderr);
+		assert.equal(
+			runtimeOf(setup.root, firstTaskId).status,
+			statusByName.blocked,
+		);
+		const branch = `kanthord/${firstTaskId}`;
+		const firstCommit = refOf(setup.remote, branch);
+		assert.notEqual(firstCommit, "");
+		await editUnderLock(setup.root, [
+			{
+				path: runtimePathOf(setup.root, firstTaskId),
+				edit: () =>
+					`${JSON.stringify({ version: 1, status: statusByName.available, message: [] })}\n`,
+			},
+		]);
+		const second = await runPr(setup);
+		assert.equal(second.status, 0, second.stderr);
+		assert.equal(
+			lineOf(second, firstTaskId).outcome,
+			"completed",
+			errorOf(executionOf(setup, firstTaskId)),
+		);
+		const secondCommit = refOf(setup.remote, branch);
+		assert.notEqual(secondCommit, firstCommit);
+		assert.equal(
+			git(["-C", setup.remote, "show", `${secondCommit}:hello.txt`]),
+			"other\n",
+		);
+		await requireValid(setup.root);
 	});
 
 	test("edge case: a pattern that the task cannot fill is refused before the agent starts, and a pattern that client.json cannot hold is refused", async () => {
-		await withSandbox([], async (sandbox) => {
-			const setup = prSetupOf(sandbox, { branch: issuePattern });
-			writePrTask(setup, {
-				id: firstTaskId,
-				annotation: { type: "feat", issue: "7" },
-			});
-			writePrTask(setup, {
-				id: secondTaskId,
-				annotation: { ...helloAnnotation, alias: "add..hello" },
-			});
-			writePrTask(setup, {
-				id: thirdTaskId,
-				annotation: { ...helloAnnotation, type: "@{-1}" },
-			});
-			const outer = dirname(setup.config);
-			git(["-C", outer, "init", "--quiet", "--initial-branch", "main"]);
-			git(["-C", outer, "commit", "--quiet", "--allow-empty", "-m", "a"]);
-			git(["-C", outer, "checkout", "--quiet", "-b", "previous"]);
-			git(["-C", outer, "checkout", "--quiet", "main"]);
-			const result = await runPr(setup);
-			assert.equal(result.status, 0, result.stderr);
-			assert.equal(
-				errorOf(executionOf(setup, firstTaskId)),
-				`error.repository.branch.annotation_missing\n${JSON.stringify({ key: "alias" })}`,
-			);
-			assert.equal(
-				errorOf(executionOf(setup, secondTaskId)),
-				`error.repository.branch.malformed\n${JSON.stringify({ branch: "feat/#7-add..hello" })}`,
-			);
-			assert.equal(
-				errorOf(executionOf(setup, thirdTaskId)),
-				`error.repository.branch.malformed\n${JSON.stringify({ branch: "@{-1}/#7-add-hello" })}`,
-			);
-			assert.deepEqual(requestListOf(sandbox), []);
-			assert.deepEqual(await containerListOn(sandbox), []);
-			const address = `file://${setup.remote}`;
-			for (const branch of [
-				"{task}",
-				"kanthord/{task_id",
-				"kanthord/}",
-				"{annotation.}",
-				"",
-			]) {
-				writeFileSync(setup.config, configOf(sandbox, setup, { branch }));
-				const refused = await runPr(setup);
-				assert.equal(refused.status, 1, branch);
-				assert.deepEqual(
-					lineListOf(refused.stderr),
-					[
-						`${setup.config}: error.client.config.invalid ${JSON.stringify({ path: ["repository", address, "branch"] })}`,
-					],
-					branch,
-				);
-			}
-			writeFileSync(
-				setup.config,
-				configOf(sandbox, setup, { host: { github: { kind: "api" } } }),
-			);
-			const host = await runPr(setup);
-			assert.equal(host.status, 1);
-			assert.deepEqual(lineListOf(host.stderr), [
-				`${setup.config}: error.client.config.invalid ${JSON.stringify({ path: ["git", "host", "github", "kind"] })}`,
-			]);
+		await using sandbox = await sandboxOf([]);
+		const setup = prSetupOf(sandbox, { branch: issuePattern });
+		writePrTask(setup, {
+			id: firstTaskId,
+			annotation: { type: "feat", issue: "7" },
 		});
+		writePrTask(setup, {
+			id: secondTaskId,
+			annotation: { ...helloAnnotation, alias: "add..hello" },
+		});
+		writePrTask(setup, {
+			id: thirdTaskId,
+			annotation: { ...helloAnnotation, type: "@{-1}" },
+		});
+		const outer = dirname(setup.config);
+		git(["-C", outer, "init", "--quiet", "--initial-branch", "main"]);
+		git(["-C", outer, "commit", "--quiet", "--allow-empty", "-m", "a"]);
+		git(["-C", outer, "checkout", "--quiet", "-b", "previous"]);
+		git(["-C", outer, "checkout", "--quiet", "main"]);
+		const result = await runPr(setup);
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(
+			errorOf(executionOf(setup, firstTaskId)),
+			`error.repository.branch.annotation_missing\n${JSON.stringify({ key: "alias" })}`,
+		);
+		assert.equal(
+			errorOf(executionOf(setup, secondTaskId)),
+			`error.repository.branch.malformed\n${JSON.stringify({ branch: "feat/#7-add..hello" })}`,
+		);
+		assert.equal(
+			errorOf(executionOf(setup, thirdTaskId)),
+			`error.repository.branch.malformed\n${JSON.stringify({ branch: "@{-1}/#7-add-hello" })}`,
+		);
+		assert.deepEqual(requestListOf(sandbox), []);
+		assert.deepEqual(await containerListOn(sandbox), []);
+		const address = `file://${setup.remote}`;
+		for (const branch of [
+			"{task}",
+			"kanthord/{task_id",
+			"kanthord/}",
+			"{annotation.}",
+			"",
+		]) {
+			writeFileSync(setup.config, configOf(sandbox, setup, { branch }));
+			const refused = await runPr(setup);
+			assert.equal(refused.status, 1, branch);
+			assert.deepEqual(
+				lineListOf(refused.stderr),
+				[
+					`${setup.config}: error.client.config.invalid ${JSON.stringify({ path: ["repository", address, "branch"] })}`,
+				],
+				branch,
+			);
+		}
+		writeFileSync(
+			setup.config,
+			configOf(sandbox, setup, { host: { github: { kind: "api" } } }),
+		);
+		const host = await runPr(setup);
+		assert.equal(host.status, 1);
+		assert.deepEqual(lineListOf(host.stderr), [
+			`${setup.config}: error.client.config.invalid ${JSON.stringify({ path: ["git", "host", "github", "kind"] })}`,
+		]);
 	});
 
 	test("edge case: a body escapes raw HTML, cuts a long summary and keeps every decision whole on one line", async () => {
 		const longSummary = `<details>\n\n${"word ".repeat(11_900)}${`${githubToken} `.repeat(400)}`;
-		await withSandbox(
-			[
-				helloStep,
-				commitStep,
-				outputStepOf(
-					outputOf({
-						summary: longSummary,
-						decision: `- one-way: ${oneWayDecision}\n  It spans <two> lines.\n- two-way: ${twoWayDecision}`,
-					}),
-				),
-				doneStep,
-			],
-			async (sandbox) => {
-				const setup = prSetupOf(sandbox, {
-					host: { github: { kind: "gh" } },
-				});
-				writePrTask(setup, { id: firstTaskId });
-				const result = await runPr(setup);
-				assert.equal(result.status, 0, result.stderr);
-				assert.equal(lineOf(result, firstTaskId).outcome, "completed");
-				const body = readFileSync(setup.gh.body, "utf8");
-				assert.ok(body.length <= 60_000, String(body.length));
-				assert.ok(body.startsWith("## Summary\n\n&lt;details&gt;\n"));
-				assert.ok(!body.includes("<details>"));
-				assert.ok(!body.includes(githubToken.slice(0, 4)));
-				assert.ok(body.includes('evidence "Agent output"'));
-				assert.ok(
-					body.includes(
-						`\n- one-way: ${oneWayDecision}\\u000a  It spans &lt;two&gt; lines.\n- two-way: ${twoWayDecision}\n`,
-					),
-				);
-				assert.ok(body.endsWith(".\n"));
-			},
+		await using sandbox = await sandboxOf([
+			helloStep,
+			commitStep,
+			outputStepOf(
+				outputOf({
+					summary: longSummary,
+					decision: `- one-way: ${oneWayDecision}\n  It spans <two> lines.\n- two-way: ${twoWayDecision}`,
+				}),
+			),
+			doneStep,
+		]);
+		const setup = prSetupOf(sandbox, {
+			host: { github: { kind: "gh" } },
+		});
+		writePrTask(setup, { id: firstTaskId });
+		const result = await runPr(setup);
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(lineOf(result, firstTaskId).outcome, "completed");
+		const body = readFileSync(setup.gh.body, "utf8");
+		assert.ok(body.length <= 60_000, String(body.length));
+		assert.ok(body.startsWith("## Summary\n\n&lt;details&gt;\n"));
+		assert.ok(!body.includes("<details>"));
+		assert.ok(!body.includes(githubToken.slice(0, 4)));
+		assert.ok(body.includes('evidence "Agent output"'));
+		assert.ok(
+			body.includes(
+				`\n- one-way: ${oneWayDecision}\\u000a  It spans &lt;two&gt; lines.\n- two-way: ${twoWayDecision}\n`,
+			),
 		);
+		assert.ok(body.endsWith(".\n"));
 	});
 
 	test("edge case: a position that is a commit or a tag makes the pr against the default branch", async () => {
-		await withSandbox([...workStepList, ...workStepList], async (sandbox) => {
-			const setup = prSetupOf(sandbox);
-			const main = refOf(setup.remote, "main");
-			git(["-C", setup.remote, "tag", "v1", main]);
-			writePrTask(setup, {
-				id: firstTaskId,
-				binding: `file://${setup.remote}#${main}`,
-			});
-			writePrTask(setup, {
-				id: secondTaskId,
-				binding: `file://${setup.remote}#v1`,
-			});
-			const result = await runPr(setup);
-			assert.equal(result.status, 0, result.stderr);
-			const createList = ghCallListOf(setup).filter(
-				(call) => call[1] === "create",
-			);
-			assert.deepEqual(
-				createList.map((call) => [
-					ghOptionOf(call, "--head"),
-					ghOptionOf(call, "--base"),
-				]),
-				[
-					[`kanthord/${firstTaskId}`, "main"],
-					[`kanthord/${secondTaskId}`, "main"],
-				],
-			);
-			assert.deepEqual(
-				outcomeListOf(result).map((line) => line.outcome),
-				["completed", "completed"],
-			);
+		await using sandbox = await sandboxOf([...workStepList, ...workStepList]);
+		const setup = prSetupOf(sandbox);
+		const main = refOf(setup.remote, "main");
+		git(["-C", setup.remote, "tag", "v1", main]);
+		writePrTask(setup, {
+			id: firstTaskId,
+			binding: `file://${setup.remote}#${main}`,
 		});
+		writePrTask(setup, {
+			id: secondTaskId,
+			binding: `file://${setup.remote}#v1`,
+		});
+		const result = await runPr(setup);
+		assert.equal(result.status, 0, result.stderr);
+		const createList = ghCallListOf(setup).filter(
+			(call) => call[1] === "create",
+		);
+		assert.deepEqual(
+			createList.map((call) => [
+				ghOptionOf(call, "--head"),
+				ghOptionOf(call, "--base"),
+			]),
+			[
+				[`kanthord/${firstTaskId}`, "main"],
+				[`kanthord/${secondTaskId}`, "main"],
+			],
+		);
+		assert.deepEqual(
+			outcomeListOf(result).map((line) => line.outcome),
+			["completed", "completed"],
+		);
 	});
 });

@@ -17,9 +17,9 @@ import {
 	type Step,
 	startClient,
 	takeTurn,
-	waitFor,
+	Wait,
 } from "./agent.ts";
-import { withLock } from "./lock.ts";
+import { takeLock } from "./lock.ts";
 
 export interface TaskDraft {
 	id: string;
@@ -287,11 +287,14 @@ export const waitForMarker = async (
 	setup: ClientSetup,
 	name: string,
 ): Promise<string> => {
-	await waitFor(() =>
-		fileListOf(executionDirectoryOf(setup)).some((path) =>
+	const wait = new Wait();
+	while (
+		!fileListOf(executionDirectoryOf(setup)).some((path) =>
 			path.endsWith(`/${name}`),
-		),
-	);
+		)
+	) {
+		await wait.next();
+	}
 	return (
 		fileListOf(executionDirectoryOf(setup)).find((path) =>
 			path.endsWith(`/${name}`),
@@ -308,12 +311,11 @@ export const editUnderLock = async (
 	directory: string,
 	fileEditList: FileEdit[],
 ): Promise<void> => {
-	await withLock(directory, async () => {
-		for (const fileEdit of fileEditList) {
-			const text = readFileSync(fileEdit.path, "utf8");
-			writeFileSync(fileEdit.path, fileEdit.edit(text));
-		}
-	});
+	await using _lock = await takeLock(directory);
+	for (const fileEdit of fileEditList) {
+		const text = readFileSync(fileEdit.path, "utf8");
+		writeFileSync(fileEdit.path, fileEdit.edit(text));
+	}
 };
 
 export const takeBusyClientTurn = async (): Promise<void> => {

@@ -251,21 +251,27 @@ export const podman = (argumentList: string[]): Promise<Run> =>
 		);
 	});
 
-export const waitFor = async (
-	check: () => boolean,
-	limit = waitLimit,
-): Promise<void> => {
-	const start = Date.now();
-	while (!check()) {
-		if (Date.now() - start > limit) {
+export class Wait {
+	readonly #deadline: number;
+
+	constructor(limit: number = waitLimit) {
+		this.#deadline = Date.now() + limit;
+	}
+
+	async next(): Promise<void> {
+		if (Date.now() > this.#deadline) {
 			throw new Error("the wait reached its limit");
 		}
 		await sleep(waitStep);
 	}
-};
+}
 
-export const waitForFile = (path: string): Promise<void> =>
-	waitFor(() => existsSync(path));
+export const waitForFile = async (path: string): Promise<void> => {
+	const wait = new Wait();
+	while (!existsSync(path)) {
+		await wait.next();
+	}
+};
 
 export const buildImage = async (): Promise<Run> => {
 	const run = await agent(["image"]);
@@ -399,13 +405,9 @@ const takeAgentSlot = async (): Promise<string> => {
 	return slot;
 };
 
-const useSandbox = async (
-	script: Script,
-	use: (sandbox: Sandbox) => Promise<void>,
-): Promise<void> => {
+const sandboxPlaceOf = (directory: string): Sandbox => {
 	const id = uniqueId();
-	const directory = mkdtempSync(join(tmpdir(), "kanthord-agent-"));
-	const sandbox = {
+	return {
 		id,
 		directory,
 		network: `kanthord-test-${id}`,
@@ -415,16 +417,6 @@ const useSandbox = async (
 		session: join(directory, "session"),
 		log: join(directory, "fake", "request.jsonl"),
 	};
-	for (const path of [sandbox.config, sandbox.work, sandbox.session]) {
-		mkdirSync(path);
-	}
-	try {
-		await podman(["network", "create", "--internal", sandbox.network]);
-		await startFake(sandbox, script);
-		await use(sandbox);
-	} finally {
-		await removeSandbox(sandbox);
-	}
 };
 
 const turnRoot = join(tmpdir(), "kanthord-agent-turn");
@@ -451,16 +443,23 @@ export const releaseTurn = (name: string): void => {
 	}
 };
 
-export const withSandbox = async (
-	script: Script,
-	use: (sandbox: Sandbox) => Promise<void>,
-): Promise<void> => {
+export type HeldSandbox = Sandbox & AsyncDisposable;
+
+export const sandboxOf = async (script: Script): Promise<HeldSandbox> => {
+	await using stack = new AsyncDisposableStack();
 	const slot = await takeAgentSlot();
-	try {
-		await useSandbox(script, use);
-	} finally {
-		rmSync(slot, { recursive: true, force: true });
+	stack.defer(() => rmSync(slot, { recursive: true, force: true }));
+	const sandbox = sandboxPlaceOf(
+		mkdtempSync(join(tmpdir(), "kanthord-agent-")),
+	);
+	stack.defer(() => removeSandbox(sandbox));
+	for (const path of [sandbox.config, sandbox.work, sandbox.session]) {
+		mkdirSync(path);
 	}
+	await podman(["network", "create", "--internal", sandbox.network]);
+	await startFake(sandbox, script);
+	const held = stack.move();
+	return { ...sandbox, [Symbol.asyncDispose]: held.disposeAsync.bind(held) };
 };
 
 export const baseUrlOf = (sandbox: Sandbox): string =>
@@ -625,16 +624,21 @@ export interface EventParams {
 	count?: number;
 }
 
-export const waitForEvent = (
+export const waitForEvent = async (
 	agentProcess: AgentProcess,
 	type: string,
 	params: EventParams = {},
-): Promise<void> =>
-	waitFor(
-		() =>
+): Promise<void> => {
+	const wait = new Wait();
+	while (
+		!(
 			typeListOf(completeEventListOf(agentProcess.output.stdout), type)
-				.length >= (params.count ?? 1),
-	);
+				.length >= (params.count ?? 1)
+		)
+	) {
+		await wait.next();
+	}
+};
 
 export const messageLineOf = (text: string): string =>
 	`${JSON.stringify({ text })}\n`;

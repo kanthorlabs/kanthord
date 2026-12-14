@@ -23,7 +23,12 @@ interface State extends Origin {
 	isAfterCompleted: boolean;
 }
 
-type CanStart = (state: State) => boolean;
+interface StartRule {
+	isAfterCompletedAllowed: boolean;
+}
+
+const strictStart: StartRule = { isAfterCompletedAllowed: false };
+const looseStart: StartRule = { isAfterCompletedAllowed: true };
 
 const task: Task = {
 	id: "task_01M981GB8RE1MZAT152CFPM7ZZ",
@@ -98,15 +103,17 @@ const hasNoRunning = (state: State): boolean =>
 	state.status === TaskStatus.executing &&
 	state.lastExecution !== LastExecution.running;
 
-const hasNoRunningAndNoCompleted: CanStart = (state) =>
-	hasNoRunning(state) && state.lastExecution !== LastExecution.completed;
+const canStart = (state: State, rule: StartRule): boolean =>
+	hasNoRunning(state) &&
+	(rule.isAfterCompletedAllowed ||
+		state.lastExecution !== LastExecution.completed);
 
-const nextListOf = (state: State, canStart: CanStart): State[] => {
+const nextListOf = (state: State, rule: StartRule): State[] => {
 	const movedList = moveListFrom(state)
 		.filter((params) => codeOf(params) === acceptedCode)
 		.map((params) => ({ ...state, status: params.to }));
 	const filledList = isEmpty(state.task) ? [{ ...state, task }] : [];
-	const startedList = canStart(state)
+	const startedList = canStart(state, rule)
 		? [
 				{
 					...state,
@@ -127,16 +134,16 @@ const nextListOf = (state: State, canStart: CanStart): State[] => {
 	return [...movedList, ...filledList, ...startedList, ...endedList];
 };
 
-const walk = (stateList: State[], canStart: CanStart): State[] => {
+const walk = (stateList: State[], rule: StartRule): State[] => {
 	const stateByKey = new Map(
 		[
 			...stateList,
-			...stateList.flatMap((state) => nextListOf(state, canStart)),
+			...stateList.flatMap((state) => nextListOf(state, rule)),
 		].map((state) => [keyOf(state), state]),
 	);
 	return stateByKey.size === stateList.length
 		? stateList
-		: walk([...stateByKey.values()], canStart);
+		: walk([...stateByKey.values()], rule);
 };
 
 const start: State = {
@@ -373,7 +380,7 @@ test("edge case: the module exports no list that a caller can change, and its tw
 });
 
 test("edge case: a walk from a pending task with empty sections reaches each pair that validate accepts and no other, lets that task only be discarded until its sections are filled, and starts no execution after a completed one", () => {
-	const stateList = walk([start], hasNoRunningAndNoCompleted);
+	const stateList = walk([start], strictStart);
 	const reachedList = [
 		...new Set(stateList.filter((state) => !isEmpty(state.task)).map(pairOf)),
 	].sort();
@@ -398,7 +405,7 @@ test("edge case: a walk from a pending task with empty sections reaches each pai
 		stateList.filter((state) => state.isAfterCompleted),
 		[],
 	);
-	const looseList = walk([start], hasNoRunning);
+	const looseList = walk([start], looseStart);
 	assert.deepEqual([...new Set(looseList.map(pairOf))].sort(), pairList);
 	assert.ok(looseList.some((state) => state.isAfterCompleted));
 });
