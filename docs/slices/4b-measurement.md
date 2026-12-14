@@ -1,6 +1,6 @@
 # Slice 4b: measurement
 
-Status: planning, in issue #153. Ruled so far by the human on 2026-12-14, in a walk of one decision at a time: E49 as R51, E50 as R52, E51 as R53, E46 as R54, E47 as R55, R56 on the order of the planning and of the build, and E48 as R57. E52, E53 and E54 are two-way, and the agent decided them at level 3. E55 as R58, E56 as R59 and E57 as R60, E58 as R61, and E59 as a confirmation of R57. E60 as R62 and E61 as R63. No decision is open. Not built. Read against `main` at `7ef6f73`. The human approved the ranges on 2026-12-14: E46 to E65, T130 to T139, R51 to R70 and F130 to F139.
+Status: planning, in issue #153. Ruled so far by the human on 2026-12-14, in a walk of one decision at a time: E49 as R51, E50 as R52, E51 as R53, E46 as R54, E47 as R55, R56 on the order of the planning and of the build, and E48 as R57. E52, E53 and E54 are two-way, and the agent decided them at level 3. E55 as R58, E56 as R59 and E57 as R60, E58 as R61, and E59 as a confirmation of R57. E60 as R62 and E61 as R63. E62 is open. Not built. Read against `main` at `7ef6f73`. The human approved the ranges on 2026-12-14: E46 to E65, T130 to T139, R51 to R70 and F130 to F139.
 
 `4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R46, and R51 on of this plan. A ruling of slice 3 is named as "R25 of slice 3".
 
@@ -47,6 +47,7 @@ At `7ef6f73`, with pi 1.8.0.
 | E59 | The `turn_end` that pi adds after a stop, with `stopReason: aborted` and a usage of 0 (T132). | **Ruled by the human: it counts as a turn,** as R57 says. The recommendation was to skip it. Tokens and cost do not change. | One-way: the meaning of a stored number. |
 | E60 | The usage that pi puts on the result of a tool (T131): a call of the global `models` of a `codemode` script. | **Ruled as R62, as recommended:** `result.usage` of each `tool_execution_end` adds to the tokens and the cost of `llm`, and not to `llm.turn`. The limit of cost counts it too. | One-way: the meaning of a stored number. |
 | E61 | What a model with no price is (R53, T134). | **Ruled as R63, as recommended:** its price of `input` and its price of `output` are both 0. A price of 0 for the cache alone does not count. | One-way: the condition of an error code. |
+| E62 | How the cost is stored. A sum of floats gives `0.9008999999999985` (T137). | Open. | |
 
 ## The measurement (R54)
 
@@ -107,6 +108,110 @@ isError: true, any other                          call +1, failed +1
 - **One function reads a line,** for the measurement at the close, for the close of `endLeft` (R60), and for the running cost of the limit (R52), so the three never disagree.
 - **The file is read after it is closed:** at the close, after the worker ended the stream of the events; in `endLeft`, after the client that wrote it died.
 
+## The contract changes
+
+Each one is level 2, and each one is one-way: R54 and R60 (a stored data format), R57, R61 and R62 (the meaning of a stored number), R58 (a field of a public configuration file), R52, R59 and R63 (error codes), and F130 (schemas that refuse what they accepted). They come on top of the contract of layer 4a.
+
+```ts
+export const LlmMeasurement = z.strictObject({
+	input: TokenCount,
+	output: TokenCount,
+	cache_read: TokenCount,
+	cache_write: TokenCount,
+	cost: z.number().min(0),
+	turn: TokenCount,
+});
+
+export const ToolMeasurement = z
+	.strictObject({ call: TokenCount, failed: TokenCount, refused: TokenCount })
+	.refine((tool) => tool.failed + tool.refused <= tool.call, {
+		message: "more_than_call",
+	});
+
+export const Measurement = z.strictObject({
+	llm: LlmMeasurement.optional(),
+	tool: ToolMeasurement.optional(),
+});
+
+export const Execution = z.strictObject({
+	measurement: Measurement.optional(),
+});
+
+export const CloseInput = z.strictObject({
+	executionId: idOf("execution"),
+	error: z.instanceof(KanthordError).optional(),
+	measurement: Measurement.optional(),
+});
+
+export const Llm = z.strictObject({
+	cost_limit_usd: z.number().positive().optional(),
+});
+
+export const ToolExecutionEndLine = z.looseObject({
+	result: z.looseObject({
+		content: z.array(z.looseObject({ text: z.string().optional() })),
+		usage: EventUsage.optional(),
+	}),
+});
+
+export const TurnEndLine = z.looseObject({
+	type: z.literal(EventType.turnEnd),
+	message: z.looseObject({ role: z.literal("assistant"), usage: EventUsage }),
+});
+```
+
+- **`Execution` gains one refine:** `measurement` only with `ended_at`, `before_ended_at` at `measurement`. Only `close` writes it.
+- **The cost is stored rounded:** E62.
+- **`llm.cost_limit_usd` is in `client.json` and in the input of `run`,** the one schema of R52 of slice 3. `agent run` gains no option (R58).
+- **The examples of `contracts/example/`** that end an execution of the worker show `measurement`, in the contract commit.
+
+New error codes, proposed:
+
+| Code | When | Detail |
+| ---- | ---- | ------ |
+| `error.execution.limit.cost` | The running cost of an execution reached `llm.cost_limit_usd`. Stored in `## Error`, and the task becomes `blocked` (R52). | `limit`, `cost`, in USD |
+| `error.agent.model.unpriced` | `llm.cost_limit_usd` is set, and the prices of `input` and of `output` of the model are both 0 in the list of pi (R53, R63). Exit 65, before any request. | `model`, as `<provider>/<model>:<thinking>` |
+
+## What the DbC run showed
+
+The `dbc` skill ran on what this layer builds on: `TurnEndLine` and `EventUsage`, `ToolExecutionEndLine`, and `settleWatchOf` of `client/src/worker/settle.ts`, with the event lines of T130 and T132 as its input. Run on the branch of this plan, on 2026-12-14, on macOS. Probes: `.dev/dbc/slice-4b/probe.ts`. Report: `.dev/dbc/slice-4b/report.md`. Probes: 52. Held: 44. Broken: 8. Invalid: 0. Clauses: 13.
+
+| # | Finding | Severity | Door of the fix | Where 4b settles it |
+| - | ------- | -------- | --------------- | ------------------- |
+| F130 | `ToolExecutionEndLine` has no `result`, so a line with a usage of a tool result of the wrong form, or with no list of content, passes; `TurnEndLine` takes any role. No program reads the two schemas today. | known gap | one-way | The contract changes above |
+
+What held: each `turn_end` and `tool_execution_end` line of pi 1.8.0 from T130 and T132 passes, the aborted `turn_end` of a stop included; a token count refuses -1, 1.5, a text, `null`, 2^53 and `1e400`; a cost refuses a negative number, a text and `1e400`; a `__proto__` key changes no count; `isError` refuses a text, 1 and a missing value; the watch of `settle.ts` passes each byte to the file unchanged and in order, for chunks of 1 and 7 bytes, characters of 2 to 4 bytes, empty lines and CRLF; it settles on a cut `agent_settled` line, and not on the text of one inside another line.
+
+Not probed: the reader of `event.jsonl`, `endLeft` with a measurement and the limit of cost, which do not exist yet, and the stop path of layer 3d, which needs a running client. The ways `order`, `machine` and `unlisted` have no probe for that reason. The tests of the build cover them.
+
+## Tests, written first
+
+Each one is an E2E test with the fake model provider.
+
+| # | File and case | Asserts |
+| - | ------------- | ------- |
+| 1 | `client.test.ts`, the happy case | A script of known usage over three turns and four tool calls, one that exits with 3 and one `read` that the guard refuses: the execution record holds `measurement` with exactly these numbers, `tool` `{ call: 4, failed: 1, refused: 1 }`, and `validate` accepts the root. Each event line of the run passes `TurnEndLine` and `ToolExecutionEndLine` (F130). |
+| 2 | `client.test.ts`, new edge case: the limit of cost | With `llm.cost_limit_usd` below the cost of the first turn, the execution closes with `error.execution.limit.cost`, its detail holds `limit` and `cost` with `cost` at or above `limit`, the task is `blocked`, the record holds `measurement`, and the fake got no request after the turn that crossed the limit. |
+| 3 | `client.test.ts`, new edge case: a model with no price | With `llm.cost_limit_usd` and `vercel-ai-gateway/nvidia/nemotron-3.5-lightning-free`, the execution closes with `error.agent.model.unpriced`, and the fake got no request. The same model with no limit gets past the check (R53, R63). |
+| 4 | `client-stop.test.ts`, new edge case: the measurement of an execution that a client left | A client killed with `SIGKILL` after the first turn, and started again: the execution that `endLeft` closes holds `measurement` with the numbers of the lines that reached `event.jsonl`. A last line cut in half and an empty line are skipped (R60, E54). |
+| 5 | `contracts.test.ts` | Each example validates with `measurement`. A `measurement` with no `ended_at`, a `tool` with `failed` plus `refused` above `call`, a negative count, a count of 1.5, a group with a missing key, an unknown group and an unknown key are refused. A `client.json` with `cost_limit_usd` 0, -1 or a text is `error.client.config.invalid`. |
+
+## Changes to level 1 and level 2 files
+
+| File | Change |
+| ---- | ------ |
+| `contracts/src/v1/execution.ts` | `Measurement`, `LlmMeasurement`, `ToolMeasurement`, the column `measurement` and its refine (R54). |
+| `contracts/src/v1/mission.ts` | `CloseInput.measurement`, `error.execution.limit.cost` (R52). |
+| `contracts/src/v1/platform.ts` | `Llm.cost_limit_usd` (R58). |
+| `contracts/src/v1/agent.ts` | `error.agent.model.unpriced` (R59). |
+| `contracts/src/v1/output.ts` | `ToolExecutionEndLine.result`, the role of `TurnEndLine` (F130). |
+| `contracts/example/` | Each execution record that the worker ends gains `measurement`. |
+| `docs/vocabulary.md` | `measurement`, `limit of cost`. |
+| `docs/plan.md` | The row of slice 4 when 4b is done. |
+| `docs/slices/4-evaluation.md` | R51 to the last ruling of this plan: the pull request of this plan. The build changes the status of 4b. |
+
+No dependency is added.
+
 ## Trials
 
 | # | Trial | Needs |
@@ -124,16 +229,34 @@ isError: true, any other                          call +1, failed +1
 
 Of the planning, before any code:
 
-1. The human rules the ranges and each decision. In progress.
+1. The human rules the ranges and each decision. Done on 2026-12-14, but E62.
 2. Open the issue and the branch `docs/#153-plan-layer-4b` in a worktree under `.dev/`. Done.
-3. Run the DbC check and T130, T131, T132 and T134.
-4. Change this plan by what the DbC check and the trials showed. A finding or a result that breaks a ruling goes back to the human.
-5. Record each ruling in `4-evaluation.md`, with each sentence of an earlier ruling that it changes.
+3. Run the DbC check and T130 to T132 and T134 to T137. Done on 2026-12-14.
+4. Change this plan by what the DbC check and the trials showed. A finding or a result that breaks a ruling goes back to the human. Done: E58, E60 and E61 went back to the human.
+5. Record each ruling in `4-evaluation.md`, with each sentence of an earlier ruling that it changes. Done for R51 to R63.
 6. Open the pull request of the plan.
 
 Of the build, in its own issue, after layer 4a is built (rule 9, R56):
 
 0. Run T133 on the real run of layer 4a. A result that breaks a ruling goes back to the human.
-1. The tests. They fail.
-2. The contract commit.
-3. The build.
+1. The tests of the table. They fail.
+2. The contract commit, on its own and green, with the fix of F130.
+3. The agent: the price check of R53.
+4. The client: the reader of `event.jsonl`, the measurement at the close and in `endLeft`, the running cost and the stop at the limit.
+5. The gate on the Mac, and the agent tests on `homelab` (R45 of slice 3).
+
+## Done when
+
+- `node --run check` passes locally and in GitHub Actions.
+- T133 ran on the real run of layer 4a, and each key of R54 holds a number that is not 0 where the run used it.
+- The human approved the contract changes.
+- The pull request is merged.
+
+## Known limits
+
+- **An execution can pass its limit of cost by one turn** (R52). The worker learns the cost of a turn at its end, and the turn that crosses the limit is the most expensive one, because a turn costs more as the context grows (T135). The detail `{limit, cost}` says by how much.
+- **A command of the agent can add or break an event line** (R74 of slice 2), and so change a number or reach the limit early. A broken line is skipped (E54).
+- **The cost comes from the list of prices of pi,** and not from the bill of the model provider (R5, T11). A model that pi lists at a price of 0 reports a cost of 0.
+- **The summed `cache_read` counts the same part of the context once for each turn** (T135). It is the number that the model provider bills, and not the size of the context.
+- **A client that never starts again leaves its executions with no measurement,** and the judge of slice 7 measures nothing: the file of the events is on that machine only (R60).
+- **`event.jsonl` stays in the client directory** and is never removed by KanthorD. One command that prints for an hour can add hundreds of MB to it (T136).
