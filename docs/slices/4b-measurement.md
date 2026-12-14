@@ -1,6 +1,6 @@
 # Slice 4b: measurement
 
-Status: planning, in issue #153. Ruled so far by the human on 2026-12-14, in a walk of one decision at a time: E49 as R51, E50 as R52, E51 as R53, E46 as R54, E47 as R55, R56 on the order of the planning and of the build, and E48 as R57. E52, E53 and E54 are two-way, and the agent decided them at level 3. E55 as R58, E56 as R59 and E57 as R60, E58 as R61, and E59 as a confirmation of R57. E60 and E61 are open. Not built. Read against `main` at `7ef6f73`. The human approved the ranges on 2026-12-14: E46 to E65, T130 to T139, R51 to R70 and F130 to F139.
+Status: planning, in issue #153. Ruled so far by the human on 2026-12-14, in a walk of one decision at a time: E49 as R51, E50 as R52, E51 as R53, E46 as R54, E47 as R55, R56 on the order of the planning and of the build, and E48 as R57. E52, E53 and E54 are two-way, and the agent decided them at level 3. E55 as R58, E56 as R59 and E57 as R60, E58 as R61, and E59 as a confirmation of R57. E60 as R62 and E61 as R63. No decision is open. Not built. Read against `main` at `7ef6f73`. The human approved the ranges on 2026-12-14: E46 to E65, T130 to T139, R51 to R70 and F130 to F139.
 
 `4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R46, and R51 on of this plan. A ruling of slice 3 is named as "R25 of slice 3".
 
@@ -45,8 +45,8 @@ At `7ef6f73`, with pi 1.8.0.
 | E57 | The measurement of an execution that a client left when it died. | **Ruled as R60, as recommended:** a client that starts again reads the `event.jsonl` of each execution that it left, and writes its measurement in the close of `endLeft`. The human: a cleanup, as the move to `blocked` is. | One-way: what a stored record holds. |
 | E58 | How a refused call is known (R57, T130). The code is in the text of the result only. | **Ruled as R61, in the form that the human asked for:** a call with `isError: true` is refused when its tool is `read` and its first text starts with `error.secret.read.refused `, else failed. A refused call is no failed call. The human keeps the refusal in the hook `tool_call`: a refusal in `tool_result` broke the guard. Refused: a code in `details`, which pi 1.8.0 does not let a blocked call hold; any text that starts with `error.`, which mixes a refusal and an error of a scan; the code with no tool, which a command can print. | One-way: the meaning of a stored number. |
 | E59 | The `turn_end` that pi adds after a stop, with `stopReason: aborted` and a usage of 0 (T132). | **Ruled by the human: it counts as a turn,** as R57 says. The recommendation was to skip it. Tokens and cost do not change. | One-way: the meaning of a stored number. |
-| E60 | The usage that pi puts on the result of a tool (T131): a call of the global `models` of a `codemode` script. | Open. | |
-| E61 | What a model with no price is (R53, T134). | Open. | |
+| E60 | The usage that pi puts on the result of a tool (T131): a call of the global `models` of a `codemode` script. | **Ruled as R62, as recommended:** `result.usage` of each `tool_execution_end` adds to the tokens and the cost of `llm`, and not to `llm.turn`. The limit of cost counts it too. | One-way: the meaning of a stored number. |
+| E61 | What a model with no price is (R53, T134). | **Ruled as R63, as recommended:** its price of `input` and its price of `output` are both 0. A price of 0 for the cache alone does not count. | One-way: the condition of an error code. |
 
 ## The measurement (R54)
 
@@ -72,15 +72,15 @@ measurement:
 - **In the database,** the column is one JSON column (plan ruling 31).
 - **Each example of `contracts/example/`** that ends an execution of the worker shows it, in the contract commit.
 
-## What each number counts (R57, R61)
+## What each number counts (R57, R61, R62)
 
 Each number covers each round and each send-back of one execution.
 
 | Key | Counts | Line |
 | --- | ------ | ---- |
 | `llm.turn` | One answer of the model, an aborted one included | `turn_end` |
-| `llm.input`, `llm.output`, `llm.cache_read`, `llm.cache_write` | The sum of `usage` over each turn | `turn_end.message.usage` |
-| `llm.cost` | The sum of `usage.cost.total` | `turn_end.message.usage` |
+| `llm.input`, `llm.output`, `llm.cache_read`, `llm.cache_write` | The sum of `usage` over each turn and each tool result that holds one (R62) | `turn_end.message.usage`, `tool_execution_end.result.usage` |
+| `llm.cost` | The sum of `usage.cost.total`, from the same places (R62) | `turn_end.message.usage`, `tool_execution_end.result.usage` |
 | `tool.call` | Each tool call that ended | `tool_execution_end` |
 | `tool.refused` | A call with `isError: true`, of the tool `read`, whose first text starts with `error.secret.read.refused ` (R61) | `tool_execution_end` |
 | `tool.failed` | Each other call with `isError: true` (R61) | `tool_execution_end` |
