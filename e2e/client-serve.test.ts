@@ -19,9 +19,12 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
 	type AgentProcess,
 	containerListOn,
+	type HeldSandbox,
 	podman,
 	type Run,
 	runClient,
+	SandboxLease,
+	type Script,
 	type Step,
 	sandboxOf,
 	startClient,
@@ -402,13 +405,19 @@ const setLockWritable = (client: string): void => {
 const invalidLineOf = (file: string, detail: Record<string, unknown>): string =>
 	`${file}: error.client.directory.invalid ${JSON.stringify(detail)}`;
 
+const takeSerialSandbox = async (script: Script): Promise<HeldSandbox> => {
+	await using stack = new AsyncDisposableStack();
+	stack.use(await containerLimit.take());
+	const sandbox = stack.use(await sandboxOf(script));
+	return new SandboxLease(sandbox, stack.move());
+};
+
 describe("client serve", { concurrency: true }, () => {
 	before(takeBusyClientTurn);
 	after(releaseBusyClientTurn);
 
 	test("happy case: client serve stays on a root with no available task, takes a task written later within one period, and client stop ends it with 0", async () => {
-		using _slot = await containerLimit.take();
-		await using sandbox = await sandboxOf(workStepList);
+		await using sandbox = await takeSerialSandbox(workStepList);
 		const setup = setupOf(sandbox);
 		writePendingTask(setup);
 		const serve = startServe(setup);
@@ -443,8 +452,7 @@ describe("client serve", { concurrency: true }, () => {
 	});
 
 	test("edge case: client run and client serve on a directory that a serve holds are refused as busy, and leave its execution, its container and worker.json as they were", async () => {
-		using _slot = await containerLimit.take();
-		await using sandbox = await sandboxOf([agentMarkerStep]);
+		await using sandbox = await takeSerialSandbox([agentMarkerStep]);
 		const setup = setupOf(sandbox);
 		writeFirstTask(setup);
 		const serve = startServe(setup);
@@ -483,8 +491,7 @@ describe("client serve", { concurrency: true }, () => {
 	});
 
 	test("edge case: a lock that a dead process left is refused before its window passes, and taken after it, and the cleanup ends the execution that it left", async () => {
-		using _slot = await containerLimit.take();
-		await using sandbox = await sandboxOf([agentMarkerStep]);
+		await using sandbox = await takeSerialSandbox([agentMarkerStep]);
 		const setup = setupOf(sandbox);
 		writeFirstTask(setup);
 		const serve = startServe(setup);
@@ -567,8 +574,7 @@ describe("client serve", { concurrency: true }, () => {
 	});
 
 	test("edge case: client serve --detach outlives the process group of its caller, writes its lines to its file, refuses a second detach as busy, and client stop ends it", async () => {
-		using _slot = await containerLimit.take();
-		await using sandbox = await sandboxOf(workStepList);
+		await using sandbox = await takeSerialSandbox(workStepList);
 		const setup = setupOf(sandbox);
 		writePendingTask(setup);
 		const caller = startClient(
@@ -587,8 +593,7 @@ describe("client serve", { concurrency: true }, () => {
 	});
 
 	test("edge case: a holder that finds another token in its lock stops its execution as lock_lost and exits with 1", async () => {
-		using _slot = await containerLimit.take();
-		await using sandbox = await sandboxOf([agentMarkerStep]);
+		await using sandbox = await takeSerialSandbox([agentMarkerStep]);
 		const setup = setupOf(sandbox);
 		writeFirstTask(setup);
 		const serve = startServe(setup);
@@ -695,8 +700,7 @@ describe("client serve", { concurrency: true }, () => {
 	});
 
 	test("edge case: a worker that is not ready prints its reason once, waits, and takes the task once its network exists", async () => {
-		using _slot = await containerLimit.take();
-		await using sandbox = await sandboxOf(workStepList);
+		await using sandbox = await takeSerialSandbox(workStepList);
 		const network = `${sandbox.network}-late`;
 		const setup = setupOf(sandbox);
 		writeFileSync(setup.config, configOf({ network, fake: sandbox.fake }));
@@ -801,8 +805,10 @@ describe("client serve", { concurrency: true }, () => {
 	});
 
 	test("edge case: a reader of the standard output that is gone loses the lines, and client run still ends every task with 0", async () => {
-		using _slot = await containerLimit.take();
-		await using sandbox = await sandboxOf([...workStepList, ...workStepList]);
+		await using sandbox = await takeSerialSandbox([
+			...workStepList,
+			...workStepList,
+		]);
 		const setup = setupOf(sandbox);
 		writeFirstTask(setup);
 		writeTask(setup.root, {
@@ -826,8 +832,7 @@ describe("client serve", { concurrency: true }, () => {
 
 	test("edge case: two workers of one serve run two tasks of one repository at once on one copy, and both complete", async () => {
 		const slowStepList: Step[] = [bashStepOf("sleep 5"), ...workStepList];
-		using _slot = await containerLimit.take();
-		await using sandbox = await sandboxOf({
+		await using sandbox = await takeSerialSandbox({
 			[firstTaskId]: slowStepList,
 			[secondTaskId]: slowStepList,
 		});

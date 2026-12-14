@@ -445,7 +445,7 @@ export const releaseTurn = (name: string): void => {
 
 export type HeldSandbox = Sandbox & AsyncDisposable;
 
-class SandboxLease implements HeldSandbox {
+export class SandboxLease implements HeldSandbox {
 	readonly id: string;
 	readonly directory: string;
 	readonly network: string;
