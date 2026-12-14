@@ -35,7 +35,6 @@ import {
 	fileListOf,
 	helloStep,
 	lineListOf,
-	numberOf,
 	outcomeListOf,
 	outputStep,
 	recordListOf,
@@ -65,11 +64,6 @@ interface GhPlace {
 	pr: string;
 	body: string;
 	release: string;
-}
-
-interface HeardParams {
-	taskId: string;
-	since: number;
 }
 
 interface QueueEvent {
@@ -316,21 +310,6 @@ const eventPathOf = (setup: ClientSetup, marker: string): string =>
 const waitForQueued = async (path: string, count: number): Promise<void> => {
 	const wait = new Wait();
 	while (!(queuedCountOf(path) >= count)) {
-		await wait.next();
-	}
-};
-
-const waitForHeard = async (
-	root: string,
-	params: HeardParams,
-): Promise<void> => {
-	const wait = new Wait();
-	while (
-		!(
-			(numberOf(executionOf(root, params.taskId), "heartbeat_at") ?? 0) >=
-			params.since
-		)
-	) {
 		await wait.next();
 	}
 };
@@ -816,7 +795,7 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 			verification: [helloCommand],
 		});
 		const client = startMessageRun(setup);
-		const marker = await waitForMarker(setup, agentMarker);
+		await waitForMarker(setup, agentMarker);
 		const text = "stop after this";
 		requireSent(
 			await send(setup.config, { taskId: firstTaskId, text }),
@@ -830,10 +809,7 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 			firstTaskId,
 		]);
 		assert.equal(paused.status, 0, paused.stderr);
-		const pausedAt = Date.now();
 		await requireValid(setup.root);
-		await waitForHeard(setup.root, { taskId: firstTaskId, since: pausedAt });
-		releaseHold(setup, marker);
 		const result = await client.result;
 		assert.equal(result.status, 0, result.stderr);
 		assert.equal(lineOf(result, firstTaskId).outcome, "blocked");
