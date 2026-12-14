@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import {
 	cpSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
+	realpathSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -91,6 +94,18 @@ const nestedFunctionReason =
 const nestedTernaryReason = "noNestedTernary";
 const subjectReason = /does not follow "<type>\(<scope>\): <subject>"/;
 const branchReason = /does not follow "<type>\/#<issueNumber>-<alias>"/;
+const usageReason = /Usage: node --run worktree -- /;
+const addReason = /The worktree is not made: git cannot add /;
+const installReason =
+	/The worktree is removed: pnpm install did not install it with its git hooks/;
+const installFileList = [
+	"pnpm-lock.yaml",
+	"pnpm-workspace.yaml",
+	"agent/package.json",
+	"client/package.json",
+	"contracts/package.json",
+];
+const worktreeBranch = "feat/#7-sample";
 
 const lineListOf = (...lineList: string[]): string =>
 	[...lineList, ""].join("\n");
@@ -2043,6 +2058,123 @@ describe("push", { concurrency: true }, () => {
 				}),
 			);
 			accept(await push(directory, [semantic.branch]));
+		});
+	});
+});
+
+const installFileByPath = (): FileByPath =>
+	Object.fromEntries(
+		installFileList.map((path) => [
+			path,
+			readFileSync(join(repository, path), "utf8"),
+		]),
+	);
+
+const worktree = (directory: string, argumentList: string[]): Promise<Run> =>
+	run({
+		directory,
+		command: "node",
+		argumentList: ["--run", "worktree", "--", ...argumentList],
+	});
+
+const pushMain = async (directory: string, message: string): Promise<void> => {
+	accept(await git(directory, ["symbolic-ref", "HEAD", "refs/heads/main"]));
+	accept(await git(directory, ["add", "--all"]));
+	accept(await git(directory, ["commit", "--quiet", "--message", message]));
+	accept(
+		await git(directory, ["push", "--quiet", "--no-verify", "origin", "main"]),
+	);
+};
+
+const writeWorkspace = (directory: string): void =>
+	writeFileByPath(directory, {
+		".gitignore": "node_modules\n.dev/\n",
+		...installFileByPath(),
+	});
+
+const textOf = async (
+	directory: string,
+	argumentList: string[],
+): Promise<string> => {
+	const result = await git(directory, argumentList);
+	accept(result);
+	return result.output.trim();
+};
+
+const branchStateOf = async (directory: string): Promise<string[]> => [
+	await textOf(directory, ["worktree", "list", "--porcelain"]),
+	await textOf(directory, ["branch", "--list"]),
+];
+
+const withDependency = (directory: string): string => {
+	const manifest = JSON.parse(
+		readFileSync(join(directory, "package.json"), "utf8"),
+	);
+	return `${JSON.stringify({ ...manifest, dependencies: { "is-odd": "3.0.1" } }, null, "\t")}\n`;
+};
+
+describe("worktree", { concurrency: true }, () => {
+	test("happy case: makes the worktree of a new branch from origin/main under .dev/, installs it, and its git hooks run", async () => {
+		await withRemote(async (_commit, directory) => {
+			writeWorkspace(directory);
+			await pushMain(directory, "chore: add the workspace");
+			const pushed = await textOf(directory, ["rev-parse", "origin/main"]);
+			accept(
+				await git(directory, [
+					"commit",
+					"--quiet",
+					"--allow-empty",
+					"--message",
+					"chore: keep a local commit",
+				]),
+			);
+			const result = await worktree(directory, [worktreeBranch]);
+			accept(result);
+			const made = join(realpathSync(directory), ".dev", "7-sample");
+			assert.ok(result.output.split("\n").includes(made), result.output);
+			assert.equal(
+				await textOf(made, ["branch", "--show-current"]),
+				worktreeBranch,
+			);
+			assert.equal(await textOf(made, ["rev-parse", "HEAD"]), pushed);
+			assert.ok(existsSync(join(made, "node_modules", ".bin", "biome")));
+			refuse(
+				await git(made, [
+					"commit",
+					"--allow-empty",
+					"--message",
+					"add hat wobble",
+				]),
+				subjectReason,
+			);
+			accept(
+				await git(made, [
+					"commit",
+					"--quiet",
+					"--allow-empty",
+					"--message",
+					"feat: add hat wobble",
+				]),
+			);
+		});
+	});
+
+	test("edge case: refuses a missing branch, a branch name that breaks the rule, a branch that exists and a worktree that pnpm cannot install, and leaves no worktree and no branch behind", async () => {
+		await withRemote(async (_commit, directory) => {
+			writeWorkspace(directory);
+			await pushMain(directory, "chore: add the workspace");
+			accept(await worktree(directory, [worktreeBranch]));
+			const made = await branchStateOf(directory);
+			refuse(await worktree(directory, []), usageReason);
+			refuse(await worktree(directory, ["feat/sample"]), branchReason);
+			refuse(await worktree(directory, [worktreeBranch]), addReason);
+			assert.deepEqual(await branchStateOf(directory), made);
+			writeFileByPath(directory, { "package.json": withDependency(directory) });
+			await pushMain(directory, "chore: add a dependency");
+			const pushed = await branchStateOf(directory);
+			refuse(await worktree(directory, ["feat/#8-broken"]), installReason);
+			assert.deepEqual(await branchStateOf(directory), pushed);
+			assert.equal(existsSync(join(directory, ".dev", "8-broken")), false);
 		});
 	});
 });
