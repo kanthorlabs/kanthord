@@ -581,6 +581,17 @@ const fetchCopy = async (copy: string, signal: AbortSignal): Promise<void> => {
 	);
 };
 
+const refreshCopy = async (
+	copy: string,
+	params: UpdateParams,
+): Promise<void> => {
+	if (await isPresent(copy)) {
+		await fetchCopy(copy, params.signal);
+		return;
+	}
+	await createCopy(copy, params);
+};
+
 const commitOf = async (copy: string, position: string): Promise<string> => {
 	const result = await git([
 		"-C",
@@ -658,13 +669,7 @@ export class FileRepositoryStore implements RepositoryStore {
 		params: UpdateParams,
 	): Promise<PreparedRepository> {
 		await mkdir(this.#directory, { recursive: true });
-		const isCopied = await isPresent(copy);
-		if (isCopied) {
-			await fetchCopy(copy, params.signal);
-		}
-		if (!isCopied) {
-			await createCopy(copy, params);
-		}
+		await refreshCopy(copy, params);
 		return {
 			copy,
 			commit: await commitOf(copy, params.position),
