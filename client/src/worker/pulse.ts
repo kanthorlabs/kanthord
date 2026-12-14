@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { withMethod } from "@kanthord/contracts/src/method.ts";
+import { Limit } from "@kanthord/contracts/src/parallel.ts";
 import type {
 	Heartbeat,
 	MissionExecution,
@@ -14,6 +15,7 @@ import {
 const PulseParams = z.object({
 	execution: withMethod<Pick<MissionExecution, "heartbeat">>(["heartbeat"]),
 	executionId: z.string(),
+	alone: z.instanceof(Limit),
 });
 export type PulseParams = z.infer<typeof PulseParams>;
 
@@ -44,6 +46,7 @@ export class Pulse implements AsyncIterable<Heartbeat> {
 	async *[Symbol.asyncIterator](): AsyncGenerator<Heartbeat> {
 		let delayMs = periodMs;
 		while (await this.#wait(delayMs)) {
+			using _slot = await this.#params.alone.take();
 			const heartbeat = await this.#beat();
 			if (heartbeat !== undefined && !this.#ending.signal.aborted) {
 				yield heartbeat;

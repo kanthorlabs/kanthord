@@ -24,7 +24,6 @@ import {
 import { Selector } from "@kanthord/contracts/src/v1/label.ts";
 import {
 	type Heartbeat,
-	type HeartbeatInput,
 	Mission,
 	MissionError,
 	MissionErrorCode,
@@ -448,16 +447,15 @@ export class CoderWorker {
 			closing: Closing.open,
 		};
 		const pulse = new Pulse({
-			execution: {
-				heartbeat: (input) => this.#heartbeatAlone(attempt, input),
-			},
+			execution: this.#params.mission.execution,
 			executionId: execution.id,
+			alone: attempt.alone,
 		});
 		this.#current = attempt;
 		if (this.#stopReason !== undefined) {
 			this.#stopAttempt(attempt, this.#stopReason);
 		}
-		void this.#listen(attempt, pulse).catch(ignore);
+		void this.#listen(attempt, pulse).catch(() => this.#silence(attempt));
 		try {
 			return { isAcquired: true, line: await this.#finish(attempt, pulse) };
 		} finally {
@@ -499,14 +497,6 @@ export class CoderWorker {
 			error: attempt.reason ?? this.#codeOf(error),
 		});
 		return this.#closed(attempt, Closing.closed);
-	}
-
-	async #heartbeatAlone(
-		attempt: Attempt,
-		input: HeartbeatInput,
-	): Promise<Heartbeat> {
-		using _slot = await attempt.alone.take();
-		return await this.#params.mission.execution.heartbeat(input);
 	}
 
 	async #listen(attempt: Attempt, pulse: Pulse): Promise<void> {
