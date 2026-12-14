@@ -59,7 +59,7 @@ export const noSyncImport = defineRule({
 		if (context.filePath.endsWith(testFileEnding)) {
 			return;
 		}
-		for (const moduleImport of moduleImportListOf(root, isBlockingModule)) {
+		for (const moduleImport of moduleImportListOf(root, blockingModuleSet)) {
 			const message = messageOf(moduleImport);
 			if (message !== undefined) {
 				registerDiagnostic(moduleImport.node, "error", message);

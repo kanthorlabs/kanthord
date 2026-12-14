@@ -11,7 +11,7 @@ import {
 import { basename, dirname, join } from "node:path";
 import type { KanthordError } from "@kanthord/contracts/src/error.ts";
 import { functionOf } from "@kanthord/contracts/src/method.ts";
-import { mapInParallel } from "@kanthord/contracts/src/parallel.ts";
+import { Limit } from "@kanthord/contracts/src/parallel.ts";
 import { Text, toLine } from "@kanthord/contracts/src/text.ts";
 import {
 	type DirectoryResult,
@@ -439,8 +439,14 @@ class FileRoot {
 		const taskIdList = (await nameListOf(join(this.path, "task"))).filter(
 			(name) => name.startsWith("task_"),
 		);
-		const foundList = await mapInParallel(taskIdList, (taskId) =>
-			isPresent(join(this.path, executionDirectoryOf({ taskId, executionId }))),
+		const limit = new Limit();
+		const foundList = await Promise.all(
+			taskIdList.map(async (taskId) => {
+				using _slot = await limit.take();
+				return await isPresent(
+					join(this.path, executionDirectoryOf({ taskId, executionId })),
+				);
+			}),
 		);
 		return taskIdList.find((_taskId, position) => foundList[position]);
 	}

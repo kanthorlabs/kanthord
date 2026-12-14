@@ -24,7 +24,7 @@ const constructorName = "constructor";
 const anonymousName = "(anonymous)";
 const testFileEnding = ".test.ts";
 const parseNameSet = new Set(["parse", "safeParse"]);
-const zodModule = "zod";
+const zodModuleSet = new Set(["zod"]);
 const zodName = "z";
 const valuePosition = 1;
 const privateModifier = "private";
@@ -234,7 +234,7 @@ const bodyOf = (node: AnyJsAstNode): AnyJsAstNode | undefined =>
 
 const zodNameSetOf = (root: JsModule | JsScript): Set<string> =>
 	new Set(
-		moduleImportListOf(root, (name) => name === zodModule)
+		moduleImportListOf(root, zodModuleSet)
 			.filter(
 				(zodImport) =>
 					zodImport.name === zodName || zodImport.name === namespaceName,

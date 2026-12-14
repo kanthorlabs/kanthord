@@ -20,7 +20,7 @@ import {
 import { z } from "zod";
 import { secretGuard } from "./extension/secret-guard.ts";
 import { SessionInput } from "./input.ts";
-import { readMessage } from "./message.ts";
+import { messageListOf } from "./message.ts";
 import { SessionStatus, writeText } from "./output.ts";
 
 type ContextFileList = Parameters<
@@ -284,15 +284,19 @@ const sendMessage = (conversation: Conversation, text: string): void => {
 	conversation.sendingList.push(sending);
 };
 
+const forwardMessage = async (conversation: Conversation): Promise<void> => {
+	for await (const text of messageListOf(process.stdin)) {
+		sendMessage(conversation, text);
+	}
+};
+
 const converse = async (
 	session: AgentSession,
 	prompt: string,
 ): Promise<void> => {
 	requireNoStop();
 	const conversation: Conversation = { session, sendingList: [] };
-	const reading = readMessage(process.stdin, (text) =>
-		sendMessage(conversation, text),
-	);
+	const reading = forwardMessage(conversation);
 	reading.catch(promptState.ending.reject);
 	session.subscribe(endOnFailure);
 	await Promise.race([

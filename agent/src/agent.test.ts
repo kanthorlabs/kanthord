@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { KanthordError } from "@kanthord/contracts/src/error.ts";
 import { ErrorCode } from "@kanthord/contracts/src/v1/agent.ts";
 import type { RunInput } from "@kanthord/contracts/src/v1/platform.ts";
-import { ContainerAgent, readNothing } from "./agent.ts";
+import { ContainerAgent, noOutput } from "./agent.ts";
 
 const input: RunInput = {
 	prompt: "Do the task.",
@@ -14,7 +14,7 @@ const agentOf = (): ContainerAgent<undefined> =>
 	new ContainerAgent({
 		name: "kanthord-agent-unit-missing",
 		image: "kanthord-agent-unit-missing",
-		read: readNothing,
+		output: noOutput,
 	});
 
 const isBusy = (error: unknown): boolean =>

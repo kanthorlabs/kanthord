@@ -5,7 +5,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { z } from "zod";
 import { errorListOf, KanthordError } from "../error.ts";
 import { hasText, Text } from "../text.ts";
-import { type ReasonOf, withReason } from "./reason.ts";
+import { type ReasonOf, reasonIssueListOf } from "./reason.ts";
 import { RecordDefinition, readRecord } from "./record.ts";
 import { LastSectionText, SectionText } from "./section.ts";
 
@@ -91,17 +91,10 @@ interface SystemError {
 	code: string;
 }
 
-interface HeldPart {
-	handle: FileHandle;
-	name: string;
-}
-
 type OpenOutputFile = (
 	directory: string,
 	partList: string[],
 ) => Promise<FileHandle>;
-
-type OpenPath = (path: string) => Promise<FileHandle>;
 
 const doorSeparator = ":";
 const symbolicLinkReason = "ELOOP";
@@ -153,7 +146,11 @@ const decisionReasonOf: ReasonOf = (text) => {
 		: "missing_door";
 };
 
-export const DecisionList = withReason(SectionText, decisionReasonOf);
+export const DecisionList = SectionText.check((context) => {
+	context.issues.push(
+		...reasonIssueListOf(context.value, decisionReasonOf(context.value)),
+	);
+});
 
 export const decisionListOf = (text: string): Decision[] => {
 	const input = z.parse(Text, text);
@@ -270,23 +267,29 @@ const openDirectoryPart = async (path: string): Promise<FileHandle> => {
 const openOnDarwin: OpenOutputFile = async (directory, partList) =>
 	openFile(join(await realPathOf(directory), ...partList), darwinOpenFlag);
 
-const openBelow = async (
-	openPath: OpenPath,
-	part: HeldPart,
+const closedAfter = async (
+	handle: FileHandle,
+	opening: Promise<FileHandle>,
 ): Promise<FileHandle> => {
 	try {
-		return await openPath(descriptorPathOf(part.handle, part.name));
+		return await opening;
 	} finally {
-		await part.handle.close();
+		await handle.close();
 	}
 };
 
 const openOnLinux: OpenOutputFile = async (directory, partList) => {
 	let handle = await openFile(await realPathOf(directory), linuxDirectoryFlag);
 	for (const name of partList.slice(0, -1)) {
-		handle = await openBelow(openDirectoryPart, { handle, name });
+		handle = await closedAfter(
+			handle,
+			openDirectoryPart(descriptorPathOf(handle, name)),
+		);
 	}
-	return openBelow(openLinuxFile, { handle, name: partList.at(-1) ?? "" });
+	return closedAfter(
+		handle,
+		openLinuxFile(descriptorPathOf(handle, partList.at(-1) ?? "")),
+	);
 };
 
 const openOutputFileByPlatform: ReadonlyMap<string, OpenOutputFile> = new Map([

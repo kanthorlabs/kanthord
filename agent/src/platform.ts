@@ -29,7 +29,7 @@ import {
 	RepositoryErrorCode,
 } from "@kanthord/contracts/src/v1/repository.ts";
 import { z } from "zod";
-import { ContainerAgent, readNothing } from "./agent.ts";
+import { ContainerAgent, noOutput } from "./agent.ts";
 import { execTail } from "./command-output.ts";
 import { dataOf } from "./error.ts";
 import {
@@ -157,17 +157,16 @@ export class ContainerPlatform implements Platform {
 			return new ContainerAgent({
 				name: this.#name,
 				image: this.#image,
-				read: readNothing,
+				output: noOutput,
 			});
 		}
-		const source = new FileOutputSource(
-			definition,
-			requireOutputDirectory(this.#params.output),
-		);
 		return new ContainerAgent({
 			name: this.#name,
 			image: this.#image,
-			read: (location) => source.read(location ?? ""),
+			output: new FileOutputSource(
+				definition,
+				requireOutputDirectory(this.#params.output),
+			),
 		});
 	}
 

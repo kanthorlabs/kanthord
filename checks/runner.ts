@@ -15,7 +15,7 @@ export interface RunnerImport {
 export const defaultName = "default";
 export const namespaceName = "*";
 
-const runnerModule = "node:test";
+const runnerModuleSet = new Set(["node:test"]);
 const importKindSet = nodeKinds("JS_IMPORT");
 
 export const textOf = (node: AnyJsAstNode | undefined): string =>
@@ -65,15 +65,15 @@ const partListOf = (
 
 export const moduleImportListOf = (
 	root: JsModule | JsScript,
-	isModule: (name: string) => boolean,
+	moduleSet: Set<string>,
 ): RunnerImport[] =>
 	root.descendants(importKindSet).flatMap((declaration) => {
 		const clause = declaration.importClause;
-		const isMatch = isModule(textOf(clause?.source).slice(1, -1));
+		const isMatch = moduleSet.has(textOf(clause?.source).slice(1, -1));
 		return clause !== undefined && isMatch
 			? partListOf(clause).flatMap(importListOf)
 			: [];
 	});
 
 export const runnerImportListOf = (root: JsModule | JsScript): RunnerImport[] =>
-	moduleImportListOf(root, (name) => name === runnerModule);
+	moduleImportListOf(root, runnerModuleSet);

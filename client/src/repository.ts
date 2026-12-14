@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { access, mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { withMethod } from "@kanthord/contracts/src/method.ts";
+import { Limit } from "@kanthord/contracts/src/parallel.ts";
 import { Text } from "@kanthord/contracts/src/text.ts";
 import { GitIdentity } from "@kanthord/contracts/src/v1/agent.ts";
 import {
@@ -588,7 +589,7 @@ const commitOf = async (copy: string, position: string): Promise<string> => {
 
 export class FileRepositoryStore implements RepositoryStore {
 	readonly #directory: string;
-	readonly #lockByKey = new Map<string, Promise<unknown>>();
+	readonly #limitByCopy = new Map<string, Limit>();
 
 	constructor(directory: string) {
 		this.#directory = z.parse(Text, directory);
@@ -603,7 +604,8 @@ export class FileRepositoryStore implements RepositoryStore {
 			signal: z.parse(Signal, signal),
 		};
 		const copy = join(this.#directory, `${keyOf(params.address)}${copySuffix}`);
-		return this.#underLock(copy, () => this.#update(copy, params));
+		using _slot = await this.#limitOf(copy).take();
+		return await this.#update(copy, params);
 	}
 
 	async requireBranch(name: string): Promise<void> {
@@ -625,23 +627,18 @@ export class FileRepositoryStore implements RepositoryStore {
 
 	async publish(params: PublishParams): Promise<Published> {
 		z.parse(PublishParams, params);
-		return this.#underLock(params.copy, async () => {
-			const ref = await fetchBundle(params);
-			await checkSecret(params);
-			await checkAuthor(params);
-			await push(ref, params);
-			return { base: await baseOf(params.copy, params.position) };
-		});
+		using _slot = await this.#limitOf(params.copy).take();
+		const ref = await fetchBundle(params);
+		await checkSecret(params);
+		await checkAuthor(params);
+		await push(ref, params);
+		return { base: await baseOf(params.copy, params.position) };
 	}
 
-	#underLock<Result>(
-		copy: string,
-		task: () => Promise<Result>,
-	): Promise<Result> {
-		const before = this.#lockByKey.get(copy) ?? Promise.resolve();
-		const result = before.catch(() => undefined).then(task);
-		this.#lockByKey.set(copy, result);
-		return result;
+	#limitOf(copy: string): Limit {
+		const limit = this.#limitByCopy.get(copy) ?? new Limit(1);
+		this.#limitByCopy.set(copy, limit);
+		return limit;
 	}
 
 	async #update(

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { posix } from "node:path";
 import { finished, type Readable, type Writable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
-import { functionOf } from "@kanthord/contracts/src/method.ts";
+import { withMethod } from "@kanthord/contracts/src/method.ts";
 import {
 	AgentError,
 	ContainerError,
@@ -23,21 +23,25 @@ import {
 	variableArgumentListOf,
 } from "./variable.ts";
 
-export type ReadOutput<T> = (location: string | undefined) => Promise<T>;
+export interface OutputReader<T> {
+	read(location: string): Promise<T>;
+}
 
 export interface ContainerAgentParams<T> {
 	name: string;
 	image: string;
-	read: ReadOutput<T>;
+	output: OutputReader<T>;
 }
 
 const ContainerAgentParams = z.object({
 	name: z.string(),
 	image: z.string(),
-	read: functionOf<ReadOutput<unknown>>(),
+	output: withMethod<OutputReader<unknown>>(["read"]),
 });
 
-export const readNothing: ReadOutput<undefined> = async () => undefined;
+export const noOutput: OutputReader<undefined> = {
+	read: async () => undefined,
+};
 
 interface Ended {
 	status: number | null;
@@ -242,7 +246,7 @@ export class ContainerAgent<T> implements Agent<T> {
 		this.#exec = undefined;
 		await flush(input.event);
 		this.#requireSettled(ended);
-		return this.#params.read(input.output);
+		return this.#params.output.read(input.output ?? "");
 	}
 
 	#requireSettled(ended: Ended): void {

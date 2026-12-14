@@ -1,44 +1,60 @@
 import { z } from "zod";
-import { functionOf } from "./method.ts";
 
 export const PARALLEL_LIMIT = 32;
 
-interface MapParams<Item, Value> {
-	itemList: Item[];
-	map: (item: Item) => Promise<Value>;
+interface LimitState {
+	size: number;
+	takenCount: number;
+	waitList: PromiseWithResolvers<void>[];
 }
 
-interface MapState<Value> {
-	next: number;
-	valueList: Value[];
-}
+const Size = z.int().positive();
+const State = z.custom<LimitState>(
+	(value) => typeof value === "object" && value !== null,
+);
 
-const runInTurn = async <Item, Value>(
-	state: MapState<Value>,
-	params: MapParams<Item, Value>,
-): Promise<void> => {
-	while (state.next < params.itemList.length) {
-		const position = state.next;
-		state.next += 1;
-		state.valueList[position] = await params.map(params.itemList[position]);
+const give = (state: LimitState): void => {
+	const next = state.waitList.shift();
+	if (next === undefined) {
+		state.takenCount -= 1;
+		return;
 	}
+	next.resolve();
 };
 
-const ItemList = z.array(z.unknown());
+class Slot implements Disposable {
+	readonly #state: LimitState;
+	#isGiven = false;
 
-export const mapInParallel = async <Item, Value>(
-	itemList: Item[],
-	map: (item: Item) => Promise<Value>,
-): Promise<Value[]> => {
-	z.parse(ItemList, itemList);
-	const params = {
-		itemList,
-		map: z.parse(functionOf<(item: Item) => Promise<Value>>(), map),
-	};
-	const state: MapState<Value> = { next: 0, valueList: [] };
-	const runnerCount = Math.min(PARALLEL_LIMIT, itemList.length);
-	await Promise.all(
-		Array.from({ length: runnerCount }, () => runInTurn(state, params)),
-	);
-	return state.valueList;
-};
+	constructor(state: LimitState) {
+		this.#state = z.parse(State, state);
+	}
+
+	[Symbol.dispose](): void {
+		if (this.#isGiven) {
+			return;
+		}
+		this.#isGiven = true;
+		give(this.#state);
+	}
+}
+
+export class Limit {
+	readonly #state: LimitState;
+
+	constructor(size: number = PARALLEL_LIMIT) {
+		this.#state = { size: z.parse(Size, size), takenCount: 0, waitList: [] };
+	}
+
+	async take(): Promise<Disposable> {
+		const state = this.#state;
+		if (state.takenCount < state.size) {
+			state.takenCount += 1;
+			return new Slot(state);
+		}
+		const wait = Promise.withResolvers<void>();
+		state.waitList.push(wait);
+		await wait.promise;
+		return new Slot(state);
+	}
+}

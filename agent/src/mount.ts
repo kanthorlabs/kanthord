@@ -63,17 +63,8 @@ const directoryOptionList: MountOption[] = [
 	MountOption.output,
 ];
 
-const someOf = async <Item>(
-	itemList: Item[],
-	isMatch: (item: Item, position: number) => Promise<boolean>,
-): Promise<boolean> => {
-	for (const [position, item] of itemList.entries()) {
-		if (await isMatch(item, position)) {
-			return true;
-		}
-	}
-	return false;
-};
+const isSome = async (matchList: Promise<boolean>[]): Promise<boolean> =>
+	(await Promise.all(matchList)).includes(true);
 
 const identityOf = async (path: string): Promise<string | undefined> => {
 	try {
@@ -146,13 +137,14 @@ const isAncestorOf = async (
 	const partList = partListOf(protectedPlace.path);
 	return (
 		place.identity === protectedPlace.identity ||
-		someOf(
-			partList,
-			async (_, position) =>
-				(await identityUnder(
-					place,
-					join(place.path, ...partList.slice(position)),
-				)) === protectedPlace.identity,
+		isSome(
+			partList.map(
+				async (_, position) =>
+					(await identityUnder(
+						place,
+						join(place.path, ...partList.slice(position)),
+					)) === protectedPlace.identity,
+			),
 		)
 	);
 };
@@ -194,7 +186,9 @@ const requireNoRoot: Rule = async (candidate) =>
 const requireNoHome: Rule = async (candidate) => {
 	const place = candidate.place;
 	return place !== undefined &&
-		(await someOf(await homePlaceListOf(), (home) => isAncestorOf(place, home)))
+		(await isSome(
+			(await homePlaceListOf()).map((home) => isAncestorOf(place, home)),
+		))
 		? ErrorCode.mountHomeSource
 		: undefined;
 };
@@ -205,10 +199,11 @@ const requireNoCredential: Rule = async (candidate) => {
 		return undefined;
 	}
 	const credentialList = await credentialPlaceListOf(await homePlaceListOf());
-	return (await someOf(
-		credentialList,
-		async (credential) =>
-			(await isInside(place, credential)) || isAncestorOf(place, credential),
+	return (await isSome(
+		credentialList.map(
+			async (credential) =>
+				(await isInside(place, credential)) || isAncestorOf(place, credential),
+		),
 	))
 		? ErrorCode.mountCredentialSource
 		: undefined;
@@ -222,13 +217,14 @@ const requireNoWritable: Rule = async (
 	if (place === undefined || candidate.mode !== MountMode.readOnly) {
 		return undefined;
 	}
-	return (await someOf(
-		params.candidateList,
-		async (other, position) =>
-			position !== params.position &&
-			other.mode === MountMode.readWrite &&
-			other.place !== undefined &&
-			isInside(place, other.place),
+	return (await isSome(
+		params.candidateList.map(
+			async (other, position) =>
+				position !== params.position &&
+				other.mode === MountMode.readWrite &&
+				other.place !== undefined &&
+				isInside(place, other.place),
+		),
 	))
 		? ErrorCode.mountWritableSource
 		: undefined;

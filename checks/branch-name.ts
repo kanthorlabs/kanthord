@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { isDigit, isEvery, isLower } from "./text.ts";
+import { digit, isEvery, lowerLetter } from "./text.ts";
 
 const typeSet = new Set([
 	"feat",
@@ -26,11 +26,9 @@ const isBranchName = (name: string): boolean => {
 		rest.startsWith("#") &&
 		dash !== -1 &&
 		issue !== "" &&
-		isEvery(issue, isDigit) &&
+		isEvery(issue, digit) &&
 		wordList.every(
-			(word) =>
-				word !== "" &&
-				isEvery(word, (character) => isLower(character) || isDigit(character)),
+			(word) => word !== "" && isEvery(word, `${lowerLetter}${digit}`),
 		)
 	);
 };

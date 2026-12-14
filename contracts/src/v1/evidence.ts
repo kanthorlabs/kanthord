@@ -8,7 +8,7 @@ import {
 	linkExecutionIdOf,
 	partListOf,
 } from "./layout.ts";
-import { asLine, type ReasonOf, trimmed, withReason } from "./reason.ts";
+import { asLine, type ReasonOf, reasonIssueListOf, trimmed } from "./reason.ts";
 import type { RecordDefinition } from "./record.ts";
 import { LastSectionText } from "./section.ts";
 import { hasCredential, isObjectUrl, isWebUrl } from "./url.ts";
@@ -55,7 +55,11 @@ const fileLinkReasonOf: ReasonOf = (text) => {
 const linkReasonOf: ReasonOf = (text) =>
 	isFileLink(text) ? fileLinkReasonOf(text) : remoteLinkReasonOf(text);
 
-const Link = withReason(trimmed(), linkReasonOf);
+const Link = trimmed().check((context) => {
+	context.issues.push(
+		...reasonIssueListOf(context.value, linkReasonOf(context.value)),
+	);
+});
 
 export const Verification = z.strictObject({
 	command: asLine(trimmed().min(1)),

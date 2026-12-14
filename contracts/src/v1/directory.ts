@@ -3,7 +3,7 @@ import { lstat, readdir, readFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 import { errorListOf, type KanthordError, throwAny } from "../error.ts";
-import { mapInParallel } from "../parallel.ts";
+import { Limit } from "../parallel.ts";
 import { Text } from "../text.ts";
 import {
 	DirectoryLayoutError,
@@ -224,13 +224,13 @@ const isDirectory = async (
 	return read.kind === "directory";
 };
 
-const readEntryList = async <Entry>(
+const entryListOf = async <Entry>(
 	place: Place,
-	read: (path: string) => Promise<Entry[]>,
+	reading: Promise<Entry[]>,
 	params: LayoutParams,
 ): Promise<Entry[] | undefined> => {
 	try {
-		return await read(join(params.root, place.file));
+		return await reading;
 	} catch (cause) {
 		params.errorList.push(
 			new DirectoryLayoutError(`error.directory.${place.scope}.unreadable`, {
@@ -261,7 +261,7 @@ const nameListOf = async (
 	params: LayoutParams,
 ): Promise<string[] | undefined> =>
 	(await isDirectory(place, params))
-		? readEntryList(place, readNameList, params)
+		? entryListOf(place, readNameList(join(params.root, place.file)), params)
 		: undefined;
 
 const unknownNameErrorListOf = (
@@ -772,7 +772,11 @@ const fileEntryListOf = async (
 	const isListed = directory.nameList.includes(fileDirectory);
 	const entryList =
 		isListed && (await isDirectory(place, params))
-			? ((await readEntryList(place, readFileEntryList, params)) ?? [])
+			? ((await entryListOf(
+					place,
+					readFileEntryList(join(params.root, place.file)),
+					params,
+				)) ?? [])
 			: [];
 	return entryList.map((entry) => ({
 		place: placeOf(entry, params.root),
@@ -1008,8 +1012,18 @@ const resultOf = (
 	};
 };
 
-const readTaskList = (nameList: string[], root: string): Promise<TaskRead[]> =>
-	mapInParallel(nameList, (name) => readTask(name, root));
+const readTaskList = (
+	nameList: string[],
+	root: string,
+): Promise<TaskRead[]> => {
+	const limit = new Limit();
+	return Promise.all(
+		nameList.map(async (name) => {
+			using _slot = await limit.take();
+			return await readTask(name, root);
+		}),
+	);
+};
 
 const taskPlace: Place = { file: "task", scope: "task" };
 
@@ -1055,8 +1069,12 @@ export const readDirectoryPart = async (
 	const nameList = (await isDirectory(taskPlace, params))
 		? [...new Set(taskIdList)].filter(isTaskId).sort()
 		: [];
-	const kindList = await mapInParallel(nameList, (name) =>
-		kindOf(join(root, taskDirectoryOf(name))),
+	const limit = new Limit();
+	const kindList = await Promise.all(
+		nameList.map(async (name) => {
+			using _slot = await limit.take();
+			return await kindOf(join(root, taskDirectoryOf(name)));
+		}),
 	);
 	return resultOf(
 		params.errorList,

@@ -1,26 +1,18 @@
 import { z } from "zod";
-import { functionOf } from "../method.ts";
-import { hasControlCharacter, isSingleLine } from "../text.ts";
+import { hasControlCharacter, isSingleLine, Text } from "../text.ts";
 
 export type ReasonOf = (text: string) => string | undefined;
 
 const StringSchema = z.instanceof(z.ZodString);
-const ReasonOf = functionOf<ReasonOf>();
+const Reason = Text.optional();
 
-export const withReason = (schema: z.ZodString, reasonOf: ReasonOf) => {
-	const base = z.parse(StringSchema, schema);
-	const reasonFor = z.parse(ReasonOf, reasonOf);
-	return base.check((context) => {
-		const reason = reasonFor(context.value);
-		if (reason === undefined) {
-			return;
-		}
-		context.issues.push({
-			code: "custom",
-			message: reason,
-			input: context.value,
-		});
-	});
+export const reasonIssueListOf = (
+	text: string,
+	reason: string | undefined,
+): z.core.$ZodRawIssue[] => {
+	const input = z.parse(Text, text);
+	const message = z.parse(Reason, reason);
+	return message === undefined ? [] : [{ code: "custom", message, input }];
 };
 
 export const trimmed = (): z.ZodString => z.string().trim();
@@ -33,4 +25,8 @@ const lineReasonOf: ReasonOf = (text) => {
 };
 
 export const asLine = (schema: z.ZodString) =>
-	withReason(z.parse(StringSchema, schema), lineReasonOf);
+	z.parse(StringSchema, schema).check((context) => {
+		context.issues.push(
+			...reasonIssueListOf(context.value, lineReasonOf(context.value)),
+		);
+	});
