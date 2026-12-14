@@ -148,6 +148,12 @@ export const removeLabeled = async (label: string): Promise<void> => {
 
 export const removeContainer = async (name: string): Promise<void> => {
 	const container = z.parse(Text, name);
-	await podman(["stop", "--time", String(stopLimitSecond), container]);
-	await podman(["rm", "--force", "--ignore", container]);
+	await podman([
+		"rm",
+		"--force",
+		"--ignore",
+		"--time",
+		String(stopLimitSecond),
+		container,
+	]);
 };

@@ -249,12 +249,12 @@ const readyKindOf = async (
 };
 
 const loop = async (worker: CoderWorker, end: WorkerEnd): Promise<void> => {
+	const kind = await readyKindOf(worker);
+	if (kind === undefined || worker.isStopped) {
+		return;
+	}
+	end.isReady = true;
 	while (!worker.isStopped) {
-		const kind = await readyKindOf(worker);
-		if (kind === undefined || worker.isStopped) {
-			return;
-		}
-		end.isReady = true;
 		const result = await worker.run(kind);
 		if (!result.isAcquired) {
 			return;

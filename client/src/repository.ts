@@ -99,12 +99,14 @@ const gitOptionList = [
 	"-c",
 	`protocol.${allowedProtocol}.allow=always`,
 ];
+const cloneSettingList = [
+	"extensions.preciousObjects=true",
+	"gc.auto=0",
+	"maintenance.auto=false",
+];
 const copySettingList = [
 	["remote.origin.fetch", "+refs/heads/*:refs/heads/*"],
 	["core.repositoryformatversion", "1"],
-	["extensions.preciousObjects", "true"],
-	["gc.auto", "0"],
-	["maintenance.auto", "false"],
 ];
 
 const gitEnvironment = (): NodeJS.ProcessEnv => ({
@@ -450,8 +452,10 @@ const leaseOf = async (
 ): Promise<string> => {
 	const leaseRef = leaseRefOf(params);
 	const pushing = await revisionOf(params.copy, pushingRefOf(params));
-	const remote = await revisionOf(params.copy, target);
-	if (pushing !== undefined && pushing === remote) {
+	const isPushed =
+		pushing !== undefined &&
+		pushing === (await revisionOf(params.copy, target));
+	if (isPushed) {
 		requireGit(await git(["-C", params.copy, "update-ref", leaseRef, pushing]));
 	}
 	return (await revisionOf(params.copy, leaseRef)) ?? "";
@@ -543,7 +547,15 @@ const createCopy = async (
 	try {
 		requireGit(
 			await git(
-				["clone", "--bare", "--quiet", "--", params.address, draft],
+				[
+					"clone",
+					"--bare",
+					"--quiet",
+					...cloneSettingList.map((setting) => `--config=${setting}`),
+					"--",
+					params.address,
+					draft,
+				],
 				params.signal,
 			),
 		);
@@ -567,6 +579,17 @@ const fetchCopy = async (copy: string, signal: AbortSignal): Promise<void> => {
 	requireGit(
 		await git(["-C", copy, "fetch", "--quiet", "--tags", "origin"], signal),
 	);
+};
+
+const refreshCopy = async (
+	copy: string,
+	params: UpdateParams,
+): Promise<void> => {
+	if (await isPresent(copy)) {
+		await fetchCopy(copy, params.signal);
+		return;
+	}
+	await createCopy(copy, params);
 };
 
 const commitOf = async (copy: string, position: string): Promise<string> => {
@@ -646,10 +669,7 @@ export class FileRepositoryStore implements RepositoryStore {
 		params: UpdateParams,
 	): Promise<PreparedRepository> {
 		await mkdir(this.#directory, { recursive: true });
-		if (!(await isPresent(copy))) {
-			await createCopy(copy, params);
-		}
-		await fetchCopy(copy, params.signal);
+		await refreshCopy(copy, params);
 		return {
 			copy,
 			commit: await commitOf(copy, params.position),
