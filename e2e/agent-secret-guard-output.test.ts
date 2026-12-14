@@ -13,9 +13,9 @@ import {
 	runArgumentList,
 	type Sandbox,
 	type Step,
+	sandboxOf,
 	sessionFileListOf,
 	toolResultOf,
-	withSandbox,
 } from "./support/agent.ts";
 import {
 	amazonKey,
@@ -342,85 +342,76 @@ describe("agent secret guard on command output", {
 	before(buildImage);
 
 	test("happy case: a bash call that prints a private key reaches the model and the session file with one mark in the place of the key, and a clean output reaches them as it is", async () => {
-		await withSandbox(
-			[
-				bashStepOf("cat /work/key.txt"),
-				bashStepOf("echo clean text"),
-				{ text: "done" },
-			],
-			async (sandbox) => {
-				writeWorkFile(sandbox, {
-					path: "key.txt",
-					text: `before line\n${keyText}\nafter line\n`,
-				});
-				const run = await runAgent(sandbox);
-				const [key, clean] = blockListOf(sandbox, idListOf(2));
-				assert.equal(textOfBlock(key), `before line\n${keyMark}\nafter line\n`);
-				assert.equal(textOfBlock(clean), "clean text\n");
-				const session = sessionTextOf(sandbox);
-				const eventText = guardedEventTextOf(run);
-				for (const line of [...keyBodyList, privateKeyHead, privateKeyTail]) {
-					assert.equal(session.includes(line), false, line);
-					assert.equal(eventText.includes(line), false, line);
-				}
-				assert.equal(
-					sessionResultOf(sandbox, "toolu_1").content[0]?.text,
-					`before line\n${keyMark}\nafter line\n`,
-				);
-			},
+		await using sandbox = await sandboxOf([
+			bashStepOf("cat /work/key.txt"),
+			bashStepOf("echo clean text"),
+			{ text: "done" },
+		]);
+		writeWorkFile(sandbox, {
+			path: "key.txt",
+			text: `before line\n${keyText}\nafter line\n`,
+		});
+		const run = await runAgent(sandbox);
+		const [key, clean] = blockListOf(sandbox, idListOf(2));
+		assert.equal(textOfBlock(key), `before line\n${keyMark}\nafter line\n`);
+		assert.equal(textOfBlock(clean), "clean text\n");
+		const session = sessionTextOf(sandbox);
+		const eventText = guardedEventTextOf(run);
+		for (const line of [...keyBodyList, privateKeyHead, privateKeyTail]) {
+			assert.equal(session.includes(line), false, line);
+			assert.equal(eventText.includes(line), false, line);
+		}
+		assert.equal(
+			sessionResultOf(sandbox, "toolu_1").content[0]?.text,
+			`before line\n${keyMark}\nafter line\n`,
 		);
 	});
 
 	test("edge case: a secret on the standard error, on the standard output, before an exit code 3 and behind a byte order mark is redacted, and the call that exited with 3 stays failed", async () => {
-		await withSandbox(
-			[
-				bashStepOf("cat /work/aws.txt >&2"),
-				bashStepOf("cat /work/aws.txt"),
-				bashStepOf("cat /work/aws.txt; exit 3"),
-				bashStepOf("echo X=1; cat /work/bom.env"),
-				{ text: "done" },
-			],
-			async (sandbox) => {
-				writeWorkFile(sandbox, { path: "aws.txt", text: amazonText });
-				writeWorkFile(sandbox, {
-					path: "bom.env",
-					text: `\uFEFFSTRIPE_SECRET=${stripeValue}\nOTHER=1\n`,
-				});
-				const run = await runAgent(sandbox);
-				const [error, output, failed, bom] = blockListOf(sandbox, idListOf(4));
-				assert.equal(textOfBlock(error), amazonRedacted);
-				assert.equal(textOfBlock(output), amazonRedacted);
-				assert.equal(
-					textOfBlock(failed),
-					`${amazonRedacted}\n\nCommand exited with code 3`,
-				);
-				assert.equal(failed?.is_error, true);
-				assert.equal(
-					textOfBlock(bom),
-					`X=1\n\uFEFFSTRIPE_SECRET=${envMark}\nOTHER=1\n`,
-				);
-				const session = sessionTextOf(sandbox);
-				assert.equal(session.includes(amazonKey), false);
-				assert.equal(session.includes(stripeValue), false);
-				assert.equal(sessionResultOf(sandbox, "toolu_3").isError, true);
-				const eventText = guardedEventTextOf(run);
-				assert.equal(eventText.includes(amazonKey), false);
-				assert.equal(eventText.includes(stripeValue), false);
-			},
+		await using sandbox = await sandboxOf([
+			bashStepOf("cat /work/aws.txt >&2"),
+			bashStepOf("cat /work/aws.txt"),
+			bashStepOf("cat /work/aws.txt; exit 3"),
+			bashStepOf("echo X=1; cat /work/bom.env"),
+			{ text: "done" },
+		]);
+		writeWorkFile(sandbox, { path: "aws.txt", text: amazonText });
+		writeWorkFile(sandbox, {
+			path: "bom.env",
+			text: `\uFEFFSTRIPE_SECRET=${stripeValue}\nOTHER=1\n`,
+		});
+		const run = await runAgent(sandbox);
+		const [error, output, failed, bom] = blockListOf(sandbox, idListOf(4));
+		assert.equal(textOfBlock(error), amazonRedacted);
+		assert.equal(textOfBlock(output), amazonRedacted);
+		assert.equal(
+			textOfBlock(failed),
+			`${amazonRedacted}\n\nCommand exited with code 3`,
 		);
+		assert.equal(failed?.is_error, true);
+		assert.equal(
+			textOfBlock(bom),
+			`X=1\n\uFEFFSTRIPE_SECRET=${envMark}\nOTHER=1\n`,
+		);
+		const session = sessionTextOf(sandbox);
+		assert.equal(session.includes(amazonKey), false);
+		assert.equal(session.includes(stripeValue), false);
+		assert.equal(sessionResultOf(sandbox, "toolu_3").isError, true);
+		const eventText = guardedEventTextOf(run);
+		assert.equal(eventText.includes(amazonKey), false);
+		assert.equal(eventText.includes(stripeValue), false);
 	});
 
 	test("edge case: a fixture variable reaches the model as it is", async () => {
 		const fixtureText = `E2E_PASSWORD=${password}\n`;
-		await withSandbox(
-			[bashStepOf("cat /work/fixture.env"), { text: "done" }],
-			async (sandbox) => {
-				writeWorkFile(sandbox, { path: "fixture.env", text: fixtureText });
-				await runAgent(sandbox);
-				const [fixture] = blockListOf(sandbox, idListOf(1));
-				assert.equal(textOfBlock(fixture), fixtureText);
-			},
-		);
+		await using sandbox = await sandboxOf([
+			bashStepOf("cat /work/fixture.env"),
+			{ text: "done" },
+		]);
+		writeWorkFile(sandbox, { path: "fixture.env", text: fixtureText });
+		await runAgent(sandbox);
+		const [fixture] = blockListOf(sandbox, idListOf(1));
+		assert.equal(textOfBlock(fixture), fixtureText);
 	});
 
 	test("edge case: a cut output is redacted in the content, in details and in the structured content, its full output file is refused, and a long line with no secret passes", async () => {
@@ -429,145 +420,125 @@ describe("agent secret guard on command output", {
 			"const output = String(result.output);",
 			`return { marked: output.includes("aws_key=${amazonMark}"), plain: output.includes("aws_key=AKIA") };`,
 		].join("\n");
-		await withSandbox(
-			[
-				bashStepOf(`seq ${lineCount}; cat /work/aws.txt`),
-				bashStepOf(`cat /work/aws.txt; seq ${lineCount}`),
-				{ tool: "read", input: { path: "{{fullOutputPath}}" } },
-				{ tool: "codemode", input: { code: script } },
-				bashStepOf("cat /work/long.txt"),
-				{ text: "done" },
-			],
-			async (sandbox) => {
-				writeWorkFile(sandbox, { path: "aws.txt", text: amazonText });
-				writeWorkFile(sandbox, {
-					path: "long.txt",
-					text: `-----BEGIN ${"PRIVATE KEY ".repeat(megabyte / 12)}\n`,
-				});
-				await runAgent(sandbox);
-				const [tail, head, full, structured, long] = blockListOf(
-					sandbox,
-					idListOf(5),
-				);
-				assert.ok(textOfBlock(tail).includes(`aws_key=${amazonMark}\n`));
-				assert.equal(textOfBlock(head).includes("aws_key="), false);
-				assert.equal(full?.is_error, true);
-				assert.ok(textOfBlock(full).startsWith(readRefused));
-				assert.match(textOfBlock(structured), /"marked":\s*true/);
-				assert.match(textOfBlock(structured), /"plain":\s*false/);
-				assert.equal(textOfBlock(long).includes("error.secret."), false);
-				const tailDetail = stringListOf(detailOf(sandbox, "toolu_1")).join(
-					"\n",
-				);
-				assert.ok(tailDetail.includes(`aws_key=${amazonMark}`));
-				assert.equal(sessionTextOf(sandbox).includes(amazonKey), false);
-			},
+		await using sandbox = await sandboxOf([
+			bashStepOf(`seq ${lineCount}; cat /work/aws.txt`),
+			bashStepOf(`cat /work/aws.txt; seq ${lineCount}`),
+			{ tool: "read", input: { path: "{{fullOutputPath}}" } },
+			{ tool: "codemode", input: { code: script } },
+			bashStepOf("cat /work/long.txt"),
+			{ text: "done" },
+		]);
+		writeWorkFile(sandbox, { path: "aws.txt", text: amazonText });
+		writeWorkFile(sandbox, {
+			path: "long.txt",
+			text: `-----BEGIN ${"PRIVATE KEY ".repeat(megabyte / 12)}\n`,
+		});
+		await runAgent(sandbox);
+		const [tail, head, full, structured, long] = blockListOf(
+			sandbox,
+			idListOf(5),
 		);
+		assert.ok(textOfBlock(tail).includes(`aws_key=${amazonMark}\n`));
+		assert.equal(textOfBlock(head).includes("aws_key="), false);
+		assert.equal(full?.is_error, true);
+		assert.ok(textOfBlock(full).startsWith(readRefused));
+		assert.match(textOfBlock(structured), /"marked":\s*true/);
+		assert.match(textOfBlock(structured), /"plain":\s*false/);
+		assert.equal(textOfBlock(long).includes("error.secret."), false);
+		const tailDetail = stringListOf(detailOf(sandbox, "toolu_1")).join("\n");
+		assert.ok(tailDetail.includes(`aws_key=${amazonMark}`));
+		assert.equal(sessionTextOf(sandbox).includes(amazonKey), false);
 	});
 
 	test("edge case: the diff and the patch of an edit are redacted in the session file, and the file holds the change", async () => {
-		await withSandbox(
-			[
-				{
-					tool: "edit",
-					input: {
-						path: "config.txt",
-						edits: [{ oldText: editOld, newText: editNew }],
-					},
-				},
-				{ text: "done" },
-			],
-			async (sandbox) => {
-				writeWorkFile(sandbox, {
+		await using sandbox = await sandboxOf([
+			{
+				tool: "edit",
+				input: {
 					path: "config.txt",
-					text: `${amazonLine}\n${editOld}\n`,
-				});
-				await runAgent(sandbox);
-				const [edit] = blockListOf(sandbox, idListOf(1));
-				assert.notEqual(edit?.is_error, true);
-				assert.equal(textOfBlock(edit).includes(markPrefix), false);
-				const detail = EditDetail.parse(detailOf(sandbox, "toolu_1"));
-				for (const text of [detail.diff, detail.patch]) {
-					assert.ok(text.includes(`aws_key=${amazonMark}`), text);
-					assert.ok(text.includes(editOld), text);
-					assert.ok(text.includes(editNew), text);
-				}
-				assert.equal(sessionTextOf(sandbox).includes(amazonKey), false);
-				assert.equal(
-					readFileSync(join(sandbox.work, "config.txt"), "utf8"),
-					`${amazonLine}\n${editNew}\n`,
-				);
+					edits: [{ oldText: editOld, newText: editNew }],
+				},
 			},
+			{ text: "done" },
+		]);
+		writeWorkFile(sandbox, {
+			path: "config.txt",
+			text: `${amazonLine}\n${editOld}\n`,
+		});
+		await runAgent(sandbox);
+		const [edit] = blockListOf(sandbox, idListOf(1));
+		assert.notEqual(edit?.is_error, true);
+		assert.equal(textOfBlock(edit).includes(markPrefix), false);
+		const detail = EditDetail.parse(detailOf(sandbox, "toolu_1"));
+		for (const text of [detail.diff, detail.patch]) {
+			assert.ok(text.includes(`aws_key=${amazonMark}`), text);
+			assert.ok(text.includes(editOld), text);
+			assert.ok(text.includes(editNew), text);
+		}
+		assert.equal(sessionTextOf(sandbox).includes(amazonKey), false);
+		assert.equal(
+			readFileSync(join(sandbox.work, "config.txt"), "utf8"),
+			`${amazonLine}\n${editNew}\n`,
 		);
 	});
 
 	test("edge case: an output with a NUL byte, and three variables split by NUL bytes, are redacted in the place of the value", async () => {
 		const binaryText = `\0\u0001binary\0\nkey = ${amazonKey}\n`;
 		const environText = `HOME=/root\0STRIPE_SECRET=${stripeValue}\0PATH=/usr/bin\0`;
-		await withSandbox(
-			[
-				bashStepOf("cat /work/binary.bin"),
-				bashStepOf("cat /work/environ"),
-				{ text: "done" },
-			],
-			async (sandbox) => {
-				writeWorkFile(sandbox, { path: "binary.bin", text: binaryText });
-				writeWorkFile(sandbox, { path: "environ", text: environText });
-				await runAgent(sandbox);
-				const [binary, environ] = blockListOf(sandbox, idListOf(2));
-				assert.equal(
-					textOfBlock(binary),
-					binaryText.replace(amazonKey, amazonMark),
-				);
-				assert.equal(
-					textOfBlock(environ),
-					environText.replace(stripeValue, envMark),
-				);
-			},
+		await using sandbox = await sandboxOf([
+			bashStepOf("cat /work/binary.bin"),
+			bashStepOf("cat /work/environ"),
+			{ text: "done" },
+		]);
+		writeWorkFile(sandbox, { path: "binary.bin", text: binaryText });
+		writeWorkFile(sandbox, { path: "environ", text: environText });
+		await runAgent(sandbox);
+		const [binary, environ] = blockListOf(sandbox, idListOf(2));
+		assert.equal(
+			textOfBlock(binary),
+			binaryText.replace(amazonKey, amazonMark),
+		);
+		assert.equal(
+			textOfBlock(environ),
+			environText.replace(stripeValue, envMark),
 		);
 	});
 
 	test("edge case: a read that the guard of 2c lets through is checked too, and a fixture under an exempt path is not taken out", async () => {
-		await withSandbox(
-			[
-				{ tool: "read", input: { path: "e2e/notes.md" } },
-				{ tool: "read", input: { path: "e2e/fixture.env" } },
-				{
-					toolList: [
-						{
-							tool: "write",
-							input: { path: "leak.txt", content: `${amazonLine}\n` },
-						},
-						{ tool: "read", input: { path: "leak.txt" } },
-					],
-				},
-				{ text: "done" },
-			],
-			async (sandbox) => {
-				writeWorkFile(sandbox, { path: ".env", text: `${amazonLine}\n` });
-				writeWorkFile(sandbox, { path: "leak.txt", text: "clean text\n" });
-				writeWorkFile(sandbox, {
-					path: "e2e/fixture.env",
-					text: `${amazonLine}\n`,
-				});
-				symlinkSync("../.env", join(sandbox.work, "e2e", "notes.md"));
-				await runAgent(sandbox);
-				const [link, fixture, read] = blockListOf(sandbox, [
-					"toolu_1",
-					"toolu_2",
-					"toolu_3_2",
-				]);
-				assert.equal(link?.is_error, true);
-				assert.ok(textOfBlock(link).startsWith(readRefused));
-				assert.equal(textOfBlock(fixture), `${amazonLine}\n`);
-				assert.equal(textOfBlock(read).includes(amazonKey), false);
-				assert.equal(
-					JSON.stringify(sessionResultOf(sandbox, "toolu_3_2")).includes(
-						amazonKey,
-					),
-					false,
-				);
+		await using sandbox = await sandboxOf([
+			{ tool: "read", input: { path: "e2e/notes.md" } },
+			{ tool: "read", input: { path: "e2e/fixture.env" } },
+			{
+				toolList: [
+					{
+						tool: "write",
+						input: { path: "leak.txt", content: `${amazonLine}\n` },
+					},
+					{ tool: "read", input: { path: "leak.txt" } },
+				],
 			},
+			{ text: "done" },
+		]);
+		writeWorkFile(sandbox, { path: ".env", text: `${amazonLine}\n` });
+		writeWorkFile(sandbox, { path: "leak.txt", text: "clean text\n" });
+		writeWorkFile(sandbox, {
+			path: "e2e/fixture.env",
+			text: `${amazonLine}\n`,
+		});
+		symlinkSync("../.env", join(sandbox.work, "e2e", "notes.md"));
+		await runAgent(sandbox);
+		const [link, fixture, read] = blockListOf(sandbox, [
+			"toolu_1",
+			"toolu_2",
+			"toolu_3_2",
+		]);
+		assert.equal(link?.is_error, true);
+		assert.ok(textOfBlock(link).startsWith(readRefused));
+		assert.equal(textOfBlock(fixture), `${amazonLine}\n`);
+		assert.equal(textOfBlock(read).includes(amazonKey), false);
+		assert.equal(
+			JSON.stringify(sessionResultOf(sandbox, "toolu_3_2")).includes(amazonKey),
+			false,
 		);
 	});
 
@@ -586,39 +557,35 @@ describe("agent secret guard on command output", {
 			...keyRedactCaseList,
 			...jsonRedactCaseList,
 		];
-		await withSandbox(
-			[
-				...editCaseList.map(editStepOf),
-				...catStepListOf(redactCaseList, "text"),
-				{ text: "done" },
-			],
-			async (sandbox) => {
-				for (const item of editCaseList) {
-					writeWorkFile(sandbox, {
-						path: item.path,
-						text: `${item.text}\n${editOld}\n`,
-					});
-				}
-				writeRedactCaseList(sandbox, redactCaseList);
-				await runAgent(sandbox);
-				for (const [position, item] of editCaseList.entries()) {
-					assertEditDetail(item, detailOf(sandbox, `toolu_${position + 1}`));
-				}
-				const idList = redactCaseList.map(
-					(_, position) => `toolu_${editCaseList.length + position + 1}`,
-				);
-				const blockList = blockListOf(sandbox, idList);
-				for (const [position, item] of redactCaseList.entries()) {
-					assert.equal(
-						textOfBlock(blockList[position]),
-						`${item.redacted}\n`,
-						JSON.stringify(item.text),
-					);
-				}
-				for (const item of jsonRedactCaseList) {
-					assert.doesNotThrow(() => JSON.parse(item.redacted));
-				}
-			},
+		await using sandbox = await sandboxOf([
+			...editCaseList.map(editStepOf),
+			...catStepListOf(redactCaseList, "text"),
+			{ text: "done" },
+		]);
+		for (const item of editCaseList) {
+			writeWorkFile(sandbox, {
+				path: item.path,
+				text: `${item.text}\n${editOld}\n`,
+			});
+		}
+		writeRedactCaseList(sandbox, redactCaseList);
+		await runAgent(sandbox);
+		for (const [position, item] of editCaseList.entries()) {
+			assertEditDetail(item, detailOf(sandbox, `toolu_${position + 1}`));
+		}
+		const idList = redactCaseList.map(
+			(_, position) => `toolu_${editCaseList.length + position + 1}`,
 		);
+		const blockList = blockListOf(sandbox, idList);
+		for (const [position, item] of redactCaseList.entries()) {
+			assert.equal(
+				textOfBlock(blockList[position]),
+				`${item.redacted}\n`,
+				JSON.stringify(item.text),
+			);
+		}
+		for (const item of jsonRedactCaseList) {
+			assert.doesNotThrow(() => JSON.parse(item.redacted));
+		}
 	});
 });

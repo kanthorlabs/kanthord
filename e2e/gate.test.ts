@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import {
 	cpSync,
+	type DisposableTempDir,
 	existsSync,
 	mkdirSync,
-	mkdtempSync,
+	mkdtempDisposableSync,
 	readFileSync,
 	realpathSync,
-	rmSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
@@ -48,7 +48,7 @@ interface Attempt {
 	reason: RegExp;
 }
 
-type Commit = (attempt: Omit<Attempt, "reason">) => Promise<Run>;
+type CommitAttempt = Omit<Attempt, "reason">;
 
 const repository = resolve(import.meta.dirname, "..");
 const gateFileList = [
@@ -89,6 +89,10 @@ const reExportReason =
 	"A program never re-exports from `node:fs` or `node:child_process`";
 const elseReason = "An `else` is forbidden";
 const nestedBranchReason = "A branch sits inside no other branch";
+const functionFieldReason = "A field of a `*Params` type is never a function";
+const functionParameterReason = "A parameter is never a function";
+const functionSchemaReason =
+	"A field of a `*Params` schema never accepts a function";
 const nestedFunctionReason =
 	"A function is declared at the top level of a file";
 const nestedTernaryReason = "noNestedTernary";
@@ -274,76 +278,69 @@ const copyGate = (directory: string): void => {
 	}
 };
 
-const withProject = async <Result>(
-	fileByPath: FileByPath,
-	use: (directory: string) => Promise<Result>,
-): Promise<Result> => {
-	const directory = mkdtempSync(join(tmpdir(), "kanthord-gate-"));
-	try {
-		copyGate(directory);
-		symlinkSync(
-			join(repository, "node_modules"),
-			join(directory, "node_modules"),
-		);
-		writeFileByPath(directory, {
-			"src/answer.ts": cleanSource,
-			"e2e/answer.test.ts": passingTest,
-			[listPath]: listOf([]),
-			...fileByPath,
-		});
-		return await use(directory);
-	} finally {
-		rmSync(directory, { recursive: true, force: true });
-	}
+const projectDirectory = (): DisposableTempDir =>
+	mkdtempDisposableSync(join(tmpdir(), "kanthord-gate-"));
+
+const writeProject = (directory: string, fileByPath: FileByPath): void => {
+	copyGate(directory);
+	symlinkSync(
+		join(repository, "node_modules"),
+		join(directory, "node_modules"),
+	);
+	writeFileByPath(directory, {
+		"src/answer.ts": cleanSource,
+		"e2e/answer.test.ts": passingTest,
+		[listPath]: listOf([]),
+		...fileByPath,
+	});
 };
 
-const gate = (fileByPath: FileByPath): Promise<Run> =>
-	withProject(fileByPath, (directory) =>
-		run({ directory, command: "node", argumentList: ["--run", "check"] }),
-	);
+const gate = async (fileByPath: FileByPath): Promise<Run> => {
+	using project = projectDirectory();
+	writeProject(project.path, fileByPath);
+	return await run({
+		directory: project.path,
+		command: "node",
+		argumentList: ["--run", "check"],
+	});
+};
 
 const git = (directory: string, argumentList: string[]): Promise<Run> =>
 	run({ directory, command: "git", argumentList });
 
-const withRepository = <Result>(
-	use: (commit: Commit, directory: string) => Promise<Result>,
-): Promise<Result> =>
-	withProject({ ".gitignore": "node_modules\n" }, async (directory) => {
-		accept(await git(directory, ["init", "--quiet"]));
-		accept(await git(directory, ["config", "user.name", "gate"]));
-		accept(
-			await git(directory, ["config", "user.email", "gate@kanthord.test"]),
-		);
-		accept(
-			await run({
-				directory,
-				command: "node",
-				argumentList: ["--run", "prepare"],
-			}),
-		);
-		return use(async (attempt) => {
-			writeFileByPath(directory, attempt.fileByPath);
-			const head = `refs/heads/${attempt.branch}`;
-			await git(directory, ["symbolic-ref", "HEAD", head]);
-			await git(directory, ["add", "--all"]);
-			writeFileByPath(directory, attempt.unstagedFileByPath ?? {});
-			return git(directory, ["commit", "--message", attempt.message]);
-		}, directory);
-	});
+const writeRepository = async (directory: string): Promise<void> => {
+	writeProject(directory, { ".gitignore": "node_modules\n" });
+	accept(await git(directory, ["init", "--quiet"]));
+	accept(await git(directory, ["config", "user.name", "gate"]));
+	accept(await git(directory, ["config", "user.email", "gate@kanthord.test"]));
+	accept(
+		await run({
+			directory,
+			command: "node",
+			argumentList: ["--run", "prepare"],
+		}),
+	);
+};
 
-const withRemote = <Result>(
-	use: (commit: Commit, directory: string) => Promise<Result>,
-): Promise<Result> =>
-	withRepository(async (commit, directory) => {
-		const remote = mkdtempSync(join(tmpdir(), "kanthord-remote-"));
-		try {
-			accept(await git(remote, ["init", "--quiet", "--bare"]));
-			accept(await git(directory, ["remote", "add", "origin", remote]));
-			return await use(commit, directory);
-		} finally {
-			rmSync(remote, { recursive: true, force: true });
-		}
-	});
+const commitIn = async (
+	directory: string,
+	attempt: CommitAttempt,
+): Promise<Run> => {
+	writeFileByPath(directory, attempt.fileByPath);
+	const head = `refs/heads/${attempt.branch}`;
+	await git(directory, ["symbolic-ref", "HEAD", head]);
+	await git(directory, ["add", "--all"]);
+	writeFileByPath(directory, attempt.unstagedFileByPath ?? {});
+	return git(directory, ["commit", "--message", attempt.message]);
+};
+
+const remoteDirectory = (): DisposableTempDir =>
+	mkdtempDisposableSync(join(tmpdir(), "kanthord-remote-"));
+
+const addRemote = async (directory: string, remote: string): Promise<void> => {
+	accept(await git(remote, ["init", "--quiet", "--bare"]));
+	accept(await git(directory, ["remote", "add", "origin", remote]));
+};
 
 const push = (directory: string, argumentList: string[]): Promise<Run> =>
 	git(directory, ["push", "--quiet", "origin", ...argumentList]);
@@ -1924,6 +1921,127 @@ describe("linear branch", { concurrency: true }, () => {
 	});
 });
 
+describe("function parameter", { concurrency: true }, () => {
+	test("happy case: accepts a rule table, promise resolvers kept in a record, a port interface in a params type, and a function passed to a call", async () => {
+		accept(
+			await gate({
+				"src/rule.ts": lineListOf(
+					"type Rule = (value: number) => string | undefined;",
+					"",
+					'const positive: Rule = (value) => (value > 0 ? undefined : "not_positive");',
+					"",
+					"const ruleList: Rule[] = [positive];",
+					"",
+					"export const reasonListOf = (value: number): string[] =>",
+					"\truleList.flatMap((rule) => rule(value) ?? []);",
+				),
+				"src/pending.ts": lineListOf(
+					"interface Pending {",
+					"\tresolve: (value: number) => void;",
+					"\treject: (reason: unknown) => void;",
+					"}",
+					"",
+					"const pendingList: Pending[] = [];",
+					"",
+					"export const wait = (): Promise<number> =>",
+					"\tnew Promise<number>((resolve, reject) => {",
+					"\t\tpendingList.push({ resolve, reject });",
+					"\t});",
+					"",
+					"export const settle = (value: number): void => {",
+					"\tpendingList.shift()?.resolve(value);",
+					"};",
+				),
+				"src/port.ts": lineListOf(
+					"export interface Scanner {",
+					"\tscan(text: string): string[];",
+					"}",
+					"",
+					"export interface ScanParams {",
+					"\tscanner: Scanner;",
+					"\ttext: string;",
+					"}",
+					"",
+					"export const scanOf = (params: ScanParams): string[] =>",
+					"\tparams.scanner.scan(params.text);",
+				),
+				"src/call.ts": lineListOf(
+					"export const doubleListOf = (valueList: number[]): number[] =>",
+					"\tvalueList.map((value: number) => value * 2);",
+					"",
+					"export const later = (): Promise<number> =>",
+					"\tnew Promise((settle: (value: number) => void) => {",
+					"\t\tsettle(1);",
+					"\t});",
+				),
+			}),
+		);
+	});
+
+	test("edge case: refuses a function in a params type, in a params schema and as a parameter, through a function type and through an alias of the same file", async () => {
+		await refuseEach([
+			...refusalListOf(functionFieldReason, {
+				"src/params-field.ts": lineListOf(
+					"export interface FieldParams {",
+					"\tdone: () => void;",
+					"}",
+				),
+				"src/params-alias.ts": lineListOf(
+					"type Done = (() => void) | undefined;",
+					"",
+					"export interface AliasParams {",
+					"\tdone: Done;",
+					"}",
+				),
+				"src/params-method.ts": lineListOf(
+					"export interface MethodParams {",
+					"\tdone(): void;",
+					"}",
+				),
+			}),
+			...refusalListOf(functionSchemaReason, {
+				"src/params-schema.ts": lineListOf(
+					'import { z } from "zod";',
+					"",
+					"export const SchemaParams = z.object({",
+					"\tdone: z.custom<() => void>(),",
+					"});",
+				),
+			}),
+			...refusalListOf(functionParameterReason, {
+				"src/parameter.ts": lineListOf(
+					"export const run = (work: () => void): void => {",
+					"\twork();",
+					"};",
+				),
+				"src/parameter-alias.ts": lineListOf(
+					"type Work = () => void;",
+					"",
+					"type Job = Work;",
+					"",
+					"export const run = (job: Job): void => {",
+					"\tjob();",
+					"};",
+				),
+				"src/parameter-union.ts": lineListOf(
+					"export const run = (work: (() => void) | undefined): void => {",
+					"\twork?.();",
+					"};",
+				),
+				"src/parameter-method.ts": lineListOf(
+					"export class Runner {",
+					"\trun(work: () => void): void {",
+					"\t\twork();",
+					"\t}",
+					"}",
+				),
+				"src/parameter-type.ts":
+					"export type Wrap = (work: () => void) => void;\n",
+			}),
+		]);
+	});
+});
+
 describe("commit", { concurrency: true }, () => {
 	const semantic = {
 		branch: "feat/#1-init",
@@ -1932,23 +2050,24 @@ describe("commit", { concurrency: true }, () => {
 	};
 
 	test("happy case: accepts a semantic message on a semantic branch and on main", async () => {
-		await withRepository(async (commit) => {
-			accept(await commit(semantic));
-			accept(
-				await commit({
-					branch: "fix/#2-lease",
-					message: "fix(server): refuse an expired lease",
-					fileByPath: {},
-				}),
-			);
-			accept(
-				await commit({
-					branch: "main",
-					message: "docs: add the plan",
-					fileByPath: {},
-				}),
-			);
-		});
+		using project = projectDirectory();
+		const directory = project.path;
+		await writeRepository(directory);
+		accept(await commitIn(directory, semantic));
+		accept(
+			await commitIn(directory, {
+				branch: "fix/#2-lease",
+				message: "fix(server): refuse an expired lease",
+				fileByPath: {},
+			}),
+		);
+		accept(
+			await commitIn(directory, {
+				branch: "main",
+				message: "docs: add the plan",
+				fileByPath: {},
+			}),
+		);
 	});
 
 	test("edge case: refuses each message and each branch that breaks a rule", async () => {
@@ -1963,25 +2082,27 @@ describe("commit", { concurrency: true }, () => {
 			{ ...semantic, branch: "feat/init", reason: branchReason },
 			{ ...semantic, branch: "skeleton", reason: branchReason },
 		];
-		await withRepository(async (commit) => {
-			for (const attempt of attemptList) {
-				refuse(await commit(attempt), attempt.reason);
-			}
-		});
+		using project = projectDirectory();
+		const directory = project.path;
+		await writeRepository(directory);
+		for (const attempt of attemptList) {
+			refuse(await commitIn(directory, attempt), attempt.reason);
+		}
 	});
 
 	test("edge case: accepts a change that fails the gate, and does not run the gate", async () => {
-		await withRepository(async (commit) => {
-			const result = await commit({
-				...semantic,
-				fileByPath: {
-					"e2e/extra.test.ts": failingTest,
-					"src/extra.ts": "// note\nexport const extra = 1;\n",
-				},
-			});
-			accept(result);
-			assert.equal(gateRunCountOf(result.output), 0, result.output);
+		using project = projectDirectory();
+		const directory = project.path;
+		await writeRepository(directory);
+		const result = await commitIn(directory, {
+			...semantic,
+			fileByPath: {
+				"e2e/extra.test.ts": failingTest,
+				"src/extra.ts": "// note\nexport const extra = 1;\n",
+			},
 		});
+		accept(result);
+		assert.equal(gateRunCountOf(result.output), 0, result.output);
 	});
 });
 
@@ -1993,72 +2114,81 @@ describe("push", { concurrency: true }, () => {
 	};
 
 	test("happy case: accepts a push whose tip passes the gate", async () => {
-		await withRemote(async (commit, directory) => {
-			accept(
-				await commit({
-					...semantic,
-					fileByPath: { "e2e/extra.test.ts": passingTest },
-				}),
-			);
-			const result = await push(directory, [semantic.branch]);
-			accept(result);
-			assert.equal(gateRunCountOf(result.output), 1, result.output);
-		});
+		using project = projectDirectory();
+		const directory = project.path;
+		await writeRepository(directory);
+		using remote = remoteDirectory();
+		await addRemote(directory, remote.path);
+		accept(
+			await commitIn(directory, {
+				...semantic,
+				fileByPath: { "e2e/extra.test.ts": passingTest },
+			}),
+		);
+		const result = await push(directory, [semantic.branch]);
+		accept(result);
+		assert.equal(gateRunCountOf(result.output), 1, result.output);
 	});
 
 	test("edge case: runs the gate once per pushed tree, and not on an earlier commit nor on a deletion", async () => {
-		await withRemote(async (commit, directory) => {
-			accept(
-				await commit({
-					...semantic,
-					fileByPath: { "e2e/extra.test.ts": failingTest },
-				}),
-			);
-			accept(
-				await commit({
-					...semantic,
-					fileByPath: { "e2e/extra.test.ts": passingTest },
-				}),
-			);
-			accept(await git(directory, ["branch", "feat/#2-same"]));
-			const pushed = await push(directory, [semantic.branch, "feat/#2-same"]);
-			accept(pushed);
-			assert.equal(gateRunCountOf(pushed.output), 1, pushed.output);
-			const deleted = await push(directory, ["--delete", semantic.branch]);
-			accept(deleted);
-			assert.equal(gateRunCountOf(deleted.output), 0, deleted.output);
-		});
+		using project = projectDirectory();
+		const directory = project.path;
+		await writeRepository(directory);
+		using remote = remoteDirectory();
+		await addRemote(directory, remote.path);
+		accept(
+			await commitIn(directory, {
+				...semantic,
+				fileByPath: { "e2e/extra.test.ts": failingTest },
+			}),
+		);
+		accept(
+			await commitIn(directory, {
+				...semantic,
+				fileByPath: { "e2e/extra.test.ts": passingTest },
+			}),
+		);
+		accept(await git(directory, ["branch", "feat/#2-same"]));
+		const pushed = await push(directory, [semantic.branch, "feat/#2-same"]);
+		accept(pushed);
+		assert.equal(gateRunCountOf(pushed.output), 1, pushed.output);
+		const deleted = await push(directory, ["--delete", semantic.branch]);
+		accept(deleted);
+		assert.equal(gateRunCountOf(deleted.output), 0, deleted.output);
 	});
 
 	test("edge case: judges the pushed tip and not the working files, and refuses a tip that fails the gate", async () => {
-		await withRemote(async (commit, directory) => {
-			accept(
-				await commit({
-					...semantic,
-					fileByPath: { "e2e/extra.test.ts": failingTest },
-					unstagedFileByPath: { "e2e/extra.test.ts": passingTest },
-				}),
-			);
-			refuse(await push(directory, [semantic.branch]), pushReason);
-			accept(
-				await commit({
-					...semantic,
-					fileByPath: { "src/extra.ts": "// note\nexport const extra = 1;\n" },
-					unstagedFileByPath: { "src/extra.ts": cleanSource },
-				}),
-			);
-			refuse(
-				await push(directory, [semantic.branch]),
-				/A code comment is forbidden/,
-			);
-			accept(
-				await commit({
-					...semantic,
-					unstagedFileByPath: { "e2e/extra.test.ts": failingTest },
-				}),
-			);
-			accept(await push(directory, [semantic.branch]));
-		});
+		using project = projectDirectory();
+		const directory = project.path;
+		await writeRepository(directory);
+		using remote = remoteDirectory();
+		await addRemote(directory, remote.path);
+		accept(
+			await commitIn(directory, {
+				...semantic,
+				fileByPath: { "e2e/extra.test.ts": failingTest },
+				unstagedFileByPath: { "e2e/extra.test.ts": passingTest },
+			}),
+		);
+		refuse(await push(directory, [semantic.branch]), pushReason);
+		accept(
+			await commitIn(directory, {
+				...semantic,
+				fileByPath: { "src/extra.ts": "// note\nexport const extra = 1;\n" },
+				unstagedFileByPath: { "src/extra.ts": cleanSource },
+			}),
+		);
+		refuse(
+			await push(directory, [semantic.branch]),
+			/A code comment is forbidden/,
+		);
+		accept(
+			await commitIn(directory, {
+				...semantic,
+				unstagedFileByPath: { "e2e/extra.test.ts": failingTest },
+			}),
+		);
+		accept(await push(directory, [semantic.branch]));
 	});
 });
 
@@ -2115,66 +2245,72 @@ const withDependency = (directory: string): string => {
 
 describe("worktree", { concurrency: true }, () => {
 	test("happy case: makes the worktree of a new branch from origin/main under .dev/, installs it, and its git hooks run", async () => {
-		await withRemote(async (_commit, directory) => {
-			writeWorkspace(directory);
-			await pushMain(directory, "chore: add the workspace");
-			const pushed = await textOf(directory, ["rev-parse", "origin/main"]);
-			accept(
-				await git(directory, [
-					"commit",
-					"--quiet",
-					"--allow-empty",
-					"--message",
-					"chore: keep a local commit",
-				]),
-			);
-			const result = await worktree(directory, [worktreeBranch]);
-			accept(result);
-			const made = join(realpathSync(directory), ".dev", "7-sample");
-			assert.ok(result.output.split("\n").includes(made), result.output);
-			assert.equal(
-				await textOf(made, ["branch", "--show-current"]),
-				worktreeBranch,
-			);
-			assert.equal(await textOf(made, ["rev-parse", "HEAD"]), pushed);
-			assert.ok(existsSync(join(made, "node_modules", ".bin", "biome")));
-			refuse(
-				await git(made, [
-					"commit",
-					"--allow-empty",
-					"--message",
-					"add hat wobble",
-				]),
-				subjectReason,
-			);
-			accept(
-				await git(made, [
-					"commit",
-					"--quiet",
-					"--allow-empty",
-					"--message",
-					"feat: add hat wobble",
-				]),
-			);
-		});
+		using project = projectDirectory();
+		const directory = project.path;
+		await writeRepository(directory);
+		using remote = remoteDirectory();
+		await addRemote(directory, remote.path);
+		writeWorkspace(directory);
+		await pushMain(directory, "chore: add the workspace");
+		const pushed = await textOf(directory, ["rev-parse", "origin/main"]);
+		accept(
+			await git(directory, [
+				"commit",
+				"--quiet",
+				"--allow-empty",
+				"--message",
+				"chore: keep a local commit",
+			]),
+		);
+		const result = await worktree(directory, [worktreeBranch]);
+		accept(result);
+		const made = join(realpathSync(directory), ".dev", "7-sample");
+		assert.ok(result.output.split("\n").includes(made), result.output);
+		assert.equal(
+			await textOf(made, ["branch", "--show-current"]),
+			worktreeBranch,
+		);
+		assert.equal(await textOf(made, ["rev-parse", "HEAD"]), pushed);
+		assert.ok(existsSync(join(made, "node_modules", ".bin", "biome")));
+		refuse(
+			await git(made, [
+				"commit",
+				"--allow-empty",
+				"--message",
+				"add hat wobble",
+			]),
+			subjectReason,
+		);
+		accept(
+			await git(made, [
+				"commit",
+				"--quiet",
+				"--allow-empty",
+				"--message",
+				"feat: add hat wobble",
+			]),
+		);
 	});
 
 	test("edge case: refuses a missing branch, a branch name that breaks the rule, a branch that exists and a worktree that pnpm cannot install, and leaves no worktree and no branch behind", async () => {
-		await withRemote(async (_commit, directory) => {
-			writeWorkspace(directory);
-			await pushMain(directory, "chore: add the workspace");
-			accept(await worktree(directory, [worktreeBranch]));
-			const made = await branchStateOf(directory);
-			refuse(await worktree(directory, []), usageReason);
-			refuse(await worktree(directory, ["feat/sample"]), branchReason);
-			refuse(await worktree(directory, [worktreeBranch]), addReason);
-			assert.deepEqual(await branchStateOf(directory), made);
-			writeFileByPath(directory, { "package.json": withDependency(directory) });
-			await pushMain(directory, "chore: add a dependency");
-			const pushed = await branchStateOf(directory);
-			refuse(await worktree(directory, ["feat/#8-broken"]), installReason);
-			assert.deepEqual(await branchStateOf(directory), pushed);
-			assert.equal(existsSync(join(directory, ".dev", "8-broken")), false);
-		});
+		using project = projectDirectory();
+		const directory = project.path;
+		await writeRepository(directory);
+		using remote = remoteDirectory();
+		await addRemote(directory, remote.path);
+		writeWorkspace(directory);
+		await pushMain(directory, "chore: add the workspace");
+		accept(await worktree(directory, [worktreeBranch]));
+		const made = await branchStateOf(directory);
+		refuse(await worktree(directory, []), usageReason);
+		refuse(await worktree(directory, ["feat/sample"]), branchReason);
+		refuse(await worktree(directory, [worktreeBranch]), addReason);
+		assert.deepEqual(await branchStateOf(directory), made);
+		writeFileByPath(directory, { "package.json": withDependency(directory) });
+		await pushMain(directory, "chore: add a dependency");
+		const pushed = await branchStateOf(directory);
+		refuse(await worktree(directory, ["feat/#8-broken"]), installReason);
+		assert.deepEqual(await branchStateOf(directory), pushed);
+		assert.equal(existsSync(join(directory, ".dev", "8-broken")), false);
 	});
 });

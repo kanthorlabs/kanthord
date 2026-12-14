@@ -18,6 +18,7 @@
 		"./checks/no-regex.ts",
 		"./checks/happy-case-first.ts",
 		"./checks/linear-branch.ts",
+		"./checks/no-function-parameter.ts",
 		{ "path": "./checks/e2e-boundary.ts", "includes": ["e2e/**"] },
 		{
 			"path": "./checks/no-sync.ts",

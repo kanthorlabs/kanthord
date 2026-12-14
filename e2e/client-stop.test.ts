@@ -3,6 +3,7 @@ import {
 	chmodSync,
 	cpSync,
 	mkdirSync,
+	mkdtempDisposableSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
@@ -24,8 +25,8 @@ import {
 	runClient,
 	type Sandbox,
 	type Step,
+	sandboxOf,
 	startClient,
-	withSandbox,
 } from "./support/agent.ts";
 import {
 	bashStepOf,
@@ -54,7 +55,12 @@ import {
 	validate,
 	waitForMarker,
 } from "./support/client.ts";
-import { withLock } from "./support/lock.ts";
+import { takeLock } from "./support/lock.ts";
+
+interface PauseRoot {
+	config: string;
+	root: string;
+}
 
 interface StopCase {
 	sandbox: Sandbox;
@@ -297,23 +303,15 @@ const backdate = (text: string, past: number): string =>
 		)
 		.join("\n");
 
-const withPauseRoot = async (
-	example: string,
-	use: (config: string, root: string) => Promise<void>,
-): Promise<void> => {
-	const directory = mkdtempSync(join(tmpdir(), "kanthord-pause-"));
-	try {
-		const root = join(directory, "root");
-		cpSync(join(exampleDirectory, example), root, { recursive: true });
-		const config = join(directory, "client.json");
-		writeFileSync(
-			config,
-			configOf({ network: "kanthord-none", fake: "kanthord-none" }),
-		);
-		await use(config, root);
-	} finally {
-		rmSync(directory, { recursive: true, force: true });
-	}
+const pauseRootOf = (example: string, directory: string): PauseRoot => {
+	const root = join(directory, "root");
+	cpSync(join(exampleDirectory, example), root, { recursive: true });
+	const config = join(directory, "client.json");
+	writeFileSync(
+		config,
+		configOf({ network: "kanthord-none", fake: "kanthord-none" }),
+	);
+	return { config, root };
 };
 
 const expireClientLock = (setup: ClientSetup): void => {
@@ -369,17 +367,27 @@ const writeBrokenTask = (root: string): string[] => {
 const executionTableOf = (setup: ClientSetup): string =>
 	join(dirname(runtimePathOf(setup.root, firstTaskId)), "execution");
 
-const linkUnderLock = (setup: ClientSetup, target: string): Promise<void> =>
-	withLock(dirname(runtimePathOf(setup.root, firstTaskId)), async () => {
-		renameSync(executionTableOf(setup), target);
-		symlinkSync(target, executionTableOf(setup));
-	});
+const linkUnderLock = async (
+	setup: ClientSetup,
+	target: string,
+): Promise<void> => {
+	await using _lock = await takeLock(
+		dirname(runtimePathOf(setup.root, firstTaskId)),
+	);
+	renameSync(executionTableOf(setup), target);
+	symlinkSync(target, executionTableOf(setup));
+};
 
-const unlinkUnderLock = (setup: ClientSetup, target: string): Promise<void> =>
-	withLock(dirname(runtimePathOf(setup.root, firstTaskId)), async () => {
-		rmSync(executionTableOf(setup));
-		renameSync(target, executionTableOf(setup));
-	});
+const unlinkUnderLock = async (
+	setup: ClientSetup,
+	target: string,
+): Promise<void> => {
+	await using _lock = await takeLock(
+		dirname(runtimePathOf(setup.root, firstTaskId)),
+	);
+	rmSync(executionTableOf(setup));
+	renameSync(target, executionTableOf(setup));
+};
 
 const writeUnreadLock = (lock: string, unread: UnreadLock): void => {
 	const owner = join(lock, "owner.json");
@@ -403,100 +411,93 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 	after(releaseBusyClientTurn);
 
 	test("happy case: a heartbeat marks the execution while the agent works, and the lease leaves the task when it completes", async () => {
-		await withSandbox(
-			[
-				helloStep,
-				commitStep,
-				bashStepOf(`touch /output/${agentMarker} && sleep 12`),
-				outputStep,
-				doneStep,
-			],
-			async (sandbox) => {
-				const stopCase = startCase(sandbox, [helloCommand]);
-				await waitForMarker(stopCase.setup, agentMarker);
-				const runtime = runtimeOf(stopCase.setup.root, firstTaskId);
-				const running = executionOf(stopCase.setup, firstTaskId);
-				assert.equal(runtime.status, statusByName.executing);
-				assert.match(runtime.worker_id ?? "", workerIdPattern);
-				assert.equal(runtime.worker_id, textOf(running, "worker_id"));
-				const startedAt = numberOf(running, "started_at") ?? 0;
-				assert.ok(
-					Math.abs((runtime.visible_at ?? 0) - startedAt - leaseLimit) <
-						leaseMargin,
-					`${runtime.visible_at} ${startedAt}`,
-				);
-				const result = await stopCase.client.result;
-				assert.equal(result.status, 0, result.stderr);
-				assert.equal(result.stderr, "");
-				assert.equal(outcomeListOf(result)[0]?.outcome, "completed");
-				const ended = executionOf(stopCase.setup, firstTaskId);
-				const heartbeatAt = numberOf(ended, "heartbeat_at") ?? 0;
-				assert.ok(heartbeatAt >= (numberOf(ended, "started_at") ?? 0), ended);
-				assert.ok(heartbeatAt <= (numberOf(ended, "ended_at") ?? 0), ended);
-				assert.equal(
-					runtimeOf(stopCase.setup.root, firstTaskId).status,
-					statusByName.completed,
-				);
-				assertNoLease(stopCase.setup, firstTaskId);
-				const validated = await validate(stopCase.setup.root);
-				assert.equal(validated.status, 0, validated.stdout);
-				assert.deepEqual(await containerListOn(sandbox), []);
-			},
+		await using sandbox = await sandboxOf([
+			helloStep,
+			commitStep,
+			bashStepOf(`touch /output/${agentMarker} && sleep 12`),
+			outputStep,
+			doneStep,
+		]);
+		const stopCase = startCase(sandbox, [helloCommand]);
+		await waitForMarker(stopCase.setup, agentMarker);
+		const runtime = runtimeOf(stopCase.setup.root, firstTaskId);
+		const running = executionOf(stopCase.setup, firstTaskId);
+		assert.equal(runtime.status, statusByName.executing);
+		assert.match(runtime.worker_id ?? "", workerIdPattern);
+		assert.equal(runtime.worker_id, textOf(running, "worker_id"));
+		const startedAt = numberOf(running, "started_at") ?? 0;
+		assert.ok(
+			Math.abs((runtime.visible_at ?? 0) - startedAt - leaseLimit) <
+				leaseMargin,
+			`${runtime.visible_at} ${startedAt}`,
 		);
+		const result = await stopCase.client.result;
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(result.stderr, "");
+		assert.equal(outcomeListOf(result)[0]?.outcome, "completed");
+		const ended = executionOf(stopCase.setup, firstTaskId);
+		const heartbeatAt = numberOf(ended, "heartbeat_at") ?? 0;
+		assert.ok(heartbeatAt >= (numberOf(ended, "started_at") ?? 0), ended);
+		assert.ok(heartbeatAt <= (numberOf(ended, "ended_at") ?? 0), ended);
+		assert.equal(
+			runtimeOf(stopCase.setup.root, firstTaskId).status,
+			statusByName.completed,
+		);
+		assertNoLease(stopCase.setup, firstTaskId);
+		const validated = await validate(stopCase.setup.root);
+		assert.equal(validated.status, 0, validated.stdout);
+		assert.deepEqual(await containerListOn(sandbox), []);
 	});
 
 	test("edge case: SIGTERM, SIGINT and SIGHUP during the agent each end the execution as stopped by the client, and the client exits with 0", async () => {
 		for (const signal of signalList) {
-			await withSandbox([agentMarkerStep], async (sandbox) => {
-				const stopCase = startCase(sandbox, [helloCommand]);
-				await waitForMarker(stopCase.setup, agentMarker);
-				stopCase.client.child.kill(signal);
-				const result = await assertStopped(stopCase, {
-					code: "error.execution.client.stopped",
-					limit: stopLimit,
-				});
-				assert.equal(result.stderr, "", signal);
-				const error = errorOf(executionOf(stopCase.setup, firstTaskId));
-				assert.equal(error.split("\n")[1], JSON.stringify({ signal }), signal);
-				assert.equal(
-					runtimeOf(stopCase.setup.root, firstTaskId).status,
-					statusByName.blocked,
-					signal,
-				);
-				assert.equal(sessionFileListIn(stopCase.setup).length, 1, signal);
+			await using sandbox = await sandboxOf([agentMarkerStep]);
+			const stopCase = startCase(sandbox, [helloCommand]);
+			await waitForMarker(stopCase.setup, agentMarker);
+			stopCase.client.child.kill(signal);
+			const result = await assertStopped(stopCase, {
+				code: "error.execution.client.stopped",
+				limit: stopLimit,
 			});
+			assert.equal(result.stderr, "", signal);
+			const error = errorOf(executionOf(stopCase.setup, firstTaskId));
+			assert.equal(error.split("\n")[1], JSON.stringify({ signal }), signal);
+			assert.equal(
+				runtimeOf(stopCase.setup.root, firstTaskId).status,
+				statusByName.blocked,
+				signal,
+			);
+			assert.equal(sessionFileListIn(stopCase.setup).length, 1, signal);
 		}
 	});
 
 	test("edge case: a signal during the start, before the agent works, leaves no container, no lease and a valid root", async () => {
 		for (const delay of startDelayList) {
-			await withSandbox([agentMarkerStep], async (sandbox) => {
-				const stopCase = startCase(sandbox, [helloCommand]);
-				await sleep(delay);
-				stopCase.client.child.kill("SIGTERM");
-				const result = await stopCase.client.result;
-				const validated = await validate(stopCase.setup.root);
-				assert.equal(validated.status, 0, `${delay}: ${validated.stdout}`);
-				const status = runtimeOf(stopCase.setup.root, firstTaskId).status;
-				assert.ok(
-					[statusByName.available, statusByName.blocked].includes(status),
-					`${delay}: ${status} ${result.stderr}`,
-				);
-				assertNoLease(stopCase.setup, firstTaskId);
-				assert.deepEqual(await containerListOn(sandbox), [], String(delay));
-			});
+			await using sandbox = await sandboxOf([agentMarkerStep]);
+			const stopCase = startCase(sandbox, [helloCommand]);
+			await sleep(delay);
+			stopCase.client.child.kill("SIGTERM");
+			const result = await stopCase.client.result;
+			const validated = await validate(stopCase.setup.root);
+			assert.equal(validated.status, 0, `${delay}: ${validated.stdout}`);
+			const status = runtimeOf(stopCase.setup.root, firstTaskId).status;
+			assert.ok(
+				[statusByName.available, statusByName.blocked].includes(status),
+				`${delay}: ${status} ${result.stderr}`,
+			);
+			assertNoLease(stopCase.setup, firstTaskId);
+			assert.deepEqual(await containerListOn(sandbox), [], String(delay));
 		}
 	});
 
 	test("edge case: a signal during a command of the verification ends the execution as stopped by the client, not as an engine that is unavailable", async () => {
-		await withSandbox(workStepList, async (sandbox) => {
-			const stopCase = startCase(sandbox, [verifyCommand]);
-			await waitForMarker(stopCase.setup, verifyMarker);
-			stopCase.client.child.kill("SIGTERM");
-			await assertStopped(stopCase, {
-				code: "error.execution.client.stopped",
-				limit: stopLimit,
-			});
+		await using sandbox = await sandboxOf(workStepList);
+		const stopCase = startCase(sandbox, [verifyCommand]);
+		await waitForMarker(stopCase.setup, verifyMarker);
+		stopCase.client.child.kill("SIGTERM");
+		await assertStopped(stopCase, {
+			code: "error.execution.client.stopped",
+			limit: stopLimit,
 		});
 	});
 
@@ -516,179 +517,183 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 			},
 		];
 		for (const pauseRun of pauseRunList) {
-			await withSandbox(pauseRun.stepList, async (sandbox) => {
-				const stopCase = startCase(sandbox, pauseRun.verification);
-				await waitForMarker(stopCase.setup, pauseRun.marker);
-				const paused = await pauseOf(stopCase.setup.config, firstTaskId);
-				assert.equal(paused.status, 0, `${pauseRun.name}: ${paused.stderr}`);
-				assert.deepEqual(lineListOf(paused.stdout), [
-					JSON.stringify({ task_id: firstTaskId, status: "paused" }),
-				]);
-				await assertStopped(stopCase, {
-					code: "error.execution.task.paused",
-					limit: heartbeatStopLimit,
-				});
-				assert.equal(
-					runtimeOf(stopCase.setup.root, firstTaskId).status,
-					statusByName.paused,
-					pauseRun.name,
-				);
+			await using sandbox = await sandboxOf(pauseRun.stepList);
+			const stopCase = startCase(sandbox, pauseRun.verification);
+			await waitForMarker(stopCase.setup, pauseRun.marker);
+			const paused = await pauseOf(stopCase.setup.config, firstTaskId);
+			assert.equal(paused.status, 0, `${pauseRun.name}: ${paused.stderr}`);
+			assert.deepEqual(lineListOf(paused.stdout), [
+				JSON.stringify({ task_id: firstTaskId, status: "paused" }),
+			]);
+			await assertStopped(stopCase, {
+				code: "error.execution.task.paused",
+				limit: heartbeatStopLimit,
 			});
+			assert.equal(
+				runtimeOf(stopCase.setup.root, firstTaskId).status,
+				statusByName.paused,
+				pauseRun.name,
+			);
 		}
 	});
 
 	test("edge case: client pause pauses an available task, keeps a paused one with no write, and refuses every other state, an unknown task and a missing argument", async () => {
-		await withPauseRoot("available", async (config, root) => {
-			const taskId = onlyTaskIdOf(root);
-			const first = await pauseOf(config, taskId);
-			assert.equal(first.status, 0, first.stderr);
-			assert.deepEqual(lineListOf(first.stdout), [
+		using temporary = mkdtempDisposableSync(join(tmpdir(), "kanthord-pause-"));
+		const { config, root } = pauseRootOf("available", temporary.path);
+		const taskId = onlyTaskIdOf(root);
+		const first = await pauseOf(config, taskId);
+		assert.equal(first.status, 0, first.stderr);
+		assert.deepEqual(lineListOf(first.stdout), [
+			JSON.stringify({ task_id: taskId, status: "paused" }),
+		]);
+		assert.equal(runtimeOf(root, taskId).status, statusByName.paused);
+		const path = runtimePathOf(root, taskId);
+		const before = statSync(path);
+		for (const round of [1, 2]) {
+			const again = await pauseOf(config, taskId);
+			assert.equal(again.status, 0, `${round}: ${again.stderr}`);
+			assert.deepEqual(lineListOf(again.stdout), [
 				JSON.stringify({ task_id: taskId, status: "paused" }),
 			]);
-			assert.equal(runtimeOf(root, taskId).status, statusByName.paused);
-			const path = runtimePathOf(root, taskId);
-			const before = statSync(path);
-			for (const round of [1, 2]) {
-				const again = await pauseOf(config, taskId);
-				assert.equal(again.status, 0, `${round}: ${again.stderr}`);
-				assert.deepEqual(lineListOf(again.stdout), [
-					JSON.stringify({ task_id: taskId, status: "paused" }),
-				]);
-				const after = statSync(path);
-				assert.equal(after.ino, before.ino);
-				assert.equal(after.mtimeMs, before.mtimeMs);
-			}
-			const unknown = await pauseOf(config, unknownTaskId);
-			assert.equal(unknown.status, 1);
-			assert.equal(unknown.stdout, "");
-			assert.deepEqual(lineListOf(unknown.stderr), [
-				`error.mission.task.unknown ${JSON.stringify({ task: unknownTaskId })}`,
-			]);
-			const missing = await runClient(["pause", "--config", config]);
-			assert.equal(missing.status, 2);
-			assert.match(missing.stderr, /client pause --config <file> <task>/);
-		});
+			const after = statSync(path);
+			assert.equal(after.ino, before.ino);
+			assert.equal(after.mtimeMs, before.mtimeMs);
+		}
+		const unknown = await pauseOf(config, unknownTaskId);
+		assert.equal(unknown.status, 1);
+		assert.equal(unknown.stdout, "");
+		assert.deepEqual(lineListOf(unknown.stderr), [
+			`error.mission.task.unknown ${JSON.stringify({ task: unknownTaskId })}`,
+		]);
+		const missing = await runClient(["pause", "--config", config]);
+		assert.equal(missing.status, 2);
+		assert.match(missing.stderr, /client pause --config <file> <task>/);
+
 		const refusedList = [
 			{ example: "available", status: 0 },
 			{ example: "blocked", status: undefined },
 			{ example: "completed", status: undefined },
 		];
 		for (const refused of refusedList) {
-			await withPauseRoot(refused.example, async (config, root) => {
-				const taskId = onlyTaskIdOf(root);
-				if (refused.status !== undefined) {
-					writeFileSync(
-						runtimePathOf(root, taskId),
-						`${JSON.stringify({ version: 1, status: refused.status, message: [] })}\n`,
-					);
-				}
-				const text = readFileSync(runtimePathOf(root, taskId), "utf8");
-				const result = await pauseOf(config, taskId);
-				assert.equal(result.status, 1, refused.example);
-				assert.equal(result.stdout, "", refused.example);
-				assert.match(
-					result.stderr,
-					/^error\.task\.move\.unknown \{"from":-?\d,"to":-2,/,
-					refused.example,
+			using temporary = mkdtempDisposableSync(
+				join(tmpdir(), "kanthord-pause-"),
+			);
+			const { config, root } = pauseRootOf(refused.example, temporary.path);
+			const taskId = onlyTaskIdOf(root);
+			if (refused.status !== undefined) {
+				writeFileSync(
+					runtimePathOf(root, taskId),
+					`${JSON.stringify({ version: 1, status: refused.status, message: [] })}\n`,
 				);
-				assert.equal(
-					readFileSync(runtimePathOf(root, taskId), "utf8"),
-					text,
-					refused.example,
-				);
-			});
+			}
+			const text = readFileSync(runtimePathOf(root, taskId), "utf8");
+			const result = await pauseOf(config, taskId);
+			assert.equal(result.status, 1, refused.example);
+			assert.equal(result.stdout, "", refused.example);
+			assert.match(
+				result.stderr,
+				/^error\.task\.move\.unknown \{"from":-?\d,"to":-2,/,
+				refused.example,
+			);
+			assert.equal(
+				readFileSync(runtimePathOf(root, taskId), "utf8"),
+				text,
+				refused.example,
+			);
 		}
 	});
 
 	test("edge case: client pause that cannot read the owner file of its task lock when it gives the lock exits with 1, names the file and the reason, and leaves the lock in place, and a refused pause still reports its refusal", async () => {
-		await withPauseRoot("available", async (config, root) => {
+		using temporary = mkdtempDisposableSync(join(tmpdir(), "kanthord-pause-"));
+		const { config, root } = pauseRootOf("available", temporary.path);
+		const taskId = onlyTaskIdOf(root);
+		const lock = join(root, "task", taskId, ".lock");
+		const owner = join(lock, "owner.json");
+		const result = await runClient(["pause", "--config", config, taskId], {
+			umask: "0400",
+		});
+		chmodSync(lock, 0o755);
+		chmodSync(owner, 0o644);
+		chmodSync(runtimePathOf(root, taskId), 0o644);
+		assert.equal(result.status, 1, result.stdout);
+		assert.equal(result.stdout, "");
+		assert.deepEqual(lineListOf(result.stderr), [
+			`${owner}: error.client.directory.invalid ${JSON.stringify({ reason: "EACCES" })}`,
+		]);
+		assert.equal(
+			typeof JSON.parse(readFileSync(owner, "utf8")).token,
+			"string",
+		);
+		assert.equal(runtimeOf(root, taskId).status, statusByName.paused);
+		rmSync(lock, { recursive: true, force: true });
+		writeFileSync(
+			runtimePathOf(root, taskId),
+			`${JSON.stringify({ version: 1, status: 0, message: [] })}\n`,
+		);
+		const refused = await runClient(["pause", "--config", config, taskId], {
+			umask: "0400",
+		});
+		chmodSync(lock, 0o755);
+		chmodSync(owner, 0o644);
+		assert.equal(refused.status, 1, refused.stdout);
+		assert.equal(refused.stdout, "");
+		assert.match(
+			refused.stderr,
+			/^error\.task\.move\.unknown \{"from":0,"to":-2,/,
+		);
+		assert.equal(lineListOf(refused.stderr).length, 1, refused.stderr);
+	});
+
+	test("edge case: client pause on a task whose lock owner file cannot be read, also a lock left under umask 0400, breaks the lock only once the file is older than the stale age, refuses a lock whose owner file it cannot even stat, and never waits forever", async () => {
+		for (const unread of unreadLockList) {
+			using temporary = mkdtempDisposableSync(
+				join(tmpdir(), "kanthord-pause-"),
+			);
+			const { config, root } = pauseRootOf("available", temporary.path);
 			const taskId = onlyTaskIdOf(root);
-			const lock = join(root, "task", taskId, ".lock");
-			const owner = join(lock, "owner.json");
-			const result = await runClient(["pause", "--config", config, taskId], {
-				umask: "0400",
-			});
-			chmodSync(lock, 0o755);
-			chmodSync(owner, 0o644);
-			chmodSync(runtimePathOf(root, taskId), 0o644);
+			const directory = join(root, "task", taskId);
+			writeUnreadLock(join(directory, ".lock"), unread);
+			const start = Date.now();
+			const result = await endOf(
+				startClient(["pause", "--config", config, taskId]),
+				pauseLimit,
+			);
+			assert.equal(result.status, 0, `${unread.name}: ${result.stderr}`);
+			assert.deepEqual(lineListOf(result.stdout), [
+				JSON.stringify({ task_id: taskId, status: "paused" }),
+			]);
+			assert.ok(Date.now() - start >= unread.wait, unread.name);
+			assert.equal(runtimeOf(root, taskId).status, statusByName.paused);
+			assert.deepEqual(dotNameListIn(directory), [], unread.name);
+		}
+		using temporary = mkdtempDisposableSync(join(tmpdir(), "kanthord-pause-"));
+		const { config, root } = pauseRootOf("available", temporary.path);
+		const taskId = onlyTaskIdOf(root);
+		const lock = join(root, "task", taskId, ".lock");
+		const owner = join(lock, "owner.json");
+		const text = readFileSync(runtimePathOf(root, taskId), "utf8");
+		writeUnreadLock(lock, {
+			name: "that cannot be searched",
+			age: 2 * staleAge,
+			wait: 0,
+			lockMode: 0o600,
+			ownerMode: 0o000,
+		});
+		try {
+			const result = await endOf(
+				startClient(["pause", "--config", config, taskId]),
+				pauseLimit,
+			);
 			assert.equal(result.status, 1, result.stdout);
 			assert.equal(result.stdout, "");
 			assert.deepEqual(lineListOf(result.stderr), [
 				`${owner}: error.client.directory.invalid ${JSON.stringify({ reason: "EACCES" })}`,
 			]);
-			assert.equal(
-				typeof JSON.parse(readFileSync(owner, "utf8")).token,
-				"string",
-			);
-			assert.equal(runtimeOf(root, taskId).status, statusByName.paused);
-			rmSync(lock, { recursive: true, force: true });
-			writeFileSync(
-				runtimePathOf(root, taskId),
-				`${JSON.stringify({ version: 1, status: 0, message: [] })}\n`,
-			);
-			const refused = await runClient(["pause", "--config", config, taskId], {
-				umask: "0400",
-			});
+		} finally {
 			chmodSync(lock, 0o755);
-			chmodSync(owner, 0o644);
-			assert.equal(refused.status, 1, refused.stdout);
-			assert.equal(refused.stdout, "");
-			assert.match(
-				refused.stderr,
-				/^error\.task\.move\.unknown \{"from":0,"to":-2,/,
-			);
-			assert.equal(lineListOf(refused.stderr).length, 1, refused.stderr);
-		});
-	});
-
-	test("edge case: client pause on a task whose lock owner file cannot be read, also a lock left under umask 0400, breaks the lock only once the file is older than the stale age, refuses a lock whose owner file it cannot even stat, and never waits forever", async () => {
-		for (const unread of unreadLockList) {
-			await withPauseRoot("available", async (config, root) => {
-				const taskId = onlyTaskIdOf(root);
-				const directory = join(root, "task", taskId);
-				writeUnreadLock(join(directory, ".lock"), unread);
-				const start = Date.now();
-				const result = await endOf(
-					startClient(["pause", "--config", config, taskId]),
-					pauseLimit,
-				);
-				assert.equal(result.status, 0, `${unread.name}: ${result.stderr}`);
-				assert.deepEqual(lineListOf(result.stdout), [
-					JSON.stringify({ task_id: taskId, status: "paused" }),
-				]);
-				assert.ok(Date.now() - start >= unread.wait, unread.name);
-				assert.equal(runtimeOf(root, taskId).status, statusByName.paused);
-				assert.deepEqual(dotNameListIn(directory), [], unread.name);
-			});
 		}
-		await withPauseRoot("available", async (config, root) => {
-			const taskId = onlyTaskIdOf(root);
-			const lock = join(root, "task", taskId, ".lock");
-			const owner = join(lock, "owner.json");
-			const text = readFileSync(runtimePathOf(root, taskId), "utf8");
-			writeUnreadLock(lock, {
-				name: "that cannot be searched",
-				age: 2 * staleAge,
-				wait: 0,
-				lockMode: 0o600,
-				ownerMode: 0o000,
-			});
-			try {
-				const result = await endOf(
-					startClient(["pause", "--config", config, taskId]),
-					pauseLimit,
-				);
-				assert.equal(result.status, 1, result.stdout);
-				assert.equal(result.stdout, "");
-				assert.deepEqual(lineListOf(result.stderr), [
-					`${owner}: error.client.directory.invalid ${JSON.stringify({ reason: "EACCES" })}`,
-				]);
-			} finally {
-				chmodSync(lock, 0o755);
-			}
-			assert.equal(statSync(owner).isFile(), true);
-			assert.equal(readFileSync(runtimePathOf(root, taskId), "utf8"), text);
-		});
+		assert.equal(statSync(owner).isFile(), true);
+		assert.equal(readFileSync(runtimePathOf(root, taskId), "utf8"), text);
 	});
 
 	test("edge case: client pause and validate refuse a root whose task table or execution directory is a symbolic link or cannot be searched, and nothing behind it changes", async () => {
@@ -701,241 +706,233 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 			},
 		];
 		for (const linkedPlace of linkedPlaceList) {
-			await withPauseRoot("several", async (config, root) => {
-				const outside = mkdtempSync(join(tmpdir(), "kanthord-outside-"));
-				try {
-					const target = join(outside, "linked");
-					renameSync(join(root, linkedPlace.place), target);
-					symlinkSync(target, join(root, linkedPlace.place));
-					const before = fileTextListIn(outside);
-					await assertPauseRefused(config, { ...linkedPlace, root });
-					assert.deepEqual(fileTextListIn(outside), before, linkedPlace.place);
-				} finally {
-					rmSync(outside, { recursive: true, force: true });
-				}
-			});
+			using temporary = mkdtempDisposableSync(
+				join(tmpdir(), "kanthord-pause-"),
+			);
+			const { config, root } = pauseRootOf("several", temporary.path);
+			using outside = mkdtempDisposableSync(
+				join(tmpdir(), "kanthord-outside-"),
+			);
+			const target = join(outside.path, "linked");
+			renameSync(join(root, linkedPlace.place), target);
+			symlinkSync(target, join(root, linkedPlace.place));
+			const before = fileTextListIn(outside.path);
+			await assertPauseRefused(config, { ...linkedPlace, root });
+			assert.deepEqual(fileTextListIn(outside.path), before, linkedPlace.place);
 		}
 		const unsearchablePlaceList: LinkedPlace[] = [
 			{ place: "task", code: "error.directory.record.unreadable" },
 			{ place: executionPlace, code: "error.directory.record.unreadable" },
 		];
 		for (const unsearchablePlace of unsearchablePlaceList) {
-			await withPauseRoot("several", async (config, root) => {
-				const before = fileTextListIn(root);
-				const path = join(root, unsearchablePlace.place);
-				chmodSync(path, 0o400);
-				try {
-					await assertPauseRefused(config, { ...unsearchablePlace, root });
-				} finally {
-					chmodSync(path, 0o755);
-				}
-				assert.deepEqual(fileTextListIn(root), before, unsearchablePlace.place);
-			});
+			using temporary = mkdtempDisposableSync(
+				join(tmpdir(), "kanthord-pause-"),
+			);
+			const { config, root } = pauseRootOf("several", temporary.path);
+			const before = fileTextListIn(root);
+			const path = join(root, unsearchablePlace.place);
+			using searchable = new DisposableStack();
+			chmodSync(path, 0o400);
+			searchable.defer(() => chmodSync(path, 0o755));
+			await assertPauseRefused(config, { ...unsearchablePlace, root });
+			searchable.dispose();
+			assert.deepEqual(fileTextListIn(root), before, unsearchablePlace.place);
 		}
 	});
 
 	test("edge case: a broken record of another task stops neither the execution of a task nor client pause of a third one, and validate and the next acquire still refuse the root", async () => {
-		await withSandbox(
-			[
-				helloStep,
-				commitStep,
-				bashStepOf(`touch /output/${agentMarker} && sleep 8`),
-				outputStep,
-				doneStep,
-			],
-			async (sandbox) => {
-				const stopCase = startCase(sandbox, [helloCommand]);
-				await waitForMarker(stopCase.setup, agentMarker);
-				const brokenFileList = writeBrokenTask(stopCase.setup.root);
-				writeTaskOf(stopCase.setup, {
-					id: secondTaskId,
-					verification: [helloCommand],
-				});
-				const paused = await pauseOf(stopCase.setup.config, secondTaskId);
-				assert.equal(paused.status, 0, paused.stderr);
-				assert.deepEqual(lineListOf(paused.stdout), [
-					JSON.stringify({ task_id: secondTaskId, status: "paused" }),
-				]);
-				const result = await stopCase.client.result;
-				assert.equal(result.status, 1, result.stderr);
-				assert.deepEqual(
-					outcomeListOf(result).map((line) => [line.task_id, line.outcome]),
-					[[firstTaskId, "completed"]],
-				);
-				for (const file of brokenFileList) {
-					assert.ok(result.stderr.includes(file), `${file}: ${result.stderr}`);
-				}
-				assert.equal(
-					runtimeOf(stopCase.setup.root, firstTaskId).status,
-					statusByName.completed,
-				);
-				assertNoLease(stopCase.setup, firstTaskId);
-				assert.equal(
-					runtimeOf(stopCase.setup.root, secondTaskId).status,
-					statusByName.paused,
-				);
-				const validated = await validate(stopCase.setup.root);
-				assert.equal(validated.status, 1, validated.stderr);
-				assert.deepEqual(
-					lineListOf(validated.stderr).map((line) => line.split(": ")[0]),
-					brokenFileList,
-				);
-				assert.deepEqual(await containerListOn(sandbox), []);
-			},
+		await using sandbox = await sandboxOf([
+			helloStep,
+			commitStep,
+			bashStepOf(`touch /output/${agentMarker} && sleep 8`),
+			outputStep,
+			doneStep,
+		]);
+		const stopCase = startCase(sandbox, [helloCommand]);
+		await waitForMarker(stopCase.setup, agentMarker);
+		const brokenFileList = writeBrokenTask(stopCase.setup.root);
+		writeTaskOf(stopCase.setup, {
+			id: secondTaskId,
+			verification: [helloCommand],
+		});
+		const paused = await pauseOf(stopCase.setup.config, secondTaskId);
+		assert.equal(paused.status, 0, paused.stderr);
+		assert.deepEqual(lineListOf(paused.stdout), [
+			JSON.stringify({ task_id: secondTaskId, status: "paused" }),
+		]);
+		const result = await stopCase.client.result;
+		assert.equal(result.status, 1, result.stderr);
+		assert.deepEqual(
+			outcomeListOf(result).map((line) => [line.task_id, line.outcome]),
+			[[firstTaskId, "completed"]],
 		);
+		for (const file of brokenFileList) {
+			assert.ok(result.stderr.includes(file), `${file}: ${result.stderr}`);
+		}
+		assert.equal(
+			runtimeOf(stopCase.setup.root, firstTaskId).status,
+			statusByName.completed,
+		);
+		assertNoLease(stopCase.setup, firstTaskId);
+		assert.equal(
+			runtimeOf(stopCase.setup.root, secondTaskId).status,
+			statusByName.paused,
+		);
+		const validated = await validate(stopCase.setup.root);
+		assert.equal(validated.status, 1, validated.stderr);
+		assert.deepEqual(
+			lineListOf(validated.stderr).map((line) => line.split(": ")[0]),
+			brokenFileList,
+		);
+		assert.deepEqual(await containerListOn(sandbox), []);
 	});
 
 	test("edge case: a deadline that passed ends the execution by the limit of time at the next heartbeat", async () => {
-		await withSandbox([agentMarkerStep], async (sandbox) => {
-			const stopCase = startCase(sandbox, [helloCommand]);
-			await waitForMarker(stopCase.setup, agentMarker);
-			const runtimePath = runtimePathOf(stopCase.setup.root, firstTaskId);
-			await editUnderLock(dirname(runtimePath), [
-				{
-					path: runtimePath,
-					edit: (text) =>
-						JSON.stringify({
-							...JSON.parse(text),
-							visible_at: Date.now() - 1000,
-						}),
-				},
-			]);
-			await assertStopped(stopCase, {
-				code: "error.execution.limit.time",
-				limit: heartbeatStopLimit,
-			});
-			assert.equal(
-				runtimeOf(stopCase.setup.root, firstTaskId).status,
-				statusByName.blocked,
-			);
+		await using sandbox = await sandboxOf([agentMarkerStep]);
+		const stopCase = startCase(sandbox, [helloCommand]);
+		await waitForMarker(stopCase.setup, agentMarker);
+		const runtimePath = runtimePathOf(stopCase.setup.root, firstTaskId);
+		await editUnderLock(dirname(runtimePath), [
+			{
+				path: runtimePath,
+				edit: (text) =>
+					JSON.stringify({
+						...JSON.parse(text),
+						visible_at: Date.now() - 1000,
+					}),
+			},
+		]);
+		await assertStopped(stopCase, {
+			code: "error.execution.limit.time",
+			limit: heartbeatStopLimit,
 		});
+		assert.equal(
+			runtimeOf(stopCase.setup.root, firstTaskId).status,
+			statusByName.blocked,
+		);
 	});
 
 	test("edge case: an execution with no heartbeat for the grace is lost at the next heartbeat", async () => {
-		await withSandbox([agentMarkerStep], async (sandbox) => {
-			const stopCase = startCase(sandbox, [helloCommand]);
-			await waitForMarker(stopCase.setup, agentMarker);
-			const executionPath = runningExecutionPathOf(stopCase.setup);
-			const past = Date.now() - graceLimit - 1000;
-			await editUnderLock(
-				dirname(runtimePathOf(stopCase.setup.root, firstTaskId)),
-				[
-					{
-						path: executionPath,
-						edit: (text) => backdate(text, past),
-					},
-				],
-			);
-			await assertStopped(stopCase, {
-				code: "error.execution.heartbeat.lost",
-				limit: heartbeatStopLimit,
-			});
-			assert.equal(
-				runtimeOf(stopCase.setup.root, firstTaskId).status,
-				statusByName.blocked,
-			);
+		await using sandbox = await sandboxOf([agentMarkerStep]);
+		const stopCase = startCase(sandbox, [helloCommand]);
+		await waitForMarker(stopCase.setup, agentMarker);
+		const executionPath = runningExecutionPathOf(stopCase.setup);
+		const past = Date.now() - graceLimit - 1000;
+		await editUnderLock(
+			dirname(runtimePathOf(stopCase.setup.root, firstTaskId)),
+			[
+				{
+					path: executionPath,
+					edit: (text) => backdate(text, past),
+				},
+			],
+		);
+		await assertStopped(stopCase, {
+			code: "error.execution.heartbeat.lost",
+			limit: heartbeatStopLimit,
 		});
+		assert.equal(
+			runtimeOf(stopCase.setup.root, firstTaskId).status,
+			statusByName.blocked,
+		);
 	});
 
 	test("edge case: a heartbeat refuses an execution directory that became a symbolic link and writes nothing behind it, and the execution goes on when the directory comes back", async () => {
-		await withSandbox([agentMarkerStep], async (sandbox) => {
-			const stopCase = startCase(sandbox, [helloCommand]);
-			await waitForMarker(stopCase.setup, agentMarker);
-			const outside = mkdtempSync(join(tmpdir(), "kanthord-outside-"));
-			try {
-				const target = join(outside, "linked");
-				await linkUnderLock(stopCase.setup, target);
-				const before = fileTextListIn(outside);
-				await sleep(heartbeatPeriod + heartbeatMargin);
-				assert.deepEqual(fileTextListIn(outside), before);
-				await unlinkUnderLock(stopCase.setup, target);
-				stopCase.client.child.kill("SIGTERM");
-				await assertStopped(stopCase, {
-					code: "error.execution.client.stopped",
-					limit: stopLimit,
-				});
-			} finally {
-				rmSync(outside, { recursive: true, force: true });
-			}
-		});
+		await using sandbox = await sandboxOf([agentMarkerStep]);
+		const stopCase = startCase(sandbox, [helloCommand]);
+		await waitForMarker(stopCase.setup, agentMarker);
+		const outside = mkdtempSync(join(tmpdir(), "kanthord-outside-"));
+		try {
+			const target = join(outside, "linked");
+			await linkUnderLock(stopCase.setup, target);
+			const before = fileTextListIn(outside);
+			await sleep(heartbeatPeriod + heartbeatMargin);
+			assert.deepEqual(fileTextListIn(outside), before);
+			await unlinkUnderLock(stopCase.setup, target);
+			stopCase.client.child.kill("SIGTERM");
+			await assertStopped(stopCase, {
+				code: "error.execution.client.stopped",
+				limit: stopLimit,
+			});
+		} finally {
+			rmSync(outside, { recursive: true, force: true });
+		}
 	});
 
 	test("edge case: a client that starts again after a SIGKILL removes the container that it left, ends its execution as lost, and takes the next task", async () => {
-		await withSandbox([agentMarkerStep, ...workStepList], async (sandbox) => {
-			const stopCase = startCase(sandbox, [helloCommand]);
-			writeTaskOf(stopCase.setup, {
-				id: secondTaskId,
-				verification: [helloCommand],
-			});
-			await waitForMarker(stopCase.setup, agentMarker);
-			stopCase.client.child.kill("SIGKILL");
-			await stopCase.client.result;
-			await sleep(1000);
-			assert.equal((await containerListOn(sandbox)).length, 1);
-			expireClientLock(stopCase.setup);
-			const second = await startRun(stopCase.setup).result;
-			assert.equal(second.status, 0, second.stderr);
-			assert.equal(second.stderr, "");
-			const lineList = outcomeListOf(second);
-			assert.deepEqual(
-				lineList.map((line) => [line.task_id, line.outcome]),
-				[
-					[firstTaskId, "blocked"],
-					[secondTaskId, "completed"],
-				],
-			);
-			const error = errorOf(executionOf(stopCase.setup, firstTaskId));
-			assert.equal(error.split("\n")[0], "error.execution.heartbeat.lost");
-			assert.equal(
-				runtimeOf(stopCase.setup.root, firstTaskId).status,
-				statusByName.blocked,
-			);
-			assertNoLease(stopCase.setup, firstTaskId);
-			assertNoLease(stopCase.setup, secondTaskId);
-			const validated = await validate(stopCase.setup.root);
-			assert.equal(validated.status, 0, validated.stdout);
-			assert.deepEqual(await containerListOn(sandbox), []);
+		await using sandbox = await sandboxOf([agentMarkerStep, ...workStepList]);
+		const stopCase = startCase(sandbox, [helloCommand]);
+		writeTaskOf(stopCase.setup, {
+			id: secondTaskId,
+			verification: [helloCommand],
 		});
+		await waitForMarker(stopCase.setup, agentMarker);
+		stopCase.client.child.kill("SIGKILL");
+		await stopCase.client.result;
+		await sleep(1000);
+		assert.equal((await containerListOn(sandbox)).length, 1);
+		expireClientLock(stopCase.setup);
+		const second = await startRun(stopCase.setup).result;
+		assert.equal(second.status, 0, second.stderr);
+		assert.equal(second.stderr, "");
+		const lineList = outcomeListOf(second);
+		assert.deepEqual(
+			lineList.map((line) => [line.task_id, line.outcome]),
+			[
+				[firstTaskId, "blocked"],
+				[secondTaskId, "completed"],
+			],
+		);
+		const error = errorOf(executionOf(stopCase.setup, firstTaskId));
+		assert.equal(error.split("\n")[0], "error.execution.heartbeat.lost");
+		assert.equal(
+			runtimeOf(stopCase.setup.root, firstTaskId).status,
+			statusByName.blocked,
+		);
+		assertNoLease(stopCase.setup, firstTaskId);
+		assertNoLease(stopCase.setup, secondTaskId);
+		const validated = await validate(stopCase.setup.root);
+		assert.equal(validated.status, 0, validated.stdout);
+		assert.deepEqual(await containerListOn(sandbox), []);
 	});
 
 	test("edge case: a client that starts again after it closed a completed execution but before it released the task moves the task to completed, and writes no execution after it", async () => {
-		await withSandbox(workStepList, async (sandbox) => {
-			const stopCase = startCase(sandbox, [helloCommand]);
-			const first = await stopCase.client.result;
-			assert.equal(first.status, 0, first.stderr);
-			const completed = executionOf(stopCase.setup, firstTaskId);
-			const runtimePath = runtimePathOf(stopCase.setup.root, firstTaskId);
-			for (const status of [statusByName.executing, statusByName.paused]) {
-				await editUnderLock(dirname(runtimePath), [
-					{
-						path: runtimePath,
-						edit: () =>
-							JSON.stringify({
-								version: 1,
-								status,
-								worker_id: textOf(completed, "worker_id"),
-								visible_at: Date.now() + leaseLimit,
-								message: [],
-							}),
-					},
-				]);
-				const again = await startRun(stopCase.setup).result;
-				assert.equal(again.status, 0, `${status}: ${again.stderr}`);
-				assert.deepEqual(outcomeListOf(again), [], String(status));
-				assert.equal(
-					runtimeOf(stopCase.setup.root, firstTaskId).status,
-					statusByName.completed,
-					String(status),
-				);
-				assertNoLease(stopCase.setup, firstTaskId);
-				assert.deepEqual(
-					recordListOf(stopCase.setup.root, "execution"),
-					[completed],
-					String(status),
-				);
-				const validated = await validate(stopCase.setup.root);
-				assert.equal(validated.status, 0, `${status}: ${validated.stdout}`);
-			}
-		});
+		await using sandbox = await sandboxOf(workStepList);
+		const stopCase = startCase(sandbox, [helloCommand]);
+		const first = await stopCase.client.result;
+		assert.equal(first.status, 0, first.stderr);
+		const completed = executionOf(stopCase.setup, firstTaskId);
+		const runtimePath = runtimePathOf(stopCase.setup.root, firstTaskId);
+		for (const status of [statusByName.executing, statusByName.paused]) {
+			await editUnderLock(dirname(runtimePath), [
+				{
+					path: runtimePath,
+					edit: () =>
+						JSON.stringify({
+							version: 1,
+							status,
+							worker_id: textOf(completed, "worker_id"),
+							visible_at: Date.now() + leaseLimit,
+							message: [],
+						}),
+				},
+			]);
+			const again = await startRun(stopCase.setup).result;
+			assert.equal(again.status, 0, `${status}: ${again.stderr}`);
+			assert.deepEqual(outcomeListOf(again), [], String(status));
+			assert.equal(
+				runtimeOf(stopCase.setup.root, firstTaskId).status,
+				statusByName.completed,
+				String(status),
+			);
+			assertNoLease(stopCase.setup, firstTaskId);
+			assert.deepEqual(
+				recordListOf(stopCase.setup.root, "execution"),
+				[completed],
+				String(status),
+			);
+			const validated = await validate(stopCase.setup.root);
+			assert.equal(validated.status, 0, `${status}: ${validated.stdout}`);
+		}
 	});
 });

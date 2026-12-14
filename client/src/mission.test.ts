@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import {
 	chmodSync,
+	type DisposableTempDir,
 	mkdirSync,
-	mkdtempSync,
+	mkdtempDisposableSync,
 	readdirSync,
 	readFileSync,
-	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -60,29 +60,27 @@ const taskRecord = [
 	"",
 ].join("\n");
 
-const withOpened = async (use: (opened: Opened) => Promise<void>) => {
-	const directory = mkdtempSync(join(tmpdir(), "kanthord-mission-"));
-	try {
-		const task = join(directory, "root", "task", taskId);
-		mkdirSync(task, { recursive: true });
-		writeFileSync(join(task, "record.md"), taskRecord);
-		writeFileSync(
-			join(task, "runtime.json"),
-			`${JSON.stringify({ version: 1, status: 1, message: [] })}\n`,
-		);
-		const mission = new FileMission({
-			root: join(directory, "root"),
-			workerId,
-		});
-		await mission.acquire({ worker: "coder" });
-		const execution = await mission.execution.open({
-			taskId,
-			platform: "container",
-		});
-		await use({ directory, mission, execution });
-	} finally {
-		rmSync(directory, { recursive: true, force: true });
-	}
+const temporaryDirectory = (): DisposableTempDir =>
+	mkdtempDisposableSync(join(tmpdir(), "kanthord-mission-"));
+
+const openedOf = async (directory: string): Promise<Opened> => {
+	const task = join(directory, "root", "task", taskId);
+	mkdirSync(task, { recursive: true });
+	writeFileSync(join(task, "record.md"), taskRecord);
+	writeFileSync(
+		join(task, "runtime.json"),
+		`${JSON.stringify({ version: 1, status: 1, message: [] })}\n`,
+	);
+	const mission = new FileMission({
+		root: join(directory, "root"),
+		workerId,
+	});
+	await mission.acquire({ worker: "coder" });
+	const execution = await mission.execution.open({
+		taskId,
+		platform: "container",
+	});
+	return { directory, mission, execution };
 };
 
 const add = async (opened: Opened, item: FileCase): Promise<void> => {
@@ -139,195 +137,192 @@ const evidenceCountOf = (opened: Opened): number =>
 	).length;
 
 test("happy case: each evidence keeps the file that it links", async () => {
-	await withOpened(async (opened) => {
-		const caseList: FileCase[] = [
-			{ pathname: "first.txt", text: "first\n" },
-			{ pathname: "folder/second.txt", text: "second\n" },
-		];
-		for (const item of caseList) {
-			await add(opened, item);
-		}
-		for (const item of caseList) {
-			assert.equal(fileOf(opened, item.pathname), item.text);
-		}
-		assert.equal(evidenceCountOf(opened), caseList.length);
-	});
+	using temporary = temporaryDirectory();
+	const opened = await openedOf(temporary.path);
+	const caseList: FileCase[] = [
+		{ pathname: "first.txt", text: "first\n" },
+		{ pathname: "folder/second.txt", text: "second\n" },
+	];
+	for (const item of caseList) {
+		await add(opened, item);
+	}
+	for (const item of caseList) {
+		assert.equal(fileOf(opened, item.pathname), item.text);
+	}
+	assert.equal(evidenceCountOf(opened), caseList.length);
 });
 
 test("edge case: a pathname that an evidence of the execution already holds, below its file or above it, is refused with error.mission.input.invalid and the linked file stays", async () => {
-	await withOpened(async (opened) => {
-		await add(opened, { pathname: "first.txt", text: "first\n" });
-		await add(opened, { pathname: "folder/second.txt", text: "second\n" });
-		for (const pathname of ["first.txt", "first.txt/inner.txt", "folder"]) {
-			await assert.rejects(
-				add(opened, { pathname, text: "other\n" }),
-				(error: unknown) =>
-					error instanceof KanthordError &&
-					error.code === MissionErrorCode.inputInvalid &&
-					JSON.stringify(error.detail) ===
-						JSON.stringify({ path: ["file", "pathname"] }),
-				pathname,
-			);
-		}
-		assert.equal(fileOf(opened, "first.txt"), "first\n");
-		assert.equal(fileOf(opened, "folder/second.txt"), "second\n");
-		assert.equal(evidenceCountOf(opened), 2);
-	});
+	using temporary = temporaryDirectory();
+	const opened = await openedOf(temporary.path);
+	await add(opened, { pathname: "first.txt", text: "first\n" });
+	await add(opened, { pathname: "folder/second.txt", text: "second\n" });
+	for (const pathname of ["first.txt", "first.txt/inner.txt", "folder"]) {
+		await assert.rejects(
+			add(opened, { pathname, text: "other\n" }),
+			(error: unknown) =>
+				error instanceof KanthordError &&
+				error.code === MissionErrorCode.inputInvalid &&
+				JSON.stringify(error.detail) ===
+					JSON.stringify({ path: ["file", "pathname"] }),
+			pathname,
+		);
+	}
+	assert.equal(fileOf(opened, "first.txt"), "first\n");
+	assert.equal(fileOf(opened, "folder/second.txt"), "second\n");
+	assert.equal(evidenceCountOf(opened), 2);
 });
 
 test("edge case: a pathname whose part names a held file or directory in another case or Unicode form is refused with error.mission.input.invalid on every machine, and the root stays valid", async () => {
-	await withOpened(async (opened) => {
-		const heldList: FileCase[] = [
-			{ pathname: "first.txt", text: "first\n" },
-			{ pathname: "folder/second.txt", text: "second\n" },
-			{ pathname: "\u00e9t\u00e9.txt", text: "summer\n" },
-			{ pathname: "stra\u00dfe/first.txt", text: "street\n" },
-		];
-		for (const item of heldList) {
-			await add(opened, item);
-		}
-		for (const pathname of [
-			"First.txt",
-			"FOLDER/third.txt",
-			"Folder",
-			"folder/Second.txt",
-			"stra\u1e9ee/second.txt",
-			"STRASSE/second.txt",
-			"e\u0301te\u0301.txt",
-			"\u00c9t\u00e9.txt",
-		]) {
-			await assert.rejects(
-				add(opened, { pathname, text: "other\n" }),
-				(error: unknown) => isInputInvalid(error, ["file", "pathname"]),
-				pathname,
-			);
-		}
-		await add(opened, { pathname: "folder/third.txt", text: "third\n" });
-		for (const item of heldList) {
-			assert.equal(fileOf(opened, item.pathname), item.text);
-		}
-		assert.equal(evidenceCountOf(opened), heldList.length + 1);
-		assert.ok(await readDirectory(join(opened.directory, "root")));
-	});
+	using temporary = temporaryDirectory();
+	const opened = await openedOf(temporary.path);
+	const heldList: FileCase[] = [
+		{ pathname: "first.txt", text: "first\n" },
+		{ pathname: "folder/second.txt", text: "second\n" },
+		{ pathname: "\u00e9t\u00e9.txt", text: "summer\n" },
+		{ pathname: "stra\u00dfe/first.txt", text: "street\n" },
+	];
+	for (const item of heldList) {
+		await add(opened, item);
+	}
+	for (const pathname of [
+		"First.txt",
+		"FOLDER/third.txt",
+		"Folder",
+		"folder/Second.txt",
+		"stra\u1e9ee/second.txt",
+		"STRASSE/second.txt",
+		"e\u0301te\u0301.txt",
+		"\u00c9t\u00e9.txt",
+	]) {
+		await assert.rejects(
+			add(opened, { pathname, text: "other\n" }),
+			(error: unknown) => isInputInvalid(error, ["file", "pathname"]),
+			pathname,
+		);
+	}
+	await add(opened, { pathname: "folder/third.txt", text: "third\n" });
+	for (const item of heldList) {
+		assert.equal(fileOf(opened, item.pathname), item.text);
+	}
+	assert.equal(evidenceCountOf(opened), heldList.length + 1);
+	assert.ok(await readDirectory(join(opened.directory, "root")));
 });
 
 test("edge case: a source that is missing or a directory, and a pathname with a part of 256 bytes, are refused with error.mission.input.invalid and leave no directory behind", async () => {
-	await withOpened(async (opened) => {
-		const source = join(opened.directory, "source");
-		writeFileSync(source, "text\n");
-		const caseList = [
-			{
-				source: join(opened.directory, "missing"),
-				pathname: "a.txt",
-				path: ["file", "source"],
-			},
-			{ source: opened.directory, pathname: "b.txt", path: ["file", "source"] },
-			{ source, pathname: "c".repeat(256), path: ["file", "pathname"] },
-			{
-				source,
-				pathname: `${"d".repeat(256)}/e.txt`,
-				path: ["file", "pathname"],
-			},
-			{
-				source,
-				pathname: `g/h/${"i".repeat(256)}`,
-				path: ["file", "pathname"],
-			},
-		];
-		for (const item of caseList) {
-			await assert.rejects(
-				addFrom(opened, { source: item.source, pathname: item.pathname }),
-				(error: unknown) => isInputInvalid(error, item.path),
-				item.pathname,
-			);
-		}
-		await addFrom(opened, { source, pathname: "f".repeat(255) });
-		await addFrom(opened, { source, pathname: "g" });
-		assert.equal(evidenceCountOf(opened), 2);
-	});
+	using temporary = temporaryDirectory();
+	const opened = await openedOf(temporary.path);
+	const source = join(opened.directory, "source");
+	writeFileSync(source, "text\n");
+	const caseList = [
+		{
+			source: join(opened.directory, "missing"),
+			pathname: "a.txt",
+			path: ["file", "source"],
+		},
+		{ source: opened.directory, pathname: "b.txt", path: ["file", "source"] },
+		{ source, pathname: "c".repeat(256), path: ["file", "pathname"] },
+		{
+			source,
+			pathname: `${"d".repeat(256)}/e.txt`,
+			path: ["file", "pathname"],
+		},
+		{
+			source,
+			pathname: `g/h/${"i".repeat(256)}`,
+			path: ["file", "pathname"],
+		},
+	];
+	for (const item of caseList) {
+		await assert.rejects(
+			addFrom(opened, { source: item.source, pathname: item.pathname }),
+			(error: unknown) => isInputInvalid(error, item.path),
+			item.pathname,
+		);
+	}
+	await addFrom(opened, { source, pathname: "f".repeat(255) });
+	await addFrom(opened, { source, pathname: "g" });
+	assert.equal(evidenceCountOf(opened), 2);
 });
 
 test("edge case: close with no error refuses while a message of its execution waits, and close with an error keeps it as the evidence Undelivered message", async () => {
-	await withOpened(async (opened) => {
-		const root = join(opened.directory, "root");
-		const giver = new FileGiver({ root });
-		const message = await giver.message.add({ taskId, text: "one more" });
-		await assert.rejects(
-			opened.mission.execution.close({ executionId: opened.execution.id }),
-			(error: unknown) =>
-				error instanceof KanthordError &&
-				error.code === MissionErrorCode.messageWaiting &&
-				JSON.stringify(error.detail) ===
-					JSON.stringify({ execution: opened.execution.id }),
-		);
-		assert.ok(await readDirectory(root));
-		const ended = await opened.mission.execution.close({
-			executionId: opened.execution.id,
-			error: new KanthordError("error.execution.task.paused"),
-		});
-		assert.equal(ended.evidence.length, 1);
-		assert.equal(fileOf(opened, `message/${message.id}.txt`), "one more");
-		const runtime = JSON.parse(
-			readFileSync(join(root, "task", taskId, "runtime.json"), "utf8"),
-		);
-		assert.deepEqual(runtime.message, []);
-		assert.ok(await readDirectory(root));
+	using temporary = temporaryDirectory();
+	const opened = await openedOf(temporary.path);
+	const root = join(opened.directory, "root");
+	const giver = new FileGiver({ root });
+	const message = await giver.message.add({ taskId, text: "one more" });
+	await assert.rejects(
+		opened.mission.execution.close({ executionId: opened.execution.id }),
+		(error: unknown) =>
+			error instanceof KanthordError &&
+			error.code === MissionErrorCode.messageWaiting &&
+			JSON.stringify(error.detail) ===
+				JSON.stringify({ execution: opened.execution.id }),
+	);
+	assert.ok(await readDirectory(root));
+	const ended = await opened.mission.execution.close({
+		executionId: opened.execution.id,
+		error: new KanthordError("error.execution.task.paused"),
 	});
+	assert.equal(ended.evidence.length, 1);
+	assert.equal(fileOf(opened, `message/${message.id}.txt`), "one more");
+	const runtime = JSON.parse(
+		readFileSync(join(root, "task", taskId, "runtime.json"), "utf8"),
+	);
+	assert.deepEqual(runtime.message, []);
+	assert.ok(await readDirectory(root));
 });
 
 test("edge case: each method of the mission rejects a malformed input with error.mission.input.invalid, and acquire rejects a selector that breaks its schema", async () => {
-	await withOpened(async (opened) => {
-		const caseList: SelectorCase[] = [
-			{ selector: { "Bad Key!": "coder" }, path: ["Bad Key!"] },
-			{ selector: { worker: 1 }, path: ["worker"] },
-			{ selector: null, path: [] },
-			{ selector: "coder", path: [] },
-		];
-		for (const item of caseList) {
-			await assert.rejects(
-				opened.mission.acquire(item.selector as Selector),
-				(error) => isInputInvalid(error, item.path),
-			);
-		}
-		const pendingList = [
-			opened.mission.release(null as never),
-			opened.mission.execution.open(null as never),
-			opened.mission.execution.close(null as never),
-			opened.mission.execution.heartbeat(null as never),
-			opened.mission.evidence.add(null as never),
-		];
-		await Promise.all(
-			pendingList.map((pending) =>
-				assert.rejects(pending, (error) => isInputInvalid(error, [])),
-			),
+	using temporary = temporaryDirectory();
+	const opened = await openedOf(temporary.path);
+	const caseList: SelectorCase[] = [
+		{ selector: { "Bad Key!": "coder" }, path: ["Bad Key!"] },
+		{ selector: { worker: 1 }, path: ["worker"] },
+		{ selector: null, path: [] },
+		{ selector: "coder", path: [] },
+	];
+	for (const item of caseList) {
+		await assert.rejects(
+			opened.mission.acquire(item.selector as Selector),
+			(error) => isInputInvalid(error, item.path),
 		);
-	});
+	}
+	const pendingList = [
+		opened.mission.release(null as never),
+		opened.mission.execution.open(null as never),
+		opened.mission.execution.close(null as never),
+		opened.mission.execution.heartbeat(null as never),
+		opened.mission.evidence.add(null as never),
+	];
+	await Promise.all(
+		pendingList.map((pending) =>
+			assert.rejects(pending, (error) => isInputInvalid(error, [])),
+		),
+	);
 });
 
 test("edge case: close that cannot read the owner file of its task lock when it gives the lock returns the closed execution, reports the file and the reason on the standard error, and leaves the lock in place", async (t) => {
-	await withOpened(async (opened) => {
-		const lock = join(opened.directory, "root", "task", taskId, ".lock");
-		const owner = join(lock, "owner.json");
-		const umask = process.umask(0o400);
-		const written = t.mock.method(process.stderr, "write", () => true);
-		const ended = await opened.mission.execution
-			.close({ executionId: opened.execution.id })
-			.finally(() => {
-				written.mock.restore();
-				process.umask(umask);
-			});
-		chmodSync(lock, 0o755);
-		chmodSync(owner, 0o644);
-		assert.notEqual(ended.ended_at, undefined);
-		assert.deepEqual(
-			written.mock.calls.map((call) => String(call.arguments[0])),
-			[
-				`${owner}: error.client.directory.invalid ${JSON.stringify({ reason: "EACCES" })}\n`,
-			],
-		);
-		assert.equal(
-			typeof JSON.parse(readFileSync(owner, "utf8")).token,
-			"string",
-		);
-	});
+	using temporary = temporaryDirectory();
+	const opened = await openedOf(temporary.path);
+	const lock = join(opened.directory, "root", "task", taskId, ".lock");
+	const owner = join(lock, "owner.json");
+	const umask = process.umask(0o400);
+	const written = t.mock.method(process.stderr, "write", () => true);
+	const ended = await opened.mission.execution
+		.close({ executionId: opened.execution.id })
+		.finally(() => {
+			written.mock.restore();
+			process.umask(umask);
+		});
+	chmodSync(lock, 0o755);
+	chmodSync(owner, 0o644);
+	assert.notEqual(ended.ended_at, undefined);
+	assert.deepEqual(
+		written.mock.calls.map((call) => String(call.arguments[0])),
+		[
+			`${owner}: error.client.directory.invalid ${JSON.stringify({ reason: "EACCES" })}\n`,
+		],
+	);
+	assert.equal(typeof JSON.parse(readFileSync(owner, "utf8")).token, "string");
 });

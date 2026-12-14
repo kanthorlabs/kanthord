@@ -5,7 +5,7 @@ import {
 	cpSync,
 	existsSync,
 	mkdirSync,
-	mkdtempSync,
+	mkdtempDisposableSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -20,9 +20,9 @@ import {
 	type Sandbox,
 	type Script,
 	type Step,
+	sandboxOf,
 	startClient,
-	waitFor,
-	withSandbox,
+	Wait,
 } from "./support/agent.ts";
 import {
 	bashStepOf,
@@ -263,8 +263,12 @@ const requireSent = (result: Run, taskId: string): Sent => {
 const storedRuntimeOf = (root: string, taskId: string): StoredRuntime =>
 	JSON.parse(readFileSync(runtimePathOf(root, taskId), "utf8"));
 
-const waitForTake = (root: string, taskId: string): Promise<void> =>
-	waitFor(() => storedRuntimeOf(root, taskId).message.length === 0);
+const waitForTake = async (root: string, taskId: string): Promise<void> => {
+	const wait = new Wait();
+	while (!(storedRuntimeOf(root, taskId).message.length === 0)) {
+		await wait.next();
+	}
+};
 
 const requireValid = async (root: string): Promise<void> => {
 	const result = await validate(root);
@@ -281,13 +285,17 @@ const ghCallListOf = (setup: MessageSetup): string[][] =>
 const ghCommandListOf = (setup: MessageSetup): string[] =>
 	ghCallListOf(setup).map((call) => call.slice(0, 2).join(" "));
 
-const waitForGh = (setup: MessageSetup, count: number): Promise<void> =>
-	waitFor(
-		() =>
+const waitForGh = async (setup: MessageSetup, count: number): Promise<void> => {
+	const wait = new Wait(ghWaitLimit);
+	while (
+		!(
 			ghCommandListOf(setup).filter((command) => command === "pr create")
-				.length >= count,
-		ghWaitLimit,
-	);
+				.length >= count
+		)
+	) {
+		await wait.next();
+	}
+};
 
 const lineOf = (result: Run, taskId: string): Record<string, string> =>
 	outcomeListOf(result).find((line) => line.task_id === taskId) ?? {};
@@ -358,30 +366,21 @@ const branchHeadOf = (remote: string, taskId: string): string => {
 const fileListAt = (remote: string, commit: string): string[] =>
 	lineListOf(git(["-C", remote, "ls-tree", "--name-only", commit]));
 
-const withPauseRoot = async (
-	use: (directory: string) => Promise<void>,
-): Promise<void> => {
-	const directory = mkdtempSync(join(tmpdir(), "kanthord-message-"));
-	try {
-		writeFileSync(
-			join(directory, "client.json"),
-			configOf({ network: "kanthord-none", fake: "kanthord-none" }),
-		);
-		await use(directory);
-	} finally {
-		rmSync(directory, { recursive: true, force: true });
-	}
+const writePauseConfig = (directory: string): void => {
+	writeFileSync(
+		join(directory, "client.json"),
+		configOf({ network: "kanthord-none", fake: "kanthord-none" }),
+	);
 };
 
-const editSeveralRuntime = (
+const severalRuntimeOf = (root: string): Record<string, unknown> =>
+	JSON.parse(readFileSync(runtimePathOf(root, severalTaskId), "utf8"));
+
+const writeSeveralRuntime = (
 	root: string,
-	edit: (runtime: Record<string, unknown>) => Record<string, unknown>,
+	runtime: Record<string, unknown>,
 ): void => {
-	const path = runtimePathOf(root, severalTaskId);
-	writeFileSync(
-		path,
-		JSON.stringify(edit(JSON.parse(readFileSync(path, "utf8")))),
-	);
+	writeFileSync(runtimePathOf(root, severalTaskId), JSON.stringify(runtime));
 };
 
 const endSeveralExecution = (root: string): void => {
@@ -403,18 +402,18 @@ const endSeveralExecution = (root: string): void => {
 };
 
 const fillMessage = (root: string): void =>
-	editSeveralRuntime(root, (runtime) => ({
-		...runtime,
+	writeSeveralRuntime(root, {
+		...severalRuntimeOf(root),
 		message: Array.from({ length: messageWaitLimit }, (_item, position) => ({
 			id: `message_01M9AJMHTZ3Q8V6K2N4P7R9${String(position).padStart(3, "0")}`,
 			execution_id: severalExecutionId,
 			text: `message ${position}`,
 			created_at: severalStartedAt + position,
 		})),
-	}));
+	});
 
 const pauseSeveral = (root: string): void =>
-	editSeveralRuntime(root, (runtime) => ({ ...runtime, status: -2 }));
+	writeSeveralRuntime(root, { ...severalRuntimeOf(root), status: -2 });
 
 const amazonKeyText = Array.from({ length: 3100 }, () => amazonKey).join(" ");
 
@@ -500,125 +499,119 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 
 	test("happy case: a message sent during a tool call enters the next request, the heartbeat takes it from the root, and the execution keeps it as evidence", async () => {
 		const script: Step[] = [waitStep, ...workStepList, ...spareList];
-		await withSandbox(script, async (sandbox) => {
-			const setup = messageSetupOf(sandbox);
-			writeMessageTask(setup, {
-				id: firstTaskId,
-				verification: [helloCommand],
-			});
-			const client = startMessageRun(setup);
-			await waitForMarker(setup, agentMarker);
-			const text = "use the v2 endpoint";
-			const sent = requireSent(
-				await send(setup.config, { taskId: firstTaskId, text }),
-				firstTaskId,
-			);
-			const stored = storedRuntimeOf(setup.root, firstTaskId).message;
-			assert.deepEqual(
-				stored.map((message) => [
-					message.id,
-					message.execution_id,
-					message.text,
-				]),
-				[[sent.message_id, sent.execution_id, text]],
-			);
-			await waitForTake(setup.root, firstTaskId);
-			await requireValid(setup.root);
-			const result = await client.result;
-			await requireCompleted(result, setup);
-			assert.equal(lineOf(result, firstTaskId).execution_id, sent.execution_id);
-			const requestList = requestTextListOf(sandbox);
-			assert.equal(
-				requestList.findIndex((request) => request.includes(text)),
-				1,
-			);
-			assert.deepEqual(evidenceTextListOf(setup.root, "Message"), [text]);
-			assert.deepEqual(
-				evidenceTextListOf(setup.root, "Undelivered message"),
-				[],
-			);
+		await using sandbox = await sandboxOf(script);
+		const setup = messageSetupOf(sandbox);
+		writeMessageTask(setup, {
+			id: firstTaskId,
+			verification: [helloCommand],
 		});
+		const client = startMessageRun(setup);
+		await waitForMarker(setup, agentMarker);
+		const text = "use the v2 endpoint";
+		const sent = requireSent(
+			await send(setup.config, { taskId: firstTaskId, text }),
+			firstTaskId,
+		);
+		const stored = storedRuntimeOf(setup.root, firstTaskId).message;
+		assert.deepEqual(
+			stored.map((message) => [message.id, message.execution_id, message.text]),
+			[[sent.message_id, sent.execution_id, text]],
+		);
+		await waitForTake(setup.root, firstTaskId);
+		await requireValid(setup.root);
+		const result = await client.result;
+		await requireCompleted(result, setup);
+		assert.equal(lineOf(result, firstTaskId).execution_id, sent.execution_id);
+		const requestList = requestTextListOf(sandbox);
+		assert.equal(
+			requestList.findIndex((request) => request.includes(text)),
+			1,
+		);
+		assert.deepEqual(evidenceTextListOf(setup.root, "Message"), [text]);
+		assert.deepEqual(evidenceTextListOf(setup.root, "Undelivered message"), []);
 	});
 
 	test("edge case: a task that cannot take a message, and a text that breaks a limit, are refused with one line and leave the root unchanged", async () => {
-		await withPauseRoot(async (directory) => {
-			const failureList: string[] = [];
-			for (const refused of refusedCaseList) {
-				const root = join(directory, "root");
-				rmSync(root, { recursive: true, force: true });
-				cpSync(join(exampleDirectory, refused.example), root, {
-					recursive: true,
-				});
-				refused.change?.(root);
-				const beforeList = fileListOf(root).map(
-					(name) => `${name}\n${readFileSync(join(root, name), "utf8")}`,
+		using temporary = mkdtempDisposableSync(
+			join(tmpdir(), "kanthord-message-"),
+		);
+		const directory = temporary.path;
+		writePauseConfig(directory);
+		const failureList: string[] = [];
+		for (const refused of refusedCaseList) {
+			const root = join(directory, "root");
+			rmSync(root, { recursive: true, force: true });
+			cpSync(join(exampleDirectory, refused.example), root, {
+				recursive: true,
+			});
+			refused.change?.(root);
+			const beforeList = fileListOf(root).map(
+				(name) => `${name}\n${readFileSync(join(root, name), "utf8")}`,
+			);
+			const result = await send(join(directory, "client.json"), {
+				taskId: refused.taskId,
+				text: refused.text,
+			});
+			const afterList = fileListOf(root).map(
+				(name) => `${name}\n${readFileSync(join(root, name), "utf8")}`,
+			);
+			const isRefused =
+				result.status === 1 &&
+				result.stdout === "" &&
+				result.stderr === `${refused.code}\n` &&
+				JSON.stringify(beforeList) === JSON.stringify(afterList);
+			if (!isRefused) {
+				failureList.push(
+					`${refused.name}: ${result.status} ${result.stdout} ${result.stderr}`,
 				);
-				const result = await send(join(directory, "client.json"), {
-					taskId: refused.taskId,
-					text: refused.text,
-				});
-				const afterList = fileListOf(root).map(
-					(name) => `${name}\n${readFileSync(join(root, name), "utf8")}`,
-				);
-				const isRefused =
-					result.status === 1 &&
-					result.stdout === "" &&
-					result.stderr === `${refused.code}\n` &&
-					JSON.stringify(beforeList) === JSON.stringify(afterList);
-				if (!isRefused) {
-					failureList.push(
-						`${refused.name}: ${result.status} ${result.stdout} ${result.stderr}`,
-					);
-				}
 			}
-			assert.deepEqual(failureList, []);
-		});
+		}
+		assert.deepEqual(failureList, []);
 	});
 
 	test("edge case: two messages sent during the verification start a round, which runs the verification again before the one pull request", async () => {
 		const script: Step[] = [...workStepList, ...spareList];
-		await withSandbox(script, async (sandbox) => {
-			const setup = messageSetupOf(sandbox);
-			writeMessageTask(setup, {
-				id: firstTaskId,
-				verification: [onceVerifyOf(helloCommand)],
-				github: true,
-			});
-			const client = startMessageRun(setup);
-			await waitForMarker(setup, verifyMarker);
-			const firstText = "A".repeat(messageTextLimit);
-			const secondText = "B".repeat(messageTextLimit);
-			requireSent(
-				await send(setup.config, { taskId: firstTaskId, text: firstText }),
-				firstTaskId,
-			);
-			requireSent(
-				await send(setup.config, { taskId: firstTaskId, text: secondText }),
-				firstTaskId,
-			);
-			const result = await client.result;
-			await requireCompleted(result, setup);
-			assert.ok(
-				requestTextListOf(sandbox).some(
-					(request) =>
-						request.includes(firstText) &&
-						request.indexOf(firstText) < request.indexOf(secondText),
-				),
-			);
-			assert.deepEqual(evidenceTextListOf(setup.root, "Message"), [
-				firstText,
-				secondText,
-			]);
-			assert.deepEqual(verificationListOf(setup.root), [
-				"exit_code: 0 round: 0",
-				"exit_code: 0 round: 1",
-			]);
-			assert.deepEqual(ghCommandListOf(setup), ["pr list", "pr create"]);
-			assert.equal(
-				lineOf(result, firstTaskId).pr,
-				"https://github.com/example/repo/pull/1",
-			);
+		await using sandbox = await sandboxOf(script);
+		const setup = messageSetupOf(sandbox);
+		writeMessageTask(setup, {
+			id: firstTaskId,
+			verification: [onceVerifyOf(helloCommand)],
+			github: true,
 		});
+		const client = startMessageRun(setup);
+		await waitForMarker(setup, verifyMarker);
+		const firstText = "A".repeat(messageTextLimit);
+		const secondText = "B".repeat(messageTextLimit);
+		requireSent(
+			await send(setup.config, { taskId: firstTaskId, text: firstText }),
+			firstTaskId,
+		);
+		requireSent(
+			await send(setup.config, { taskId: firstTaskId, text: secondText }),
+			firstTaskId,
+		);
+		const result = await client.result;
+		await requireCompleted(result, setup);
+		assert.ok(
+			requestTextListOf(sandbox).some(
+				(request) =>
+					request.includes(firstText) &&
+					request.indexOf(firstText) < request.indexOf(secondText),
+			),
+		);
+		assert.deepEqual(evidenceTextListOf(setup.root, "Message"), [
+			firstText,
+			secondText,
+		]);
+		assert.deepEqual(verificationListOf(setup.root), [
+			"exit_code: 0 round: 0",
+			"exit_code: 0 round: 1",
+		]);
+		assert.deepEqual(ghCommandListOf(setup), ["pr list", "pr create"]);
+		assert.equal(
+			lineOf(result, firstTaskId).pr,
+			"https://github.com/example/repo/pull/1",
+		);
 	});
 
 	test("edge case: a message sent during the publish starts a round after the pull request, and the round updates the same pull request", async () => {
@@ -628,51 +621,50 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 			commitStep,
 			...spareList,
 		];
-		await withSandbox(script, async (sandbox) => {
-			const setup = messageSetupOf(sandbox);
-			writeMessageTask(setup, {
-				id: firstTaskId,
-				verification: [helloCommand],
-				github: true,
-			});
-			const client = startMessageRun(setup, {
-				FAKE_GH_CREATE_DELAY_MS: ghDelay,
-			});
-			await waitForGh(setup, 1);
-			requireSent(
-				await send(setup.config, {
-					taskId: firstTaskId,
-					text: "add second.txt",
-				}),
-				firstTaskId,
-			);
-			const result = await client.result;
-			await requireCompleted(result, setup);
-			const link = "https://github.com/example/repo/pull/1";
-			assert.equal(lineOf(result, firstTaskId).pr, link);
-			assert.deepEqual(ghCommandListOf(setup), [
-				"pr list",
-				"pr create",
-				"pr view",
-				"pr view",
-				"pr list",
-				"pr edit",
-			]);
-			assert.equal(ghCallListOf(setup)[5]?.[2], link);
-			assert.equal(JSON.parse(readFileSync(setup.gh.pr, "utf8")).length, 1);
-			assert.ok(
-				fileListAt(
-					setup.remote,
-					branchHeadOf(setup.remote, firstTaskId),
-				).includes("second.txt"),
-			);
-			assert.deepEqual(
-				recordListOf(setup.root, "evidence").filter((record) =>
-					record.includes("\nname: Pull request\n"),
-				).length,
-				1,
-			);
+		await using sandbox = await sandboxOf(script);
+		const setup = messageSetupOf(sandbox);
+		writeMessageTask(setup, {
+			id: firstTaskId,
+			verification: [helloCommand],
+			github: true,
 		});
+		const client = startMessageRun(setup, {
+			FAKE_GH_CREATE_DELAY_MS: ghDelay,
+		});
+		await waitForGh(setup, 1);
+		requireSent(
+			await send(setup.config, {
+				taskId: firstTaskId,
+				text: "add second.txt",
+			}),
+			firstTaskId,
+		);
+		const result = await client.result;
+		await requireCompleted(result, setup);
+		const link = "https://github.com/example/repo/pull/1";
+		assert.equal(lineOf(result, firstTaskId).pr, link);
+		assert.deepEqual(ghCommandListOf(setup), [
+			"pr list",
+			"pr create",
+			"pr view",
+			"pr view",
+			"pr list",
+			"pr edit",
+		]);
+		assert.equal(ghCallListOf(setup)[5]?.[2], link);
+		assert.equal(JSON.parse(readFileSync(setup.gh.pr, "utf8")).length, 1);
+		assert.ok(
+			fileListAt(
+				setup.remote,
+				branchHeadOf(setup.remote, firstTaskId),
+			).includes("second.txt"),
+		);
+		assert.deepEqual(
+			recordListOf(setup.root, "evidence").filter((record) =>
+				record.includes("\nname: Pull request\n"),
+			).length,
+			1,
+		);
 	});
 
 	test("edge case: after the pull request is merged, a question is answered with no push, and a change ends the execution as blocked with no push", async () => {
@@ -689,94 +681,90 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 				...spareList,
 			],
 		};
-		await withSandbox(script, async (sandbox) => {
-			const setup = messageSetupOf(sandbox);
-			for (const id of [firstTaskId, secondTaskId]) {
-				writeMessageTask(setup, {
-					id,
-					verification: [helloCommand],
-					github: true,
-				});
-			}
-			const client = startMessageRun(setup, {
-				FAKE_GH_CREATE_DELAY_MS: ghDelay,
-				FAKE_GH_PR_STATE: "MERGED",
+		await using sandbox = await sandboxOf(script);
+		const setup = messageSetupOf(sandbox);
+		for (const id of [firstTaskId, secondTaskId]) {
+			writeMessageTask(setup, {
+				id,
+				verification: [helloCommand],
+				github: true,
 			});
-			await waitForGh(setup, 1);
-			const question = "is the pull request merged?";
-			requireSent(
-				await send(setup.config, { taskId: firstTaskId, text: question }),
-				firstTaskId,
-			);
-			const firstHead = branchHeadOf(setup.remote, firstTaskId);
-			await waitForGh(setup, 2);
-			requireSent(
-				await send(setup.config, {
-					taskId: secondTaskId,
-					text: "add second.txt",
-				}),
-				secondTaskId,
-			);
-			const secondHead = branchHeadOf(setup.remote, secondTaskId);
-			const result = await client.result;
-			assert.equal(result.status, 0, result.stderr);
-			assert.equal(lineOf(result, firstTaskId).outcome, "completed");
-			assert.equal(lineOf(result, secondTaskId).outcome, "blocked");
-			assert.equal(branchHeadOf(setup.remote, firstTaskId), firstHead);
-			assert.equal(branchHeadOf(setup.remote, secondTaskId), secondHead);
-			assert.ok(!fileListAt(setup.remote, secondHead).includes("second.txt"));
-			assert.equal(
-				errorOf(executionOf(setup.root, secondTaskId)),
-				'error.git_host.pr.terminal\n{"link":"https://github.com/example/repo/pull/2","state":"merged"}',
-			);
-			assert.ok(!ghCommandListOf(setup).includes("pr edit"));
-			assert.ok(
-				requestTextListOf(sandbox).some(
-					(request) =>
-						request.includes(question) &&
-						request.includes(
-							"https://github.com/example/repo/pull/1 is merged",
-						),
-				),
-			);
-			await requireValid(setup.root);
+		}
+		const client = startMessageRun(setup, {
+			FAKE_GH_CREATE_DELAY_MS: ghDelay,
+			FAKE_GH_PR_STATE: "MERGED",
 		});
+		await waitForGh(setup, 1);
+		const question = "is the pull request merged?";
+		requireSent(
+			await send(setup.config, { taskId: firstTaskId, text: question }),
+			firstTaskId,
+		);
+		const firstHead = branchHeadOf(setup.remote, firstTaskId);
+		await waitForGh(setup, 2);
+		requireSent(
+			await send(setup.config, {
+				taskId: secondTaskId,
+				text: "add second.txt",
+			}),
+			secondTaskId,
+		);
+		const secondHead = branchHeadOf(setup.remote, secondTaskId);
+		const result = await client.result;
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(lineOf(result, firstTaskId).outcome, "completed");
+		assert.equal(lineOf(result, secondTaskId).outcome, "blocked");
+		assert.equal(branchHeadOf(setup.remote, firstTaskId), firstHead);
+		assert.equal(branchHeadOf(setup.remote, secondTaskId), secondHead);
+		assert.ok(!fileListAt(setup.remote, secondHead).includes("second.txt"));
+		assert.equal(
+			errorOf(executionOf(setup.root, secondTaskId)),
+			'error.git_host.pr.terminal\n{"link":"https://github.com/example/repo/pull/2","state":"merged"}',
+		);
+		assert.ok(!ghCommandListOf(setup).includes("pr edit"));
+		assert.ok(
+			requestTextListOf(sandbox).some(
+				(request) =>
+					request.includes(question) &&
+					request.includes("https://github.com/example/repo/pull/1 is merged"),
+			),
+		);
+		await requireValid(setup.root);
 	});
 
 	test("edge case: a message that waits when the task is paused becomes the evidence Undelivered message", async () => {
 		const script: Step[] = [waitStep, ...workStepList, ...spareList];
-		await withSandbox(script, async (sandbox) => {
-			const setup = messageSetupOf(sandbox);
-			writeMessageTask(setup, {
-				id: firstTaskId,
-				verification: [helloCommand],
-			});
-			const client = startMessageRun(setup);
-			await waitForMarker(setup, agentMarker);
-			const text = "stop after this";
-			requireSent(
-				await send(setup.config, { taskId: firstTaskId, text }),
-				firstTaskId,
-			);
-			await requireValid(setup.root);
-			const paused = await runClient([
-				"pause",
-				"--config",
-				setup.config,
-				firstTaskId,
-			]);
-			assert.equal(paused.status, 0, paused.stderr);
-			await requireValid(setup.root);
-			const result = await client.result;
-			assert.equal(result.status, 0, result.stderr);
-			assert.equal(lineOf(result, firstTaskId).outcome, "blocked");
-			assert.deepEqual(evidenceTextListOf(setup.root, "Undelivered message"), [
-				text,
-			]);
-			assert.deepEqual(evidenceTextListOf(setup.root, "Message"), []);
-			assert.deepEqual(storedRuntimeOf(setup.root, firstTaskId).message, []);
-			await requireValid(setup.root);
+		await using sandbox = await sandboxOf(script);
+		const setup = messageSetupOf(sandbox);
+		writeMessageTask(setup, {
+			id: firstTaskId,
+			verification: [helloCommand],
 		});
+		const client = startMessageRun(setup);
+		await waitForMarker(setup, agentMarker);
+		const text = "stop after this";
+		requireSent(
+			await send(setup.config, { taskId: firstTaskId, text }),
+			firstTaskId,
+		);
+		await requireValid(setup.root);
+		const paused = await runClient([
+			"pause",
+			"--config",
+			setup.config,
+			firstTaskId,
+		]);
+		assert.equal(paused.status, 0, paused.stderr);
+		await requireValid(setup.root);
+		const result = await client.result;
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(lineOf(result, firstTaskId).outcome, "blocked");
+		assert.deepEqual(evidenceTextListOf(setup.root, "Undelivered message"), [
+			text,
+		]);
+		assert.deepEqual(evidenceTextListOf(setup.root, "Message"), []);
+		assert.deepEqual(storedRuntimeOf(setup.root, firstTaskId).message, []);
+		await requireValid(setup.root);
 	});
 
 	test("edge case: a message sent during a verification that fails starts a round before the end, and the round fixes the work", async () => {
@@ -786,118 +774,113 @@ describe("client message", { concurrency: clientRunLimit }, () => {
 			commitStep,
 			...spareList,
 		];
-		await withSandbox(script, async (sandbox) => {
-			const setup = messageSetupOf(sandbox);
-			writeMessageTask(setup, {
-				id: firstTaskId,
-				verification: [onceVerifyOf("test -f fixed.txt")],
-			});
-			const client = startMessageRun(setup);
-			await waitForMarker(setup, verifyMarker);
-			const text = "add fixed.txt";
-			requireSent(
-				await send(setup.config, { taskId: firstTaskId, text }),
-				firstTaskId,
-			);
-			const result = await client.result;
-			await requireCompleted(result, setup);
-			assert.deepEqual(verificationListOf(setup.root), [
-				"exit_code: 1 round: 0",
-				"exit_code: 0 round: 1",
-			]);
-			assert.deepEqual(evidenceTextListOf(setup.root, "Message"), [text]);
+		await using sandbox = await sandboxOf(script);
+		const setup = messageSetupOf(sandbox);
+		writeMessageTask(setup, {
+			id: firstTaskId,
+			verification: [onceVerifyOf("test -f fixed.txt")],
 		});
+		const client = startMessageRun(setup);
+		await waitForMarker(setup, verifyMarker);
+		const text = "add fixed.txt";
+		requireSent(
+			await send(setup.config, { taskId: firstTaskId, text }),
+			firstTaskId,
+		);
+		const result = await client.result;
+		await requireCompleted(result, setup);
+		assert.deepEqual(verificationListOf(setup.root), [
+			"exit_code: 1 round: 0",
+			"exit_code: 0 round: 1",
+		]);
+		assert.deepEqual(evidenceTextListOf(setup.root, "Message"), [text]);
 	});
 
 	test("edge case: a private key block of several lines never reaches the root, a request or the session, and a text that starts with a dash needs the separator", async () => {
 		const script: Step[] = [waitStep, ...workStepList, ...spareList];
-		await withSandbox(script, async (sandbox) => {
-			const setup = messageSetupOf(sandbox);
-			writeMessageTask(setup, {
-				id: firstTaskId,
-				verification: [helloCommand],
-			});
-			const client = startMessageRun(setup);
-			await waitForMarker(setup, agentMarker);
-			requireSent(
-				await send(setup.config, { taskId: firstTaskId, text: keyBlock }),
-				firstTaskId,
-			);
-			const dashText = "-x keep the flag";
-			requireSent(
-				await send(setup.config, { taskId: firstTaskId, text: dashText }),
-				firstTaskId,
-			);
-			const runtimeText = readFileSync(
-				runtimePathOf(setup.root, firstTaskId),
-				"utf8",
-			);
-			const unseparated = await send(setup.config, {
-				taskId: firstTaskId,
-				text: "-y",
-				isSeparated: false,
-			});
-			assert.equal(unseparated.status, 2);
-			assert.equal(unseparated.stdout, "");
-			assert.ok(unseparated.stderr.startsWith("Usage:"), unseparated.stderr);
-			assert.equal(
-				readFileSync(runtimePathOf(setup.root, firstTaskId), "utf8"),
-				runtimeText,
-			);
-			const result = await client.result;
-			await requireCompleted(result, setup);
-			const textList = [
-				runtimeText,
-				readFileSync(sandbox.log, "utf8"),
-				...fileListOf(setup.root).map((name) =>
-					readFileSync(join(setup.root, name), "utf8"),
-				),
-				...fileListOf(setup.client)
-					.filter((name) => name.includes("/session/"))
-					.map((name) => readFileSync(join(setup.client, name), "utf8")),
-			];
-			for (const line of [privateKeyHead, keyBodyLine, privateKeyTail]) {
-				assert.ok(
-					textList.every((text) => !text.includes(line)),
-					line,
-				);
-			}
-			assert.ok(
-				requestTextListOf(sandbox).some((request) =>
-					request.includes(dashText),
-				),
-			);
+		await using sandbox = await sandboxOf(script);
+		const setup = messageSetupOf(sandbox);
+		writeMessageTask(setup, {
+			id: firstTaskId,
+			verification: [helloCommand],
 		});
+		const client = startMessageRun(setup);
+		await waitForMarker(setup, agentMarker);
+		requireSent(
+			await send(setup.config, { taskId: firstTaskId, text: keyBlock }),
+			firstTaskId,
+		);
+		const dashText = "-x keep the flag";
+		requireSent(
+			await send(setup.config, { taskId: firstTaskId, text: dashText }),
+			firstTaskId,
+		);
+		const runtimeText = readFileSync(
+			runtimePathOf(setup.root, firstTaskId),
+			"utf8",
+		);
+		const unseparated = await send(setup.config, {
+			taskId: firstTaskId,
+			text: "-y",
+			isSeparated: false,
+		});
+		assert.equal(unseparated.status, 2);
+		assert.equal(unseparated.stdout, "");
+		assert.ok(unseparated.stderr.startsWith("Usage:"), unseparated.stderr);
+		assert.equal(
+			readFileSync(runtimePathOf(setup.root, firstTaskId), "utf8"),
+			runtimeText,
+		);
+		const result = await client.result;
+		await requireCompleted(result, setup);
+		const textList = [
+			runtimeText,
+			readFileSync(sandbox.log, "utf8"),
+			...fileListOf(setup.root).map((name) =>
+				readFileSync(join(setup.root, name), "utf8"),
+			),
+			...fileListOf(setup.client)
+				.filter((name) => name.includes("/session/"))
+				.map((name) => readFileSync(join(setup.client, name), "utf8")),
+		];
+		for (const line of [privateKeyHead, keyBodyLine, privateKeyTail]) {
+			assert.ok(
+				textList.every((text) => !text.includes(line)),
+				line,
+			);
+		}
+		assert.ok(
+			requestTextListOf(sandbox).some((request) => request.includes(dashText)),
+		);
 	});
 
 	test("edge case: two messages sent in one heartbeat period both enter, in the order of the commands", async () => {
 		const script: Step[] = [waitStep, ...workStepList, ...spareList];
-		await withSandbox(script, async (sandbox) => {
-			const setup = messageSetupOf(sandbox);
-			writeMessageTask(setup, {
-				id: firstTaskId,
-				verification: [helloCommand],
-			});
-			const client = startMessageRun(setup);
-			await waitForMarker(setup, agentMarker);
-			const textList = ["first: use the v2 endpoint", "second: keep v1 too"];
-			for (const text of textList) {
-				requireSent(
-					await send(setup.config, { taskId: firstTaskId, text }),
-					firstTaskId,
-				);
-			}
-			const result = await client.result;
-			await requireCompleted(result, setup);
-			assert.ok(
-				requestTextListOf(sandbox).some(
-					(request) =>
-						request.includes(textList[0] ?? "") &&
-						request.indexOf(textList[0] ?? "") <
-							request.indexOf(textList[1] ?? ""),
-				),
-			);
-			assert.deepEqual(evidenceTextListOf(setup.root, "Message"), textList);
+		await using sandbox = await sandboxOf(script);
+		const setup = messageSetupOf(sandbox);
+		writeMessageTask(setup, {
+			id: firstTaskId,
+			verification: [helloCommand],
 		});
+		const client = startMessageRun(setup);
+		await waitForMarker(setup, agentMarker);
+		const textList = ["first: use the v2 endpoint", "second: keep v1 too"];
+		for (const text of textList) {
+			requireSent(
+				await send(setup.config, { taskId: firstTaskId, text }),
+				firstTaskId,
+			);
+		}
+		const result = await client.result;
+		await requireCompleted(result, setup);
+		assert.ok(
+			requestTextListOf(sandbox).some(
+				(request) =>
+					request.includes(textList[0] ?? "") &&
+					request.indexOf(textList[0] ?? "") <
+						request.indexOf(textList[1] ?? ""),
+			),
+		);
+		assert.deepEqual(evidenceTextListOf(setup.root, "Message"), textList);
 	});
 });

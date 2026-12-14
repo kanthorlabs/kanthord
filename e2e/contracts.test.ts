@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import {
 	cpSync,
+	type DisposableTempDir,
 	existsSync,
 	mkdirSync,
-	mkdtempSync,
+	mkdtempDisposableSync,
 	readdirSync,
 	readFileSync,
 	renameSync,
@@ -48,12 +49,11 @@ interface StatusWrite {
 	status: StatusName;
 }
 
-type Change =
-	| RecordEdit
-	| RuntimeWrite
-	| StatusWrite
-	| ((directory: string) => void)
-	| Change[];
+interface ChangeStep {
+	alter(directory: string): void;
+}
+
+type Change = RecordEdit | RuntimeWrite | StatusWrite | ChangeStep | Change[];
 
 interface Refusal {
 	name: string;
@@ -119,26 +119,18 @@ const contract = (argumentList: string[]): Promise<Run> =>
 		);
 	});
 
-const withDirectory = async <Result>(
-	use: (directory: string) => Promise<Result>,
-): Promise<Result> => {
-	const directory = mkdtempSync(join(tmpdir(), "kanthord-contract-"));
-	try {
-		return await use(directory);
-	} finally {
-		rmSync(directory, { recursive: true, force: true });
-	}
-};
+const temporaryDirectory = (): DisposableTempDir =>
+	mkdtempDisposableSync(join(tmpdir(), "kanthord-contract-"));
 
 const validateLimit = new ProcessLimit();
 
 const validateAfter = async (example: string, change: Change): Promise<Run> => {
 	using _slot = await validateLimit.take();
-	return await withDirectory((directory) => {
-		cpSync(join(exampleDirectory, example), directory, { recursive: true });
-		applyChange(directory, change);
-		return contract(["validate", directory]);
-	});
+	using temporary = temporaryDirectory();
+	const directory = temporary.path;
+	cpSync(join(exampleDirectory, example), directory, { recursive: true });
+	applyChange(directory, change);
+	return await contract(["validate", directory]);
 };
 
 const parentTableByTable: Record<string, string> = {
@@ -245,8 +237,8 @@ const applyChange = (directory: string, change: Change): void => {
 		});
 		return;
 	}
-	if (typeof change === "function") {
-		change(directory);
+	if ("alter" in change) {
+		change.alter(directory);
 		return;
 	}
 	if ("runtime" in change) {
@@ -369,7 +361,7 @@ const outputFileOf = (directory: string): string =>
 const taskDirectoryOf = (directory: string): string =>
 	join(directory, dirname(pathOf(directory, "task")));
 
-const keep: Change = () => {};
+const keep: Change = [];
 
 const blockModule = join(repository, "e2e", "support", "block.ts");
 const bulkDirectory = "bulk";
@@ -441,19 +433,20 @@ const measuredContract = (root: string, blockFile: string): Promise<Run> =>
 		);
 	});
 
-const longestBlockOf = (count: number): Promise<number> =>
-	withDirectory(async (directory) => {
-		const root = join(directory, "root");
-		const blockFile = join(directory, "block");
-		const blockList: number[] = [];
-		cpSync(join(exampleDirectory, "completed"), root, { recursive: true });
-		addBulkEvidence(root, count);
-		for (let round = 0; round < roundCount; round += 1) {
-			accept(await measuredContract(root, blockFile));
-			blockList.push(Number(readFileSync(blockFile, "utf8")));
-		}
-		return Math.min(...blockList);
-	});
+const longestBlockOf = async (count: number): Promise<number> => {
+	using temporary = temporaryDirectory();
+	const directory = temporary.path;
+	const root = join(directory, "root");
+	const blockFile = join(directory, "block");
+	const blockList: number[] = [];
+	cpSync(join(exampleDirectory, "completed"), root, { recursive: true });
+	addBulkEvidence(root, count);
+	for (let round = 0; round < roundCount; round += 1) {
+		accept(await measuredContract(root, blockFile));
+		blockList.push(Number(readFileSync(blockFile, "utf8")));
+	}
+	return Math.min(...blockList);
+};
 
 describe("validate a task", { concurrency: true }, () => {
 	test("happy case: accepts each example", async () => {
@@ -547,19 +540,23 @@ describe("validate a task", { concurrency: true }, () => {
 			...[pathOf, runtimePathOf].flatMap((fileOf) => [
 				{
 					name: `a byte order mark at the start of the file, with ${fileOf.name}`,
-					change: (directory: string) => {
-						const file = join(directory, fileOf(directory, "task"));
-						writeFileSync(file, `\uFEFF${readFileSync(file, "utf8")}`);
+					change: {
+						alter: (directory: string) => {
+							const file = join(directory, fileOf(directory, "task"));
+							writeFileSync(file, `\uFEFF${readFileSync(file, "utf8")}`);
+						},
 					},
 				},
 				{
 					name: `a file with CRLF line endings, with ${fileOf.name}`,
-					change: (directory: string) => {
-						const file = join(directory, fileOf(directory, "task"));
-						writeFileSync(
-							file,
-							readFileSync(file, "utf8").replaceAll("\n", "\r\n"),
-						);
+					change: {
+						alter: (directory: string) => {
+							const file = join(directory, fileOf(directory, "task"));
+							writeFileSync(
+								file,
+								readFileSync(file, "utf8").replaceAll("\n", "\r\n"),
+							);
+						},
 					},
 				},
 			]),
@@ -635,12 +632,14 @@ describe("validate a task", { concurrency: true }, () => {
 		await refuseEach("available", [
 			{
 				name: "an id that differs from the name of the record directory",
-				change: (directory) => {
-					const id = idOf(pathOf(directory, "task"));
-					renameSync(
-						join(directory, "task", id),
-						join(directory, "task", otherId(id)),
-					);
+				change: {
+					alter: (directory: string) => {
+						const id = idOf(pathOf(directory, "task"));
+						renameSync(
+							join(directory, "task", id),
+							join(directory, "task", otherId(id)),
+						);
+					},
 				},
 				reason:
 					/task\/task_\w+\/record\.md: error\.task\.id\.directory_name_mismatch/,
@@ -674,10 +673,12 @@ describe("validate a task", { concurrency: true }, () => {
 			},
 			{
 				name: "a section out of order",
-				change: (directory) => {
-					applyChange(directory, editTask("## Requirement", "## Swap"));
-					applyChange(directory, editTask("## Criterion", "## Requirement"));
-					applyChange(directory, editTask("## Swap", "## Criterion"));
+				change: {
+					alter: (directory: string) => {
+						applyChange(directory, editTask("## Requirement", "## Swap"));
+						applyChange(directory, editTask("## Criterion", "## Requirement"));
+						applyChange(directory, editTask("## Swap", "## Criterion"));
+					},
 				},
 				reason:
 					/task\/task_\w+\/record\.md: error\.task\.section\.out_of_order/,
@@ -721,44 +722,54 @@ describe("validate a task", { concurrency: true }, () => {
 		await acceptEach("available", [
 			{
 				name: "a file and a directory in the root that the layout does not know",
-				change: (directory) => {
-					writeFileSync(join(directory, "note.txt"), "text");
-					mkdirSync(join(directory, "cache", "task_1"), { recursive: true });
+				change: {
+					alter: (directory: string) => {
+						writeFileSync(join(directory, "note.txt"), "text");
+						mkdirSync(join(directory, "cache", "task_1"), { recursive: true });
+					},
 				},
 			},
 			{
 				name: "a record directory under a name that starts with a dot",
-				change: (directory) => {
-					mkdirSync(
-						join(directory, "task", ".task_01M97XEYRA9D1B7D0JV2Y94546"),
-					);
+				change: {
+					alter: (directory: string) => {
+						mkdirSync(
+							join(directory, "task", ".task_01M97XEYRA9D1B7D0JV2Y94546"),
+						);
+					},
 				},
 			},
 			{
 				name: "a file in a table directory whose name starts with a dot",
-				change: (directory) => {
-					writeFileSync(join(directory, "task", ".DS_Store"), "text");
+				change: {
+					alter: (directory: string) => {
+						writeFileSync(join(directory, "task", ".DS_Store"), "text");
+					},
 				},
 			},
 			{
 				name: "a file in a record directory whose name starts with a dot",
-				change: (directory) => {
-					const recordDirectory = dirname(pathOf(directory, "task"));
-					writeFileSync(
-						join(directory, recordDirectory, `.${recordFile}.tmp`),
-						"text",
-					);
-					writeFileSync(
-						join(directory, recordDirectory, `.${runtimeFile}.tmp`),
-						"text",
-					);
+				change: {
+					alter: (directory: string) => {
+						const recordDirectory = dirname(pathOf(directory, "task"));
+						writeFileSync(
+							join(directory, recordDirectory, `.${recordFile}.tmp`),
+							"text",
+						);
+						writeFileSync(
+							join(directory, recordDirectory, `.${runtimeFile}.tmp`),
+							"text",
+						);
+					},
 				},
 			},
 			{
 				name: "an execution table and an evidence table with no record",
-				change: (directory) => {
-					mkdirSync(join(directory, "execution"));
-					mkdirSync(join(directory, "evidence"));
+				change: {
+					alter: (directory: string) => {
+						mkdirSync(join(directory, "execution"));
+						mkdirSync(join(directory, "evidence"));
+					},
 				},
 				shown: /task_\w+: available\n$/,
 			},
@@ -769,150 +780,187 @@ describe("validate a task", { concurrency: true }, () => {
 		await refuseEach("available", [
 			{
 				name: "no task table",
-				change: (directory) => {
-					rmSync(join(directory, "task"), { recursive: true });
+				change: {
+					alter: (directory: string) => {
+						rmSync(join(directory, "task"), { recursive: true });
+					},
 				},
 				reason: /^task: error\.directory\.task\.missing\n$/,
 			},
 			{
 				name: "a task table with no task",
-				change: (directory) => {
-					rmSync(taskDirectoryOf(directory), { recursive: true });
+				change: {
+					alter: (directory: string) => {
+						rmSync(taskDirectoryOf(directory), { recursive: true });
+					},
 				},
 				reason: /^task: error\.directory\.task\.missing\n$/,
 			},
 			{
 				name: "a task table that is a file",
-				change: (directory) => {
-					rmSync(join(directory, "task"), { recursive: true });
-					writeFileSync(join(directory, "task"), "text");
+				change: {
+					alter: (directory: string) => {
+						rmSync(join(directory, "task"), { recursive: true });
+						writeFileSync(join(directory, "task"), "text");
+					},
 				},
 				reason: /^task: error\.directory\.task\.not_a_directory\n$/,
 			},
 			{
 				name: "a task table that is a symbolic link",
-				change: (directory) => {
-					renameSync(join(directory, "task"), join(directory, "elsewhere"));
-					symlinkSync(join(directory, "elsewhere"), join(directory, "task"));
+				change: {
+					alter: (directory: string) => {
+						renameSync(join(directory, "task"), join(directory, "elsewhere"));
+						symlinkSync(join(directory, "elsewhere"), join(directory, "task"));
+					},
 				},
 				reason: /^task: error\.directory\.task\.symbolic_link\n$/,
 			},
 			{
 				name: "a task table whose name is in another case",
-				change: (directory) => {
-					renameSync(join(directory, "task"), join(directory, "task.tmp"));
-					renameSync(join(directory, "task.tmp"), join(directory, "TASK"));
+				change: {
+					alter: (directory: string) => {
+						renameSync(join(directory, "task"), join(directory, "task.tmp"));
+						renameSync(join(directory, "task.tmp"), join(directory, "TASK"));
+					},
 				},
 				reason: /^task: error\.directory\.task\.missing\n$/,
 			},
 			{
 				name: "a record file and a runtime file whose names are in another case",
-				change: (directory) => {
-					const recordDirectory = taskDirectoryOf(directory);
-					for (const [from, to] of [
-						[recordFile, "RECORD.md"],
-						[runtimeFile, "RUNTIME.json"],
-					]) {
-						renameSync(join(recordDirectory, from), join(recordDirectory, "x"));
-						renameSync(join(recordDirectory, "x"), join(recordDirectory, to));
-					}
+				change: {
+					alter: (directory: string) => {
+						const recordDirectory = taskDirectoryOf(directory);
+						for (const [from, to] of [
+							[recordFile, "RECORD.md"],
+							[runtimeFile, "RUNTIME.json"],
+						]) {
+							renameSync(
+								join(recordDirectory, from),
+								join(recordDirectory, "x"),
+							);
+							renameSync(join(recordDirectory, "x"), join(recordDirectory, to));
+						}
+					},
 				},
 				reason:
 					/^task\/task_\w+\/RECORD\.md: error\.directory\.record\.unknown_name\ntask\/task_\w+\/RUNTIME\.json: error\.directory\.record\.unknown_name\ntask\/task_\w+\/record\.md: error\.directory\.record\.missing\ntask\/task_\w+\/runtime\.json: error\.directory\.runtime\.missing\n$/,
 			},
 			{
 				name: "a name in the task table that holds a line feed",
-				change: (directory) => {
-					writeFileSync(
-						join(directory, "task", "note\ntask_x: available"),
-						"text",
-					);
+				change: {
+					alter: (directory: string) => {
+						writeFileSync(
+							join(directory, "task", "note\ntask_x: available"),
+							"text",
+						);
+					},
 				},
 				reason:
 					/^task\/note\\u000atask_x: available: error\.directory\.task\.unknown_name\n$/,
 			},
 			{
 				name: "a file in the task table",
-				change: (directory) => {
-					writeFileSync(join(directory, "task", "note.txt"), "text");
+				change: {
+					alter: (directory: string) => {
+						writeFileSync(join(directory, "task", "note.txt"), "text");
+					},
 				},
 				reason: /task\/note\.txt: error\.directory\.task\.unknown_name/,
 			},
 			{
 				name: "a record directory of another table in the task table",
-				change: (directory) => {
-					mkdirSync(join(directory, "task", executionId));
+				change: {
+					alter: (directory: string) => {
+						mkdirSync(join(directory, "task", executionId));
+					},
 				},
 				reason: /task\/execution_\w+: error\.directory\.task\.unknown_name/,
 			},
 			{
 				name: "a record directory that is a file",
-				change: (directory) => {
-					const recordDirectory = taskDirectoryOf(directory);
-					rmSync(recordDirectory, { recursive: true });
-					writeFileSync(recordDirectory, "text");
+				change: {
+					alter: (directory: string) => {
+						const recordDirectory = taskDirectoryOf(directory);
+						rmSync(recordDirectory, { recursive: true });
+						writeFileSync(recordDirectory, "text");
+					},
 				},
 				reason: /task\/task_\w+: error\.directory\.record\.not_a_directory/,
 			},
 			{
 				name: "a record directory that is a symbolic link",
-				change: (directory) => {
-					const recordDirectory = taskDirectoryOf(directory);
-					renameSync(recordDirectory, join(directory, "elsewhere"));
-					symlinkSync(join(directory, "elsewhere"), recordDirectory);
+				change: {
+					alter: (directory: string) => {
+						const recordDirectory = taskDirectoryOf(directory);
+						renameSync(recordDirectory, join(directory, "elsewhere"));
+						symlinkSync(join(directory, "elsewhere"), recordDirectory);
+					},
 				},
 				reason: /task\/task_\w+: error\.directory\.record\.symbolic_link/,
 			},
 			{
 				name: "a name in a record directory that the layout does not hold",
-				change: (directory) => {
-					writeFileSync(join(taskDirectoryOf(directory), "note.txt"), "x");
-					mkdirSync(join(taskDirectoryOf(directory), "file"));
+				change: {
+					alter: (directory: string) => {
+						writeFileSync(join(taskDirectoryOf(directory), "note.txt"), "x");
+						mkdirSync(join(taskDirectoryOf(directory), "file"));
+					},
 				},
 				reason:
 					/task\/task_\w+\/file: error\.directory\.record\.unknown_name\ntask\/task_\w+\/note\.txt: error\.directory\.record\.unknown_name/,
 			},
 			{
 				name: "a record directory with no record file",
-				change: (directory) => {
-					rmSync(join(directory, pathOf(directory, "task")));
+				change: {
+					alter: (directory: string) => {
+						rmSync(join(directory, pathOf(directory, "task")));
+					},
 				},
 				reason: /task\/task_\w+\/record\.md: error\.directory\.record\.missing/,
 			},
 			{
 				name: "a record file that is a directory",
-				change: (directory) => {
-					const path = join(directory, pathOf(directory, "task"));
-					rmSync(path);
-					mkdirSync(path);
+				change: {
+					alter: (directory: string) => {
+						const path = join(directory, pathOf(directory, "task"));
+						rmSync(path);
+						mkdirSync(path);
+					},
 				},
 				reason:
 					/task\/task_\w+\/record\.md: error\.directory\.record\.not_a_file/,
 			},
 			{
 				name: "a record file that is a symbolic link",
-				change: (directory) => {
-					const path = join(directory, pathOf(directory, "task"));
-					renameSync(path, join(directory, "elsewhere.md"));
-					symlinkSync(join(directory, "elsewhere.md"), path);
+				change: {
+					alter: (directory: string) => {
+						const path = join(directory, pathOf(directory, "task"));
+						renameSync(path, join(directory, "elsewhere.md"));
+						symlinkSync(join(directory, "elsewhere.md"), path);
+					},
 				},
 				reason:
 					/task\/task_\w+\/record\.md: error\.directory\.record\.not_a_file/,
 			},
 			{
 				name: "a task with no runtime file",
-				change: (directory) => {
-					rmSync(join(directory, runtimePathOf(directory)));
+				change: {
+					alter: (directory: string) => {
+						rmSync(join(directory, runtimePathOf(directory)));
+					},
 				},
 				reason:
 					/task\/task_\w+\/runtime\.json: error\.directory\.runtime\.missing/,
 			},
 			{
 				name: "a runtime file that is a directory",
-				change: (directory) => {
-					const path = join(directory, runtimePathOf(directory));
-					rmSync(path);
-					mkdirSync(path);
+				change: {
+					alter: (directory: string) => {
+						const path = join(directory, runtimePathOf(directory));
+						rmSync(path);
+						mkdirSync(path);
+					},
 				},
 				reason:
 					/task\/task_\w+\/runtime\.json: error\.directory\.runtime\.not_a_file/,
@@ -1314,11 +1362,12 @@ describe("position of a repository binding", { concurrency: true }, () => {
 
 describe("usage", { concurrency: true }, () => {
 	test("happy case: prints the path of the new record file, and the status of each task with the outcome of each execution, with exit code 0", async () => {
-		await withDirectory(async (directory) => {
-			const created = await contract(["new", "task", directory]);
-			assert.equal(created.status, 0, created.output);
-			assert.match(created.output, /task\/task_\w+\/record\.md\n$/);
-		});
+		using temporary = temporaryDirectory();
+		const directory = temporary.path;
+		const created = await contract(["new", "task", directory]);
+		assert.equal(created.status, 0, created.output);
+		assert.match(created.output, /task\/task_\w+\/record\.md\n$/);
+
 		const validated = await contract([
 			"validate",
 			join(exampleDirectory, "retried"),
@@ -1347,133 +1396,136 @@ describe("usage", { concurrency: true }, () => {
 
 describe("new task", { concurrency: true }, () => {
 	test("happy case: writes a pending task with empty sections, which follows the contract", async () => {
-		await withDirectory(async (directory) => {
-			const created = await contract(["new", "task", directory]);
-			assert.equal(created.status, 0, created.output);
-			const validated = await contract(["validate", directory]);
-			accept(validated);
-			assert.match(validated.output, /\ntask_\w+: pending\n$/);
-		});
+		using temporary = temporaryDirectory();
+		const directory = temporary.path;
+		const created = await contract(["new", "task", directory]);
+		assert.equal(created.status, 0, created.output);
+		const validated = await contract(["validate", directory]);
+		accept(validated);
+		assert.match(validated.output, /\ntask_\w+: pending\n$/);
 	});
 
 	test("edge case: writes the runtime file and leaves no other name, and the task is refused when it is not pending until both sections are filled", async () => {
-		await withDirectory(async (directory) => {
-			const created = await contract(["new", "task", directory]);
-			assert.equal(created.status, 0, created.output);
-			const id = idOf(pathOf(directory, "task"));
-			assert.deepEqual(readdirSync(join(directory, "task")), [id]);
-			assert.deepEqual(readdirSync(join(directory, "task", id)).sort(), [
-				recordFile,
-				runtimeFile,
-			]);
-			assert.equal(
-				readFileSync(join(directory, runtimePathOf(directory)), "utf8"),
-				'{\n\t"version": 1,\n\t"status": 0,\n\t"message": []\n}\n',
-			);
-			assert.doesNotMatch(
-				readFileSync(join(directory, pathOf(directory, "task")), "utf8"),
-				/status/,
-			);
-			applyChange(directory, setStatus("available"));
-			refuse(
-				await contract(["validate", directory]),
-				/^task\/task_\w+\/record\.md: error\.task\.requirement\.empty \{"path":"requirement"\}\ntask\/task_\w+\/record\.md: error\.task\.criterion\.empty \{"path":"criterion"\}\n$/,
-			);
-			edit({
-				directory,
-				path: pathOf(directory, "task"),
-				from: "## Requirement\n",
-				to: "## Requirement\n\nDo it.\n",
-			});
-			refuse(
-				await contract(["validate", directory]),
-				/^task\/task_\w+\/record\.md: error\.task\.criterion\.empty \{"path":"criterion"\}\n$/,
-			);
-			applyChange(directory, setStatus("pending"));
-			accept(await contract(["validate", directory]));
-			edit({
-				directory,
-				path: pathOf(directory, "task"),
-				from: "## Criterion\n",
-				to: "## Criterion\n\nKeep it small.\n",
-			});
-			applyChange(directory, setStatus("available"));
-			const validated = await contract(["validate", directory]);
-			accept(validated);
-			assert.match(validated.output, /\ntask_\w+: available\n$/);
+		using temporary = temporaryDirectory();
+		const directory = temporary.path;
+		const created = await contract(["new", "task", directory]);
+		assert.equal(created.status, 0, created.output);
+		const id = idOf(pathOf(directory, "task"));
+		assert.deepEqual(readdirSync(join(directory, "task")), [id]);
+		assert.deepEqual(readdirSync(join(directory, "task", id)).sort(), [
+			recordFile,
+			runtimeFile,
+		]);
+		assert.equal(
+			readFileSync(join(directory, runtimePathOf(directory)), "utf8"),
+			'{\n\t"version": 1,\n\t"status": 0,\n\t"message": []\n}\n',
+		);
+		assert.doesNotMatch(
+			readFileSync(join(directory, pathOf(directory, "task")), "utf8"),
+			/status/,
+		);
+		applyChange(directory, setStatus("available"));
+		refuse(
+			await contract(["validate", directory]),
+			/^task\/task_\w+\/record\.md: error\.task\.requirement\.empty \{"path":"requirement"\}\ntask\/task_\w+\/record\.md: error\.task\.criterion\.empty \{"path":"criterion"\}\n$/,
+		);
+		edit({
+			directory,
+			path: pathOf(directory, "task"),
+			from: "## Requirement\n",
+			to: "## Requirement\n\nDo it.\n",
 		});
+		refuse(
+			await contract(["validate", directory]),
+			/^task\/task_\w+\/record\.md: error\.task\.criterion\.empty \{"path":"criterion"\}\n$/,
+		);
+		applyChange(directory, setStatus("pending"));
+		accept(await contract(["validate", directory]));
+		edit({
+			directory,
+			path: pathOf(directory, "task"),
+			from: "## Criterion\n",
+			to: "## Criterion\n\nKeep it small.\n",
+		});
+		applyChange(directory, setStatus("available"));
+		const validated = await contract(["validate", directory]);
+		accept(validated);
+		assert.match(validated.output, /\ntask_\w+: available\n$/);
 	});
 
 	test("edge case: adds a task to a root that holds one, and writes two tasks when two commands run at the same time", async () => {
-		await withDirectory(async (directory) => {
-			cpSync(join(exampleDirectory, "completed"), directory, {
-				recursive: true,
-			});
-			const existing = pathOf(directory, "task");
-			const created = await contract(["new", "task", directory]);
-			assert.equal(created.status, 0, created.output);
-			const added = pathListOf(directory, "task").filter(
-				(path) => path !== existing,
-			);
-			assert.equal(added.length, 1);
-			const validated = await contract(["validate", directory]);
-			accept(validated);
-			assert.match(
-				validated.output,
-				/task_\w+: completed\nexecution_\w+: completed\ntask_\w+: pending\n$/,
-			);
+		using temporary = temporaryDirectory();
+		const directory = temporary.path;
+		cpSync(join(exampleDirectory, "completed"), directory, {
+			recursive: true,
 		});
-		await withDirectory(async (directory) => {
-			const runList = await Promise.all([
-				contract(["new", "task", directory]),
-				contract(["new", "task", directory]),
-			]);
-			assert.deepEqual(
-				runList.map((run) => run.status),
-				[0, 0],
-			);
-			assert.equal(readdirSync(join(directory, "task")).length, 2);
-			assert.equal(pathListOf(directory, "task").length, 2);
-		});
+		const existing = pathOf(directory, "task");
+		const created = await contract(["new", "task", directory]);
+		assert.equal(created.status, 0, created.output);
+		const added = pathListOf(directory, "task").filter(
+			(path) => path !== existing,
+		);
+		assert.equal(added.length, 1);
+		const validated = await contract(["validate", directory]);
+		accept(validated);
+		assert.match(
+			validated.output,
+			/task_\w+: completed\nexecution_\w+: completed\ntask_\w+: pending\n$/,
+		);
+
+		using concurrentTemporary = temporaryDirectory();
+		const concurrentDirectory = concurrentTemporary.path;
+		const runList = await Promise.all([
+			contract(["new", "task", concurrentDirectory]),
+			contract(["new", "task", concurrentDirectory]),
+		]);
+		assert.deepEqual(
+			runList.map((run) => run.status),
+			[0, 0],
+		);
+		assert.equal(readdirSync(join(concurrentDirectory, "task")).length, 2);
+		assert.equal(pathListOf(concurrentDirectory, "task").length, 2);
 	});
 
 	test("edge case: refuses a root whose task table is a file or a symbolic link, and a root that is a file", async () => {
-		await withDirectory(async (directory) => {
-			writeFileSync(join(directory, "task"), "text");
-			refuse(
-				await contract(["new", "task", directory]),
-				/^task: error\.directory\.task\.not_a_directory/,
-			);
-		});
-		await withDirectory(async (directory) => {
-			mkdirSync(join(directory, "elsewhere"));
-			symlinkSync(join(directory, "elsewhere"), join(directory, "task"));
-			refuse(
-				await contract(["new", "task", directory]),
-				/^task: error\.directory\.task\.symbolic_link/,
-			);
-			assert.deepEqual(readdirSync(join(directory, "elsewhere")), []);
-		});
-		await withDirectory(async (directory) => {
-			writeFileSync(join(directory, "root"), "text");
-			refuse(
-				await contract(["new", "task", join(directory, "root")]),
-				/^task: error\.directory\.task\.not_created \{"reason":"ENOTDIR"\}/,
-			);
-		});
+		using fileTemporary = temporaryDirectory();
+		const fileDirectory = fileTemporary.path;
+		writeFileSync(join(fileDirectory, "task"), "text");
+		refuse(
+			await contract(["new", "task", fileDirectory]),
+			/^task: error\.directory\.task\.not_a_directory/,
+		);
+
+		using linkTemporary = temporaryDirectory();
+		const linkDirectory = linkTemporary.path;
+		mkdirSync(join(linkDirectory, "elsewhere"));
+		symlinkSync(join(linkDirectory, "elsewhere"), join(linkDirectory, "task"));
+		refuse(
+			await contract(["new", "task", linkDirectory]),
+			/^task: error\.directory\.task\.symbolic_link/,
+		);
+		assert.deepEqual(readdirSync(join(linkDirectory, "elsewhere")), []);
+
+		using rootTemporary = temporaryDirectory();
+		const rootDirectory = rootTemporary.path;
+		writeFileSync(join(rootDirectory, "root"), "text");
+		refuse(
+			await contract(["new", "task", join(rootDirectory, "root")]),
+			/^task: error\.directory\.task\.not_created \{"reason":"ENOTDIR"\}/,
+		);
 	});
 
 	test("edge case: refuses a root that holds the task table under another case on every file system, and writes nothing", async () => {
 		for (const name of ["TASK", "Task", "ta\u017fk", "tas\u212a"]) {
-			await withDirectory(async (directory) => {
-				mkdirSync(join(directory, name));
-				refuse(
-					await contract(["new", "task", directory]),
-					/^task: error\.directory\.task\.not_created \{"reason":"EEXIST"\}\n$/,
-				);
-				assert.deepEqual(readdirSync(directory), [name]);
-				assert.deepEqual(readdirSync(join(directory, name)), []);
-			});
+			using temporary = temporaryDirectory();
+			const directory = temporary.path;
+			mkdirSync(join(directory, name));
+			refuse(
+				await contract(["new", "task", directory]),
+				/^task: error\.directory\.task\.not_created \{"reason":"EEXIST"\}\n$/,
+			);
+			assert.deepEqual(readdirSync(directory), [name]);
+			assert.deepEqual(readdirSync(join(directory, name)), []);
 		}
 	});
 });
@@ -1497,64 +1549,72 @@ describe("validate an execution", { concurrency: true }, () => {
 		await acceptEach("completed", [
 			{
 				name: "a file whose name starts with two dots",
-				change: (directory) => {
-					renameSync(
-						outputFileOf(directory),
-						join(fileDirectoryOf(directory), "..output.md"),
-					);
-					applyChange(
-						directory,
-						editEvidence(2, {
-							from: outputLink,
-							to: `${fileLinkPrefix}..output.md`,
-						}),
-					);
+				change: {
+					alter: (directory: string) => {
+						renameSync(
+							outputFileOf(directory),
+							join(fileDirectoryOf(directory), "..output.md"),
+						);
+						applyChange(
+							directory,
+							editEvidence(2, {
+								from: outputLink,
+								to: `${fileLinkPrefix}..output.md`,
+							}),
+						);
+					},
 				},
 			},
 			{
 				name: "a file in a directory under the file directory",
-				change: (directory) => {
-					mkdirSync(join(fileDirectoryOf(directory), "log"));
-					renameSync(
-						outputFileOf(directory),
-						join(fileDirectoryOf(directory), "log", "output.md"),
-					);
-					applyChange(
-						directory,
-						editEvidence(2, {
-							from: outputLink,
-							to: `${fileLinkPrefix}log/output.md`,
-						}),
-					);
+				change: {
+					alter: (directory: string) => {
+						mkdirSync(join(fileDirectoryOf(directory), "log"));
+						renameSync(
+							outputFileOf(directory),
+							join(fileDirectoryOf(directory), "log", "output.md"),
+						);
+						applyChange(
+							directory,
+							editEvidence(2, {
+								from: outputLink,
+								to: `${fileLinkPrefix}log/output.md`,
+							}),
+						);
+					},
 				},
 			},
 			{
 				name: "a URL",
-				change: (directory) => {
-					rmSync(outputFileOf(directory));
-					applyChange(
-						directory,
-						editEvidence(2, {
-							from: outputLink,
-							to: "https://example.com/output.md",
-						}),
-					);
+				change: {
+					alter: (directory: string) => {
+						rmSync(outputFileOf(directory));
+						applyChange(
+							directory,
+							editEvidence(2, {
+								from: outputLink,
+								to: "https://example.com/output.md",
+							}),
+						);
+					},
 				},
 			},
 			{
 				name: "a file whose name holds a space, a hash, a question mark, a percent sign and a letter outside ASCII, with each of them encoded in the link",
-				change: (directory) => {
-					renameSync(
-						outputFileOf(directory),
-						join(fileDirectoryOf(directory), oddName),
-					);
-					applyChange(
-						directory,
-						editEvidence(2, {
-							from: outputLink,
-							to: `${fileLinkPrefix}${encodeURIComponent(oddName)}`,
-						}),
-					);
+				change: {
+					alter: (directory: string) => {
+						renameSync(
+							outputFileOf(directory),
+							join(fileDirectoryOf(directory), oddName),
+						);
+						applyChange(
+							directory,
+							editEvidence(2, {
+								from: outputLink,
+								to: `${fileLinkPrefix}${encodeURIComponent(oddName)}`,
+							}),
+						);
+					},
 				},
 			},
 			...[
@@ -1564,32 +1624,36 @@ describe("validate an execution", { concurrency: true }, () => {
 				"r2://bucket/run/output.md",
 			].map((link) => ({
 				name: `the link ${link}`,
-				change: (directory: string) => {
-					rmSync(outputFileOf(directory));
-					applyChange(
-						directory,
-						editEvidence(2, { from: outputLink, to: link }),
-					);
+				change: {
+					alter: (directory: string) => {
+						rmSync(outputFileOf(directory));
+						applyChange(
+							directory,
+							editEvidence(2, { from: outputLink, to: link }),
+						);
+					},
 				},
 			})),
 			{
 				name: "a URL and no file directory",
-				change: (directory) => {
-					rmSync(fileDirectoryOf(directory), { recursive: true });
-					applyChange(directory, [
-						editEvidence(0, {
-							from: `link: ${fileLinkPrefix}verification/1.txt\n`,
-							to: "",
-						}),
-						editEvidence(1, {
-							from: `link: ${fileLinkPrefix}verification/2.txt\n`,
-							to: "",
-						}),
-						editEvidence(2, {
-							from: outputLink,
-							to: "https://example.com/output.md",
-						}),
-					]);
+				change: {
+					alter: (directory: string) => {
+						rmSync(fileDirectoryOf(directory), { recursive: true });
+						applyChange(directory, [
+							editEvidence(0, {
+								from: `link: ${fileLinkPrefix}verification/1.txt\n`,
+								to: "",
+							}),
+							editEvidence(1, {
+								from: `link: ${fileLinkPrefix}verification/2.txt\n`,
+								to: "",
+							}),
+							editEvidence(2, {
+								from: outputLink,
+								to: "https://example.com/output.md",
+							}),
+						]);
+					},
 				},
 			},
 		]);
@@ -1599,59 +1663,70 @@ describe("validate an execution", { concurrency: true }, () => {
 		await acceptEach("completed", [
 			{
 				name: "an evidence that the running execution does not list yet",
-				change: (directory) => {
-					const id = idOf(evidencePathOf(directory, 2));
-					applyChange(directory, running);
-					applyChange(directory, editExecution(`  - ${id}\n`, ""));
+				change: {
+					alter: (directory: string) => {
+						const id = idOf(evidencePathOf(directory, 2));
+						applyChange(directory, running);
+						applyChange(directory, editExecution(`  - ${id}\n`, ""));
+					},
 				},
 				shown: /task_\w+: executing\nexecution_\w+: running\n$/,
 			},
 			{
 				name: "a file that the running execution wrote and no evidence links yet",
-				change: (directory) => {
-					applyChange(directory, running);
-					writeFileSync(join(fileDirectoryOf(directory), "build.log"), "text");
+				change: {
+					alter: (directory: string) => {
+						applyChange(directory, running);
+						writeFileSync(
+							join(fileDirectoryOf(directory), "build.log"),
+							"text",
+						);
+					},
 				},
 				shown: /execution_\w+: running/,
 			},
 			{
 				name: "a name that starts with a dot, in the execution table, in the evidence table and in a record directory",
-				change: (directory) => {
-					mkdirSync(
-						join(
-							directory,
-							"task",
-							completedTaskId,
-							"execution",
-							`.${executionId}`,
-						),
-					);
-					mkdirSync(
-						join(
-							directory,
-							completedExecutionPath,
-							"evidence",
-							".evidence_draft",
-						),
-					);
-					writeFileSync(
-						join(directory, completedExecutionPath, ".record.md"),
-						"text",
-					);
+				change: {
+					alter: (directory: string) => {
+						mkdirSync(
+							join(
+								directory,
+								"task",
+								completedTaskId,
+								"execution",
+								`.${executionId}`,
+							),
+						);
+						mkdirSync(
+							join(
+								directory,
+								completedExecutionPath,
+								"evidence",
+								".evidence_draft",
+							),
+						);
+						writeFileSync(
+							join(directory, completedExecutionPath, ".record.md"),
+							"text",
+						);
+					},
 				},
 				shown: /execution_\w+: completed/,
 			},
 			{
 				name: "a verification evidence with no content and no link",
-				change: (directory) => {
-					rmSync(join(fileDirectoryOf(directory), "verification", "1.txt"));
-					applyChange(
-						directory,
-						editEvidence(0, {
-							from: `link: ${fileLinkPrefix}verification/1.txt\n`,
-							to: "",
-						}),
-					);
+				change: {
+					alter: (directory: string) => {
+						rmSync(join(fileDirectoryOf(directory), "verification", "1.txt"));
+						applyChange(
+							directory,
+							editEvidence(0, {
+								from: `link: ${fileLinkPrefix}verification/1.txt\n`,
+								to: "",
+							}),
+						);
+					},
 				},
 				shown: /execution_\w+: completed/,
 			},
@@ -1662,9 +1737,14 @@ describe("validate an execution", { concurrency: true }, () => {
 		await refuseEach("completed", [
 			{
 				name: "an execution that runs and holds an error",
-				change: (directory) => {
-					applyChange(directory, editExecution(endLine, ""));
-					applyChange(directory, editExecution("## Error", "## Error\n\nboom"));
+				change: {
+					alter: (directory: string) => {
+						applyChange(directory, editExecution(endLine, ""));
+						applyChange(
+							directory,
+							editExecution("## Error", "## Error\n\nboom"),
+						);
+					},
 				},
 				reason:
 					/execution\/execution_\w+\/record\.md: error\.execution\.error\.without_ended_at/,
@@ -1706,16 +1786,18 @@ describe("validate an execution", { concurrency: true }, () => {
 			},
 			{
 				name: "an evidence list that is not in the order of the ids",
-				change: (directory) => {
-					const first = idOf(evidencePathOf(directory, 0));
-					const second = idOf(evidencePathOf(directory, 1));
-					applyChange(
-						directory,
-						editExecution(
-							`  - ${first}\n  - ${second}\n`,
-							`  - ${second}\n  - ${first}\n`,
-						),
-					);
+				change: {
+					alter: (directory: string) => {
+						const first = idOf(evidencePathOf(directory, 0));
+						const second = idOf(evidencePathOf(directory, 1));
+						applyChange(
+							directory,
+							editExecution(
+								`  - ${first}\n  - ${second}\n`,
+								`  - ${second}\n  - ${first}\n`,
+							),
+						);
+					},
 				},
 				reason:
 					/execution\/execution_\w+\/record\.md: error\.execution\.evidence\.out_of_order/,
@@ -1723,9 +1805,11 @@ describe("validate an execution", { concurrency: true }, () => {
 			...["execution", "evidence"].flatMap((table) => [
 				{
 					name: `the ${table} table that is a file`,
-					change: (directory: string) => {
-						rmSync(tableDirectoryOf(directory, table), { recursive: true });
-						writeFileSync(tableDirectoryOf(directory, table), "text");
+					change: {
+						alter: (directory: string) => {
+							rmSync(tableDirectoryOf(directory, table), { recursive: true });
+							writeFileSync(tableDirectoryOf(directory, table), "text");
+						},
 					},
 					reason: new RegExp(
 						`${table}: error\\.directory\\.${table}\\.not_a_directory`,
@@ -1733,15 +1817,17 @@ describe("validate an execution", { concurrency: true }, () => {
 				},
 				{
 					name: `the ${table} table that is a symbolic link`,
-					change: (directory: string) => {
-						renameSync(
-							tableDirectoryOf(directory, table),
-							join(directory, "elsewhere"),
-						);
-						symlinkSync(
-							join(directory, "elsewhere"),
-							tableDirectoryOf(directory, table),
-						);
+					change: {
+						alter: (directory: string) => {
+							renameSync(
+								tableDirectoryOf(directory, table),
+								join(directory, "elsewhere"),
+							);
+							symlinkSync(
+								join(directory, "elsewhere"),
+								tableDirectoryOf(directory, table),
+							);
+						},
 					},
 					reason: new RegExp(
 						`${table}: error\\.directory\\.${table}\\.symbolic_link`,
@@ -1749,11 +1835,13 @@ describe("validate an execution", { concurrency: true }, () => {
 				},
 				{
 					name: `a file in the ${table} table that is no record directory`,
-					change: (directory: string) => {
-						writeFileSync(
-							join(tableDirectoryOf(directory, table), "note.txt"),
-							"text",
-						);
+					change: {
+						alter: (directory: string) => {
+							writeFileSync(
+								join(tableDirectoryOf(directory, table), "note.txt"),
+								"text",
+							);
+						},
 					},
 					reason: new RegExp(
 						`${table}/note\\.txt: error\\.directory\\.${table}\\.unknown_name`,
@@ -1761,11 +1849,13 @@ describe("validate an execution", { concurrency: true }, () => {
 				},
 				{
 					name: `a record directory of the ${table} table that is a file`,
-					change: (directory: string) => {
-						writeFileSync(
-							join(tableDirectoryOf(directory, table), `${table}_note`),
-							"text",
-						);
+					change: {
+						alter: (directory: string) => {
+							writeFileSync(
+								join(tableDirectoryOf(directory, table), `${table}_note`),
+								"text",
+							);
+						},
 					},
 					reason: new RegExp(
 						`${table}/${table}_note: error\\.directory\\.record\\.not_a_directory`,
@@ -1774,131 +1864,160 @@ describe("validate an execution", { concurrency: true }, () => {
 			]),
 			{
 				name: "an execution table whose name is in another case",
-				change: (directory) => {
-					const table = tableDirectoryOf(directory, "execution");
-					renameSync(table, `${table}.tmp`);
-					renameSync(`${table}.tmp`, join(dirname(table), "Execution"));
+				change: {
+					alter: (directory: string) => {
+						const table = tableDirectoryOf(directory, "execution");
+						renameSync(table, `${table}.tmp`);
+						renameSync(`${table}.tmp`, join(dirname(table), "Execution"));
+					},
 				},
 				reason:
 					/task\/task_\w+\/Execution: error\.directory\.record\.unknown_name/,
 			},
 			{
 				name: "a file directory whose name is in another case",
-				change: (directory) => {
-					const path = fileDirectoryOf(directory);
-					renameSync(path, `${path}.tmp`);
-					renameSync(`${path}.tmp`, join(dirname(path), "FILE"));
+				change: {
+					alter: (directory: string) => {
+						const path = fileDirectoryOf(directory);
+						renameSync(path, `${path}.tmp`);
+						renameSync(`${path}.tmp`, join(dirname(path), "FILE"));
+					},
 				},
 				reason:
 					/^task\/task_\w+\/execution\/execution_\w+\/FILE: error\.directory\.record\.unknown_name\ntask\/task_\w+\/execution\/execution_\w+\/evidence\/evidence_\w+\/record\.md: error\.evidence\.link\.missing_file/,
 			},
 			{
 				name: "a named pipe under the file directory",
-				change: (directory) => {
-					execFileSync("mkfifo", [join(fileDirectoryOf(directory), "pipe")]);
+				change: {
+					alter: (directory: string) => {
+						execFileSync("mkfifo", [join(fileDirectoryOf(directory), "pipe")]);
+					},
 				},
 				reason:
 					/^task\/task_\w+\/execution\/execution_\w+\/file\/pipe: error\.directory\.file\.not_a_file\n$/,
 			},
 			{
 				name: "a file of an ended execution whose name holds a line feed and that no evidence links",
-				change: (directory) => {
-					writeFileSync(join(fileDirectoryOf(directory), "a\nb.log"), "text");
+				change: {
+					alter: (directory: string) => {
+						writeFileSync(join(fileDirectoryOf(directory), "a\nb.log"), "text");
+					},
 				},
 				reason:
 					/^task\/task_\w+\/execution\/execution_\w+\/file\/a\\u000ab\.log: error\.directory\.file\.unlinked\n$/,
 			},
 			{
 				name: "a file directory that is a file",
-				change: (directory) => {
-					rmSync(fileDirectoryOf(directory), { recursive: true });
-					writeFileSync(fileDirectoryOf(directory), "text");
+				change: {
+					alter: (directory: string) => {
+						rmSync(fileDirectoryOf(directory), { recursive: true });
+						writeFileSync(fileDirectoryOf(directory), "text");
+					},
 				},
 				reason:
 					/execution\/execution_\w+\/file: error\.directory\.file\.not_a_directory/,
 			},
 			{
 				name: "a file directory in the record directory of an evidence",
-				change: (directory) => {
-					mkdirSync(
-						join(directory, dirname(evidencePathOf(directory, 0)), "file"),
-					);
+				change: {
+					alter: (directory: string) => {
+						mkdirSync(
+							join(directory, dirname(evidencePathOf(directory, 0)), "file"),
+						);
+					},
 				},
 				reason:
 					/evidence\/evidence_\w+\/file: error\.directory\.record\.unknown_name/,
 			},
 			{
 				name: "a runtime file in the record directory of an execution",
-				change: (directory) => {
-					writeFileSync(
-						join(directory, completedExecutionPath, runtimeFile),
-						'{"version": 1, "status": 3, "message": []}',
-					);
+				change: {
+					alter: (directory: string) => {
+						writeFileSync(
+							join(directory, completedExecutionPath, runtimeFile),
+							'{"version": 1, "status": 3, "message": []}',
+						);
+					},
 				},
 				reason:
 					/execution\/execution_\w+\/runtime\.json: error\.directory\.record\.unknown_name/,
 			},
 			{
 				name: "a file of an ended execution that no evidence links",
-				change: (directory) => {
-					writeFileSync(join(fileDirectoryOf(directory), "build.log"), "text");
+				change: {
+					alter: (directory: string) => {
+						writeFileSync(
+							join(fileDirectoryOf(directory), "build.log"),
+							"text",
+						);
+					},
 				},
 				reason:
 					/execution\/execution_\w+\/file\/build\.log: error\.directory\.file\.unlinked/,
 			},
 			{
 				name: "a file of an ended execution whose name starts with a dot and that no evidence links",
-				change: (directory) => {
-					writeFileSync(join(fileDirectoryOf(directory), ".env"), "text");
+				change: {
+					alter: (directory: string) => {
+						writeFileSync(join(fileDirectoryOf(directory), ".env"), "text");
+					},
 				},
 				reason:
 					/execution\/execution_\w+\/file\/\.env: error\.directory\.file\.unlinked/,
 			},
 			{
 				name: "a file of an execution outside its file directory",
-				change: (directory) => {
-					applyChange(directory, running);
-					writeFileSync(
-						join(directory, completedExecutionPath, "build.log"),
-						"x",
-					);
+				change: {
+					alter: (directory: string) => {
+						applyChange(directory, running);
+						writeFileSync(
+							join(directory, completedExecutionPath, "build.log"),
+							"x",
+						);
+					},
 				},
 				reason:
 					/execution\/execution_\w+\/build\.log: error\.directory\.record\.unknown_name/,
 			},
 			{
 				name: "a symbolic link under the file directory that no evidence links",
-				change: (directory) => {
-					symlinkSync("/etc/hosts", join(fileDirectoryOf(directory), "leak"));
+				change: {
+					alter: (directory: string) => {
+						symlinkSync("/etc/hosts", join(fileDirectoryOf(directory), "leak"));
+					},
 				},
 				reason:
 					/execution\/execution_\w+\/file\/leak: error\.directory\.file\.symbolic_link/,
 			},
 			{
 				name: "an execution whose task id names another task than the directory that holds it",
-				change: (directory) => {
-					const id = idOf(pathOf(directory, "task"));
-					applyChange(
-						directory,
-						editExecution(`task_id: ${id}`, `task_id: ${otherId(id)}`),
-					);
+				change: {
+					alter: (directory: string) => {
+						const id = idOf(pathOf(directory, "task"));
+						applyChange(
+							directory,
+							editExecution(`task_id: ${id}`, `task_id: ${otherId(id)}`),
+						);
+					},
 				},
 				reason:
 					/execution\/execution_\w+\/record\.md: error\.execution\.task_id\.directory_mismatch/,
 			},
 			{
 				name: "an id that differs from the name of the record directory",
-				change: (directory) => {
-					renameSync(
-						join(directory, completedExecutionPath),
-						join(
-							directory,
-							"task",
-							completedTaskId,
-							"execution",
-							otherId(completedExecutionId),
-						),
-					);
+				change: {
+					alter: (directory: string) => {
+						renameSync(
+							join(directory, completedExecutionPath),
+							join(
+								directory,
+								"task",
+								completedTaskId,
+								"execution",
+								otherId(completedExecutionId),
+							),
+						);
+					},
 				},
 				reason:
 					/execution\/execution_\w+\/record\.md: error\.execution\.id\.directory_name_mismatch/,
@@ -1920,34 +2039,38 @@ describe("validate an execution", { concurrency: true }, () => {
 			},
 			{
 				name: "a record directory with no record file",
-				change: (directory) => {
-					mkdirSync(
-						join(
-							directory,
-							"task",
-							completedTaskId,
-							"execution",
-							otherId(completedExecutionId),
-						),
-					);
+				change: {
+					alter: (directory: string) => {
+						mkdirSync(
+							join(
+								directory,
+								"task",
+								completedTaskId,
+								"execution",
+								otherId(completedExecutionId),
+							),
+						);
+					},
 				},
 				reason:
 					/execution\/execution_01M97XEYRDEXXFFW2QQCVZ46F0\/record\.md: error\.directory\.record\.missing/,
 			},
 			{
 				name: "a record file that is a directory",
-				change: (directory) => {
-					mkdirSync(
-						join(
-							directory,
-							"task",
-							completedTaskId,
-							"execution",
-							otherId(completedExecutionId),
-							recordFile,
-						),
-						{ recursive: true },
-					);
+				change: {
+					alter: (directory: string) => {
+						mkdirSync(
+							join(
+								directory,
+								"task",
+								completedTaskId,
+								"execution",
+								otherId(completedExecutionId),
+								recordFile,
+							),
+							{ recursive: true },
+						);
+					},
 				},
 				reason:
 					/execution\/execution_01M97XEYRDEXXFFW2QQCVZ46F0\/record\.md: error\.directory\.record\.not_a_file/,
@@ -1959,60 +2082,70 @@ describe("validate an execution", { concurrency: true }, () => {
 		await refuseEach("completed", [
 			{
 				name: "an evidence id with no record",
-				change: (directory) => {
-					const id = idOf(pathOf(directory, "evidence"));
-					applyChange(
-						directory,
-						editExecution(`  - ${id}\n`, `  - ${otherId(id)}\n`),
-					);
+				change: {
+					alter: (directory: string) => {
+						const id = idOf(pathOf(directory, "evidence"));
+						applyChange(
+							directory,
+							editExecution(`  - ${id}\n`, `  - ${otherId(id)}\n`),
+						);
+					},
 				},
 				reason:
 					/execution\/execution_\w+\/record\.md: error\.execution\.evidence\.missing_record/,
 			},
 			{
 				name: "an evidence that the execution does not list",
-				change: (directory) => {
-					const id = idOf(evidencePathOf(directory, 2));
-					applyChange(directory, editExecution(`  - ${id}\n`, ""));
+				change: {
+					alter: (directory: string) => {
+						const id = idOf(evidencePathOf(directory, 2));
+						applyChange(directory, editExecution(`  - ${id}\n`, ""));
+					},
 				},
 				reason:
 					/execution\/execution_\w+\/record\.md: error\.execution\.evidence\.unlisted/,
 			},
 			{
 				name: "an evidence id that the execution lists twice",
-				change: (directory) => {
-					const id = idOf(pathOf(directory, "evidence"));
-					applyChange(
-						directory,
-						editExecution(`  - ${id}\n`, `  - ${id}\n  - ${id}\n`),
-					);
+				change: {
+					alter: (directory: string) => {
+						const id = idOf(pathOf(directory, "evidence"));
+						applyChange(
+							directory,
+							editExecution(`  - ${id}\n`, `  - ${id}\n  - ${id}\n`),
+						);
+					},
 				},
 				reason:
 					/execution\/execution_\w+\/record\.md: error\.execution\.evidence\.duplicated_id/,
 			},
 			{
 				name: "an evidence whose execution id names another execution than the directory that holds it",
-				change: (directory) => {
-					const id = idOf(pathOf(directory, "execution"));
-					rmSync(join(fileDirectoryOf(directory), "verification", "1.txt"));
-					applyChange(directory, [
-						editEvidence(0, {
-							from: `link: ${fileLinkPrefix}verification/1.txt\n`,
-							to: "",
-						}),
-						editEvidence(0, {
-							from: `execution_id: ${id}`,
-							to: `execution_id: ${otherId(id)}`,
-						}),
-					]);
+				change: {
+					alter: (directory: string) => {
+						const id = idOf(pathOf(directory, "execution"));
+						rmSync(join(fileDirectoryOf(directory), "verification", "1.txt"));
+						applyChange(directory, [
+							editEvidence(0, {
+								from: `link: ${fileLinkPrefix}verification/1.txt\n`,
+								to: "",
+							}),
+							editEvidence(0, {
+								from: `execution_id: ${id}`,
+								to: `execution_id: ${otherId(id)}`,
+							}),
+						]);
+					},
 				},
 				reason:
 					/evidence\/evidence_\w+\/record\.md: error\.evidence\.execution_id\.directory_mismatch/,
 			},
 			{
 				name: "an evidence in the directory of an execution with no record file",
-				change: (directory) => {
-					rmSync(join(directory, completedExecutionPath, recordFile));
+				change: {
+					alter: (directory: string) => {
+						rmSync(join(directory, completedExecutionPath, recordFile));
+					},
 				},
 				reason:
 					/execution\/execution_\w+\/record\.md: error\.directory\.record\.missing/,
@@ -2028,24 +2161,26 @@ describe("validate an execution", { concurrency: true }, () => {
 			},
 			{
 				name: "two verifications of one command in one execution",
-				change: (directory) => {
-					const id = idOf(pathOf(directory, "evidence"));
-					const copyId = otherId(idOf(evidencePathOf(directory, 2)));
-					const source = dirname(pathOf(directory, "evidence"));
-					const target = join(dirname(source), copyId);
-					cpSync(join(directory, source), join(directory, target), {
-						recursive: true,
-					});
-					edit({
-						directory,
-						path: `${target}/${recordFile}`,
-						from: id,
-						to: copyId,
-					});
-					applyChange(
-						directory,
-						editExecution("evidence:\n", `evidence:\n  - ${copyId}\n`),
-					);
+				change: {
+					alter: (directory: string) => {
+						const id = idOf(pathOf(directory, "evidence"));
+						const copyId = otherId(idOf(evidencePathOf(directory, 2)));
+						const source = dirname(pathOf(directory, "evidence"));
+						const target = join(dirname(source), copyId);
+						cpSync(join(directory, source), join(directory, target), {
+							recursive: true,
+						});
+						edit({
+							directory,
+							path: `${target}/${recordFile}`,
+							from: id,
+							to: copyId,
+						});
+						applyChange(
+							directory,
+							editExecution("evidence:\n", `evidence:\n  - ${copyId}\n`),
+						);
+					},
 				},
 				reason:
 					/evidence\/evidence_\w+\/record\.md: error\.evidence\.verification\.duplicated_command/,
@@ -2092,11 +2227,13 @@ describe("validate an execution", { concurrency: true }, () => {
 				name: "a link of a running execution that differs from the name of its file in the Unicode form of a letter",
 				change: [
 					running,
-					(directory) => {
-						renameSync(
-							outputFileOf(directory),
-							join(fileDirectoryOf(directory), "caf\u00e9.jsonl"),
-						);
+					{
+						alter: (directory: string) => {
+							renameSync(
+								outputFileOf(directory),
+								join(fileDirectoryOf(directory), "caf\u00e9.jsonl"),
+							);
+						},
 					},
 					editEvidence(2, {
 						from: outputLink,
@@ -2108,15 +2245,17 @@ describe("validate an execution", { concurrency: true }, () => {
 			},
 			{
 				name: "a link to a directory",
-				change: (directory) => {
-					mkdirSync(join(fileDirectoryOf(directory), "log"));
-					applyChange(
-						directory,
-						editEvidence(2, {
-							from: outputLink,
-							to: `${fileLinkPrefix}log`,
-						}),
-					);
+				change: {
+					alter: (directory: string) => {
+						mkdirSync(join(fileDirectoryOf(directory), "log"));
+						applyChange(
+							directory,
+							editEvidence(2, {
+								from: outputLink,
+								to: `${fileLinkPrefix}log`,
+							}),
+						);
+					},
 				},
 				reason:
 					/evidence\/evidence_\w+\/record\.md: error\.evidence\.link\.missing_file/,
@@ -2198,34 +2337,38 @@ describe("validate an execution", { concurrency: true }, () => {
 			},
 			{
 				name: "a link to a file of another execution",
-				change: (directory) => {
-					const other = join(
-						directory,
-						"task",
-						completedTaskId,
-						"execution",
-						executionId,
-						"file",
-					);
-					mkdirSync(other, { recursive: true });
-					writeFileSync(join(other, "output.md"), "x");
-					applyChange(
-						directory,
-						editEvidence(2, {
-							from: outputLink,
-							to: `file:///task/${completedTaskId}/execution/${executionId}/file/output.md`,
-						}),
-					);
+				change: {
+					alter: (directory: string) => {
+						const other = join(
+							directory,
+							"task",
+							completedTaskId,
+							"execution",
+							executionId,
+							"file",
+						);
+						mkdirSync(other, { recursive: true });
+						writeFileSync(join(other, "output.md"), "x");
+						applyChange(
+							directory,
+							editEvidence(2, {
+								from: outputLink,
+								to: `file:///task/${completedTaskId}/execution/${executionId}/file/output.md`,
+							}),
+						);
+					},
 				},
 				reason:
 					/evidence\/evidence_\w+\/record\.md: error\.evidence\.link\.outside_execution_directory/,
 			},
 			{
 				name: "a link to a symbolic link",
-				change: (directory) => {
-					const file = outputFileOf(directory);
-					rmSync(file);
-					symlinkSync("/etc/hosts", file);
+				change: {
+					alter: (directory: string) => {
+						const file = outputFileOf(directory);
+						rmSync(file);
+						symlinkSync("/etc/hosts", file);
+					},
 				},
 				reason: symbolicLinkReason,
 			},
@@ -2246,10 +2389,12 @@ describe("validate an execution", { concurrency: true }, () => {
 				},
 			].map((linked) => ({
 				name: `a link through ${linked.partList.join("/")} that is a symbolic link`,
-				change: (directory: string) => {
-					const path = join(directory, ...linked.partList);
-					renameSync(path, join(directory, "elsewhere"));
-					symlinkSync(join(directory, "elsewhere"), path);
+				change: {
+					alter: (directory: string) => {
+						const path = join(directory, ...linked.partList);
+						renameSync(path, join(directory, "elsewhere"));
+						symlinkSync(join(directory, "elsewhere"), path);
+					},
 				},
 				reason: linked.reason,
 			})),
@@ -2299,32 +2444,38 @@ const writeExecution = (directory: string, draft: ExecutionDraft): void => {
 	);
 };
 
-const completeFirstExecution = (directory: string): void => {
-	edit({
-		directory,
-		path: evidencePathOf(directory, 1),
-		from: "exit_code: 1",
-		to: "exit_code: 0",
-	});
+const completeFirstExecution: Change = {
+	alter: (directory: string) => {
+		edit({
+			directory,
+			path: evidencePathOf(directory, 1),
+			from: "exit_code: 1",
+			to: "exit_code: 0",
+		});
+	},
 };
 
-const endFirstExecutionLater = (directory: string): void => {
-	edit({
-		directory,
-		path: pathListOf(directory, "execution")[0] ?? "",
-		from: endLine,
-		to: "",
-	});
+const endFirstExecutionLater: Change = {
+	alter: (directory: string) => {
+		edit({
+			directory,
+			path: pathListOf(directory, "execution")[0] ?? "",
+			from: endLine,
+			to: "",
+		});
+	},
 };
 
-const runLastExecution: Change = (directory) => {
-	edit({
-		directory,
-		path: pathListOf(directory, "execution")[1] ?? "",
-		from: lastEndLine,
-		to: "",
-	});
-	applyChange(directory, setStatus("executing"));
+const runLastExecution: Change = {
+	alter: (directory: string) => {
+		edit({
+			directory,
+			path: pathListOf(directory, "execution")[1] ?? "",
+			from: lastEndLine,
+			to: "",
+		});
+		applyChange(directory, setStatus("executing"));
+	},
 };
 
 describe("validate several executions", { concurrency: true }, () => {
@@ -2364,42 +2515,48 @@ describe("validate several executions", { concurrency: true }, () => {
 			},
 			{
 				name: "a second execution that starts before the first one ends",
-				change: (directory) => {
-					edit({
-						directory,
-						path: pathListOf(directory, "execution")[1] ?? "",
-						from: "started_at: 1765098000000",
-						to: "started_at: 1765094500000",
-					});
+				change: {
+					alter: (directory: string) => {
+						edit({
+							directory,
+							path: pathListOf(directory, "execution")[1] ?? "",
+							from: "started_at: 1765098000000",
+							to: "started_at: 1765094500000",
+						});
+					},
 				},
 				reason:
 					/execution\/execution_01M981GB8WVZ5VE0P64ZNP9VR4\/record\.md: error\.execution\.started_at\.before_previous_end/,
 			},
 			{
 				name: "an evidence that links a file of the other execution",
-				change: (directory) => {
-					const pathList = pathListOf(directory, "execution");
-					edit({
-						directory,
-						path: pathListOf(directory, "evidence").at(-1) ?? "",
-						from: `execution/${idOf(pathList[1] ?? "")}/file/`,
-						to: `execution/${idOf(pathList[0] ?? "")}/file/`,
-					});
+				change: {
+					alter: (directory: string) => {
+						const pathList = pathListOf(directory, "execution");
+						edit({
+							directory,
+							path: pathListOf(directory, "evidence").at(-1) ?? "",
+							from: `execution/${idOf(pathList[1] ?? "")}/file/`,
+							to: `execution/${idOf(pathList[0] ?? "")}/file/`,
+						});
+					},
 				},
 				reason:
 					/evidence\/evidence_\w+\/record\.md: error\.evidence\.link\.outside_execution_directory/,
 			},
 			{
 				name: "an evidence that two executions list",
-				change: (directory) => {
-					const pathList = pathListOf(directory, "execution");
-					const id = idOf(pathOf(directory, "evidence"));
-					edit({
-						directory,
-						path: pathList[1] ?? "",
-						from: "evidence:\n",
-						to: `evidence:\n  - ${id}\n`,
-					});
+				change: {
+					alter: (directory: string) => {
+						const pathList = pathListOf(directory, "execution");
+						const id = idOf(pathOf(directory, "evidence"));
+						edit({
+							directory,
+							path: pathList[1] ?? "",
+							from: "evidence:\n",
+							to: `evidence:\n  - ${id}\n`,
+						});
+					},
 				},
 				reason:
 					/execution\/execution_\w+\/record\.md: error\.execution\.evidence\.missing_record/,
@@ -2411,15 +2568,17 @@ describe("validate several executions", { concurrency: true }, () => {
 		await refuseEach("retried", [
 			{
 				name: "a blocked execution after a completed one",
-				change: (directory) => {
-					completeFirstExecution(directory);
-					edit({
-						directory,
-						path: evidencePathOf(directory, 4),
-						from: "exit_code: 0",
-						to: "exit_code: 1",
-					});
-					applyChange(directory, setStatus("blocked"));
+				change: {
+					alter: (directory: string) => {
+						applyChange(directory, completeFirstExecution);
+						edit({
+							directory,
+							path: evidencePathOf(directory, 4),
+							from: "exit_code: 0",
+							to: "exit_code: 1",
+						});
+						applyChange(directory, setStatus("blocked"));
+					},
 				},
 				reason: new RegExp(`^${afterCompletedReason.source}\n$`),
 			},
@@ -2435,30 +2594,34 @@ describe("validate several executions", { concurrency: true }, () => {
 			},
 			{
 				name: "a blocked execution after a completed one, of a task that is still completed",
-				change: (directory) => {
-					completeFirstExecution(directory);
-					edit({
-						directory,
-						path: pathListOf(directory, "execution")[1] ?? "",
-						from: "## Error\n",
-						to: "## Error\n\nerror.agent.run.failed\n",
-					});
+				change: {
+					alter: (directory: string) => {
+						applyChange(directory, completeFirstExecution);
+						edit({
+							directory,
+							path: pathListOf(directory, "execution")[1] ?? "",
+							from: "## Error\n",
+							to: "## Error\n\nerror.agent.run.failed\n",
+						});
+					},
 				},
 				reason: new RegExp(`^${afterCompletedReason.source}\n$`),
 			},
 			{
 				name: "each of two executions after a completed one",
-				change: (directory) => {
-					completeFirstExecution(directory);
-					writeExecution(directory, {
-						id: thirdExecutionId,
-						lineList: [
-							`task_id: ${retriedTaskId}`,
-							"started_at: 1765098700000",
-							"ended_at: 1765098800000",
-						],
-					});
-					applyChange(directory, setStatus("blocked"));
+				change: {
+					alter: (directory: string) => {
+						applyChange(directory, completeFirstExecution);
+						writeExecution(directory, {
+							id: thirdExecutionId,
+							lineList: [
+								`task_id: ${retriedTaskId}`,
+								"started_at: 1765098700000",
+								"ended_at: 1765098800000",
+							],
+						});
+						applyChange(directory, setStatus("blocked"));
+					},
 				},
 				reason: new RegExp(
 					`^${afterCompletedReason.source}\ntask/${retriedTaskId}/execution/${thirdExecutionId}/record\\.md: error\\.directory\\.execution\\.after_completed\n$`,
@@ -2509,17 +2672,19 @@ describe("validate several tasks", { concurrency: true }, () => {
 		await acceptEach("several", [
 			{
 				name: "one running execution for each of two tasks",
-				change: (directory) => {
-					applyChange(directory, {
-						...editSeveral("execution", 0),
-						from: endLine,
-					});
-					applyChange(directory, {
-						...editSeveral("task", 0),
-						file: runtimeFile,
-						from: '"status": 3',
-						to: `"status": 2, "worker_id": "${workerId}", "visible_at": ${visibleAt}`,
-					});
+				change: {
+					alter: (directory: string) => {
+						applyChange(directory, {
+							...editSeveral("execution", 0),
+							from: endLine,
+						});
+						applyChange(directory, {
+							...editSeveral("task", 0),
+							file: runtimeFile,
+							from: '"status": 3',
+							to: `"status": 2, "worker_id": "${workerId}", "visible_at": ${visibleAt}`,
+						});
+					},
 				},
 				shown: /: executing\nexecution_\w+: running\ntask_\w+: executing\n/,
 			},
@@ -2533,20 +2698,22 @@ describe("validate several tasks", { concurrency: true }, () => {
 			},
 			{
 				name: "an execution of one task after a completed execution of another task",
-				change: (directory) => {
-					writeExecution(directory, {
-						id: laterExecutionId,
-						lineList: [
-							`task_id: ${severalTaskIdList[2]}`,
-							"started_at: 1765099000000",
-						],
-					});
-					applyChange(directory, {
-						...editSeveral("task", 2),
-						file: runtimeFile,
-						from: '"status": 0',
-						to: `"status": 2, "worker_id": "${workerId}", "visible_at": ${visibleAt}`,
-					});
+				change: {
+					alter: (directory: string) => {
+						writeExecution(directory, {
+							id: laterExecutionId,
+							lineList: [
+								`task_id: ${severalTaskIdList[2]}`,
+								"started_at: 1765099000000",
+							],
+						});
+						applyChange(directory, {
+							...editSeveral("task", 2),
+							file: runtimeFile,
+							from: '"status": 0',
+							to: `"status": 2, "worker_id": "${workerId}", "visible_at": ${visibleAt}`,
+						});
+					},
 				},
 				shown: new RegExp(
 					`${severalTaskIdList[2]}: executing\n${laterExecutionId}: running\n$`,
@@ -2559,14 +2726,16 @@ describe("validate several tasks", { concurrency: true }, () => {
 		await refuseEach("several", [
 			{
 				name: "two running executions of one task",
-				change: (directory) => {
-					writeExecution(directory, {
-						id: laterExecutionId,
-						lineList: [
-							`task_id: ${severalTaskIdList[1]}`,
-							"started_at: 1765099000000",
-						],
-					});
+				change: {
+					alter: (directory: string) => {
+						writeExecution(directory, {
+							id: laterExecutionId,
+							lineList: [
+								`task_id: ${severalTaskIdList[1]}`,
+								"started_at: 1765099000000",
+							],
+						});
+					},
 				},
 				reason: new RegExp(
 					`^task/${severalTaskIdList[1]}: error\\.directory\\.execution\\.multiple_running \\{"count":2\\}\ntask/${severalTaskIdList[1]}/execution/${severalExecutionIdList[1]}/record\\.md: error\\.directory\\.execution\\.running_not_last\n$`,
@@ -2574,16 +2743,18 @@ describe("validate several tasks", { concurrency: true }, () => {
 			},
 			{
 				name: "an execution after the completed execution of its task",
-				change: (directory) => {
-					writeExecution(directory, {
-						id: laterExecutionId,
-						lineList: [
-							`task_id: ${severalTaskIdList[0]}`,
-							"started_at: 1765099000000",
-							"ended_at: 1765099100000",
-						],
-					});
-					applyChange(directory, setStatus("blocked"));
+				change: {
+					alter: (directory: string) => {
+						writeExecution(directory, {
+							id: laterExecutionId,
+							lineList: [
+								`task_id: ${severalTaskIdList[0]}`,
+								"started_at: 1765099000000",
+								"ended_at: 1765099100000",
+							],
+						});
+						applyChange(directory, setStatus("blocked"));
+					},
 				},
 				reason: new RegExp(
 					`^task/${severalTaskIdList[0]}/execution/${laterExecutionId}/record\\.md: error\\.directory\\.execution\\.after_completed\n$`,
@@ -2613,10 +2784,12 @@ describe("validate several tasks", { concurrency: true }, () => {
 			},
 			{
 				name: "a task with no runtime file beside two tasks with one",
-				change: (directory) => {
-					rmSync(
-						join(directory, "task", severalTaskIdList[2] ?? "", runtimeFile),
-					);
+				change: {
+					alter: (directory: string) => {
+						rmSync(
+							join(directory, "task", severalTaskIdList[2] ?? "", runtimeFile),
+						);
+					},
 				},
 				reason: new RegExp(
 					`^task/${severalTaskIdList[2]}/runtime\\.json: error\\.directory\\.runtime\\.missing\n$`,
@@ -2815,12 +2988,14 @@ describe("outcome", { concurrency: true }, () => {
 			acceptEach("completed", [
 				{
 					name: "one command has no evidence",
-					change: (directory) => {
-						const path = evidencePathOf(directory, 1);
-						applyChange(directory, editExecution(`  - ${idOf(path)}\n`, ""));
-						rmSync(join(directory, dirname(path)), { recursive: true });
-						rmSync(join(fileDirectoryOf(directory), "verification", "2.txt"));
-						applyChange(directory, setStatus("blocked"));
+					change: {
+						alter: (directory: string) => {
+							const path = evidencePathOf(directory, 1);
+							applyChange(directory, editExecution(`  - ${idOf(path)}\n`, ""));
+							rmSync(join(directory, dirname(path)), { recursive: true });
+							rmSync(join(fileDirectoryOf(directory), "verification", "2.txt"));
+							applyChange(directory, setStatus("blocked"));
+						},
 					},
 					shown: /execution_\w+: blocked\n$/,
 				},
@@ -2843,32 +3018,38 @@ describe("outcome", { concurrency: true }, () => {
 		await acceptEach("completed", [
 			{
 				name: "round 0 failed at the second command, and round 1 passed both",
-				change: (directory) => {
-					applyChange(
-						directory,
-						editEvidence(1, { from: "exit_code: 0", to: "exit_code: 1" }),
-					);
-					addRound(directory, { position: 0, round: 1, exitCode: 0 });
-					addRound(directory, { position: 1, round: 1, exitCode: 0 });
+				change: {
+					alter: (directory: string) => {
+						applyChange(
+							directory,
+							editEvidence(1, { from: "exit_code: 0", to: "exit_code: 1" }),
+						);
+						addRound(directory, { position: 0, round: 1, exitCode: 0 });
+						addRound(directory, { position: 1, round: 1, exitCode: 0 });
+					},
 				},
 				shown: /task_\w+: completed\nexecution_\w+: completed\n$/,
 			},
 			{
 				name: "round 0 passed, and round 1 failed at the first command",
-				change: (directory) => {
-					addRound(directory, { position: 0, round: 1, exitCode: 1 });
-					addRound(directory, { position: 1, round: 1, exitCode: 0 });
-					applyChange(directory, setStatus("blocked"));
+				change: {
+					alter: (directory: string) => {
+						addRound(directory, { position: 0, round: 1, exitCode: 1 });
+						addRound(directory, { position: 1, round: 1, exitCode: 0 });
+						applyChange(directory, setStatus("blocked"));
+					},
 				},
 				shown: /execution_\w+: blocked\n$/,
 			},
 			{
 				name: "round 2 ran only the first command, cut by a message",
-				change: (directory) => {
-					addRound(directory, { position: 0, round: 1, exitCode: 0 });
-					addRound(directory, { position: 1, round: 1, exitCode: 0 });
-					addRound(directory, { position: 0, round: 2, exitCode: 0 });
-					applyChange(directory, setStatus("blocked"));
+				change: {
+					alter: (directory: string) => {
+						addRound(directory, { position: 0, round: 1, exitCode: 0 });
+						addRound(directory, { position: 1, round: 1, exitCode: 0 });
+						addRound(directory, { position: 0, round: 2, exitCode: 0 });
+						applyChange(directory, setStatus("blocked"));
+					},
 				},
 				shown: /execution_\w+: blocked\n$/,
 			},
@@ -2890,18 +3071,20 @@ describe("outcome", { concurrency: true }, () => {
 		await acceptEach("available", [
 			{
 				name: "an empty verification list and an empty error",
-				change: (directory) => {
-					const id = idOf(pathOf(directory, "task"));
-					applyChange(directory, editTask(verification, "verification: []"));
-					writeExecution(directory, {
-						id: executionId,
-						lineList: [
-							`task_id: ${id}`,
-							"started_at: 1765094400000",
-							"ended_at: 1765095240000",
-						],
-					});
-					applyChange(directory, setStatus("completed"));
+				change: {
+					alter: (directory: string) => {
+						const id = idOf(pathOf(directory, "task"));
+						applyChange(directory, editTask(verification, "verification: []"));
+						writeExecution(directory, {
+							id: executionId,
+							lineList: [
+								`task_id: ${id}`,
+								"started_at: 1765094400000",
+								"ended_at: 1765095240000",
+							],
+						});
+						applyChange(directory, setStatus("completed"));
+					},
 				},
 				shown: /task_\w+: completed\nexecution_\w+: completed\n$/,
 			},

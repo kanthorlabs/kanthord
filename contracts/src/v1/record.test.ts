@@ -44,12 +44,42 @@ const output = {
 
 const openFence = "```\nlet a = 1;";
 
-const codeListOf = (act: () => unknown): string[] => {
+const errorCodeListOf = (error: unknown): string[] =>
+	errorListOf(error).map((item) => item.code);
+
+const writeCodeListOf = (row: Task): string[] => {
 	try {
-		act();
+		writeRecord(taskDefinition, row);
 		return [];
 	} catch (error) {
-		return errorListOf(error).map((item) => item.code);
+		return errorCodeListOf(error);
+	}
+};
+
+const readCodeListOf = (text: string): string[] => {
+	try {
+		readRecord(taskDefinition, text);
+		return [];
+	} catch (error) {
+		return errorCodeListOf(error);
+	}
+};
+
+const readRuntimeCodeListOf = (text: string): string[] => {
+	try {
+		readRuntime(text);
+		return [];
+	} catch (error) {
+		return errorCodeListOf(error);
+	}
+};
+
+const writeRuntimeCodeListOf = (runtime: TaskRuntime): string[] => {
+	try {
+		writeRuntime(runtime);
+		return [];
+	} catch (error) {
+		return errorCodeListOf(error);
 	}
 };
 
@@ -59,27 +89,20 @@ test("happy case: the reader returns the row that the writer wrote", () => {
 });
 
 test("edge case: the writer refuses a row that breaks the schema, holds the key __proto__ in a map, or holds a level 2 heading in a section", () => {
+	assert.deepEqual(writeCodeListOf({ ...task, name: "a\nb" }), [
+		"error.task.name.not_single_line",
+	]);
+	assert.deepEqual(writeCodeListOf({ ...task, id: "bad" }), [
+		"error.task.id.malformed_pattern",
+	]);
+	assert.deepEqual(writeCodeListOf({ ...task, requirement: "## Heading" }), [
+		"error.task.requirement.heading_in_text",
+	]);
 	assert.deepEqual(
-		codeListOf(() => writeRecord(taskDefinition, { ...task, name: "a\nb" })),
-		["error.task.name.not_single_line"],
-	);
-	assert.deepEqual(
-		codeListOf(() => writeRecord(taskDefinition, { ...task, id: "bad" })),
-		["error.task.id.malformed_pattern"],
-	);
-	assert.deepEqual(
-		codeListOf(() =>
-			writeRecord(taskDefinition, { ...task, requirement: "## Heading" }),
-		),
-		["error.task.requirement.heading_in_text"],
-	);
-	assert.deepEqual(
-		codeListOf(() =>
-			writeRecord(taskDefinition, {
-				...task,
-				label: JSON.parse('{"__proto__":"x"}'),
-			}),
-		),
+		writeCodeListOf({
+			...task,
+			label: JSON.parse('{"__proto__":"x"}'),
+		}),
 		["error.task.label.malformed_key"],
 	);
 });
@@ -127,18 +150,15 @@ test("edge case: the reader and the writer remove what carries no meaning before
 		clean,
 	);
 	assert.deepEqual(
-		codeListOf(() =>
-			writeRecord(taskDefinition, {
-				...task,
-				verification: ["make", " make "],
-			}),
-		),
+		writeCodeListOf({
+			...task,
+			verification: ["make", " make "],
+		}),
 		["error.task.verification.duplicated_command"],
 	);
-	assert.deepEqual(
-		codeListOf(() => writeRecord(taskDefinition, { ...task, name: "   " })),
-		["error.task.name.too_small"],
-	);
+	assert.deepEqual(writeCodeListOf({ ...task, name: "   " }), [
+		"error.task.name.too_small",
+	]);
 });
 
 test("edge case: a section column refuses an empty text, a carriage return, a NUL character, a level 2 heading and a block that is still open before the next section, in memory as in a file", () => {
@@ -160,7 +180,7 @@ test("edge case: a section column refuses an empty text, a carriage return, a NU
 	};
 	for (const [requirement, reason] of Object.entries(reasonByText)) {
 		assert.deepEqual(
-			codeListOf(() => writeRecord(taskDefinition, { ...task, requirement })),
+			writeCodeListOf({ ...task, requirement }),
 			[`error.task.requirement.${reason}`],
 			JSON.stringify(requirement),
 		);
@@ -244,13 +264,10 @@ test("edge case: only the last section of a record accepts a block that is still
 	const text = writeRecord(taskDefinition, { ...task, criterion: openFence });
 	assert.equal(readRecord(taskDefinition, text).criterion, openFence);
 	assert.deepEqual(
-		codeListOf(() =>
-			readRecord(
-				taskDefinition,
-				writeRecord(taskDefinition, task).replace(
-					"## Requirement\n\nDo it.",
-					`## Requirement\n\n${openFence}`,
-				),
+		readCodeListOf(
+			writeRecord(taskDefinition, task).replace(
+				"## Requirement\n\nDo it.",
+				`## Requirement\n\n${openFence}`,
 			),
 		),
 		[
@@ -282,17 +299,14 @@ test("edge case: a task with empty sections is written and read with no value in
 	const text = writeRecord(taskDefinition, empty);
 	assert.ok(text.endsWith("---\n\n## Requirement\n\n## Criterion\n"));
 	assert.deepEqual(readRecord(taskDefinition, text), empty);
+	assert.deepEqual(writeCodeListOf({ ...empty, id: "bad" }), [
+		"error.task.id.malformed_pattern",
+	]);
 	assert.deepEqual(
-		codeListOf(() => writeRecord(taskDefinition, { ...empty, id: "bad" })),
-		["error.task.id.malformed_pattern"],
-	);
-	assert.deepEqual(
-		codeListOf(() =>
-			writeRecord(taskDefinition, {
-				...task,
-				requirement: undefined as unknown as null,
-			}),
-		),
+		writeCodeListOf({
+			...task,
+			requirement: undefined as unknown as null,
+		}),
 		["error.task.requirement.missing"],
 	);
 });
@@ -305,14 +319,12 @@ test("edge case: the writer and the reader keep a heading inside a mixed fence",
 
 test("edge case: the reader of a record file and the reader of a runtime file refuse a file that is no text", () => {
 	for (const file of [undefined, null, 1, ["x"]]) {
-		assert.deepEqual(
-			codeListOf(() => readRecord(taskDefinition, file as unknown as string)),
-			["error.task.file.invalid_type"],
-		);
-		assert.deepEqual(
-			codeListOf(() => readRuntime(file as unknown as string)),
-			["error.task.runtime.malformed"],
-		);
+		assert.deepEqual(readCodeListOf(file as unknown as string), [
+			"error.task.file.invalid_type",
+		]);
+		assert.deepEqual(readRuntimeCodeListOf(file as unknown as string), [
+			"error.task.runtime.malformed",
+		]);
 	}
 });
 
@@ -325,14 +337,11 @@ test("edge case: the writer of a record file and the writer of a runtime file re
 		{ row: ["x"], reason: "invalid_type" },
 	];
 	for (const item of caseList) {
+		assert.deepEqual(writeCodeListOf(item.row as unknown as Task), [
+			`error.task.record.${item.reason}`,
+		]);
 		assert.deepEqual(
-			codeListOf(() =>
-				writeRecord(taskDefinition, item.row as unknown as Task),
-			),
-			[`error.task.record.${item.reason}`],
-		);
-		assert.deepEqual(
-			codeListOf(() => writeRuntime(item.row as unknown as TaskRuntime)),
+			writeRuntimeCodeListOf(item.row as unknown as TaskRuntime),
 			[`error.task.record.${item.reason}`],
 		);
 	}
