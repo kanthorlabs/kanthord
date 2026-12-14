@@ -1,6 +1,6 @@
 # Slice 4b: measurement
 
-Status: planned, in issue #153. Ruled by the human on 2026-12-14, in a walk of one decision at a time, as R51 to R65: E49 as R51, E50 as R52, E51 as R53, E46 as R54, E47 as R55, R56 on the order of the planning and of the build, E48 as R57, E55 as R58, E56 as R59, E57 as R60, E58 as R61, E60 as R62, E61 as R63, E62 as R64, and the fix of F130 as R65. E59 confirmed R57. E52, E53 and E54 are two-way, and the agent decided them at level 3. One decision is open: E63, which trial T138 raised on 2026-12-15, in the review of pull request #155. Not built: the build starts after layer 4a is built (R56). Read against `main` at `7ef6f73`. The human approved the ranges on 2026-12-14: E46 to E65, T130 to T139, R51 to R70 and F130 to F139.
+Status: planned, in issue #153. Ruled by the human on 2026-12-14, in a walk of one decision at a time, as R51 to R67: E49 as R51, E50 as R52, E51 as R53, E46 as R54, E47 as R55, R56 on the order of the planning and of the build, E48 as R57, E55 as R58, E56 as R59, E57 as R60, E58 as R61, E60 as R62, E61 as R63, E62 as R64, and the fix of F130 as R65. E59 confirmed R57. E52, E53 and E54 are two-way, and the agent decided them at level 3. In the review of pull request #155, on 2026-12-15: E63 as R66 and E64 as R67. No decision is open. Not built: the build starts after layer 4a is built (R56). Read against `main` at `7ef6f73`. The human approved the ranges on 2026-12-14: E46 to E65, T130 to T139, R51 to R70 and F130 to F139.
 
 `4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R46, and R51 on of this plan. A ruling of slice 3 is named as "R25 of slice 3".
 
@@ -48,7 +48,8 @@ At `7ef6f73`, with pi 1.8.0.
 | E60 | The usage that pi puts on the result of a tool (T131): a call of the global `models` of a `codemode` script. | **Ruled as R62, as recommended:** `result.usage` of each `tool_execution_end` adds to the tokens and the cost of `llm`, and not to `llm.turn`. The limit of cost counts it too. | One-way: the meaning of a stored number. |
 | E61 | What a model with no price is (R53, T134). | **Ruled as R63, as recommended:** its price of `input` and its price of `output` are both 0. A price of 0 for the cache alone does not count. | One-way: the condition of an error code. |
 | E62 | How the cost is stored. A sum of floats gives `0.9008999999999985` (T137). | **Ruled as R64, as recommended:** `close` rounds `llm.cost` to 6 decimal places. The running cost of the limit is not rounded. | One-way: a stored data format. |
-| E63 | The usage of a cache warming request of pi (T138). After 270 seconds with no request, for example during one long command, pi 1.8.0 sends the last request again with a limit of one output token, so that the prompt cache of the model provider does not end. Its usage is on no `turn_end` and on no tool result: it is an `entry_appended` line whose entry has the type `usage` and the kind `cache_warm`. `getSessionStats()` counts it (T131), and R57 and R62 do not. | **Open, raised on 2026-12-15, in the review of pull request #155. Recommended: count it.** An `entry_appended` line whose entry has the type `usage` adds `entry.usage` to the tokens and the cost of `llm`, and not to `llm.turn`, as R62 does for a tool result. The limit of cost counts it too. The contract gains one line schema for it. The measurement then counts what `getSessionStats()` counts while compaction is off. An E2E test of it needs one command of 285 seconds. Refused: cache warming off in the settings of the session entry, which trades a request of 0.02 USD for 0.48 USD more on the next turn, for 100,000 tokens on Opus 5.5 (T138); no count, which hides a cost that the model provider bills. | One-way: the meaning of a stored number. Level 2. |
+| E63 | The usage of a cache warming request of pi (T138). After 270 seconds with no request, for example during one long command, pi 1.8.0 sends the last request again with a limit of one output token, so that the prompt cache of the model provider does not end. Its usage is on no `turn_end` and on no tool result: it is an `entry_appended` line whose entry has the type `usage` and the kind `cache_warm`. `getSessionStats()` counts it (T131), and R57 and R62 do not. | **Ruled as R66, as recommended, on 2026-12-15, in the review of pull request #155: count it.** An `entry_appended` line whose entry has the type `usage` adds `entry.usage` to the tokens and the cost of `llm`, and not to `llm.turn`, as R62 does for a tool result. The limit of cost counts it too. The contract gains one line schema for it. The measurement then counts what `getSessionStats()` counts while compaction is off. An E2E test of it needs one command of 285 seconds. Refused: cache warming off in the settings of the session entry, which trades a request of 0.02 USD for 0.48 USD more on the next turn, for 100,000 tokens on Opus 5.5 (T138); no count, which hides a cost that the model provider bills. | One-way: the meaning of a stored number. Level 2. |
+| E64 | The measurement of an execution that reaches its limit of time while its worker is alive. The judge closes it inside the heartbeat of the worker (`#heartbeatLocked` and `#judge` of `client/src/mission.ts`) with `error.execution.limit.time`, reads no event line, and the close of the worker is then refused (R70 of slice 3). So such an execution has no measurement, and R27 counts exactly these executions. Raised on 2026-12-15, in the review of pull request #155. | **Ruled as R67, as recommended:** the heartbeat answer gains `visible_at`, the deadline of the task. When a heartbeat finds the deadline less than `HEARTBEAT_GRACE_SECOND` (60) away, the worker stops its agent by the stop path of layer 3d, and closes the execution itself with `error.execution.limit.time` and its measurement. The judge closes only past the deadline, as today, so it closes only an execution whose worker is gone or stuck. A heartbeat comes at most every 20 seconds (R168 of slice 3), so the worker has at least 40 seconds for the stop of at most 10 seconds and the close. Refused: an operation that adds a measurement to an execution that the judge closed, which opens a closed record against R70 of slice 3. | One-way: when R73 of slice 3 stops an execution, the answer of a heartbeat, and what a closed record holds. Level 2. |
 
 ## The measurement (R54)
 
@@ -69,20 +70,20 @@ measurement:
 
 - **One optional column, `measurement`, of the execution record,** with optional groups. Each group is a closed map, there whole or not at all.
 - **This layer writes two groups:** `llm`, the numbers of the model, and `tool`, the tool calls. A later group, `time` for example, is one more optional key, and it changes no other group.
-- **`execution.close` writes it,** so `CloseInput` gains an optional `measurement`. A judged execution has none: the judge does not read the event lines. One exception: a client that starts again writes the measurement of each execution that it left, in the close of `endLeft` (R60).
+- **`execution.close` writes it,** so `CloseInput` gains an optional `measurement`. A judged execution has none: the judge does not read the event lines. Two rules keep that rare: a worker that is alive closes an execution at its limit of time itself, before the deadline (R67), and a client that starts again writes the measurement of each execution that it left, in the close of `endLeft` (R60).
 - **A count is a whole number from 0. `cost` is a number from 0, in USD,** as pi reports it from its own list of prices (T11 of `4-evaluation.md`).
 - **In the database,** the column is one JSON column (plan ruling 31).
 - **Each example of `contracts/example/`** that ends an execution of the worker shows it, in the contract commit.
 
-## What each number counts (R57, R61, R62)
+## What each number counts (R57, R61, R62, R66)
 
 Each number covers each round and each send-back of one execution.
 
 | Key | Counts | Line |
 | --- | ------ | ---- |
 | `llm.turn` | One answer of the model, an aborted one included | `turn_end` |
-| `llm.input`, `llm.output`, `llm.cache_read`, `llm.cache_write` | The sum of `usage` over each turn and each tool result that holds one (R62) | `turn_end.message.usage`, `tool_execution_end.result.usage` |
-| `llm.cost` | The sum of `usage.cost.total`, from the same places (R62) | `turn_end.message.usage`, `tool_execution_end.result.usage` |
+| `llm.input`, `llm.output`, `llm.cache_read`, `llm.cache_write` | The sum of `usage` over each turn, each tool result that holds one (R62), and each entry `usage` of pi, a cache warming request for example (R66) | `turn_end.message.usage`, `tool_execution_end.result.usage`, `entry_appended.entry.usage` |
+| `llm.cost` | The sum of `usage.cost.total`, from the same places (R62, R66) | `turn_end.message.usage`, `tool_execution_end.result.usage`, `entry_appended.entry.usage` |
 | `tool.call` | Each tool call that ended | `tool_execution_end` |
 | `tool.refused` | A call with `isError: true`, of the tool `read`, whose first text starts with `error.secret.read.refused ` (R61) | `tool_execution_end` |
 | `tool.failed` | Each other call with `isError: true` (R61) | `tool_execution_end` |
@@ -100,19 +101,19 @@ isError: true, any other                          call +1, failed +1
 - **A failed call is no mistake of the agent:** a command that exits with a code other than 0 counts, a run of tests that fail on purpose included.
 - **A call with a start and no end is not counted,** for example at a stop in the middle of a call. T132 shows that pi still ends a call that a stop broke, as failed.
 - **T130 read how a refused read shows in `tool_execution_end`:** the code is in the text only, and E58 went back to the human.
-- **The usage of a cache warming request is on none of these lines** (T138). No number counts it until E63 is ruled.
+- **An entry `usage` of pi adds to the tokens and the cost, and not to `llm.turn`** (R66). pi 1.8.0 writes one for a cache warming request, 270 seconds after the last request, with the kind `cache_warm` (T138). Each entry `usage` counts, whatever its kind, as pi says: "Consumers should treat unknown `kind` values as normal usage" (`docs/session-format.md` of pi). An `entry_appended` line of another entry type counts nothing.
 
 ## Reading `event.jsonl` (E52, R60)
 
 - **A stream, line by line.** The worker reads the file with `readline` on `createReadStream`, and holds one line at a time. It never loads the whole file into memory: T136 shows that one command that prints for an hour can add hundreds of MB to the file, and T137 reads 120 MB this way in 132 ms.
 - **Only a valid JSON line counts.** An empty line, a line that `JSON.parse` refuses, and a line that breaks the schema of its type (`TurnEndLine`, `ToolExecutionEndLine`) are skipped and not counted. So the last line that a dead worker cut in half, and a line that a command of the agent broke (R74 of slice 2), change no number (E54).
-- **A line is parsed only when it can count:** a line that holds neither `turn_end` nor `tool_execution_end` is skipped before `JSON.parse`, and the type is read from the parsed value, never from the text.
+- **A line is parsed only when it can count:** a line that holds none of `turn_end`, `tool_execution_end` and `entry_appended` is skipped before `JSON.parse`, and the type is read from the parsed value, never from the text.
 - **One function reads a line,** for the measurement at the close, for the close of `endLeft` (R60), and for the running cost of the limit (R52), so the three never disagree.
 - **The file is read after it is closed:** at the close, after the worker ended the stream of the events; in `endLeft`, after the client that wrote it died.
 
 ## The contract changes
 
-Each one is level 2, and each one is one-way: R54, R60 and R64 (a stored data format), R57, R61 and R62 (the meaning of a stored number), R58 (a field of a public configuration file), R52, R59 and R63 (error codes), and R65, the fix of F130 (schemas that refuse what they accepted). E63 is open, and its ruling can add one line schema. They come on top of the contract of layer 4a.
+Each one is level 2, and each one is one-way: R54, R60 and R64 (a stored data format), R57, R61 and R62 (the meaning of a stored number), R58 (a field of a public configuration file), R52, R59 and R63 (error codes), and R65, the fix of F130 (schemas that refuse what they accepted). R66 adds one line schema, and R67 one key of the answer of a heartbeat. They come on top of the contract of layer 4a.
 
 ```ts
 export const LlmMeasurement = z.strictObject({
@@ -160,10 +161,28 @@ export const TurnEndLine = z.looseObject({
 	type: z.literal(EventType.turnEnd),
 	message: z.looseObject({ role: z.literal("assistant"), usage: EventUsage }),
 });
+
+export const UsageEntryLine = z.looseObject({
+	type: z.literal(EventType.entryAppended),
+	entry: z.looseObject({
+		type: z.literal("usage"),
+		kind: z.string(),
+		usage: EventUsage,
+	}),
+});
+
+export interface Heartbeat {
+	execution: Execution;
+	status: TaskStatus;
+	message: Message[];
+	visible_at: number | undefined;
+}
 ```
 
 - **`Execution` gains one refine:** `measurement` only with `ended_at`, `without_ended_at` at `measurement`, the reason that `error` has for the same rule. Only `close` writes it.
 - **The cost is stored rounded to 6 decimal places** (R64).
+- **`EventType` gains `entryAppended`, `entry_appended`** (R66).
+- **The answer of a heartbeat gains `visible_at`,** the deadline of the task from `runtime.json`, so that the worker stops itself before the judge (R67). The server of slice 7 gives the same key.
 - **`llm.cost_limit_usd` is in `client.json` and in the input of `run`,** the one schema of R52 of slice 3. `agent run` gains no option (R58).
 - **The examples of `contracts/example/`** that end an execution of the worker show `measurement`, in the contract commit.
 
@@ -188,14 +207,16 @@ Not probed: the reader of `event.jsonl`, `endLeft` with a measurement and the li
 
 ## Tests, written first
 
-Each one is an E2E test, and tests 1 to 4 run with the fake model provider.
+Each one is an E2E test, and tests 1 to 4c run with the fake model provider.
 
 | # | File and case | Asserts |
 | - | ------------- | ------- |
-| 1 | `client.test.ts`, the happy case | A script of known usage over three turns and four tool calls, one that exits with 3 and one `read` that the guard refuses: the execution record holds `measurement` with exactly these numbers, `tool` `{ call: 4, failed: 1, refused: 1 }`, and `validate` accepts the root. Each event line of the run passes `TurnEndLine` and `ToolExecutionEndLine` (F130). |
+| 1 | `client.test.ts`, the happy case | A script of known usage over three turns and four tool calls, one that exits with 3 and one `read` that the guard refuses: the execution record holds `measurement` with exactly these numbers, `tool` `{ call: 4, failed: 1, refused: 1 }`, and `validate` accepts the root. Each event line of the run of these types passes `TurnEndLine`, `ToolExecutionEndLine` or `UsageEntryLine` (F130). |
 | 2 | `client.test.ts`, new edge case: the limit of cost | With `llm.cost_limit_usd` below the cost of the first turn, and a second turn whose command sleeps 30 seconds: the execution closes with `error.execution.limit.cost`, its detail holds `limit` and `cost` with `cost` at or above `limit`, the task is `blocked`, the record holds `measurement`, and the fake got no third request. The request of the second turn leaves before the stop lands, so the test does not assert that the fake got none after the turn that crossed the limit (T139). |
 | 3 | `client.test.ts`, new edge case: a model with no price | With `llm.cost_limit_usd` and `vercel-ai-gateway/nvidia/nemotron-3.5-lightning-free`, the execution closes with `error.agent.model.unpriced`, and the fake got no request. The same model with no limit gets past the check (R53, R63). |
 | 4 | `client-stop.test.ts`, new edge case: the measurement of an execution that a client left | A client killed with `SIGKILL` after the first turn, and started again: the execution that `endLeft` closes holds `measurement` with the numbers of the lines that reached `event.jsonl`. A last line cut in half and an empty line are skipped (R60, E54). |
+| 4b | `client-stop.test.ts`, new edge case: the limit of time with a worker that is alive | `visible_at` set to 30 seconds from now, under the lock, while the agent runs: the execution closes with `error.execution.limit.time` before the deadline, by the worker, the record holds `measurement`, and the task is `blocked`. The case of a deadline that passed already stays, and the judge still closes it with no measurement. |
+| 4c | `client-stop.test.ts`, new edge case: a cache warming request | A turn of about 100,000 input tokens that asks for one command of 285 seconds: the fake gets 3 requests for 2 turns, and `measurement.llm` holds the usage of the third one, with `turn` 2 (R66, T138). It waits for 285 seconds, so it runs in its own turn of the gate. |
 | 5 | `contracts.test.ts` | Each example validates with `measurement`. A `measurement` with no `ended_at`, a `tool` with `failed` plus `refused` above `call`, a negative count, a count of 1.5, a group with a missing key, an unknown group and an unknown key are refused. A `client.json` with `cost_limit_usd` 0, -1 or a text is `error.client.config.invalid`. |
 
 ## Changes to level 1 and level 2 files
@@ -203,14 +224,15 @@ Each one is an E2E test, and tests 1 to 4 run with the fake model provider.
 | File | Change |
 | ---- | ------ |
 | `contracts/src/v1/execution.ts` | `Measurement`, `LlmMeasurement`, `ToolMeasurement`, the column `measurement` and its refine (R54). |
-| `contracts/src/v1/mission.ts` | `CloseInput.measurement`, `error.execution.limit.cost` (R52). |
+| `contracts/src/v1/mission.ts` | `CloseInput.measurement`, `error.execution.limit.cost` (R52), `Heartbeat.visible_at` (R67). |
 | `contracts/src/v1/platform.ts` | `Llm.cost_limit_usd` (R58). |
 | `contracts/src/v1/agent.ts` | `error.agent.model.unpriced` (R59). |
-| `contracts/src/v1/output.ts` | `ToolExecutionEndLine.result`, the role of `TurnEndLine` (F130). |
+| `contracts/src/v1/output.ts` | `ToolExecutionEndLine.result`, the role of `TurnEndLine` (F130), `UsageEntryLine` and `EventType.entryAppended` (R66). |
 | `contracts/example/` | Each execution record that the worker ends gains `measurement`. |
 | `docs/vocabulary.md` | `measurement`, `limit of cost`. |
 | `docs/plan.md` | The row of slice 4 when 4b is done. |
 | `docs/slices/4-evaluation.md` | R51 to the last ruling of this plan: the pull request of this plan. The build changes the status of 4b. |
+| `docs/slices/3-worker-and-client.md` | R73 names R67 of slice 4: the pull request of this plan. |
 
 No dependency is added.
 
@@ -236,8 +258,8 @@ Of the planning, before any code:
 1. The human rules the ranges and each decision. Done on 2026-12-14.
 2. Open the issue and the branch `docs/#153-plan-layer-4b` in a worktree under `.dev/`. Done.
 3. Run the DbC check and T130 to T132 and T134 to T137. Done on 2026-12-14. T138 and T139 ran on 2026-12-15, in the review of pull request #155.
-4. Change this plan by what the DbC check and the trials showed. A finding or a result that breaks a ruling goes back to the human. Done: E58, E60 and E61 went back to the human. Open: E63, which T138 raised.
-5. Record each ruling in `4-evaluation.md`, with each sentence of an earlier ruling that it changes. Done for R51 to R65.
+4. Change this plan by what the DbC check and the trials showed. A finding or a result that breaks a ruling goes back to the human. Done: E58, E60 and E61 went back to the human. E63 and E64 went back to the human in the review of pull request #155, and were ruled as R66 and R67.
+5. Record each ruling in `4-evaluation.md`, with each sentence of an earlier ruling that it changes. Done for R51 to R67.
 6. Open the pull request of the plan.
 
 Of the build, in its own issue, after layer 4a is built (rule 9, R56):
@@ -246,13 +268,12 @@ Of the build, in its own issue, after layer 4a is built (rule 9, R56):
 1. The tests of the table. They fail.
 2. The contract commit, on its own and green, with the fix of F130.
 3. The agent: the price check of R53.
-4. The client: the reader of `event.jsonl`, the measurement at the close and in `endLeft`, the running cost and the stop at the limit.
+4. The client: the reader of `event.jsonl`, the measurement at the close and in `endLeft`, the running cost and the stop at the limit of cost, and the stop of the worker before its deadline (R67).
 5. The gate on the Mac, and the agent tests on `homelab` (R45 of slice 3).
 
 ## Done when
 
 - `node --run check` passes locally and in GitHub Actions.
-- E63 is ruled, and the tests and the contract changes hold its ruling.
 - T133 ran on the real run of layer 4a, and each key of R54 holds a number that is not 0 where the run used it.
 - The human approved the contract changes.
 - The pull request is merged.
@@ -260,8 +281,9 @@ Of the build, in its own issue, after layer 4a is built (rule 9, R56):
 ## Known limits
 
 - **An execution passes its limit of cost by the turn that crosses it, and by each turn that ends before the stop lands** (R52, T139). The worker learns the cost of a turn at its end, and by then pi sends the next request: a stop at a `turn_end` took 0.7 to 1.6 seconds, and the next request reached the fake in 5 of 5 runs. The turn that crosses the limit is the most expensive one so far, because a turn costs more as the context grows (T135). The detail `{limit, cost}` holds the running cost that reached the limit, and `measurement.llm.cost` holds each turn after it too, so it can be higher.
-- **An execution that the judge ends has no measurement** (R54), though its worker is alive: at the limit of time and at a lost heartbeat the judge closes the record at a heartbeat (`client/src/mission.ts`), and it does not read the event lines. Only a client that starts again writes one, for an execution that it left (R60).
-- **The usage of a cache warming request is not counted** until E63 is ruled (T138).
+- **An execution that the judge ends has no measurement** (R54). With R67 the judge ends only an execution whose worker is gone or stuck past the deadline, or a heartbeat that the worker could not send for the grace: then the worker stops itself (R110 of slice 3), and only a client that starts again writes a measurement, for an execution that it left (R60).
+- **An execution at its limit of time gets up to 60 seconds less** than its deadline (R67): the worker stops it when a heartbeat finds the deadline less than `HEARTBEAT_GRACE_SECOND` away.
+- **A cache warming request costs money while a long command runs** (T138), and the measurement counts it (R66). Cache warming stays on: off, a turn after a long command costs more (T138).
 - **A command of the agent can add or break an event line** (R74 of slice 2), and so change a number or reach the limit early. A broken line is skipped (E54).
 - **The cost comes from the list of prices of pi,** and not from the bill of the model provider (R5, T11). A model that pi lists at a price of 0 reports a cost of 0.
 - **The summed `cache_read` counts the same part of the context once for each turn** (T135). It is the number that the model provider bills, and not the size of the context.
