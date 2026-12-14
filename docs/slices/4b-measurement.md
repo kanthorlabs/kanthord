@@ -1,6 +1,6 @@
 # Slice 4b: measurement
 
-Status: planned, in issue #153. Ruled so far by the human on 2026-12-14, in a walk of one decision at a time: E49 as R51, E50 as R52, E51 as R53, E46 as R54, E47 as R55, R56 on the order of the planning and of the build, and E48 as R57. E52, E53 and E54 are two-way, and the agent decided them at level 3. E55 as R58, E56 as R59 and E57 as R60, E58 as R61, and E59 as a confirmation of R57. E60 as R62, E61 as R63, E62 as R64, and the fix of F130 as R65. No decision is open. Not built. Read against `main` at `7ef6f73`. The human approved the ranges on 2026-12-14: E46 to E65, T130 to T139, R51 to R70 and F130 to F139.
+Status: planned, in issue #153. Ruled by the human on 2026-12-14, in a walk of one decision at a time, as R51 to R65: E49 as R51, E50 as R52, E51 as R53, E46 as R54, E47 as R55, R56 on the order of the planning and of the build, E48 as R57, E55 as R58, E56 as R59, E57 as R60, E58 as R61, E60 as R62, E61 as R63, E62 as R64, and the fix of F130 as R65. E59 confirmed R57. E52, E53 and E54 are two-way, and the agent decided them at level 3. No decision is open. Not built: the build starts after layer 4a is built (R56). Read against `main` at `7ef6f73`. The human approved the ranges on 2026-12-14: E46 to E65, T130 to T139, R51 to R70 and F130 to F139.
 
 `4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R46, and R51 on of this plan. A ruling of slice 3 is named as "R25 of slice 3".
 
