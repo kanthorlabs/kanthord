@@ -62,8 +62,20 @@ const waitCommand = ["--entrypoint", "sleep"];
 const waitArgument = "infinity";
 const identityNameKey = "user.name";
 const identityEmailKey = "user.email";
+const cloneScript = `commit="$1"
+shift
+git clone --quiet --shared --no-checkout "$@" -- ${MountTarget.repository} ${MountTarget.directory} && exec git -C ${MountTarget.directory} checkout --quiet --detach "$commit"`;
+const cloneScriptName = "clone";
 const readScript = `test -f "$1" && test ! -L "$1" && exec head -c ${READ_LIMIT_BYTE + 1} "$1"`;
 const readScriptName = "read";
+
+const identityOptionListOf = (git: GitIdentity | undefined): string[] =>
+	git === undefined
+		? []
+		: [
+				`--config=${identityNameKey}=${git.name}`,
+				`--config=${identityEmailKey}=${git.email}`,
+			];
 
 const requireImage = async (image: string): Promise<void> => {
 	const result = requireAnswer(await podman(["image", "exists", image]));
@@ -235,8 +247,6 @@ export class ContainerPlatform implements Platform {
 
 	async #create(): Promise<void> {
 		const mountList = await checkedMountListOf(this.#params);
-		await requireImage(this.#image);
-		await requireNetwork(this.#params.network);
 		await this.#run({ image: this.#image, mountList });
 		this.#isCreated = true;
 		await this.#clone(this.#params.repository);
@@ -246,61 +256,18 @@ export class ContainerPlatform implements Platform {
 		if (repository === undefined) {
 			return;
 		}
-		const clone = await podman([
+		const result = await podman([
 			"exec",
 			this.#name,
-			"git",
-			"clone",
-			"--quiet",
-			"--shared",
-			"--no-checkout",
-			MountTarget.repository,
-			MountTarget.directory,
-		]);
-		if (clone.status !== 0) {
-			throw cloneFailed(lastLineOf(clone.stderr));
-		}
-		const checkout = await podman([
-			"exec",
-			"--workdir",
-			MountTarget.directory,
-			this.#name,
-			"git",
-			"checkout",
-			"--quiet",
-			"--detach",
+			"sh",
+			"-c",
+			cloneScript,
+			cloneScriptName,
 			repository.commit,
+			...identityOptionListOf(this.#params.git),
 		]);
-		if (checkout.status !== 0) {
-			throw cloneFailed(lastLineOf(checkout.stderr));
-		}
-		await this.#writeIdentity(this.#params.git);
-	}
-
-	async #writeIdentity(git: GitIdentity | undefined): Promise<void> {
-		if (git === undefined) {
-			return;
-		}
-		for (const { key, value } of [
-			{ key: identityNameKey, value: git.name },
-			{ key: identityEmailKey, value: git.email },
-		]) {
-			const result = await podman([
-				"exec",
-				"--workdir",
-				MountTarget.directory,
-				this.#name,
-				"git",
-				"config",
-				"--local",
-				key,
-				value,
-			]);
-			if (result.status !== 0) {
-				throw new Error(
-					`git config ${key} failed in ${MountTarget.directory}: ${lastLineOf(result.stderr)}`,
-				);
-			}
+		if (result.status !== 0) {
+			throw cloneFailed(lastLineOf(result.stderr));
 		}
 	}
 
@@ -309,6 +276,8 @@ export class ContainerPlatform implements Platform {
 		if (result.status === 0) {
 			return;
 		}
+		await requireImage(this.#image);
+		await requireNetwork(this.#params.network);
 		if (!result.isMissing && result.stderr.includes(takenReason)) {
 			throw new ContainerError(ErrorCode.nameTaken, {
 				detail: { name: this.#params.name },
@@ -324,6 +293,7 @@ export class ContainerPlatform implements Platform {
 		const timeLimit = this.#params.timeLimitSecond;
 		return [
 			"run",
+			"--pull=never",
 			"--detach",
 			"--init",
 			"--rm",
