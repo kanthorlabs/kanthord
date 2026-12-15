@@ -11,7 +11,7 @@ import {
 	symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { describe, test } from "node:test";
 import {
 	accept,
@@ -221,6 +221,7 @@ const pushFrom = async (
 
 interface ProgramNote {
 	git: string[];
+	node: string[];
 	podman: string[];
 }
 
@@ -242,6 +243,7 @@ const noteTest = lineListOf(
 	'\t\tprocess.env.PROGRAM_NOTE ?? "",',
 	"\t\tJSON.stringify({",
 	'\t\t\tgit: programListOf("git"),',
+	'\t\t\tnode: programListOf("node"),',
 	'\t\t\tpodman: programListOf("podman"),',
 	"\t\t}),",
 	"\t);",
@@ -434,7 +436,7 @@ describe("push", { concurrency: true }, () => {
 		assert.match(code.output, /the code holds/);
 	});
 
-	test("edge case: finds podman in the first directory of the PATH of the gate, as the PATH of the push finds it, finds git as the push does, and links no podman that the PATH of the push does not hold", async () => {
+	test("edge case: finds node and podman in the first directory of the PATH of the gate, as the PATH of the push finds them, finds git as the push does, and links no podman that the PATH of the push does not hold", async () => {
 		using project = projectDirectory();
 		const directory = project.path;
 		await writeRepository(directory);
@@ -470,10 +472,11 @@ describe("push", { concurrency: true }, () => {
 			const found = await run({
 				directory,
 				command: "git",
-				argumentList: ["-c", "alias.found=!command -v git", "found"],
+				argumentList: ["-c", "alias.found=!command -v git node", "found"],
 				environment,
 			});
 			accept(found);
+			const [gitFound = "", nodeFound = ""] = found.output.trim().split("\n");
 			const pushed = await run({
 				directory,
 				command: "git",
@@ -484,11 +487,16 @@ describe("push", { concurrency: true }, () => {
 			const noted: ProgramNote = JSON.parse(readFileSync(note, "utf8"));
 			const [gitPlace = "", ...gitRest] = noted.git;
 			assert.ok(!gitPlace.startsWith(gateBase), gitPlace);
-			assert.deepEqual(gitRest, [realpathSync(found.output.trim())]);
-			const [link = "", ...podmanRest] = noted.podman;
-			assert.equal(link.startsWith(gateBase), item.podmanList.length === 1);
-			assert.equal(link.endsWith(join("bin", "podman")), link !== "", link);
-			assert.deepEqual(podmanRest, item.podmanList);
+			assert.deepEqual(gitRest, [realpathSync(gitFound)]);
+			const [nodeLink = "", ...nodeRest] = noted.node;
+			const holder = dirname(nodeLink);
+			assert.ok(holder.startsWith(gateBase), holder);
+			assert.equal(basename(holder), "bin");
+			assert.deepEqual(nodeRest, [realpathSync(nodeFound)]);
+			assert.deepEqual(
+				noted.podman,
+				item.podmanList.flatMap((program) => [join(holder, "podman"), program]),
+			);
 		}
 	});
 });

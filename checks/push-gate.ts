@@ -38,7 +38,7 @@ interface Gate {
 }
 
 const mainReference = "refs/remotes/origin/main";
-const linkedProgramList = ["podman"];
+const linkedProgramList = ["node", "podman"];
 const pushPath = process.env.PATH ?? "";
 const fullScope: Scope = { name: "full", testFileList: [] };
 
