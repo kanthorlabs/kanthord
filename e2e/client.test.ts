@@ -16,6 +16,7 @@ import {
 	buildImage,
 	type ContentBlock,
 	containerListOn,
+	keepFailedSandbox,
 	partListOf,
 	type Request,
 	type Run,
@@ -435,6 +436,7 @@ const snapshotOf = (root: string): string[] =>
 
 describe("client run", { concurrency: clientRunLimit }, () => {
 	before(buildImage);
+	keepFailedSandbox();
 
 	test("happy case: takes an available task, runs the agent and the verification in one container, and completes the task", async () => {
 		await using sandbox = await sandboxOf(workStepList);

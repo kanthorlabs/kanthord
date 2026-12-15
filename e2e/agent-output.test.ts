@@ -15,6 +15,7 @@ import {
 	type Event,
 	errorLineOf,
 	eventListOf,
+	keepFailedSandbox,
 	lastTextOf,
 	type Run,
 	runArgumentList,
@@ -129,11 +130,12 @@ const outputOf = (sectionByName: Record<string, string>): string =>
 
 const sleepStepOf = (marker: string): Step => ({
 	tool: "bash",
-	input: { command: `touch /work/${marker} && sleep 60` },
+	input: { command: `touch /work/${marker} && sleep infinity` },
 });
 
 describe("agent output", { concurrency: agentRunLimit }, () => {
 	before(buildImage);
+	keepFailedSandbox();
 
 	test("happy case: an agent run prints the events of pi as JSON lines with the usage of each turn, and its output file is finished", async () => {
 		const usageList = [
@@ -361,7 +363,9 @@ describe("agent output", { concurrency: agentRunLimit }, () => {
 		assert.match(errorLineOf(failed), /^error\.agent\.prompt\.failed/);
 		SessionHeader.parse(eventListOf(failed.stdout)[0]);
 		const stoppedRun = startAgent(runArgumentList(sandbox));
-		await waitForFile(join(sandbox.work, "marker-1"));
+		await waitForFile(join(sandbox.work, "marker-1"), {
+			source: stoppedRun,
+		});
 		stoppedRun.child.kill("SIGTERM");
 		const stopped = await stoppedRun.result;
 		assert.equal(stopped.status, 1);
@@ -374,7 +378,7 @@ describe("agent output", { concurrency: agentRunLimit }, () => {
 		const killedRun = startAgent(
 			runArgumentList(sandbox, { runOptionList: ["--name", name] }),
 		);
-		await waitForFile(join(sandbox.work, "marker-2"));
+		await waitForFile(join(sandbox.work, "marker-2"), { source: killedRun });
 		const freeze = await signalSessionEntry(name, "STOP");
 		assert.equal(freeze.status, 0, freeze.stderr);
 		const stop = await agent(["stop", name]);

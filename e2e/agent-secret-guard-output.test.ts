@@ -8,6 +8,7 @@ import {
 	buildImage,
 	type ContentBlock,
 	eventListOf,
+	keepFailedSandbox,
 	type Run,
 	requestListOf,
 	runArgumentList,
@@ -340,6 +341,7 @@ describe("agent secret guard on command output", {
 	concurrency: agentRunLimit,
 }, () => {
 	before(buildImage);
+	keepFailedSandbox();
 
 	test("happy case: a bash call that prints a private key reaches the model and the session file with one mark in the place of the key, and a clean output reaches them as it is", async () => {
 		await using sandbox = await sandboxOf([

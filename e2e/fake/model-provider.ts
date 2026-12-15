@@ -1,9 +1,15 @@
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	appendFileSync,
+	existsSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import {
 	createServer,
 	type IncomingMessage,
 	type ServerResponse,
 } from "node:http";
+import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 
 interface Usage {
@@ -29,7 +35,7 @@ interface ToolListStep {
 
 interface ErrorStep {
 	status: number;
-	delayMillisecond?: number;
+	release?: string;
 }
 
 type Step = TextStep | ToolStep | ToolListStep | ErrorStep;
@@ -71,6 +77,7 @@ const defaultUsage: Usage = { input: 1, output: 1 };
 const fullOutputMark = "{{fullOutputPath}}";
 const fullOutputPrefix = "Full output: ";
 const fullOutputEnd = "]";
+const releaseWaitStep = 50;
 
 const option = parseArgs({
 	options: {
@@ -136,6 +143,17 @@ const sendError = (response: ServerResponse, status: number): void => {
 			},
 		}),
 	);
+};
+
+const sendReleased = (response: ServerResponse, step: ErrorStep): void => {
+	const isHeld =
+		step.release !== undefined &&
+		!existsSync(join(dirname(scriptPath), step.release));
+	if (isHeld) {
+		setTimeout(sendReleased, releaseWaitStep, response, step);
+		return;
+	}
+	sendError(response, step.status);
 };
 
 const fullOutputPathOf = (body: string): string => {
@@ -235,7 +253,7 @@ const answer = (body: string, response: ServerResponse): void => {
 		return;
 	}
 	if ("status" in step) {
-		setTimeout(sendError, step.delayMillisecond ?? 0, response, step.status);
+		sendReleased(response, step);
 		return;
 	}
 	stream(step, { response, turn, body });

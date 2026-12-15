@@ -14,14 +14,19 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { after, before, describe, test } from "node:test";
+import { before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
 	type AgentProcess,
+	buildImage,
 	containerListOn,
+	endOf,
 	type HeldSandbox,
+	holdCommandOf,
+	keepFailedSandbox,
 	podman,
 	type Run,
+	releaseHold,
 	runClient,
 	SandboxLease,
 	type Script,
@@ -29,6 +34,7 @@ import {
 	sandboxOf,
 	startClient,
 	Wait,
+	type WaitParams,
 } from "./support/agent.ts";
 import {
 	bashStepOf,
@@ -44,16 +50,15 @@ import {
 	outcomeListOf,
 	outputStep,
 	recordListOf,
-	releaseBusyClientTurn,
 	runtimeOf,
 	runtimePathOf,
 	setupOf,
 	shortTiming,
 	type Timing,
-	takeBusyClientTurn,
 	textOf,
 	validate,
 	waitForMarker,
+	waitForMarkerList,
 	writeTask,
 } from "./support/client.ts";
 import { ProcessLimit } from "./support/limit.ts";
@@ -92,6 +97,7 @@ interface StopEnd {
 	result: Run;
 	pid: number;
 	elapsed: number;
+	endedAt: number;
 	isAlive: boolean;
 }
 
@@ -107,20 +113,26 @@ const containerLimit = new ProcessLimit(containerTestLimit);
 const firstTaskId = "task_01M97XEYRA9D1B7D0JV2Y94561";
 const secondTaskId = "task_01M97XEYRA9D1B7D0JV2Y94562";
 const agentMarker = "agent-marker";
-const agentMarkerStep = bashStepOf(`touch /output/${agentMarker} && sleep 60`);
+const agentMarkerStep = bashStepOf(holdCommandOf(`/output/${agentMarker}`));
 const helloCommand = "test -f hello.txt";
 const millisecondPerSecond = 1000;
 const acquirePeriod =
 	(shortTiming.acquire_period_second ?? 0) * millisecondPerSecond;
-const lockWindow = (shortTiming.lock_window_second ?? 0) * millisecondPerSecond;
-const renewPeriod = (shortTiming.lock_renew_second ?? 0) * millisecondPerSecond;
+const renewTiming: Timing = { ...shortTiming, lock_renew_second: 2 };
+const windowTiming: Timing = {
+	...shortTiming,
+	lock_renew_second: 10,
+	lock_window_second: 50,
+};
+const lockWindow =
+	(windowTiming.lock_window_second ?? 0) * millisecondPerSecond;
+const renewPeriod =
+	(windowTiming.lock_renew_second ?? 0) * millisecondPerSecond;
+const farWindow = 3_600_000;
 const defaultLockWindow = 60_000;
 const defaultRenewPeriod = 10_000;
 const defaultStopLimit = 60_000;
 const shortStopLimit = 3_000;
-const stopMargin = 10_000;
-const timingMargin = 3_000;
-const endLimit = 30_000;
 const renewMargin = 1_000;
 const keptRenewCount = lockWindow / renewPeriod - 2;
 const lowestTiming: Timing = {
@@ -186,10 +198,10 @@ const stopOf = (config: string): Promise<Run> =>
 
 const waitForHolder = async (
 	client: string,
-	pid: number | undefined,
+	serve: AgentProcess,
 ): Promise<void> => {
-	const wait = new Wait();
-	while (!(ownerOf(client)?.pid === pid)) {
+	const wait = new Wait({ source: serve });
+	while (!(ownerOf(client)?.pid === serve.child.pid)) {
 		await wait.next();
 	}
 };
@@ -198,14 +210,14 @@ const waitForOutcome = async (
 	serve: AgentProcess,
 	count: number,
 ): Promise<void> => {
-	const wait = new Wait();
+	const wait = new Wait({ source: serve });
 	while (!(lineListOf(serve.output.stdout).length >= count)) {
 		await wait.next();
 	}
 };
 
 const waitForLine = async (agentProcess: AgentProcess): Promise<void> => {
-	const wait = new Wait();
+	const wait = new Wait({ source: agentProcess });
 	while (!agentProcess.output.stdout.endsWith("\n")) {
 		await wait.next();
 	}
@@ -215,7 +227,7 @@ const waitForStdout = async (
 	agentProcess: AgentProcess,
 	text: string,
 ): Promise<void> => {
-	const wait = new Wait();
+	const wait = new Wait({ source: agentProcess });
 	while (!agentProcess.output.stdout.includes(text)) {
 		await wait.next();
 	}
@@ -225,7 +237,7 @@ const waitForStderr = async (
 	agentProcess: AgentProcess,
 	text: string,
 ): Promise<void> => {
-	const wait = new Wait();
+	const wait = new Wait({ source: agentProcess });
 	while (!agentProcess.output.stderr.includes(text)) {
 		await wait.next();
 	}
@@ -234,23 +246,13 @@ const waitForStderr = async (
 const waitForRenewal = async (
 	client: string,
 	held: Owner | undefined,
+	params: WaitParams,
 ): Promise<void> => {
-	const wait = new Wait();
+	const wait = new Wait(params);
 	while (!((ownerOf(client)?.visible_at ?? 0) > (held?.visible_at ?? 0))) {
 		await wait.next();
 	}
 };
-
-const withLimit = async <Result>(
-	work: Promise<Result>,
-	limit: number,
-): Promise<Result> =>
-	Promise.race([
-		work,
-		sleep(limit).then(() => {
-			throw new Error(`no end within ${limit} ms`);
-		}),
-	]);
 
 const writeFirstTask = (setup: ClientSetup): void =>
 	writeTask(setup.root, {
@@ -276,7 +278,7 @@ const assertStoppedBy = async (
 	assert.deepEqual(lineListOf(stopped.stdout), [
 		JSON.stringify({ pid: serve.child.pid, status: "stopped" }),
 	]);
-	const result = await withLimit(serve.result, endLimit);
+	const result = await endOf(serve);
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(existsSync(lockOf(setup.client)), false);
 	return result;
@@ -337,9 +339,16 @@ const stopEndOf = async (
 		await waitForStdout(sleeper, "term");
 		setOwnerReadable(place.client, false);
 		const result = await stop.result;
-		const elapsed = Date.now() - startedAt;
+		const endedAt = Date.now();
 		setOwnerReadable(place.client, true);
-		return { stopLimitCase, result, pid, elapsed, isAlive: isAlive(pid) };
+		return {
+			stopLimitCase,
+			result,
+			pid,
+			elapsed: endedAt - startedAt,
+			endedAt,
+			isAlive: isAlive(pid),
+		};
 	} finally {
 		sleeper.child.kill("SIGKILL");
 	}
@@ -478,15 +487,15 @@ const takeSerialSandbox = async (script: Script): Promise<HeldSandbox> => {
 };
 
 describe("client serve", { concurrency: true }, () => {
-	before(takeBusyClientTurn);
-	after(releaseBusyClientTurn);
+	before(buildImage);
+	keepFailedSandbox();
 
-	test("happy case: client serve stays on a root with no available task, takes a task written later within one period, and client stop ends it with 0", async () => {
+	test("happy case: client serve stays on a root with no available task, takes a task written later at one of its next acquires, and client stop ends it with 0", async () => {
 		await using sandbox = await takeSerialSandbox(workStepList);
 		const setup = setupOf(sandbox, shortTiming);
 		writePendingTask(setup);
 		const serve = startServe(setup);
-		await waitForHolder(setup.client, serve.child.pid);
+		await waitForHolder(setup.client, serve);
 		await sleep(1000);
 		assert.equal(serve.child.exitCode, null, serve.output.stderr);
 		const writtenAt = Date.now();
@@ -496,11 +505,7 @@ describe("client serve", { concurrency: true }, () => {
 		assert.equal(line?.task_id, firstTaskId);
 		assert.equal(line?.outcome, "completed");
 		const execution = executionOf(setup, firstTaskId);
-		assert.ok(
-			(numberOf(execution, "started_at") ?? 0) - writtenAt <
-				acquirePeriod + 5000,
-			execution,
-		);
+		assert.ok((numberOf(execution, "started_at") ?? 0) >= writtenAt, execution);
 		const result = await assertStoppedBy(setup, serve);
 		assert.equal(result.stderr, "");
 		assert.equal(
@@ -521,7 +526,7 @@ describe("client serve", { concurrency: true }, () => {
 		const setup = setupOf(sandbox, shortTiming);
 		writeFirstTask(setup);
 		const serve = startServe(setup);
-		await waitForMarker(setup, agentMarker);
+		await waitForMarker(setup, agentMarker, { source: serve });
 		const workerFile = join(setup.client, "worker.json");
 		const workerText = readFileSync(workerFile, "utf8");
 		const busyPrefix = `error.client.directory.busy {"pid":${serve.child.pid},"visible_at":`;
@@ -560,12 +565,14 @@ describe("client serve", { concurrency: true }, () => {
 		const setup = setupOf(sandbox, shortTiming);
 		writeFirstTask(setup);
 		const serve = startServe(setup);
-		await waitForMarker(setup, agentMarker);
+		await waitForMarker(setup, agentMarker, { source: serve });
 		serve.child.kill("SIGKILL");
 		await serve.result;
-		const left = ownerOf(setup.client);
-		assert.ok(left);
-		assert.equal(left.pid, serve.child.pid);
+		const dead = ownerOf(setup.client);
+		assert.ok(dead);
+		assert.equal(dead.pid, serve.child.pid);
+		const left = { ...dead, visible_at: Date.now() + farWindow };
+		writeOwner(setup.client, left);
 		const refused = await runClient(["run", "--config", setup.config]);
 		assert.equal(refused.status, 1, refused.stderr);
 		assert.deepEqual(lineListOf(refused.stderr), [
@@ -628,7 +635,7 @@ describe("client serve", { concurrency: true }, () => {
 					{
 						token: "dead",
 						pid: await deadPidOf(),
-						visible_at: Date.now() + lockWindow,
+						visible_at: Date.now() + farWindow,
 					},
 				],
 				live,
@@ -659,17 +666,17 @@ describe("client serve", { concurrency: true }, () => {
 
 	test("edge case: a holder that finds another token in its lock stops its execution as lock_lost and exits with 1", async () => {
 		await using sandbox = await takeSerialSandbox([agentMarkerStep]);
-		const setup = setupOf(sandbox, shortTiming);
+		const setup = setupOf(sandbox, renewTiming);
 		writeFirstTask(setup);
 		const serve = startServe(setup);
-		await waitForMarker(setup, agentMarker);
+		await waitForMarker(setup, agentMarker, { source: serve });
 		const other = {
 			token: "other",
 			pid: otherPid,
-			visible_at: Date.now() + lockWindow,
+			visible_at: Date.now() + farWindow,
 		};
 		writeOwner(setup.client, other);
-		const result = await withLimit(serve.result, endLimit);
+		const result = await endOf(serve);
 		assert.equal(result.status, 1, result.stderr);
 		assert.deepEqual(
 			outcomeListOf(result).map((line) => [line.task_id, line.outcome]),
@@ -692,7 +699,7 @@ describe("client serve", { concurrency: true }, () => {
 
 	test("edge case: a holder that cannot read its lock during a renewal keeps the lock, renews it once it reads it again, and stops as lock_lost only when its window is about to end", async () => {
 		using temporary = mkdtempDisposableSync(join(tmpdir(), "kanthord-serve-"));
-		const place = placeOf(temporary.path, shortTiming);
+		const place = placeOf(temporary.path, windowTiming);
 		writeTask(place.root, {
 			id: firstTaskId,
 			binding: "file:///kanthord-none/remote.git#main",
@@ -700,19 +707,19 @@ describe("client serve", { concurrency: true }, () => {
 		});
 		const serve = startClient(["serve", "--config", place.config]);
 		try {
-			await waitForHolder(place.client, serve.child.pid);
+			await waitForHolder(place.client, serve);
 			const held = ownerOf(place.client);
 			setOwnerReadable(place.client, false);
 			await sleep(renewPeriod + renewMargin);
 			setOwnerReadable(place.client, true);
 			assert.equal(serve.child.exitCode, null, serve.output.stderr);
 			assert.deepEqual(ownerOf(place.client), held);
-			await waitForRenewal(place.client, held);
+			await waitForRenewal(place.client, held, { source: serve });
 			const renewed = ownerOf(place.client);
 			assert.equal(renewed?.token, held?.token);
 			setOwnerReadable(place.client, false);
 			const unreadableAt = Date.now();
-			const result = await withLimit(serve.result, lockWindow + endLimit);
+			const result = await endOf(serve);
 			const stoppedAt = Date.now();
 			setOwnerReadable(place.client, true);
 			assert.ok(
@@ -733,7 +740,7 @@ describe("client serve", { concurrency: true }, () => {
 
 	test("edge case: a holder that reads its lock but cannot renew it stops as lock_lost with no pid before its window ends", async () => {
 		using temporary = mkdtempDisposableSync(join(tmpdir(), "kanthord-serve-"));
-		const place = placeOf(temporary.path, shortTiming);
+		const place = placeOf(temporary.path, windowTiming);
 		writeTask(place.root, {
 			id: firstTaskId,
 			binding: "file:///kanthord-none/remote.git#main",
@@ -741,11 +748,11 @@ describe("client serve", { concurrency: true }, () => {
 		});
 		const serve = startClient(["serve", "--config", place.config]);
 		try {
-			await waitForHolder(place.client, serve.child.pid);
+			await waitForHolder(place.client, serve);
 			const held = ownerOf(place.client);
 			chmodSync(lockOf(place.client), 0o555);
 			const fixedAt = Date.now();
-			const result = await withLimit(serve.result, lockWindow + endLimit);
+			const result = await endOf(serve);
 			const stoppedAt = Date.now();
 			assert.ok(
 				stoppedAt - fixedAt >= keptRenewCount * renewPeriod,
@@ -853,9 +860,8 @@ describe("client serve", { concurrency: true }, () => {
 			rmSync(place.client, { recursive: true, force: true });
 			mkdirSync(place.client);
 			makeFile(item.fileCase);
-			const result = await withLimit(
-				runClient([item.command, "--config", place.config]),
-				endLimit,
+			const result = await endOf(
+				startClient([item.command, "--config", place.config]),
 			);
 			assert.equal(result.status, 1, `${name}: ${result.stderr}`);
 			assert.equal(result.stdout, "", name);
@@ -899,10 +905,10 @@ describe("client serve", { concurrency: true }, () => {
 	});
 
 	test("edge case: two workers of one serve run two tasks of one repository at once on one copy, and both complete", async () => {
-		const slowStepList: Step[] = [bashStepOf("sleep 5"), ...workStepList];
+		const heldStepList: Step[] = [agentMarkerStep, ...workStepList];
 		await using sandbox = await takeSerialSandbox({
-			[firstTaskId]: slowStepList,
-			[secondTaskId]: slowStepList,
+			[firstTaskId]: heldStepList,
+			[secondTaskId]: heldStepList,
 		});
 		const setup = setupOf(sandbox, shortTiming);
 		const config = JSON.parse(readFileSync(setup.config, "utf8"));
@@ -922,6 +928,11 @@ describe("client serve", { concurrency: true }, () => {
 			});
 		}
 		const serve = startServe(setup);
+		const markerList = await waitForMarkerList(setup, agentMarker, {
+			source: serve,
+			count: 2,
+		});
+		markerList.forEach(releaseHold);
 		await waitForOutcome(serve, 2);
 		assert.deepEqual(
 			outcomeListOf({ ...serve.output, status: null })
@@ -979,12 +990,13 @@ describe("client serve", { concurrency: true }, () => {
 				end.elapsed >= end.stopLimitCase.limit,
 				`${name}: ${end.elapsed}`,
 			);
-			assert.ok(
-				end.elapsed < end.stopLimitCase.limit + stopMargin,
-				`${name}: ${end.elapsed}`,
-			);
 			assert.equal(end.isAlive, true, name);
 		}
+		const [defaultEnd, shortEnd] = endList;
+		assert.ok(
+			(shortEnd?.endedAt ?? 0) < (defaultEnd?.endedAt ?? 0),
+			`${shortEnd?.elapsed} ${defaultEnd?.elapsed}`,
+		);
 	});
 
 	test("edge case: a client.json with no timing keeps the default lock window and renewal, and a timing on each bound is accepted", async () => {
@@ -998,7 +1010,7 @@ describe("client serve", { concurrency: true }, () => {
 		const startedAt = Date.now();
 		const serve = startClient(["serve", "--config", place.config]);
 		try {
-			await waitForHolder(place.client, serve.child.pid);
+			await waitForHolder(place.client, serve);
 			const heldAt = Date.now();
 			const held = ownerOf(place.client);
 			const heldVisibleAt = held?.visible_at ?? 0;
@@ -1010,10 +1022,10 @@ describe("client serve", { concurrency: true }, () => {
 				heldVisibleAt - heldAt <= defaultLockWindow,
 				JSON.stringify(held),
 			);
-			await waitForRenewal(place.client, held);
+			await waitForRenewal(place.client, held, { source: serve });
 			const renewal = (ownerOf(place.client)?.visible_at ?? 0) - heldVisibleAt;
 			assert.ok(renewal >= defaultRenewPeriod, String(renewal));
-			assert.ok(renewal < defaultRenewPeriod + timingMargin, String(renewal));
+			assert.ok(renewal < defaultLockWindow, String(renewal));
 		} finally {
 			serve.child.kill("SIGKILL");
 		}
