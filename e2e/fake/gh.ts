@@ -6,6 +6,7 @@ import {
 	readFileSync,
 	writeFileSync,
 } from "node:fs";
+import { dirname } from "node:path";
 
 interface FakePr {
 	repository: string;
@@ -18,7 +19,6 @@ const command = argumentList.slice(0, 2).join(" ");
 const stdinFile = 0;
 const repositoryPartCountList = [2, 3];
 const createCommand = "pr create";
-const releaseLimit = 180_000;
 const releaseWaitStep = 100;
 
 const optionOf = (option: string): string => {
@@ -126,14 +126,10 @@ const isReleased = (): boolean => {
 		return true;
 	}
 	const path = `${release}.${createCountOf()}`;
-	const deadline = Date.now() + releaseLimit;
-	while (!existsSync(path)) {
-		if (Date.now() > deadline) {
-			return false;
-		}
+	while (!existsSync(path) && existsSync(dirname(release))) {
 		wait(releaseWaitStep);
 	}
-	return true;
+	return existsSync(path);
 };
 
 const createPr = (): number => {
@@ -142,9 +138,7 @@ const createPr = (): number => {
 		return 1;
 	}
 	if (!isReleased()) {
-		console.error(
-			`gh: ${createCommand} was not released in ${releaseLimit} ms`,
-		);
+		console.error(`gh: ${createCommand} was not released`);
 		return 1;
 	}
 	keepBody();

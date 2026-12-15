@@ -4,6 +4,8 @@ RUN apt-get update \
 	&& apt-get install --yes --no-install-recommends git ripgrep ca-certificates \
 	&& rm -rf /var/lib/apt/lists/*
 
+RUN git config --system core.createObject rename
+
 ENV PI_OFFLINE=1 \
 	COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 

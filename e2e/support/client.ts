@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { type ChildProcess, execFileSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -7,18 +7,15 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { basename, join, relative } from "node:path";
-import type { SuiteContext, TestContext } from "node:test";
 import {
 	type AgentProcess,
-	buildImage,
 	type Run,
-	releaseTurn,
 	runContract,
 	type Sandbox,
 	type Step,
 	startClient,
-	takeTurn,
 	Wait,
+	type WaitParams,
 } from "./agent.ts";
 import { takeLock } from "./lock.ts";
 
@@ -66,10 +63,7 @@ export const keyVariable = "ANTHROPIC_API_KEY";
 export const shortTiming: Timing = {
 	heartbeat_period_second: 1,
 	acquire_period_second: 1,
-	lock_renew_second: 2,
-	lock_window_second: 10,
 };
-const busyClientTurn = "busy-client";
 export const gitIdentity = {
 	name: "KanthorD",
 	email: "kanthord@example.com",
@@ -303,24 +297,87 @@ export const validate = (root: string): Promise<Run> =>
 export const executionDirectoryOf = (setup: ClientSetup): string =>
 	join(setup.client, "execution");
 
+export interface MarkerParams extends WaitParams {
+	count?: number;
+}
+
+const markerListOf = (setup: ClientSetup, name: string): string[] =>
+	fileListOf(executionDirectoryOf(setup))
+		.filter((path) => path.endsWith(`/${name}`))
+		.map((path) => join(executionDirectoryOf(setup), path));
+
+export const waitForMarkerList = async (
+	setup: ClientSetup,
+	name: string,
+	params: MarkerParams = {},
+): Promise<string[]> => {
+	const wait = new Wait(params);
+	while (markerListOf(setup, name).length < (params.count ?? 1)) {
+		await wait.next();
+	}
+	return markerListOf(setup, name);
+};
+
 export const waitForMarker = async (
 	setup: ClientSetup,
 	name: string,
-): Promise<string> => {
-	const wait = new Wait();
-	while (
-		!fileListOf(executionDirectoryOf(setup)).some((path) =>
-			path.endsWith(`/${name}`),
-		)
-	) {
+	params: WaitParams = {},
+): Promise<string> => (await waitForMarkerList(setup, name, params))[0] ?? "";
+
+const stoppedState = "T";
+
+const isStopped = (child: ChildProcess): boolean => {
+	try {
+		return execFileSync("ps", ["-o", "state=", "-p", String(child.pid)], {
+			encoding: "utf8",
+		})
+			.trim()
+			.startsWith(stoppedState);
+	} catch {
+		return false;
+	}
+};
+
+export class Frozen implements Disposable {
+	readonly #child: ChildProcess;
+
+	constructor(child: ChildProcess) {
+		this.#child = child;
+	}
+
+	thaw(): void {
+		this.#child.kill("SIGCONT");
+	}
+
+	[Symbol.dispose](): void {
+		this.thaw();
+	}
+}
+
+const stop = async (client: AgentProcess): Promise<void> => {
+	const wait = new Wait({ source: client });
+	client.child.kill("SIGSTOP");
+	while (!isStopped(client.child)) {
 		await wait.next();
 	}
-	return (
-		fileListOf(executionDirectoryOf(setup)).find((path) =>
-			path.endsWith(`/${name}`),
-		) ?? ""
-	);
 };
+
+export const freezeOutside = async (
+	client: AgentProcess,
+	lock: string,
+): Promise<Frozen> => {
+	const wait = new Wait({ source: client });
+	await stop(client);
+	while (existsSync(lock)) {
+		client.child.kill("SIGCONT");
+		await wait.next();
+		await stop(client);
+	}
+	return new Frozen(client.child);
+};
+
+export const taskLockOf = (root: string, taskId: string): string =>
+	join(root, "task", taskId, ".lock");
 
 export const sessionFileListIn = (setup: ClientSetup): string[] =>
 	fileListOf(executionDirectoryOf(setup)).filter(
@@ -337,16 +394,3 @@ export const editUnderLock = async (
 		writeFileSync(fileEdit.path, fileEdit.edit(text));
 	}
 };
-
-export const takeBusyClientTurn = async (
-	context: TestContext | SuiteContext,
-): Promise<void> => {
-	const start = Date.now();
-	await buildImage();
-	await takeTurn(busyClientTurn);
-	console.log(
-		`${context.name} waited ${Date.now() - start} ms for the busy client turn`,
-	);
-};
-
-export const releaseBusyClientTurn = (): void => releaseTurn(busyClientTurn);

@@ -13,10 +13,17 @@ import {
 } from "@kanthord/contracts/src/v1/agent.ts";
 import { type Agent, RunInput } from "@kanthord/contracts/src/v1/platform.ts";
 import { z } from "zod";
+import { CONNECT_PAUSE_MILLISECOND_LIST } from "./constant.ts";
 import { sessionEntry } from "./entry.ts";
 import { dataOf, errorOfLine } from "./error.ts";
 import { SessionStatus } from "./output.ts";
-import { endSession, lastLineOf, podman, requireAnswer } from "./podman.ts";
+import {
+	endSession,
+	isUnconnected,
+	lastLineOf,
+	podman,
+	requireAnswer,
+} from "./podman.ts";
 import {
 	imageNameListOf,
 	requireVariableList,
@@ -46,6 +53,7 @@ export const noOutput: OutputReader<undefined> = {
 interface Ended {
 	status: number | null;
 	stderr: string;
+	hasOutput: boolean;
 }
 
 interface ExecParams {
@@ -57,6 +65,7 @@ interface ExecParams {
 interface Exec {
 	child: ChildProcess;
 	message: Readable | undefined;
+	cut: AbortController;
 	closing: Promise<Ended>;
 }
 
@@ -72,6 +81,30 @@ const lastLineStartOf = (text: string): number =>
 
 const tailOf = (text: string): string =>
 	text.slice(Math.max(lastLineStartOf(text), text.length - stderrLimit));
+
+class TextTail {
+	readonly #chunkList: string[] = [];
+	#keptLength = 0;
+
+	add(chunk: string): void {
+		const text = z.parse(z.string(), chunk);
+		this.#chunkList.push(text);
+		this.#keptLength += text.length;
+		let first = this.#chunkList[0];
+		while (
+			first !== undefined &&
+			this.#keptLength - first.length >= stderrLimit
+		) {
+			this.#chunkList.shift();
+			this.#keptLength -= first.length;
+			first = this.#chunkList[0];
+		}
+	}
+
+	text(): string {
+		return tailOf(this.#chunkList.join(""));
+	}
+}
 
 const flush = (event: Writable | undefined): Promise<void> =>
 	new Promise((settle) => {
@@ -118,7 +151,11 @@ const execArgumentListOf = ({
 
 const pipeEvent = (child: ChildProcess, event: Writable | undefined): void => {
 	const stdout = child.stdout;
-	if (event === undefined || stdout === null) {
+	if (stdout === null) {
+		return;
+	}
+	if (event === undefined) {
+		stdout.resume();
 		return;
 	}
 	stdout.pipe(event, { end: false });
@@ -128,9 +165,16 @@ const pipeEvent = (child: ChildProcess, event: Writable | undefined): void => {
 	child.once("close", () => stopDiscard());
 };
 
-const pipeMessage = (message: Readable, stdin: Writable): void => {
-	stdin.on("error", () => undefined);
-	message.on("error", () => stdin.end());
+const pipeMessage = (exec: Omit<Exec, "closing">): void => {
+	const stdin = exec.child.stdin;
+	const message = exec.message;
+	if (message === undefined || stdin === null || exec.cut.signal.aborted) {
+		return;
+	}
+	if (message.destroyed || message.readableEnded) {
+		stdin.end();
+		return;
+	}
 	message.once("close", () => stdin.end());
 	message.pipe(stdin);
 };
@@ -157,30 +201,34 @@ const requireVariable = async (
 const startExec = (params: ExecParams): Exec => {
 	const input = params.input;
 	const child = spawn("podman", execArgumentListOf(params), {
-		stdio: [
-			input.message === undefined ? "ignore" : "pipe",
-			input.event === undefined ? "ignore" : "pipe",
-			"pipe",
-		],
+		stdio: [input.message === undefined ? "ignore" : "pipe", "pipe", "pipe"],
 		detached: true,
 	});
-	if (input.message !== undefined && child.stdin !== null) {
-		pipeMessage(input.message, child.stdin);
-	}
+	const link = { child, message: input.message, cut: new AbortController() };
+	const output = { isSeen: false };
+	child.stdin?.on("error", () => undefined);
+	input.message?.on("error", () => child.stdin?.end());
+	child.stdout?.once("data", () => {
+		output.isSeen = true;
+		pipeMessage(link);
+	});
 	pipeEvent(child, input.event);
 	const closing = new Promise<Ended>((settle) => {
-		let stderr = "";
+		const stderr = new TextTail();
 		child.stderr?.setEncoding("utf8");
-		child.stderr?.on("data", (chunk: string) => {
-			stderr = tailOf(`${stderr}${chunk}`);
-		});
-		child.on("error", () => settle({ status: null, stderr }));
-		child.on("close", (status) => settle({ status, stderr }));
+		child.stderr?.on("data", (chunk: string) => stderr.add(chunk));
+		child.on("error", () =>
+			settle({ status: null, stderr: stderr.text(), hasOutput: output.isSeen }),
+		);
+		child.on("close", (status) =>
+			settle({ status, stderr: stderr.text(), hasOutput: output.isSeen }),
+		);
 	});
-	return { child, message: input.message, closing };
+	return { ...link, closing };
 };
 
 const cutMessage = (exec: Exec): void => {
+	exec.cut.abort();
 	if (exec.child.stdin !== null) {
 		exec.message?.unpipe(exec.child.stdin);
 	}
@@ -235,18 +283,38 @@ export class ContainerAgent<T> implements Agent<T> {
 		if (this.#isStopRequested) {
 			throw new AgentError(ErrorCode.promptStopped);
 		}
-		const exec = startExec({
+		const ended = await this.#session({
 			name: this.#params.name,
 			input,
 			sessionFile: this.#sessionFile,
 		});
+		await flush(input.event);
+		this.#requireSettled(ended);
+		return this.#params.output.read(input.output ?? "");
+	}
+
+	async #session(params: ExecParams): Promise<Ended> {
+		let ended = await this.#sessionOnce(params);
+		for (const pause of CONNECT_PAUSE_MILLISECOND_LIST) {
+			if (this.#isStopRequested || !isUnconnected(ended)) {
+				return ended;
+			}
+			await sleep(pause);
+			if (this.#isStopRequested) {
+				return ended;
+			}
+			ended = await this.#sessionOnce(params);
+		}
+		return ended;
+	}
+
+	async #sessionOnce(params: ExecParams): Promise<Ended> {
+		const exec = startExec(params);
 		this.#exec = exec;
 		const ended = await exec.closing;
 		cutMessage(exec);
 		this.#exec = undefined;
-		await flush(input.event);
-		this.#requireSettled(ended);
-		return this.#params.output.read(input.output ?? "");
+		return ended;
 	}
 
 	#requireSettled(ended: Ended): void {

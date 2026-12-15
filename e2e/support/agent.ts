@@ -6,11 +6,20 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import {
+	after,
+	afterEach,
+	beforeEach,
+	type SuiteContext,
+	type TestContext,
+} from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 
@@ -59,7 +68,7 @@ export interface ToolListStep {
 
 export interface ErrorStep {
 	status: number;
-	delayMillisecond?: number;
+	release?: string;
 }
 
 export type Step = TextStep | ToolStep | ToolListStep | ErrorStep;
@@ -139,13 +148,15 @@ export const keyVariable = "ANTHROPIC_API_KEY";
 const madeUpKey = "kanthord-made-up-key";
 export const sessionEntryPath = "/kanthord/agent/src/session.ts";
 export const stopLimit = 10_000;
+export const hangLimit = 1_800_000;
 const fakePort = 8080;
 const waitStep = 50;
-const waitLimit = 60_000;
 const slotLimit = 8;
 const slotRoot = join(tmpdir(), "kanthord-agent-slot");
 const slotOwnerFile = "pid";
-const slotWaitLimit = 300_000;
+const keptRoot = join(tmpdir(), "kanthord-e2e-kept");
+const keptAgeLimit = 259_200_000;
+const releaseSuffix = "release";
 
 export const uniqueId = (): string =>
 	Math.random().toString(36).slice(2, 10).padEnd(8, "0");
@@ -169,6 +180,14 @@ const commandListOf = (
 		: ["sh", "-c", umaskScriptOf(params.umask), ...nodeList];
 };
 
+const startedList: ChildProcess[] = [];
+
+const endEveryStarted = (): void => {
+	for (const child of startedList.splice(0)) {
+		child.kill("SIGKILL");
+	}
+};
+
 const start = (
 	file: string,
 	argumentList: string[],
@@ -189,6 +208,7 @@ const start = (
 		},
 	});
 	const output: AgentOutput = { stdout: "", stderr: "" };
+	startedList.push(child);
 	child.stdout.setEncoding("utf8");
 	child.stderr.setEncoding("utf8");
 	child.stdin.on("error", () => undefined);
@@ -234,7 +254,13 @@ export const runSessionEntry = (
 	params: AgentParams = {},
 ): Promise<Run> => start(sessionEntry, argumentList, params).result;
 
-export const podman = (argumentList: string[]): Promise<Run> =>
+const unconnectedReason = "unable to connect to Podman socket";
+const connectPauseList = [200, 400, 800, 1600];
+
+const isUnconnected = (run: Run): boolean =>
+	run.status !== 0 && run.stderr.includes(unconnectedReason);
+
+const podmanOnce = (argumentList: string[]): Promise<Run> =>
 	new Promise((settle) => {
 		execFile(
 			"podman",
@@ -251,36 +277,121 @@ export const podman = (argumentList: string[]): Promise<Run> =>
 		);
 	});
 
-export class Wait {
-	readonly #deadline: number;
+export interface WaitParams {
+	source?: AgentProcess;
+}
 
-	constructor(limit: number = waitLimit) {
-		this.#deadline = Date.now() + limit;
+export const podman = async (argumentList: string[]): Promise<Run> => {
+	let run = await podmanOnce(argumentList);
+	for (const pause of connectPauseList) {
+		if (!isUnconnected(run)) {
+			return run;
+		}
+		await sleep(pause);
+		run = await podmanOnce(argumentList);
+	}
+	return run;
+};
+
+export class Wait {
+	readonly #deadline = Date.now() + hangLimit;
+	readonly #source: AgentProcess | undefined;
+	#isClosed = false;
+	#isLast = false;
+
+	constructor(params: WaitParams = {}) {
+		this.#source = params.source;
+		void params.source?.result.then(() => {
+			this.#isClosed = true;
+		});
 	}
 
 	async next(): Promise<void> {
-		if (Date.now() > this.#deadline) {
-			throw new Error("the wait reached its limit");
+		if (this.#isLast) {
+			throw new Error(
+				`the process ended before the event came\n${this.#source?.output.stderr ?? ""}`,
+			);
 		}
+		if (Date.now() > this.#deadline) {
+			throw new Error(`no event within ${hangLimit} ms`);
+		}
+		this.#isLast = this.#isClosed;
 		await sleep(waitStep);
 	}
 }
 
-export const waitForFile = async (path: string): Promise<void> => {
-	const wait = new Wait();
+export const waitForFile = async (
+	path: string,
+	params: WaitParams = {},
+): Promise<void> => {
+	const wait = new Wait(params);
 	while (!existsSync(path)) {
 		await wait.next();
 	}
 };
 
-export const buildImage = async (): Promise<Run> => {
-	const run = await agent(["image"]);
+export const endOf = async (agentProcess: AgentProcess): Promise<Run> => {
+	const timer = new AbortController();
+	try {
+		return await Promise.race([
+			agentProcess.result,
+			sleep(hangLimit, undefined, { signal: timer.signal }).then(() => {
+				agentProcess.child.kill("SIGKILL");
+				throw new Error(
+					`no end within ${hangLimit} ms\n${agentProcess.output.stderr}`,
+				);
+			}),
+		]);
+	} finally {
+		timer.abort();
+	}
+};
+
+export const releasePathOf = (marker: string): string =>
+	`${marker}.${releaseSuffix}`;
+
+export const holdCommandOf = (marker: string): string =>
+	`touch ${marker} && until test -f ${releasePathOf(marker)}; do sleep 0.2; done`;
+
+export const holdStepOf = (marker: string): Step => ({
+	tool: "bash",
+	input: { command: holdCommandOf(marker) },
+});
+
+export const releaseHold = (marker: string): void => {
+	writeFileSync(releasePathOf(marker), "");
+};
+
+const imageTurn = "image";
+
+const requireBuilt = (run: Run): Run => {
 	if (run.status !== 0) {
 		throw new Error(
 			`agent image failed. The agent tests need a running Podman.\n${run.stderr}`,
 		);
 	}
 	return run;
+};
+
+const connectedBuild = async (): Promise<Run> => {
+	let run = await agent(["image"]);
+	for (const pause of connectPauseList) {
+		if (!isUnconnected(run)) {
+			return run;
+		}
+		await sleep(pause);
+		run = await agent(["image"]);
+	}
+	return run;
+};
+
+export const buildImage = async (): Promise<Run> => {
+	await takeTurn(imageTurn);
+	try {
+		return requireBuilt(await connectedBuild());
+	} finally {
+		releaseTurn(imageTurn);
+	}
 };
 
 const startFake = async (sandbox: Sandbox, script: Script): Promise<void> => {
@@ -338,7 +449,98 @@ export const hasContainer = async (name: string): Promise<boolean> => {
 	return run.status === 0;
 };
 
-const removeSandbox = async (sandbox: Sandbox): Promise<void> => {
+interface LeftSandbox {
+	id: string;
+	directory: string;
+	madeAt: number;
+}
+
+const keeper = { isOn: false };
+const leftList: LeftSandbox[] = [];
+const startByTest = new Map<string, number>();
+
+const dropLeft = (left: LeftSandbox): void => {
+	leftList.splice(leftList.indexOf(left), 1);
+	rmSync(left.directory, { recursive: true, force: true });
+};
+
+const keepLeft = (left: LeftSandbox): string => {
+	const stamp = new Date(left.madeAt).toISOString().replaceAll(":", "-");
+	const kept = join(keptRoot, `${stamp}-${left.id}`);
+	mkdirSync(keptRoot, { recursive: true });
+	leftList.splice(leftList.indexOf(left), 1);
+	renameSync(left.directory, kept);
+	return kept;
+};
+
+const ageOf = (path: string): number => {
+	try {
+		return Date.now() - statSync(path).mtimeMs;
+	} catch {
+		return 0;
+	}
+};
+
+const pruneKept = (): void => {
+	const pathList = (existsSync(keptRoot) ? readdirSync(keptRoot) : [])
+		.map((name) => join(keptRoot, name))
+		.filter((path) => ageOf(path) > keptAgeLimit);
+	for (const path of pathList) {
+		rmSync(path, { recursive: true, force: true });
+	}
+};
+
+type HookContext = TestContext | SuiteContext;
+
+const isPassed = (context: HookContext): boolean =>
+	"passed" in context && context.passed === true;
+
+const noteStart = (context: HookContext): void => {
+	startByTest.set(context.fullName, Date.now());
+};
+
+const settleLeft = (context: HookContext): void => {
+	const startedAt = startByTest.get(context.fullName) ?? 0;
+	startByTest.delete(context.fullName);
+	const ownList = isPassed(context)
+		? []
+		: leftList.filter((left) => left.madeAt >= startedAt);
+	for (const left of ownList) {
+		console.log(`${context.name}: a sandbox is kept in ${keepLeft(left)}`);
+	}
+	const oldestStart = Math.min(...startByTest.values());
+	for (const left of leftList.filter((item) => item.madeAt < oldestStart)) {
+		dropLeft(left);
+	}
+};
+
+const dropEveryLeft = (): void => {
+	for (const left of [...leftList]) {
+		dropLeft(left);
+	}
+};
+
+export const keepFailedSandbox = (): void => {
+	keeper.isOn = true;
+	pruneKept();
+	beforeEach(noteStart);
+	afterEach(settleLeft);
+	after(dropEveryLeft);
+	after(endEveryStarted);
+};
+
+const leaveSandbox = (left: LeftSandbox): void => {
+	if (keeper.isOn) {
+		leftList.push(left);
+		return;
+	}
+	rmSync(left.directory, { recursive: true, force: true });
+};
+
+const removeSandbox = async (
+	sandbox: Sandbox,
+	madeAt: number,
+): Promise<void> => {
 	const run = await podman([
 		"ps",
 		"--all",
@@ -351,7 +553,7 @@ const removeSandbox = async (sandbox: Sandbox): Promise<void> => {
 		await podman(["rm", "--force", "--time", "0", ...idList]);
 	}
 	await podman(["network", "rm", "--force", sandbox.network]);
-	rmSync(sandbox.directory, { recursive: true, force: true });
+	leaveSandbox({ id: sandbox.id, directory: sandbox.directory, madeAt });
 };
 
 const isAlive = (pid: number): boolean => {
@@ -389,18 +591,46 @@ const slotList = Array.from({ length: slotLimit }, (_, position) =>
 	join(slotRoot, String(position)),
 );
 
+const holdOf = (slot: string): string => {
+	try {
+		return `${ownerOf(slot)}@${statSync(slot).mtimeMs}`;
+	} catch {
+		return "";
+	}
+};
+
+class Queue {
+	readonly #slotList: string[];
+	#holdText = "";
+	#movedAt = Date.now();
+
+	constructor(slotList: string[]) {
+		this.#slotList = slotList;
+	}
+
+	requireMoving(): void {
+		const holdText = this.#slotList.map(holdOf).join(" ");
+		if (holdText !== this.#holdText) {
+			this.#holdText = holdText;
+			this.#movedAt = Date.now();
+			return;
+		}
+		if (Date.now() - this.#movedAt > hangLimit) {
+			throw new Error(
+				`no slot was given for ${hangLimit} ms, and the processes ${this.#slotList.map(ownerOf).join(", ")} hold ${this.#slotList.join(", ")}`,
+			);
+		}
+	}
+}
+
 const takeAgentSlot = async (): Promise<string> => {
 	mkdirSync(slotRoot, { recursive: true });
-	const deadline = Date.now() + slotWaitLimit;
+	const queue = new Queue(slotList);
 	let slot = slotList.find(takeSlot);
-	while (slot === undefined && Date.now() < deadline) {
+	while (slot === undefined) {
+		queue.requireMoving();
 		await sleep(waitStep);
 		slot = slotList.find(takeSlot);
-	}
-	if (slot === undefined) {
-		throw new Error(
-			`no agent slot under ${slotRoot} after ${slotWaitLimit} ms, held by the processes ${slotList.map(ownerOf).join(", ")}`,
-		);
 	}
 	return slot;
 };
@@ -420,23 +650,18 @@ const sandboxPlaceOf = (directory: string): Sandbox => {
 };
 
 const turnRoot = join(tmpdir(), "kanthord-agent-turn");
-const turnWaitLimit = 2_400_000;
 
-export const takeTurn = async (name: string): Promise<void> => {
+const takeTurn = async (name: string): Promise<void> => {
 	mkdirSync(turnRoot, { recursive: true });
 	const turn = join(turnRoot, name);
-	const deadline = Date.now() + turnWaitLimit;
+	const queue = new Queue([turn]);
 	while (!takeSlot(turn)) {
-		if (Date.now() > deadline) {
-			throw new Error(
-				`no turn ${name} after ${turnWaitLimit} ms, held by the process ${ownerOf(turn)}`,
-			);
-		}
+		queue.requireMoving();
 		await sleep(waitStep);
 	}
 };
 
-export const releaseTurn = (name: string): void => {
+const releaseTurn = (name: string): void => {
 	const turn = join(turnRoot, name);
 	if (ownerOf(turn) === process.pid) {
 		rmSync(turn, { recursive: true, force: true });
@@ -480,7 +705,8 @@ export const sandboxOf = async (script: Script): Promise<HeldSandbox> => {
 	const sandbox = sandboxPlaceOf(
 		mkdtempSync(join(tmpdir(), "kanthord-agent-")),
 	);
-	stack.defer(() => removeSandbox(sandbox));
+	const madeAt = Date.now();
+	stack.defer(() => removeSandbox(sandbox, madeAt));
 	for (const path of [sandbox.config, sandbox.work, sandbox.session]) {
 		mkdirSync(path);
 	}
@@ -552,11 +778,14 @@ const requestOf = (line: string): Request => {
 	};
 };
 
-export const requestListOf = (sandbox: Sandbox): Request[] =>
-	readFileSync(sandbox.log, "utf8")
+export const completeLineListOf = (text: string): string[] =>
+	text
+		.slice(0, text.lastIndexOf("\n") + 1)
 		.split("\n")
-		.filter((line) => line !== "")
-		.map(requestOf);
+		.filter((line) => line !== "");
+
+export const requestListOf = (sandbox: Sandbox): Request[] =>
+	completeLineListOf(readFileSync(sandbox.log, "utf8")).map(requestOf);
 
 export const systemTextOf = (request: Request | undefined): string =>
 	JSON.stringify(request?.system ?? "");
@@ -641,11 +870,7 @@ export const typeListOf = (eventList: Event[], type: string): Event[] =>
 	eventList.filter((event) => event.type === type);
 
 const completeEventListOf = (stdout: string): Event[] =>
-	stdout
-		.slice(0, stdout.lastIndexOf("\n") + 1)
-		.split("\n")
-		.filter((line) => line !== "")
-		.map((line) => Event.parse(JSON.parse(line)));
+	completeLineListOf(stdout).map((line) => Event.parse(JSON.parse(line)));
 
 export interface EventParams {
 	count?: number;
@@ -656,7 +881,7 @@ export const waitForEvent = async (
 	type: string,
 	params: EventParams = {},
 ): Promise<void> => {
-	const wait = new Wait();
+	const wait = new Wait({ source: agentProcess });
 	while (
 		!(
 			typeListOf(completeEventListOf(agentProcess.output.stdout), type)
@@ -665,6 +890,48 @@ export const waitForEvent = async (
 	) {
 		await wait.next();
 	}
+};
+
+const queueEventType = "queue_update";
+
+const QueueEvent = z.looseObject({
+	type: z.literal(queueEventType),
+	steering: z.array(z.unknown()),
+});
+
+const queuedCountOf = (stdout: string): number =>
+	typeListOf(completeEventListOf(stdout), queueEventType)
+		.map((event) => QueueEvent.safeParse(event).data?.steering.length ?? 0)
+		.at(-1) ?? 0;
+
+export const waitForQueued = async (
+	agentProcess: AgentProcess,
+	count: number,
+): Promise<void> => {
+	const wait = new Wait({ source: agentProcess });
+	while (queuedCountOf(agentProcess.output.stdout) < count) {
+		await wait.next();
+	}
+};
+
+const hasSessionEntry = async (name: string): Promise<boolean> => {
+	const run = await podman(["top", name, "pid", "args"]);
+	return run.status === 0 && run.stdout.includes(sessionEntryPath);
+};
+
+export const waitForNoSessionEntry = async (name: string): Promise<void> => {
+	const wait = new Wait();
+	while (await hasSessionEntry(name)) {
+		await wait.next();
+	}
+};
+
+export const fakeFileOf = (sandbox: Sandbox, name: string): string =>
+	join(sandbox.directory, "fake", name);
+
+export const foreverStep: Step = {
+	tool: "bash",
+	input: { command: "sleep infinity" },
 };
 
 export const messageLineOf = (text: string): string =>

@@ -2,18 +2,19 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { before, describe, test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 import {
 	agent,
 	agentLabel,
 	baseImage,
 	buildImage,
 	containerListOn,
+	endOf,
 	errorLineOf,
 	eventListOf,
 	fakeModel,
 	hasContainer,
 	isRunning,
+	keepFailedSandbox,
 	lastTextOf,
 	podman,
 	repository,
@@ -49,7 +50,6 @@ const allocateCommand = `node -e 'const list = []; for (let count = 0; count < 2
 const mountMalformedCode = "error.container.mount.malformed";
 const mountMalformedLine = `${mountMalformedCode} {"option":"mount"}`;
 const floodStepCount = 4;
-const closedOutputLimit = 60_000;
 const floodStep: Step = {
 	tool: "bash",
 	input: { command: "head -c 40000 /dev/zero | tr '\\0' a" },
@@ -57,7 +57,7 @@ const floodStep: Step = {
 
 const sleepStepOf = (marker: string): Step => ({
 	tool: "bash",
-	input: { command: `touch /work/${marker} && sleep 60` },
+	input: { command: `touch /work/${marker} && sleep infinity` },
 });
 
 const assertNoContainer = async (sandbox: Sandbox): Promise<void> => {
@@ -66,6 +66,7 @@ const assertNoContainer = async (sandbox: Sandbox): Promise<void> => {
 
 describe("agent", { concurrency: agentRunLimit }, () => {
 	before(buildImage);
+	keepFailedSandbox();
 
 	test("happy case: the agent completes a prompt that calls a tool, in a container", async () => {
 		await using sandbox = await sandboxOf([
@@ -180,6 +181,25 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 			new RegExp(hostValue),
 		);
 		assert.equal(existsSync(join(sandbox.session, "target")), true);
+	});
+
+	test("edge case: git in the container makes an object file by a rename and not by a link, so that a commit on a directory of the host reads back the object that it wrote (#157)", async () => {
+		await using sandbox = await sandboxOf([
+			{
+				tool: "bash",
+				input: {
+					command:
+						"git init --quiet /work/made && git -C /work/made config --get core.createObject && git -C /work/made -c user.name=kanthord -c user.email=kanthord@example.invalid commit --quiet --allow-empty --message first && git -C /work/made cat-file -t HEAD",
+				},
+			},
+			{ text: finalText },
+		]);
+		const run = await agent(runArgumentList(sandbox));
+		assert.equal(run.status, 0, run.stderr);
+		const result = JSON.stringify(
+			toolResultOf(requestListOf(sandbox).at(-1), "toolu_1") ?? null,
+		);
+		assert.ok(result.includes("rename\\ncommit\\n"), result);
 	});
 
 	test("edge case: an agent run has 1 GiB of memory and no swap, and a command that needs more is killed while the agent run goes on", async () => {
@@ -485,7 +505,7 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 		for (const [position, signal] of signalList.entries()) {
 			const marker = join(sandbox.work, `marker-${position + 1}`);
 			const agentRun = startAgent(runArgumentList(sandbox));
-			await waitForFile(marker);
+			await waitForFile(marker, { source: agentRun });
 			agentRun.child.kill(signal);
 			const run = await agentRun.result;
 			assert.equal(run.status, 1, `${signal} ${errorLineOf(run)}`);
@@ -502,7 +522,7 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 		const agentRun = startAgent(
 			runArgumentList(sandbox, { runOptionList: ["--name", name] }),
 		);
-		await waitForFile(join(sandbox.work, "marker"));
+		await waitForFile(join(sandbox.work, "marker"), { source: agentRun });
 		const stop = await agent(["stop", name]);
 		const run = await agentRun.result;
 		assert.equal(stop.status, 0, stop.stderr);
@@ -533,7 +553,7 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 		const agentRun = startAgent(
 			runArgumentList(sandbox, { runOptionList: ["--name", name] }),
 		);
-		await waitForFile(join(sandbox.work, "marker"));
+		await waitForFile(join(sandbox.work, "marker"), { source: agentRun });
 		const freeze = await signalSessionEntry(name, "STOP");
 		assert.equal(freeze.status, 0, freeze.stderr);
 		const start = Date.now();
@@ -553,7 +573,7 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 		const agentRun = startAgent(
 			runArgumentList(sandbox, { runOptionList: ["--name", name] }),
 		);
-		await waitForFile(join(sandbox.work, "marker"));
+		await waitForFile(join(sandbox.work, "marker"), { source: agentRun });
 		const caseList = [
 			{
 				argumentList: runArgumentList(sandbox, {
@@ -627,12 +647,7 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 		]);
 		const agentRun = startAgent(runArgumentList(sandbox));
 		agentRun.child.stdout?.destroy();
-		const run = await Promise.race([
-			agentRun.result,
-			sleep(closedOutputLimit, undefined, { ref: false }),
-		]);
-		agentRun.child.kill("SIGKILL");
-		assert.ok(run !== undefined, "the agent run did not end");
+		const run = await endOf(agentRun);
 		assert.equal(run.status, 0, run.stderr);
 		assert.equal(requestListOf(sandbox).length, floodStepCount + 1);
 		await assertNoContainer(sandbox);

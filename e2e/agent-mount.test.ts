@@ -16,6 +16,7 @@ import {
 	containerListOn,
 	errorLineOf,
 	eventListOf,
+	keepFailedSandbox,
 	lastTextOf,
 	type Run,
 	requestListOf,
@@ -151,6 +152,7 @@ const directoryOf = (path: string): string => {
 
 describe("agent mount", { concurrency: agentRunLimit }, () => {
 	before(buildImage);
+	keepFailedSandbox();
 
 	test("happy case: a directory inside the home directory is the working directory, read-write", async () => {
 		await using sandbox = await sandboxOf([

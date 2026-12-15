@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -11,10 +11,15 @@ import {
 	containerListOn,
 	errorLineOf,
 	eventListOf,
+	fakeFileOf,
+	foreverStep,
+	holdStepOf,
 	isRunning,
+	keepFailedSandbox,
 	messageLineOf,
 	partListOf,
 	type RequestPart,
+	releaseHold,
 	requestListOf,
 	runArgumentList,
 	type Sandbox,
@@ -26,6 +31,8 @@ import {
 	typeListOf,
 	Wait,
 	waitForEvent,
+	waitForNoSessionEntry,
+	waitForQueued,
 } from "./support/agent.ts";
 
 const agentRunLimit = 1;
@@ -33,7 +40,8 @@ const messageOption = "--message";
 const lineLimit = 1024 * 1024;
 const limitText = "a".repeat(lineLimit - JSON.stringify({ text: "" }).length);
 const holdMillisecond = 3000;
-const signalMillisecond = 100;
+const holdMarker = "hold";
+const failRelease = "fail-release";
 const firstText =
 	"error.output.summary.empty\nerror.output.decision.missing_door";
 const secondText = "error.output.remaining.malformed";
@@ -41,7 +49,7 @@ const firstAnswer = "I fixed the summary and the decision.";
 const secondAnswer = "I fixed the remaining work.";
 
 const shortStep: Step = { tool: "bash", input: { command: "sleep 3" } };
-const longStep: Step = { tool: "bash", input: { command: "sleep 60" } };
+const heldStep: Step = holdStepOf(`/work/${holdMarker}`);
 
 const startMessageRun = (
 	sandbox: Sandbox,
@@ -69,16 +77,19 @@ const assertNoContainer = async (sandbox: Sandbox): Promise<void> => {
 
 describe("agent message", { concurrency: agentRunLimit }, () => {
 	before(buildImage);
+	keepFailedSandbox();
 
 	test("happy case: a message during a tool call and a message after the settle reach the agent, and the agent run ends when the input closes", async () => {
 		await using sandbox = await sandboxOf([
-			shortStep,
+			heldStep,
 			{ text: firstAnswer },
 			{ text: secondAnswer },
 		]);
 		const agentRun = startMessageRun(sandbox);
 		await waitForEvent(agentRun, "tool_execution_start");
 		await sendInput(agentRun, messageLineOf(firstText));
+		await waitForQueued(agentRun, 1);
+		releaseHold(join(sandbox.work, holdMarker));
 		await waitForEvent(agentRun, "agent_settled");
 		await sendInput(agentRun, messageLineOf(secondText));
 		await waitForEvent(agentRun, "agent_settled", { count: 2 });
@@ -125,7 +136,7 @@ describe("agent message", { concurrency: agentRunLimit }, () => {
 
 	test("edge case: two messages during one tool call enter in order, one in each request after the call, and the agent settles once", async () => {
 		await using sandbox = await sandboxOf([
-			shortStep,
+			heldStep,
 			{ text: firstAnswer },
 			{ text: secondAnswer },
 		]);
@@ -136,6 +147,8 @@ describe("agent message", { concurrency: agentRunLimit }, () => {
 			`${messageLineOf(firstText)}${messageLineOf(secondText)}`,
 		);
 		closeInput(agentRun);
+		await waitForQueued(agentRun, 2);
+		releaseHold(join(sandbox.work, holdMarker));
 		const run = await agentRun.result;
 		assert.equal(run.status, 0, run.stderr);
 		const [, second, third] = requestListOf(sandbox).map(partListOf);
@@ -197,9 +210,9 @@ describe("agent message", { concurrency: agentRunLimit }, () => {
 			Buffer.from([0x7b, 0xff, 0x7d, 0x0a]),
 		];
 		await using sandbox = await sandboxOf([
-			...malformedList.map(() => longStep),
-			longStep,
-			shortStep,
+			...malformedList.map(() => foreverStep),
+			foreverStep,
+			heldStep,
 			{ text: "accepted" },
 			{ text: "accepted at the limit" },
 		]);
@@ -234,6 +247,8 @@ describe("agent message", { concurrency: agentRunLimit }, () => {
 			`\n${JSON.stringify({ text: "crlf" })}\r\n${limitLine}\r\n`,
 		);
 		closeInput(accepted);
+		await waitForQueued(accepted, 2);
+		releaseHold(join(sandbox.work, holdMarker));
 		const acceptedRun = await accepted.result;
 		assert.equal(acceptedRun.status, 0, acceptedRun.stderr);
 		const [beforeLast, last] = requestListOf(sandbox).slice(-2).map(partListOf);
@@ -257,10 +272,11 @@ describe("agent message", { concurrency: agentRunLimit }, () => {
 		assert.equal(stop.status, 0, stop.stderr);
 		assert.equal(namedRun.status, 1, namedRun.stderr);
 		assert.match(errorLineOf(namedRun), /^error\.agent\.prompt\.stopped/);
-		const signaled = startMessageRun(sandbox);
+		const signaledName = `kanthord-signal-${sandbox.id}`;
+		const signaled = startMessageRun(sandbox, ["--name", signaledName]);
 		await waitForEvent(signaled, "agent_settled");
 		signaled.child.kill("SIGTERM");
-		await sleep(signalMillisecond);
+		await waitForNoSessionEntry(signaledName);
 		await sendInput(signaled, messageLineOf("kanthord-after-stop"));
 		const signaledRun = await signaled.result;
 		assert.equal(signaledRun.status, 1, signaledRun.stderr);
@@ -274,7 +290,7 @@ describe("agent message", { concurrency: agentRunLimit }, () => {
 		await using sandbox = await sandboxOf([
 			{ text: "first" },
 			{ status: 400 },
-			{ status: 400, delayMillisecond: holdMillisecond },
+			{ status: 400, release: failRelease },
 			{ text: "after the failure" },
 		]);
 		const agentRun = startMessageRun(sandbox);
@@ -285,12 +301,13 @@ describe("agent message", { concurrency: agentRunLimit }, () => {
 		assert.match(errorLineOf(run), /^error\.agent\.prompt\.failed/);
 		assert.equal(requestListOf(sandbox).length, 2);
 		const queued = startMessageRun(sandbox);
-		const wait = new Wait();
+		const wait = new Wait({ source: queued });
 		while (!(requestListOf(sandbox).length === 3)) {
 			await wait.next();
 		}
 		await sendInput(queued, messageLineOf(secondText));
 		await waitForEvent(queued, "queue_update");
+		writeFileSync(fakeFileOf(sandbox, failRelease), "");
 		closeInput(queued);
 		const queuedRun = await queued.result;
 		assert.equal(queuedRun.status, 1, queuedRun.stderr);

@@ -14,6 +14,7 @@ import { before, describe, test } from "node:test";
 import {
 	agent,
 	buildImage,
+	keepFailedSandbox,
 	type Run,
 	runArgumentList,
 	runContract,
@@ -92,6 +93,7 @@ const temporaryDirectory = (): DisposableTempDir =>
 
 describe("agent output file", { concurrency: agentRunLimit }, () => {
 	before(buildImage);
+	keepFailedSandbox();
 
 	test("happy case: the output file that an agent run writes on a mount of its own, at its top and in a nested directory, is finished", async () => {
 		await using sandbox = await sandboxOf([

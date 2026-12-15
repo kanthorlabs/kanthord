@@ -8,10 +8,14 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
-import { after, before, describe, test } from "node:test";
+import { before, describe, test } from "node:test";
 import {
 	type AgentProcess,
+	buildImage,
+	completeLineListOf,
 	containerListOn,
+	endOf,
+	keepFailedSandbox,
 	type Run,
 	requestListOf,
 	type Sandbox,
@@ -35,11 +39,9 @@ import {
 	outcomeListOf,
 	outputPath,
 	recordListOf,
-	releaseBusyClientTurn,
 	runtimeOf,
 	runtimePathOf,
 	setupOf,
-	takeBusyClientTurn,
 	validate,
 } from "./support/client.ts";
 import { githubToken } from "./support/secret-case.ts";
@@ -313,7 +315,7 @@ const runPr = (setup: PrSetup, refused = ""): Promise<Run> =>
 
 const ghCallListOf = (setup: PrSetup): string[][] =>
 	existsSync(setup.gh.log)
-		? lineListOf(readFileSync(setup.gh.log, "utf8")).map((line) =>
+		? completeLineListOf(readFileSync(setup.gh.log, "utf8")).map((line) =>
 				JSON.parse(line),
 			)
 		: [];
@@ -359,8 +361,8 @@ const secretStepListOf = (write: Step): Step[] => [
 describe("client run: branch and pull request", {
 	concurrency: clientRunLimit,
 }, () => {
-	before(takeBusyClientTurn);
-	after(releaseBusyClientTurn);
+	before(buildImage);
+	keepFailedSandbox();
 
 	test("happy case: pushes the commit of the agent to the branch of the pattern and makes the pr with the short body", async () => {
 		await using sandbox = await sandboxOf(workStepList);
@@ -738,13 +740,13 @@ describe("client run: branch and pull request", {
 		mkdirSync(dirname(hook), { recursive: true });
 		writeFileSync(
 			hook,
-			`#!/bin/sh\n[ -e "${marker}" ] && exit 0\n: > "${marker}"\nexec sleep 30\n`,
+			`#!/bin/sh\n[ -e "${marker}" ] && exit 0\n: > "${marker}"\nwhile [ -e "${marker}" ]; do sleep 0.2; done\n`,
 		);
 		chmodSync(hook, 0o755);
 		const client = startPr(setup);
-		await waitForFile(marker);
+		await waitForFile(marker, { source: client });
 		client.child.kill("SIGTERM");
-		const stopped = await client.result;
+		const stopped = await endOf(client);
 		assert.equal(stopped.status, 0, stopped.stderr);
 		assert.equal(
 			runtimeOf(setup.root, firstTaskId).status,

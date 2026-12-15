@@ -7,6 +7,8 @@ import {
 	agent,
 	buildImage,
 	type ContentBlock,
+	endOf,
+	keepFailedSandbox,
 	requestListOf,
 	runArgumentList,
 	type Sandbox,
@@ -50,7 +52,6 @@ interface Refusal {
 const workTarget = "/work";
 const readRefused = "error.secret.read.refused";
 const scanFailed = "error.secret.scan.failed";
-const hangLimit = 120_000;
 const agentRunLimit = 4;
 const sizeLimit = 32 * 1024 * 1024;
 
@@ -194,6 +195,7 @@ const runReadCaseList = async (readCaseList: ReadCase[]): Promise<void> => {
 
 describe("agent secret guard", { concurrency: agentRunLimit }, () => {
 	before(buildImage);
+	keepFailedSandbox();
 
 	test("happy case: the agent refuses to read a file that holds a secret, and reads a clean file", async () => {
 		const cleanText = "hello from a clean file\n";
@@ -324,11 +326,8 @@ describe("agent secret guard", { concurrency: agentRunLimit }, () => {
 			writeFileSync(join(sandbox.work, name), "");
 			truncateSync(join(sandbox.work, name), size);
 		}
-		const started = startAgent(runArgumentList(sandbox));
-		const timer = setTimeout(() => started.child.kill("SIGTERM"), hangLimit);
-		const run = await started.result;
-		clearTimeout(timer);
-		assert.equal(run.status, 0, `the FIFO hung the agent run. ${run.stderr}`);
+		const run = await endOf(startAgent(runArgumentList(sandbox)));
+		assert.equal(run.status, 0, run.stderr);
 		const [fifo, folder, pipe, large, limit, empty] = resultListOf(sandbox, 6);
 		assert.notEqual(fifo?.is_error, true, textOfBlock(fifo));
 		assert.notEqual(limit?.is_error, true, textOfBlock(limit));
