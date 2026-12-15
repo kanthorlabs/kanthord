@@ -82,6 +82,30 @@ const lastLineStartOf = (text: string): number =>
 const tailOf = (text: string): string =>
 	text.slice(Math.max(lastLineStartOf(text), text.length - stderrLimit));
 
+class TextTail {
+	readonly #chunkList: string[] = [];
+	#keptLength = 0;
+
+	add(chunk: string): void {
+		const text = z.parse(z.string(), chunk);
+		this.#chunkList.push(text);
+		this.#keptLength += text.length;
+		let first = this.#chunkList[0];
+		while (
+			first !== undefined &&
+			this.#keptLength - first.length >= stderrLimit
+		) {
+			this.#chunkList.shift();
+			this.#keptLength -= first.length;
+			first = this.#chunkList[0];
+		}
+	}
+
+	text(): string {
+		return tailOf(this.#chunkList.join(""));
+	}
+}
+
 const flush = (event: Writable | undefined): Promise<void> =>
 	new Promise((settle) => {
 		if (event === undefined || event.destroyed) {
@@ -190,16 +214,14 @@ const startExec = (params: ExecParams): Exec => {
 	});
 	pipeEvent(child, input.event);
 	const closing = new Promise<Ended>((settle) => {
-		let stderr = "";
+		const stderr = new TextTail();
 		child.stderr?.setEncoding("utf8");
-		child.stderr?.on("data", (chunk: string) => {
-			stderr = tailOf(`${stderr}${chunk}`);
-		});
+		child.stderr?.on("data", (chunk: string) => stderr.add(chunk));
 		child.on("error", () =>
-			settle({ status: null, stderr, hasOutput: output.isSeen }),
+			settle({ status: null, stderr: stderr.text(), hasOutput: output.isSeen }),
 		);
 		child.on("close", (status) =>
-			settle({ status, stderr, hasOutput: output.isSeen }),
+			settle({ status, stderr: stderr.text(), hasOutput: output.isSeen }),
 		);
 	});
 	return { ...link, closing };
