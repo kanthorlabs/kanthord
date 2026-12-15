@@ -472,7 +472,11 @@ describe("push", { concurrency: true }, () => {
 			const found = await run({
 				directory,
 				command: "git",
-				argumentList: ["-c", "alias.found=!command -v git node", "found"],
+				argumentList: [
+					"-c",
+					"alias.found=!command -v git && command -v node",
+					"found",
+				],
 				environment,
 			});
 			accept(found);
