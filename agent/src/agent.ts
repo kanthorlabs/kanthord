@@ -175,7 +175,6 @@ const pipeMessage = (exec: Omit<Exec, "closing">): void => {
 		stdin.end();
 		return;
 	}
-	message.on("error", () => stdin.end());
 	message.once("close", () => stdin.end());
 	message.pipe(stdin);
 };
@@ -208,6 +207,7 @@ const startExec = (params: ExecParams): Exec => {
 	const link = { child, message: input.message, cut: new AbortController() };
 	const output = { isSeen: false };
 	child.stdin?.on("error", () => undefined);
+	input.message?.on("error", () => child.stdin?.end());
 	child.stdout?.once("data", () => {
 		output.isSeen = true;
 		pipeMessage(link);
