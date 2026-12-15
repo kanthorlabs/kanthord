@@ -11,13 +11,8 @@ import {
 	SecretKind,
 	secretMatchListOf,
 } from "@kanthord/contracts/src/v1/secret.ts";
-import {
-	guardResult,
-	type OutputScanner,
-	scanPoolOf,
-	scanSecret,
-	scanSecretList,
-} from "./secret-guard.ts";
+import { scanPoolOf, scanSecret, scanSecretList } from "./scan-pool.ts";
+import { guardResult, type OutputScanner } from "./secret-guard.ts";
 
 interface FailureCase {
 	name: string;
