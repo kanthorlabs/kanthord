@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
 import { Text, TextList } from "@kanthord/contracts/src/text.ts";
 import {
 	ContainerError,
@@ -8,6 +9,7 @@ import {
 	stopLimitSecond,
 } from "@kanthord/contracts/src/v1/agent.ts";
 import { z } from "zod";
+import { CONNECT_PAUSE_MILLISECOND_LIST } from "./constant.ts";
 import { stopEntry } from "./entry.ts";
 
 const PodmanResult = z.object({
@@ -22,9 +24,27 @@ interface SystemError {
 	code: string;
 }
 
+const Attempt = z.object({
+	status: z.number().nullable(),
+	stderr: z.string(),
+	hasOutput: z.boolean(),
+});
+export type Attempt = z.infer<typeof Attempt>;
+
 export const labelKey = "io.kanthord.agent.name";
 export const workerLabelKey = "io.kanthord.worker.id";
 const missingReason = "ENOENT";
+const unconnectedStatus = 125;
+const unconnectedReason = "unable to connect to Podman socket";
+
+export const isUnconnected = (value: Attempt): boolean => {
+	const attempt = z.parse(Attempt, value);
+	return (
+		attempt.status === unconnectedStatus &&
+		!attempt.hasOutput &&
+		attempt.stderr.includes(unconnectedReason)
+	);
+};
 
 export const isSystemError = (error: unknown): error is SystemError => {
 	const input = z.parse(z.unknown(), error);
@@ -33,9 +53,8 @@ export const isSystemError = (error: unknown): error is SystemError => {
 	);
 };
 
-export const podman = async (argumentList: string[]): Promise<PodmanResult> => {
-	const input = z.parse(TextList, argumentList);
-	return new Promise((settle) => {
+const runOnce = (input: string[]): Promise<PodmanResult> =>
+	new Promise((settle) => {
 		const child = spawn("podman", input, {
 			stdio: ["ignore", "pipe", "pipe"],
 			detached: true,
@@ -62,6 +81,18 @@ export const podman = async (argumentList: string[]): Promise<PodmanResult> => {
 			settle({ status, stdout, stderr, isMissing: false }),
 		);
 	});
+
+export const podman = async (argumentList: string[]): Promise<PodmanResult> => {
+	const input = z.parse(TextList, argumentList);
+	let result = await runOnce(input);
+	for (const pause of CONNECT_PAUSE_MILLISECOND_LIST) {
+		if (!isUnconnected({ ...result, hasOutput: result.stdout !== "" })) {
+			return result;
+		}
+		await sleep(pause);
+		result = await runOnce(input);
+	}
+	return result;
 };
 
 export interface PodmanByteResult {
@@ -71,11 +102,8 @@ export interface PodmanByteResult {
 	isMissing: boolean;
 }
 
-export const podmanByte = async (
-	argumentList: string[],
-): Promise<PodmanByteResult> => {
-	const input = z.parse(TextList, argumentList);
-	return new Promise((settle) => {
+const runByteOnce = (input: string[]): Promise<PodmanByteResult> =>
+	new Promise((settle) => {
 		const child = spawn("podman", input, {
 			stdio: ["ignore", "pipe", "pipe"],
 			detached: true,
@@ -106,6 +134,20 @@ export const podmanByte = async (
 			}),
 		);
 	});
+
+export const podmanByte = async (
+	argumentList: string[],
+): Promise<PodmanByteResult> => {
+	const input = z.parse(TextList, argumentList);
+	let result = await runByteOnce(input);
+	for (const pause of CONNECT_PAUSE_MILLISECOND_LIST) {
+		if (!isUnconnected({ ...result, hasOutput: result.stdout.length > 0 })) {
+			return result;
+		}
+		await sleep(pause);
+		result = await runByteOnce(input);
+	}
+	return result;
 };
 
 export const lastLineOf = (text: string): string =>

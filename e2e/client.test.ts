@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	readdirSync,
@@ -9,7 +10,7 @@ import {
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { delimiter, dirname, join, relative } from "node:path";
 import { before, describe, test } from "node:test";
 import {
 	buildImage,
@@ -34,6 +35,11 @@ import {
 	privateKeyTail,
 	stripeValue,
 } from "./support/secret-case.ts";
+
+interface FakePodman {
+	seen: string;
+	env: Record<string, string>;
+}
 
 interface TaskDraft {
 	id: string;
@@ -305,6 +311,38 @@ const fileBindingOf = (setup: ClientSetup): string =>
 const run = (setup: ClientSetup): Promise<Run> =>
 	runClient(["run", "--config", setup.config]);
 
+const unconnectedLine =
+	"Error: unable to connect to Podman socket: failed to connect: ssh: handshake failed: EOF";
+const droppedFile = "dropped.log";
+const fakePodmanScript = [
+	"#!/bin/sh",
+	"key=$(printf '%s\\n' \"$@\" | cksum | cut -d' ' -f1)",
+	'if [ "$FAKE_PODMAN_DROP" = always ] || mkdir "$FAKE_PODMAN_SEEN/$key" 2>/dev/null; then',
+	`\tprintf '%s\\n' "$1" >> "$FAKE_PODMAN_SEEN/${droppedFile}"`,
+	`\techo "${unconnectedLine}" >&2`,
+	"\texit 125",
+	"fi",
+	'PATH="$FAKE_PODMAN_PATH" exec podman "$@"',
+	"",
+].join("\n");
+
+const fakePodmanOf = (sandbox: Sandbox): FakePodman => {
+	const bin = join(sandbox.directory, "podman-bin");
+	const seen = join(sandbox.directory, "podman-seen");
+	mkdirSync(bin);
+	mkdirSync(seen);
+	writeFileSync(join(bin, "podman"), fakePodmanScript);
+	chmodSync(join(bin, "podman"), 0o755);
+	return {
+		seen,
+		env: {
+			PATH: `${bin}${delimiter}${process.env.PATH}`,
+			FAKE_PODMAN_PATH: process.env.PATH ?? "",
+			FAKE_PODMAN_SEEN: seen,
+		},
+	};
+};
+
 const lineListOf = (text: string): string[] =>
 	text.split("\n").filter((line) => line !== "");
 
@@ -536,6 +574,46 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 		assert.deepEqual(requestListOf(sandbox), []);
 		assert.deepEqual(await containerListOn(sandbox), []);
 		await validate(setup.root);
+	});
+
+	test("edge case: each podman command that cannot connect to the engine is run again, and the task completes, and an engine that never answers is reported as unavailable", async () => {
+		await using sandbox = await sandboxOf(workStepList);
+		const setup = setupOf(sandbox);
+		writeTask(setup.root, {
+			id: firstTaskId,
+			binding: fileBindingOf(setup),
+			verification: [helloCommand],
+		});
+		const fake = fakePodmanOf(sandbox);
+		const result = await runClient(["run", "--config", setup.config], {
+			env: fake.env,
+		});
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(result.stderr, "");
+		assert.equal(outcomeListOf(result)[0]?.outcome, "completed");
+		const droppedList = lineListOf(
+			readFileSync(join(fake.seen, droppedFile), "utf8"),
+		);
+		for (const command of ["ps", "run", "exec", "rm"]) {
+			assert.ok(droppedList.includes(command), `${command}: ${droppedList}`);
+		}
+		writeTask(setup.root, {
+			id: secondTaskId,
+			binding: fileBindingOf(setup),
+			verification: [helloCommand],
+		});
+		const down = await runClient(["run", "--config", setup.config], {
+			env: { ...fake.env, FAKE_PODMAN_DROP: "always" },
+		});
+		assert.equal(down.status, 1, down.stdout);
+		assert.equal(down.stdout, "");
+		assert.ok(
+			down.stderr.startsWith(
+				`error.container.engine.unavailable ${JSON.stringify({ reason: unconnectedLine })}`,
+			),
+			down.stderr,
+		);
+		assert.equal(statusOf(setup.root, secondTaskId), 1);
 	});
 
 	test("edge case: two clients that start at the same moment never take the same task", async () => {
