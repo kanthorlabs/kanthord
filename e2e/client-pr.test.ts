@@ -12,6 +12,7 @@ import { before, describe, test } from "node:test";
 import {
 	type AgentProcess,
 	buildImage,
+	completeLineListOf,
 	containerListOn,
 	endOf,
 	keepFailedSandbox,
@@ -314,7 +315,7 @@ const runPr = (setup: PrSetup, refused = ""): Promise<Run> =>
 
 const ghCallListOf = (setup: PrSetup): string[][] =>
 	existsSync(setup.gh.log)
-		? lineListOf(readFileSync(setup.gh.log, "utf8")).map((line) =>
+		? completeLineListOf(readFileSync(setup.gh.log, "utf8")).map((line) =>
 				JSON.parse(line),
 			)
 		: [];

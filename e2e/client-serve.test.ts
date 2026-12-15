@@ -19,6 +19,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
 	type AgentProcess,
 	buildImage,
+	completeLineListOf,
 	containerListOn,
 	endOf,
 	type HeldSandbox,
@@ -211,7 +212,7 @@ const waitForOutcome = async (
 	count: number,
 ): Promise<void> => {
 	const wait = new Wait({ source: serve });
-	while (!(lineListOf(serve.output.stdout).length >= count)) {
+	while (!(completeLineListOf(serve.output.stdout).length >= count)) {
 		await wait.next();
 	}
 };
@@ -413,13 +414,13 @@ const assertDetached = async (
 	while (
 		!(
 			existsSync(lineFile) &&
-			lineListOf(readFileSync(lineFile, "utf8")).length > 0
+			completeLineListOf(readFileSync(lineFile, "utf8")).length > 0
 		)
 	) {
 		await lineWait.next();
 	}
-	const [line] = lineListOf(readFileSync(lineFile, "utf8")).map((text) =>
-		JSON.parse(text),
+	const [line] = completeLineListOf(readFileSync(lineFile, "utf8")).map(
+		(text) => JSON.parse(text),
 	);
 	assert.equal(line?.task_id, firstTaskId);
 	assert.equal(line?.outcome, "completed");

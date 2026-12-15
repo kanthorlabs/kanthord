@@ -16,6 +16,7 @@ import { before, describe, test } from "node:test";
 import {
 	type AgentProcess,
 	buildImage,
+	completeLineListOf,
 	holdCommandOf,
 	keepFailedSandbox,
 	type Run,
@@ -322,7 +323,7 @@ const requireValid = async (root: string): Promise<void> => {
 
 const ghCallListOf = (setup: MessageSetup): string[][] =>
 	existsSync(setup.gh.log)
-		? lineListOf(readFileSync(setup.gh.log, "utf8")).map((line) =>
+		? completeLineListOf(readFileSync(setup.gh.log, "utf8")).map((line) =>
 				JSON.parse(line),
 			)
 		: [];

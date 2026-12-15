@@ -778,11 +778,14 @@ const requestOf = (line: string): Request => {
 	};
 };
 
-export const requestListOf = (sandbox: Sandbox): Request[] =>
-	readFileSync(sandbox.log, "utf8")
+export const completeLineListOf = (text: string): string[] =>
+	text
+		.slice(0, text.lastIndexOf("\n") + 1)
 		.split("\n")
-		.filter((line) => line !== "")
-		.map(requestOf);
+		.filter((line) => line !== "");
+
+export const requestListOf = (sandbox: Sandbox): Request[] =>
+	completeLineListOf(readFileSync(sandbox.log, "utf8")).map(requestOf);
 
 export const systemTextOf = (request: Request | undefined): string =>
 	JSON.stringify(request?.system ?? "");
@@ -867,11 +870,7 @@ export const typeListOf = (eventList: Event[], type: string): Event[] =>
 	eventList.filter((event) => event.type === type);
 
 const completeEventListOf = (stdout: string): Event[] =>
-	stdout
-		.slice(0, stdout.lastIndexOf("\n") + 1)
-		.split("\n")
-		.filter((line) => line !== "")
-		.map((line) => Event.parse(JSON.parse(line)));
+	completeLineListOf(stdout).map((line) => Event.parse(JSON.parse(line)));
 
 export interface EventParams {
 	count?: number;
