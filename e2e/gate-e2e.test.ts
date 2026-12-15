@@ -258,6 +258,8 @@ describe("E2E clock", { concurrency: true }, () => {
 				"",
 				'test("happy case: a sleeper waits for its answer", async () => {',
 				"\tconst sleeper = { command: holdCommand, timeout: 1 };",
+				"\tconst { abort: timeout } = AbortSignal;",
+				"\tassert.equal(timeout().aborted, true);",
 				"\tassert.equal(await waitForAnswer(), 42, sleeper.command);",
 				"});",
 			),
@@ -311,6 +313,20 @@ describe("E2E clock", { concurrency: true }, () => {
 					"later(() => undefined, 1);",
 				),
 				"e2e/signal.test.ts": clockTestOf("", "AbortSignal.timeout(1);"),
+				"e2e/global-signal.test.ts": clockTestOf(
+					"",
+					"globalThis.AbortSignal.timeout(1);",
+				),
+				"e2e/destructured-signal.test.ts": clockTestOf(
+					"",
+					"const { timeout } = AbortSignal;",
+					"timeout(1);",
+				),
+				"e2e/renamed-signal.test.ts": clockTestOf(
+					"",
+					'const { timeout: later } = globalThis["AbortSignal"];',
+					"later(1);",
+				),
 				"e2e/deep/nested.test.ts": clockTestOf(
 					"",
 					"setTimeout(() => undefined, 1);",

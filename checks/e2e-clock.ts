@@ -20,11 +20,15 @@ const textKindSet = new Set([
 	"JS_TEMPLATE_CHUNK_ELEMENT",
 ]);
 const quoteSet = new Set(['"', "'", "`"]);
+const bindingParentKindByKind = new Map([
+	["JS_IDENTIFIER_BINDING", "JS_OBJECT_BINDING_PATTERN_SHORTHAND_PROPERTY"],
+	["JS_LITERAL_MEMBER_NAME", "JS_OBJECT_BINDING_PATTERN_PROPERTY"],
+]);
 const holdWord = "sleep";
 const timerMessage =
 	"An E2E test uses no timer of its own: no `node:timers`, no `setTimeout`, no `setInterval` and no `AbortSignal.timeout`. Wait for an event with `Wait`, `endOf` or a `waitFor…` of `e2e/support/`.";
 const commandMessage =
-	"A command in an E2E test holds no `sleep`. Hold a step with `holdCommandOf` or `foreverStep`, and wait for an event with `Wait`, `endOf` or a `waitFor…`, all of `e2e/support/`.";
+	"A command in an E2E test holds no `sleep`. Hold a step with `holdStepOf`, `holdCommandOf` or `foreverStep`, and wait for an event with `Wait`, `endOf` or a `waitFor…`, all of `e2e/support/`.";
 
 const contentOf = (node: AnyJsAstNode): string => {
 	const text = node.text.trim();
@@ -58,8 +62,27 @@ const objectOf = (node: AnyJsAstNode | undefined): string => {
 	}
 };
 
+const initializerOf = (node: AnyJsAstNode | undefined): string =>
+	node?.kind === "JS_VARIABLE_DECLARATOR"
+		? (node.initializer?.expression?.text.trim() ?? "")
+		: "";
+
+const isDestructured = (node: AnyJsAstNode): boolean =>
+	node.parent !== undefined &&
+	bindingParentKindByKind.get(node.kind) === node.parent.kind;
+
+const sourceOf = (node: AnyJsAstNode): string =>
+	isDestructured(node)
+		? initializerOf(node.parent?.parent?.parent?.parent)
+		: objectOf(node.parent);
+
+const isSignal = (text: string): boolean =>
+	wordListOf(text)
+		.filter((word) => word !== "")
+		.at(-1) === signalName;
+
 const isSignalTimer = (node: AnyJsAstNode): boolean =>
-	contentOf(node) === signalTimerName && objectOf(node.parent) === signalName;
+	contentOf(node) === signalTimerName && isSignal(sourceOf(node));
 
 const isTimer = (node: AnyJsAstNode): boolean =>
 	timerModuleSet.has(contentOf(node)) ||
