@@ -66,7 +66,7 @@ const roundDirectory = "round";
 const roundPathnameOf = (round: number, pathname: string): string =>
 	round === 0 ? pathname : `${roundDirectory}/${round}/${pathname}`;
 
-export class StopSignal extends Error {}
+class StopSignal extends Error {}
 
 const AttemptParams = z.object({
 	task: Task,
