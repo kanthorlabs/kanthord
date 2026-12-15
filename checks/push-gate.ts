@@ -1,15 +1,18 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+	accessSync,
+	constants,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	rmSync,
+	statSync,
 	symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { z } from "zod";
 import { type Scope, scopeOf } from "./scope.ts";
 
@@ -24,7 +27,19 @@ interface Step {
 	argumentList: string[];
 }
 
+interface Link {
+	name: string;
+	program: string;
+}
+
+interface Gate {
+	directory: string;
+	environment: NodeJS.ProcessEnv;
+}
+
 const mainReference = "refs/remotes/origin/main";
+const linkedProgramList = ["podman"];
+const pushPath = process.env.PATH ?? "";
 const fullScope: Scope = { name: "full", testFileList: [] };
 
 const PushLine = z.tuple([
@@ -39,9 +54,41 @@ const gitTextOf = (argumentList: string[]): string =>
 
 const root = gitTextOf(["rev-parse", "--show-toplevel"]);
 
-const gateEnvironment = Object.fromEntries(
+const pushEnvironment = Object.fromEntries(
 	Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
 );
+
+const isProgram = (path: string): boolean => {
+	try {
+		accessSync(path, constants.X_OK);
+		return statSync(path).isFile();
+	} catch {
+		return false;
+	}
+};
+
+const linkListOf = (name: string): Link[] =>
+	pushPath
+		.split(delimiter)
+		.filter((directory) => directory !== "")
+		.map((directory) => resolve(directory, name))
+		.filter(isProgram)
+		.slice(0, 1)
+		.map((program) => ({ name, program }));
+
+const linkProgramDirectory = (base: string): string => {
+	const directory = join(base, "bin");
+	mkdirSync(directory);
+	for (const link of linkedProgramList.flatMap(linkListOf)) {
+		symlinkSync(link.program, join(directory, link.name));
+	}
+	return directory;
+};
+
+const gateEnvironmentOf = (base: string): NodeJS.ProcessEnv => ({
+	...pushEnvironment,
+	PATH: [linkProgramDirectory(base), pushPath].join(delimiter),
+});
 
 const isDeletion = (commit: string): boolean =>
 	[...commit].every((character) => character === "0");
@@ -139,10 +186,10 @@ const stepListOf = (scope: Scope, directory: string): Step[] => {
 	];
 };
 
-const isStepGreen = (step: Step, directory: string): boolean =>
+const isStepGreen = (step: Step, gate: Gate): boolean =>
 	spawnSync(step.command, step.argumentList, {
-		cwd: directory,
-		env: gateEnvironment,
+		cwd: gate.directory,
+		env: gate.environment,
 		stdio: "inherit",
 	}).status === 0;
 
@@ -151,11 +198,12 @@ const isGreen = (snapshot: Snapshot): boolean => {
 	try {
 		const directory = exportTree(snapshot.tree, base);
 		linkDependencyDirectory(directory);
+		const gate = { directory, environment: gateEnvironmentOf(base) };
 		console.error(
 			`Running the gate on ${snapshot.name} with the ${snapshot.scope.name} scope.`,
 		);
 		return stepListOf(snapshot.scope, directory).every((step) =>
-			isStepGreen(step, directory),
+			isStepGreen(step, gate),
 		);
 	} finally {
 		rmSync(base, { recursive: true, force: true });

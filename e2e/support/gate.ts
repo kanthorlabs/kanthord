@@ -22,6 +22,7 @@ interface RunParams {
 	directory: string;
 	command: string;
 	argumentList: string[];
+	environment?: NodeJS.ProcessEnv;
 }
 
 interface Refusal {
@@ -88,7 +89,11 @@ export const run = (params: RunParams): Promise<Run> =>
 		execFile(
 			params.command,
 			params.argumentList,
-			{ cwd: params.directory, encoding: "utf8", env: environment },
+			{
+				cwd: params.directory,
+				encoding: "utf8",
+				env: { ...environment, ...params.environment },
+			},
 			(error, stdout, stderr) => {
 				const code = error === null ? 0 : error.code;
 				settle({

@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import {
+	chmodSync,
 	type DisposableTempDir,
 	existsSync,
 	mkdtempDisposableSync,
+	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
+	symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { describe, test } from "node:test";
 import {
 	accept,
@@ -16,6 +20,7 @@ import {
 	type FileByPath,
 	gate,
 	git,
+	lineListOf,
 	passingTest,
 	projectDirectory,
 	push,
@@ -214,6 +219,63 @@ const pushFrom = async (
 	return push(directory, [attempt.branch]);
 };
 
+interface ProgramNote {
+	git: string[];
+	podman: string[];
+}
+
+const noteTest = lineListOf(
+	'import { existsSync, realpathSync, writeFileSync } from "node:fs";',
+	'import { delimiter, join } from "node:path";',
+	'import { test } from "node:test";',
+	"",
+	"const programListOf = (name: string): string[] =>",
+	'\t(process.env.PATH ?? "")',
+	"\t\t.split(delimiter)",
+	"\t\t.map((directory) => join(directory, name))",
+	"\t\t.filter((program) => existsSync(program))",
+	"\t\t.slice(0, 1)",
+	"\t\t.flatMap((program) => [program, realpathSync(program)]);",
+	"",
+	'test("happy case: the gate notes the programs that its PATH finds first", () => {',
+	"\twriteFileSync(",
+	'\t\tprocess.env.PROGRAM_NOTE ?? "",',
+	"\t\tJSON.stringify({",
+	'\t\t\tgit: programListOf("git"),',
+	'\t\t\tpodman: programListOf("podman"),',
+	"\t\t}),",
+	"\t);",
+	"});",
+);
+
+const programDirectory = (): DisposableTempDir =>
+	mkdtempDisposableSync(join(tmpdir(), "kanthord-program-"));
+
+interface Removal {
+	name: string;
+	place: string;
+}
+
+const linkEveryOther = (directory: string, removal: Removal): string => {
+	const copy = mkdtempSync(join(removal.place, "bin-"));
+	const entryList = readdirSync(directory).filter(
+		(entry) => entry !== removal.name,
+	);
+	for (const entry of entryList) {
+		symlinkSync(resolve(directory, entry), join(copy, entry));
+	}
+	return copy;
+};
+
+const pathWithout = (removal: Removal): string =>
+	[...new Set((process.env.PATH ?? "").split(delimiter))]
+		.map((directory) =>
+			existsSync(join(directory, removal.name))
+				? linkEveryOther(directory, removal)
+				: directory,
+		)
+		.join(delimiter);
+
 describe("push", { concurrency: true }, () => {
 	const semantic = {
 		branch: "feat/#1-init",
@@ -370,6 +432,64 @@ describe("push", { concurrency: true }, () => {
 		refuse(code, /The gate fails on refs\/heads\/feat\/#3-code at /);
 		assert.match(code.output, /with the full scope/);
 		assert.match(code.output, /the code holds/);
+	});
+
+	test("edge case: finds podman in the first directory of the PATH of the gate, as the PATH of the push finds it, finds git as the push does, and links no podman that the PATH of the push does not hold", async () => {
+		using project = projectDirectory();
+		const directory = project.path;
+		await writeRepository(directory);
+		using remote = remoteDirectory();
+		await addRemote(directory, remote.path);
+		using place = programDirectory();
+		const stub = join(place.path, "stub", "podman");
+		writeFileByPath(place.path, { "stub/podman": "#!/bin/sh\n" });
+		chmodSync(stub, 0o755);
+		const note = join(place.path, "note.json");
+		const gateBase = join(tmpdir(), "kanthord-push-gate-");
+		const caseList = [
+			{
+				path: [dirname(stub), process.env.PATH ?? ""].join(delimiter),
+				podmanList: [realpathSync(stub)],
+			},
+			{
+				path: pathWithout({ name: "podman", place: place.path }),
+				podmanList: [],
+			},
+		];
+		for (const [index, item] of caseList.entries()) {
+			const environment = { PATH: item.path, PROGRAM_NOTE: note };
+			accept(
+				await commitIn(directory, {
+					...semantic,
+					fileByPath: {
+						"e2e/extra.test.ts": noteTest,
+						"src/extra.ts": `export const extra = ${index};\n`,
+					},
+				}),
+			);
+			const found = await run({
+				directory,
+				command: "git",
+				argumentList: ["-c", "alias.found=!command -v git", "found"],
+				environment,
+			});
+			accept(found);
+			const pushed = await run({
+				directory,
+				command: "git",
+				argumentList: ["push", "--quiet", "origin", semantic.branch],
+				environment,
+			});
+			accept(pushed);
+			const noted: ProgramNote = JSON.parse(readFileSync(note, "utf8"));
+			const [gitPlace = "", ...gitRest] = noted.git;
+			assert.ok(!gitPlace.startsWith(gateBase), gitPlace);
+			assert.deepEqual(gitRest, [realpathSync(found.output.trim())]);
+			const [link = "", ...podmanRest] = noted.podman;
+			assert.equal(link.startsWith(gateBase), item.podmanList.length === 1);
+			assert.equal(link.endsWith(join("bin", "podman")), link !== "", link);
+			assert.deepEqual(podmanRest, item.podmanList);
+		}
 	});
 });
 
