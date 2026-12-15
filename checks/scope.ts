@@ -29,7 +29,7 @@ const isSkillDoc = (path: string): boolean => {
 };
 
 const isDoc = (path: string): boolean =>
-	path.startsWith(docDirectory) ||
+	(path.startsWith(docDirectory) && path.endsWith(docEnding)) ||
 	docFileSet.has(path) ||
 	isRootDoc(path) ||
 	isSkillDoc(path);

@@ -2147,6 +2147,8 @@ describe("push", { concurrency: true }, () => {
 		const result = await push(directory, [semantic.branch]);
 		accept(result);
 		assert.equal(gateRunCountOf(result.output), 1, result.output);
+		assert.match(result.output, /with the full scope/);
+		assert.doesNotMatch(result.output, /fatal:/);
 	});
 
 	test("edge case: runs the gate once per pushed tree, and not on an earlier commit nor on a deletion", async () => {
@@ -2274,7 +2276,7 @@ describe("push", { concurrency: true }, () => {
 		const code = await pushFrom(directory, {
 			branch: "feat/#3-code",
 			message: "feat: add the code",
-			fileByPath: { "src/extra.ts": cleanSource, "docs/plan.md": "# Plan\n" },
+			fileByPath: { "docs/extra.ts": cleanSource, "docs/plan.md": "# Plan\n" },
 		});
 		refuse(code, /The gate fails on refs\/heads\/feat\/#3-code at /);
 		assert.match(code.output, /with the full scope/);

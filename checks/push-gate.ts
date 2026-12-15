@@ -48,7 +48,10 @@ const isDeletion = (commit: string): boolean =>
 
 const mergeBaseOf = (commit: string): string | undefined => {
 	try {
-		return gitTextOf(["merge-base", mainReference, commit]);
+		return execFileSync("git", ["merge-base", mainReference, commit], {
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "ignore"],
+		}).trim();
 	} catch {
 		return undefined;
 	}
