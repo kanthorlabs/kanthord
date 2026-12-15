@@ -30,8 +30,6 @@ jobs:
         env:
           BRANCH: ${{ github.head_ref }}
       - run: node --run check -- --test-shard=${{ matrix.shard }}/2
-      - if: matrix.shard == 2
-        run: "false"
 
   check:
     if: always()
