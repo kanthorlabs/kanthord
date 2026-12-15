@@ -436,7 +436,7 @@ describe("push", { concurrency: true }, () => {
 		assert.match(code.output, /the code holds/);
 	});
 
-	test("edge case: finds node and podman in the first directory of the PATH of the gate, as the PATH of the push finds them, finds git as the push does, and links no podman that the PATH of the push does not hold", async () => {
+	test("edge case: finds node and podman in the first directory of the PATH of the gate, as the PATH of the push finds them, passes over a podman that is a file without the right to run or a directory, finds git as the push does, and links no podman that the PATH of the push does not hold", async () => {
 		using project = projectDirectory();
 		const directory = project.path;
 		await writeRepository(directory);
@@ -444,13 +444,22 @@ describe("push", { concurrency: true }, () => {
 		await addRemote(directory, remote.path);
 		using place = programDirectory();
 		const stub = join(place.path, "stub", "podman");
-		writeFileByPath(place.path, { "stub/podman": "#!/bin/sh\n" });
+		writeFileByPath(place.path, {
+			"plain/podman": "#!/bin/sh\n",
+			"folder/podman/keep": "",
+			"stub/podman": "#!/bin/sh\n",
+		});
 		chmodSync(stub, 0o755);
 		const note = join(place.path, "note.json");
 		const gateBase = join(tmpdir(), "kanthord-push-gate-");
 		const caseList = [
 			{
-				path: [dirname(stub), process.env.PATH ?? ""].join(delimiter),
+				path: [
+					join(place.path, "plain"),
+					join(place.path, "folder"),
+					dirname(stub),
+					process.env.PATH ?? "",
+				].join(delimiter),
 				podmanList: [realpathSync(stub)],
 			},
 			{
