@@ -10,7 +10,9 @@
 	"scripts": {
 		"agent": "node agent/src/command.ts",
 		"client": "node client/src/command.ts",
-		"check": "biome check --error-on-warnings . && node checks/no-suppressions.ts && node checks/e2e-first.ts && tsc --noEmit && node --test",
+		"check": "node --run check:static && node --test",
+		"check:doc": "node --test e2e/skills.test.ts",
+		"check:static": "biome check --error-on-warnings . && node checks/no-suppressions.ts && node checks/e2e-first.ts && tsc --noEmit",
 		"contract": "node contracts/src/command.ts",
 		"format": "biome check --write .",
 		"prepare": "husky",
