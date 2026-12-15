@@ -15,7 +15,9 @@ import { before, describe, test } from "node:test";
 import {
 	buildImage,
 	type ContentBlock,
+	completeLineListOf,
 	containerListOn,
+	endOf,
 	keepFailedSandbox,
 	partListOf,
 	type Request,
@@ -26,7 +28,9 @@ import {
 	type Sandbox,
 	type Step,
 	sandboxOf,
+	sessionEntryPath,
 	startClient,
+	Wait,
 } from "./support/agent.ts";
 import { recordListOf } from "./support/client.ts";
 import {
@@ -315,11 +319,17 @@ const run = (setup: ClientSetup): Promise<Run> =>
 const unconnectedLine =
 	"Error: unable to connect to Podman socket: failed to connect: ssh: handshake failed: EOF";
 const droppedFile = "dropped.log";
+const sessionCommand = "session";
+const removeCommand = "rm";
 const fakePodmanScript = [
 	"#!/bin/sh",
+	"name=$1",
+	'case " $* " in',
+	`*" ${sessionEntryPath} "*) name=${sessionCommand} ;;`,
+	"esac",
 	"key=$(printf '%s\\n' \"$@\" | cksum | cut -d' ' -f1)",
-	'if [ "$FAKE_PODMAN_DROP" = always ] || mkdir "$FAKE_PODMAN_SEEN/$key" 2>/dev/null; then',
-	`\tprintf '%s\\n' "$1" >> "$FAKE_PODMAN_SEEN/${droppedFile}"`,
+	'if [ "$FAKE_PODMAN_DROP" = always ] || [ "$FAKE_PODMAN_DROP" = "$name" ] || mkdir "$FAKE_PODMAN_SEEN/$key" 2>/dev/null; then',
+	`\tprintf '%s\\n' "$name" >> "$FAKE_PODMAN_SEEN/${droppedFile}"`,
 	`\techo "${unconnectedLine}" >&2`,
 	"\texit 125",
 	"fi",
@@ -343,6 +353,11 @@ const fakePodmanOf = (sandbox: Sandbox): FakePodman => {
 		},
 	};
 };
+
+const droppedListOf = (fake: FakePodman): string[] =>
+	existsSync(join(fake.seen, droppedFile))
+		? completeLineListOf(readFileSync(join(fake.seen, droppedFile), "utf8"))
+		: [];
 
 const lineListOf = (text: string): string[] =>
 	text.split("\n").filter((line) => line !== "");
@@ -593,10 +608,14 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 		assert.equal(result.status, 0, result.stderr);
 		assert.equal(result.stderr, "");
 		assert.equal(outcomeListOf(result)[0]?.outcome, "completed");
-		const droppedList = lineListOf(
-			readFileSync(join(fake.seen, droppedFile), "utf8"),
-		);
-		for (const command of ["ps", "run", "exec", "rm"]) {
+		const droppedList = droppedListOf(fake);
+		for (const command of [
+			"ps",
+			"run",
+			"exec",
+			sessionCommand,
+			removeCommand,
+		]) {
 			assert.ok(droppedList.includes(command), `${command}: ${droppedList}`);
 		}
 		writeTask(setup.root, {
@@ -616,6 +635,39 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 			down.stderr,
 		);
 		assert.equal(statusOf(setup.root, secondTaskId), 1);
+	});
+
+	test("edge case: a stop while the session of the agent waits to connect again starts no session after it, and the container is removed", async () => {
+		await using sandbox = await sandboxOf(workStepList);
+		const setup = setupOf(sandbox);
+		writeTask(setup.root, {
+			id: firstTaskId,
+			binding: fileBindingOf(setup),
+			verification: [helloCommand],
+		});
+		const fake = fakePodmanOf(sandbox);
+		const client = startClient(["run", "--config", setup.config], {
+			env: { ...fake.env, FAKE_PODMAN_DROP: sessionCommand },
+		});
+		const wait = new Wait({ source: client });
+		while (!droppedListOf(fake).includes(sessionCommand)) {
+			await wait.next();
+		}
+		client.child.kill("SIGTERM");
+		const result = await endOf(client);
+		assert.equal(result.status, 0, result.stderr);
+		assert.deepEqual(
+			outcomeListOf(result).map((line) => [line.task_id, line.outcome]),
+			[[firstTaskId, "blocked"]],
+		);
+		const droppedList = droppedListOf(fake);
+		const removedAt = droppedList.indexOf(removeCommand);
+		assert.notEqual(removedAt, -1, String(droppedList));
+		assert.ok(
+			!droppedList.slice(removedAt).includes(sessionCommand),
+			String(droppedList),
+		);
+		assert.deepEqual(await containerListOn(sandbox), []);
 	});
 
 	test("edge case: two clients that start at the same moment never take the same task", async () => {

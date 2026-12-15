@@ -300,6 +300,9 @@ export class ContainerAgent<T> implements Agent<T> {
 				return ended;
 			}
 			await sleep(pause);
+			if (this.#isStopRequested) {
+				return ended;
+			}
 			ended = await this.#sessionOnce(params);
 		}
 		return ended;
