@@ -7,6 +7,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { basename, join, relative } from "node:path";
+import type { SuiteContext, TestContext } from "node:test";
 import {
 	type AgentProcess,
 	buildImage,
@@ -337,9 +338,15 @@ export const editUnderLock = async (
 	}
 };
 
-export const takeBusyClientTurn = async (): Promise<void> => {
+export const takeBusyClientTurn = async (
+	context: TestContext | SuiteContext,
+): Promise<void> => {
+	const start = Date.now();
 	await buildImage();
 	await takeTurn(busyClientTurn);
+	console.log(
+		`${context.name} waited ${Date.now() - start} ms for the busy client turn`,
+	);
 };
 
 export const releaseBusyClientTurn = (): void => releaseTurn(busyClientTurn);
