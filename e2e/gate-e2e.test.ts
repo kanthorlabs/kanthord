@@ -6,6 +6,7 @@ import {
 	caseOf,
 	gate,
 	happyTitle,
+	holdWord,
 	indent,
 	lineListOf,
 	listOf,
@@ -24,6 +25,8 @@ const placeReason =
 	"A test is declared at the top level of a file or of a `describe`";
 const importReason = "An E2E test imports nothing from outside `e2e/`";
 const mockReason = "An E2E test does not use `mock` of `node:test`";
+const timerReason = "An E2E test uses no timer of its own";
+const commandReason = "A command in an E2E test holds no";
 const edgeTitle = '"edge case: one is not two"';
 
 const answerTestOf = (...importList: string[]): string =>
@@ -57,6 +60,18 @@ const mockTestOf = (name: string, read: string | string[]): string =>
 		'test("happy case: the answer is 42", (context) => {',
 		...(typeof read === "string" ? [readOf(read)] : read),
 		"\tassert.equal(read(), 42, context.name);",
+		"});",
+	);
+
+const clockTestOf = (importLine: string, ...lineList: string[]): string =>
+	lineListOf(
+		assertImport,
+		testImport,
+		...[importLine].filter((line) => line !== ""),
+		"",
+		'test("happy case: the answer is 42", async () => {',
+		...lineList.map((line) => `\t${line}`),
+		"\tassert.equal(42, 42);",
 		"});",
 	);
 
@@ -216,6 +231,127 @@ describe("E2E boundary", { concurrency: true }, () => {
 					"\tconst { mock: spy } = context;",
 					readOf("spy"),
 				]),
+			}),
+		);
+	});
+});
+
+describe("E2E clock", { concurrency: true }, () => {
+	test("happy case: accepts an E2E test that waits and holds through e2e/support, and a support file and a fake that use a timer", async () => {
+		const timerSource = lineListOf(
+			'import { setTimeout as pause } from "node:timers/promises";',
+			"",
+			"export const waitForAnswer = async (): Promise<number> => {",
+			"\tawait pause(1);",
+			"\treturn 42;",
+			"};",
+			"",
+			`export const holdCommand = "${holdWord} infinity";`,
+		);
+		const result = await gate({
+			"e2e/support/wait.ts": timerSource,
+			"e2e/fake/platform.ts": timerSource,
+			"e2e/answer.test.ts": lineListOf(
+				assertImport,
+				testImport,
+				'import { holdCommand, waitForAnswer } from "./support/wait.ts";',
+				"",
+				'test("happy case: a sleeper waits for its answer", async () => {',
+				"\tconst sleeper = { command: holdCommand, timeout: 1 };",
+				"\tassert.equal(await waitForAnswer(), 42, sleeper.command);",
+				"});",
+			),
+		});
+		accept(result);
+		assert.match(result.output, /pass 1/);
+	});
+
+	test("edge case: refuses each timer that an E2E test imports or reads", async () => {
+		await refuseEach(
+			refusalListOf(timerReason, {
+				"e2e/named.test.ts": clockTestOf(
+					'import { setTimeout as pause } from "node:timers/promises";',
+					"await pause(1);",
+				),
+				"e2e/namespace.test.ts": clockTestOf(
+					'import * as clock from "node:timers";',
+					"clock.clearTimeout(undefined);",
+				),
+				"e2e/dynamic.test.ts": clockTestOf(
+					"",
+					'await import("node:timers/promises");',
+				),
+				"e2e/builtin.test.ts": clockTestOf(
+					"",
+					'process.getBuiltinModule("timers");',
+				),
+				"e2e/builtin-promise.test.ts": clockTestOf(
+					"",
+					'process.getBuiltinModule("timers/promises");',
+				),
+				"e2e/global.test.ts": clockTestOf(
+					"",
+					"await new Promise((settle) => setTimeout(settle, 1));",
+				),
+				"e2e/interval.test.ts": clockTestOf(
+					"",
+					"clearInterval(setInterval(() => undefined, 1));",
+				),
+				"e2e/member.test.ts": clockTestOf(
+					"",
+					"globalThis.setTimeout(() => undefined, 1);",
+				),
+				"e2e/computed.test.ts": clockTestOf(
+					"",
+					'globalThis["setInterval"](() => undefined, 1);',
+				),
+				"e2e/destructured.test.ts": clockTestOf(
+					"",
+					"const { setTimeout: later } = globalThis;",
+					"later(() => undefined, 1);",
+				),
+				"e2e/signal.test.ts": clockTestOf("", "AbortSignal.timeout(1);"),
+				"e2e/deep/nested.test.ts": clockTestOf(
+					"",
+					"setTimeout(() => undefined, 1);",
+				),
+			}),
+		);
+	});
+
+	test("edge case: refuses each command of an E2E test that holds by time", async () => {
+		await refuseEach(
+			refusalListOf(commandReason, {
+				"e2e/step.test.ts": clockTestOf(
+					"",
+					`const step = { tool: "bash", input: { command: "${holdWord} 3" } };`,
+					"assert.ok(step);",
+				),
+				"e2e/template.test.ts": clockTestOf(
+					"",
+					"const second = 0.5;",
+					`const command = \`touch /work/marker && ${holdWord} \${second}\`;`,
+					"assert.ok(command);",
+				),
+				"e2e/forever.test.ts": clockTestOf(
+					"",
+					`const command = "touch /work/marker && ${holdWord} infinity";`,
+					"assert.ok(command);",
+				),
+				"e2e/program.test.ts": clockTestOf(
+					'import { execFile } from "node:child_process";',
+					`execFile("${holdWord}", ["1"]);`,
+				),
+				"e2e/script.test.ts": clockTestOf(
+					"",
+					`const hook = "#!/bin/sh\\nwhile [ -e marker ]; do ${holdWord} 0.2; done\\n";`,
+					"assert.ok(hook);",
+				),
+				"e2e/path.test.ts": clockTestOf(
+					"",
+					`const command = "/bin/${holdWord} 1";`,
+					"assert.ok(command);",
+				),
 			}),
 		);
 	});

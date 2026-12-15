@@ -12,15 +12,16 @@ import { before, describe, test } from "node:test";
 import {
 	agent,
 	buildImage,
+	pauseCommandOf,
 	type Run,
 	runContract,
 	startAgent,
 	waitForFile,
 } from "./support/agent.ts";
 import {
+	holdStepOf,
 	keepFailedSandbox,
 	runArgumentList,
-	type Step,
 	sandboxOf,
 	signalSessionEntry,
 } from "./support/sandbox.ts";
@@ -132,11 +133,6 @@ const outputOf = (sectionByName: Record<string, string>): string =>
 		),
 	].join("\n");
 
-const sleepStepOf = (marker: string): Step => ({
-	tool: "bash",
-	input: { command: `touch /work/${marker} && sleep infinity` },
-});
-
 describe("agent output", { concurrency: agentRunLimit }, () => {
 	before(buildImage);
 	keepFailedSandbox();
@@ -219,7 +215,7 @@ describe("agent output", { concurrency: agentRunLimit }, () => {
 			{
 				tool: "bash",
 				input: {
-					command: `printf '${streamMarker}-1 \\342\\200\\250 \\342\\200\\251 end\\n'; sleep 0.5; printf '${streamMarker}-2\\n'`,
+					command: `printf '${streamMarker}-1 \\342\\200\\250 \\342\\200\\251 end\\n'; ${pauseCommandOf(0.5)}; printf '${streamMarker}-2\\n'`,
 				},
 			},
 			{ text: "done" },
@@ -359,8 +355,8 @@ describe("agent output", { concurrency: agentRunLimit }, () => {
 	test("edge case: an agent run that does not end normally ends its lines and gives its error line", async () => {
 		await using sandbox = await sandboxOf([
 			{ status: 400 },
-			sleepStepOf("marker-1"),
-			sleepStepOf("marker-2"),
+			holdStepOf("/work/marker-1"),
+			holdStepOf("/work/marker-2"),
 		]);
 		const failed = await agent(runArgumentList(sandbox));
 		assert.equal(failed.status, 1);

@@ -246,6 +246,14 @@ export const releasePathOf = (marker: string): string =>
 export const holdCommandOf = (marker: string): string =>
 	`touch ${marker} && until test -f ${releasePathOf(marker)}; do sleep 0.2; done`;
 
+export const holdWhileCommandOf = (path: string): string =>
+	`while [ -e "${path}" ]; do sleep 0.2; done`;
+
+export const pauseCommandOf = (second: number): string => `sleep ${second}`;
+
+export const letTimePass = (millisecond: number): Promise<void> =>
+	sleep(millisecond);
+
 export const releaseHold = (marker: string): void => {
 	writeFileSync(releasePathOf(marker), "");
 };

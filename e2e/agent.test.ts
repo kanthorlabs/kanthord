@@ -20,6 +20,7 @@ import {
 	containerListOn,
 	fakeModel,
 	hasContainer,
+	holdStepOf,
 	isRunning,
 	keepFailedSandbox,
 	runArgumentList,
@@ -58,11 +59,6 @@ const floodStep: Step = {
 	tool: "bash",
 	input: { command: "head -c 40000 /dev/zero | tr '\\0' a" },
 };
-
-const sleepStepOf = (marker: string): Step => ({
-	tool: "bash",
-	input: { command: `touch /work/${marker} && sleep infinity` },
-});
 
 const assertNoContainer = async (sandbox: Sandbox): Promise<void> => {
 	assert.deepEqual(await containerListOn(sandbox), []);
@@ -501,9 +497,9 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 
 	test("edge case: a signal to the run command stops the agent run within the limit", async () => {
 		await using sandbox = await sandboxOf([
-			sleepStepOf("marker-1"),
-			sleepStepOf("marker-2"),
-			sleepStepOf("marker-3"),
+			holdStepOf("/work/marker-1"),
+			holdStepOf("/work/marker-2"),
+			holdStepOf("/work/marker-3"),
 		]);
 		const signalList: NodeJS.Signals[] = ["SIGTERM", "SIGINT", "SIGHUP"];
 		for (const [position, signal] of signalList.entries()) {
@@ -520,7 +516,7 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 	});
 
 	test("edge case: the stop command stops a named agent run, also one that is created and not started", async () => {
-		await using sandbox = await sandboxOf([sleepStepOf("marker")]);
+		await using sandbox = await sandboxOf([holdStepOf("/work/marker")]);
 		const name = `kanthord-run-${sandbox.id}`;
 		const created = `kanthord-created-${sandbox.id}`;
 		const agentRun = startAgent(
@@ -552,7 +548,7 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 	});
 
 	test("edge case: an agent run that does not stop in the limit is killed", async () => {
-		await using sandbox = await sandboxOf([sleepStepOf("marker")]);
+		await using sandbox = await sandboxOf([holdStepOf("/work/marker")]);
 		const name = `kanthord-run-${sandbox.id}`;
 		const agentRun = startAgent(
 			runArgumentList(sandbox, { runOptionList: ["--name", name] }),
@@ -572,7 +568,7 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 	});
 
 	test("edge case: a refused name leaves the running agent run and the fake alone", async () => {
-		await using sandbox = await sandboxOf([sleepStepOf("marker")]);
+		await using sandbox = await sandboxOf([holdStepOf("/work/marker")]);
 		const name = `kanthord-run-${sandbox.id}`.padEnd(64, "x");
 		const agentRun = startAgent(
 			runArgumentList(sandbox, { runOptionList: ["--name", name] }),

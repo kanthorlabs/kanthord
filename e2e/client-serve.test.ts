@@ -13,11 +13,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { before, describe, test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 import {
 	buildImage,
 	endOf,
 	holdCommandOf,
+	letTimePass,
 	podman,
 	releaseHold,
 	runClient,
@@ -139,7 +139,7 @@ describe("client serve", { concurrency: true }, () => {
 		writePendingTask(setup);
 		const serve = startServe(setup);
 		await waitForHolder(setup.client, serve);
-		await sleep(1000);
+		await letTimePass(1000);
 		assert.equal(serve.child.exitCode, null, serve.output.stderr);
 		const writtenAt = Date.now();
 		writeFirstTask(setup);
@@ -353,7 +353,7 @@ describe("client serve", { concurrency: true }, () => {
 			await waitForHolder(place.client, serve);
 			const held = ownerOf(place.client);
 			setOwnerReadable(place.client, false);
-			await sleep(renewPeriod + renewMargin);
+			await letTimePass(renewPeriod + renewMargin);
 			setOwnerReadable(place.client, true);
 			assert.equal(serve.child.exitCode, null, serve.output.stderr);
 			assert.deepEqual(ownerOf(place.client), held);
@@ -427,7 +427,7 @@ describe("client serve", { concurrency: true }, () => {
 		const reason = `error.container.network.unknown ${JSON.stringify({ network })}`;
 		try {
 			await waitForStderr(serve, reason);
-			await sleep(acquirePeriod + 2000);
+			await letTimePass(acquirePeriod + 2000);
 			assert.deepEqual(lineListOf(serve.output.stderr), [reason]);
 			assert.equal(serve.output.stdout, "");
 			await podman(["network", "create", "--internal", network]);
