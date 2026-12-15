@@ -16,9 +16,9 @@ import {
 	ScanFailedDetail,
 	SecretError,
 	ErrorCode as SecretErrorCode,
-	SecretKind,
 	type SecretMatch,
 } from "@kanthord/contracts/src/v1/secret.ts";
+import { SecretKind } from "@kanthord/contracts/src/v1/secret-kind.ts";
 import { z } from "zod";
 import { readPathOf } from "./read-path.ts";
 import {

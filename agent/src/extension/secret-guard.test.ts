@@ -8,9 +8,9 @@ import {
 	ErrorCode,
 	redactSecret,
 	SecretError,
-	SecretKind,
 	secretMatchListOf,
 } from "@kanthord/contracts/src/v1/secret.ts";
+import { SecretKind } from "@kanthord/contracts/src/v1/secret-kind.ts";
 import { scanPoolOf, scanSecret, scanSecretList } from "./scan-pool.ts";
 import { guardResult, type OutputScanner } from "./secret-guard.ts";
 
