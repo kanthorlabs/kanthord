@@ -6,10 +6,29 @@
 	"linter": {
 		"rules": {
 			"style": {
-				"noNestedTernary": "error"
+				"noNestedTernary": "error",
+				"noExcessiveLinesPerFile": {
+					"level": "error",
+					"options": { "maxLines": 500, "skipBlankLines": false }
+				}
 			}
 		}
 	},
+	"overrides": [
+		{
+			"includes": ["**/*.test.ts"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noExcessiveLinesPerFile": {
+							"level": "error",
+							"options": { "maxLines": 1000, "skipBlankLines": false }
+						}
+					}
+				}
+			}
+		}
+	],
 	"plugins": [
 		"./checks/no-comments.ts",
 		"./checks/singular-name.ts",

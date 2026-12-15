@@ -33,6 +33,34 @@ const proxyHandler = [
 	"\t},",
 ];
 
+const lengthReason = "This file has too many lines";
+const sourceLimit = 500;
+const testLimit = 1000;
+const testFrameSize = 5;
+
+const valueLineOf = (position: number): string =>
+	`export const value${position} = ${position};`;
+
+const sourceOf = (lineCount: number): string =>
+	lineListOf(...Array.from({ length: lineCount }, (_, at) => valueLineOf(at)));
+
+const spacedSourceOf = (lineCount: number): string =>
+	lineListOf(
+		...Array.from({ length: lineCount }, (_, at) =>
+			at % 2 === 0 ? valueLineOf(at) : "",
+		),
+	);
+
+const longTestOf = (lineCount: number): string =>
+	testSourceOf(
+		'test("happy case: one is one", () => {',
+		...Array.from(
+			{ length: lineCount - testFrameSize },
+			() => "\tassert.equal(1, 1);",
+		),
+		"});",
+	);
+
 describe("comment", { concurrency: true }, () => {
 	test("happy case: accepts comment-like text that is not a comment", async () => {
 		accept(
@@ -467,5 +495,28 @@ describe("regular expression", { concurrency: true }, () => {
 				reason: commentReason,
 			},
 		]);
+	});
+});
+
+describe("file length", { concurrency: true }, () => {
+	test("happy case: accepts a source file of 500 lines, a support file of 500 lines and a test file of 1,000 lines", async () => {
+		accept(
+			await gate({
+				"src/long.ts": sourceOf(sourceLimit),
+				"e2e/support/long.ts": sourceOf(sourceLimit),
+				"e2e/long.test.ts": longTestOf(testLimit),
+			}),
+		);
+	});
+
+	test("edge case: refuses a source file and a support file of 501 lines, with the blank lines counted, and a test file of 1,001 lines", async () => {
+		await refuseEach(
+			refusalListOf(lengthReason, {
+				"src/long.ts": sourceOf(sourceLimit + 1),
+				"src/spaced.ts": spacedSourceOf(sourceLimit + 1),
+				"e2e/support/long.ts": sourceOf(sourceLimit + 1),
+				"e2e/long.test.ts": longTestOf(testLimit + 1),
+			}),
+		);
 	});
 });
