@@ -21,16 +21,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
 	type AgentProcess,
 	buildImage,
-	containerListOn,
 	endOf,
 	holdCommandOf,
-	keepFailedSandbox,
 	type Run,
 	releaseHold,
 	runClient,
-	type Sandbox,
-	type Step,
-	sandboxOf,
 	startClient,
 	Wait,
 } from "./support/agent.ts";
@@ -61,6 +56,13 @@ import {
 	waitForMarker,
 } from "./support/client.ts";
 import { takeLock } from "./support/lock.ts";
+import {
+	containerListOn,
+	keepFailedSandbox,
+	type Sandbox,
+	type Step,
+	sandboxOf,
+} from "./support/sandbox.ts";
 
 interface PauseRoot {
 	config: string;

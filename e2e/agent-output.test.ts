@@ -12,24 +12,28 @@ import { before, describe, test } from "node:test";
 import {
 	agent,
 	buildImage,
-	type Event,
-	errorLineOf,
-	eventListOf,
-	keepFailedSandbox,
-	lastTextOf,
 	type Run,
-	runArgumentList,
 	runContract,
-	SessionHeader,
+	startAgent,
+	waitForFile,
+} from "./support/agent.ts";
+import {
+	keepFailedSandbox,
+	runArgumentList,
 	type Step,
 	sandboxOf,
 	signalSessionEntry,
-	startAgent,
+} from "./support/sandbox.ts";
+import {
+	type Event,
+	errorLineOf,
+	eventListOf,
+	lastTextOf,
+	SessionHeader,
 	totalTokenKey,
 	typeListOf,
 	Usage,
-	waitForFile,
-} from "./support/agent.ts";
+} from "./support/transcript.ts";
 
 const agentRunLimit = 1;
 const outputPath = "/work/output.md";

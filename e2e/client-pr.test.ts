@@ -12,15 +12,8 @@ import { before, describe, test } from "node:test";
 import {
 	type AgentProcess,
 	buildImage,
-	completeLineListOf,
-	containerListOn,
 	endOf,
-	keepFailedSandbox,
 	type Run,
-	requestListOf,
-	type Sandbox,
-	type Step,
-	sandboxOf,
 	startClient,
 	waitForFile,
 } from "./support/agent.ts";
@@ -44,7 +37,15 @@ import {
 	setupOf,
 	validate,
 } from "./support/client.ts";
+import {
+	containerListOn,
+	keepFailedSandbox,
+	type Sandbox,
+	type Step,
+	sandboxOf,
+} from "./support/sandbox.ts";
 import { githubToken } from "./support/secret-case.ts";
+import { completeLineListOf, requestListOf } from "./support/transcript.ts";
 
 interface PrTask {
 	id: string;

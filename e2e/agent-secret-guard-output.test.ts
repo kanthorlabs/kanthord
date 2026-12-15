@@ -3,21 +3,15 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { before, describe, test } from "node:test";
 import { z } from "zod";
+import { agent, buildImage, type Run } from "./support/agent.ts";
 import {
-	agent,
-	buildImage,
-	type ContentBlock,
-	eventListOf,
 	keepFailedSandbox,
-	type Run,
-	requestListOf,
 	runArgumentList,
 	type Sandbox,
 	type Step,
 	sandboxOf,
 	sessionFileListOf,
-	toolResultOf,
-} from "./support/agent.ts";
+} from "./support/sandbox.ts";
 import {
 	amazonKey,
 	amazonLine,
@@ -33,6 +27,12 @@ import {
 	stripeValue,
 	valueList,
 } from "./support/secret-case.ts";
+import {
+	type ContentBlock,
+	eventListOf,
+	requestListOf,
+	toolResultOf,
+} from "./support/transcript.ts";
 
 interface WorkFile {
 	path: string;

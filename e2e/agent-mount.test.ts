@@ -10,22 +10,22 @@ import {
 import { tmpdir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { before, describe, test } from "node:test";
+import { agent, buildImage, type Run } from "./support/agent.ts";
 import {
-	agent,
-	buildImage,
 	containerListOn,
-	errorLineOf,
-	eventListOf,
 	keepFailedSandbox,
-	lastTextOf,
-	type Run,
-	requestListOf,
 	runArgumentList,
 	type Sandbox,
 	type Step,
 	sandboxOf,
+} from "./support/sandbox.ts";
+import {
+	errorLineOf,
+	eventListOf,
+	lastTextOf,
+	requestListOf,
 	toolResultOf,
-} from "./support/agent.ts";
+} from "./support/transcript.ts";
 
 const agentRunLimit = 4;
 
