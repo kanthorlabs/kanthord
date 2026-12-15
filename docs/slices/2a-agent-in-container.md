@@ -137,6 +137,7 @@ Each code has three parts after `error`, as R45 of slice 1 asks. An error of the
 Ruled as R4.
 
 - The base is `node:24-bookworm-slim`, pinned by digest, plus `git`, `ripgrep` and `ca-certificates`.
+- Git in the image makes an object file by a rename, not by a link: the system setting `core.createObject` is `rename`. On macOS, a mount of the container is a directory that the host shares with the Podman machine. On that share, a file made by a link and the removal of its first name can fail to open for about a second, and a `git commit` then fails with `loose object … is corrupt` or `… is not a valid object` (#157, R94).
 - The build installs the dependencies of the package `agent` from the lock file, without install scripts, then runs the one script that R59 allows, `protobufjs` 7.6.6, and then copies the sources. A change of a source file therefore does not install again.
 - Node runs the TypeScript files directly, as everywhere in the repository. The entry point of the image is the session entry. `ContainerPlatform` overrides it with `sleep infinity` under `--init` (3a).
 - The agent runs as root inside the container, under rootless Podman.

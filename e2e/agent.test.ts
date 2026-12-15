@@ -182,6 +182,25 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 		assert.equal(existsSync(join(sandbox.session, "target")), true);
 	});
 
+	test("edge case: git in the container makes an object file by a rename and not by a link, so that a commit on a directory of the host reads back the object that it wrote (#157)", async () => {
+		await using sandbox = await sandboxOf([
+			{
+				tool: "bash",
+				input: {
+					command:
+						"git init --quiet /work/made && git -C /work/made config --get core.createObject && git -C /work/made -c user.name=kanthord -c user.email=kanthord@example.invalid commit --quiet --allow-empty --message first && git -C /work/made cat-file -t HEAD",
+				},
+			},
+			{ text: finalText },
+		]);
+		const run = await agent(runArgumentList(sandbox));
+		assert.equal(run.status, 0, run.stderr);
+		const result = JSON.stringify(
+			toolResultOf(requestListOf(sandbox).at(-1), "toolu_1") ?? null,
+		);
+		assert.ok(result.includes("rename\\ncommit\\n"), result);
+	});
+
 	test("edge case: an agent run has 1 GiB of memory and no swap, and a command that needs more is killed while the agent run goes on", async () => {
 		await using sandbox = await sandboxOf([
 			{
