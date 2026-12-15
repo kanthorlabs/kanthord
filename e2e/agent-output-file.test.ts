@@ -11,16 +11,13 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { before, describe, test } from "node:test";
+import { agent, buildImage, type Run, runContract } from "./support/agent.ts";
 import {
-	agent,
-	buildImage,
 	keepFailedSandbox,
-	type Run,
 	runArgumentList,
-	runContract,
 	type Sandbox,
 	sandboxOf,
-} from "./support/agent.ts";
+} from "./support/sandbox.ts";
 
 const agentRunLimit = 1;
 const outputTarget = "/result";

@@ -8,32 +8,36 @@ import {
 	agent,
 	buildImage,
 	closeInput,
+	messageLineOf,
+	releaseHold,
+	sendInput,
+	startAgent,
+	Wait,
+} from "./support/agent.ts";
+import {
 	containerListOn,
-	errorLineOf,
-	eventListOf,
 	fakeFileOf,
 	foreverStep,
 	holdStepOf,
 	isRunning,
 	keepFailedSandbox,
-	messageLineOf,
-	partListOf,
-	type RequestPart,
-	releaseHold,
-	requestListOf,
 	runArgumentList,
 	type Sandbox,
 	type Step,
 	sandboxOf,
-	sendInput,
 	sessionFileListOf,
-	startAgent,
+} from "./support/sandbox.ts";
+import {
+	errorLineOf,
+	eventListOf,
+	partListOf,
+	type RequestPart,
+	requestListOf,
 	typeListOf,
-	Wait,
 	waitForEvent,
 	waitForNoSessionEntry,
 	waitForQueued,
-} from "./support/agent.ts";
+} from "./support/transcript.ts";
 
 const agentRunLimit = 1;
 const messageOption = "--message";

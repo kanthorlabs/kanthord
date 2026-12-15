@@ -5,34 +5,38 @@ import { before, describe, test } from "node:test";
 import {
 	agent,
 	agentLabel,
-	baseImage,
 	buildImage,
-	containerListOn,
 	endOf,
-	errorLineOf,
-	eventListOf,
+	podman,
+	repository,
+	runSessionEntry,
+	startAgent,
+	stopLimit,
+	uniqueId,
+	waitForFile,
+} from "./support/agent.ts";
+import {
+	baseImage,
+	containerListOn,
 	fakeModel,
 	hasContainer,
 	isRunning,
 	keepFailedSandbox,
-	lastTextOf,
-	podman,
-	repository,
-	requestListOf,
 	runArgumentList,
-	runSessionEntry,
 	type Sandbox,
 	type Step,
 	sandboxOf,
 	sessionFileListOf,
 	signalSessionEntry,
-	startAgent,
-	stopLimit,
+} from "./support/sandbox.ts";
+import {
+	errorLineOf,
+	eventListOf,
+	lastTextOf,
+	requestListOf,
 	systemTextOf,
 	toolResultOf,
-	uniqueId,
-	waitForFile,
-} from "./support/agent.ts";
+} from "./support/transcript.ts";
 
 const agentRunLimit = 4;
 

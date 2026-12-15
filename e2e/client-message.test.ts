@@ -16,16 +16,10 @@ import { before, describe, test } from "node:test";
 import {
 	type AgentProcess,
 	buildImage,
-	completeLineListOf,
 	holdCommandOf,
-	keepFailedSandbox,
 	type Run,
 	releaseHold,
 	runClient,
-	type Sandbox,
-	type Script,
-	type Step,
-	sandboxOf,
 	startClient,
 	Wait,
 	type WaitParams,
@@ -52,11 +46,19 @@ import {
 	waitForMarker,
 } from "./support/client.ts";
 import {
+	keepFailedSandbox,
+	type Sandbox,
+	type Script,
+	type Step,
+	sandboxOf,
+} from "./support/sandbox.ts";
+import {
 	amazonKey,
 	keyBodyLine,
 	privateKeyHead,
 	privateKeyTail,
 } from "./support/secret-case.ts";
+import { completeLineListOf } from "./support/transcript.ts";
 
 interface MessageTask {
 	id: string;

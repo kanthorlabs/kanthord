@@ -11,13 +11,12 @@ import {
 	type AgentProcess,
 	type Run,
 	runContract,
-	type Sandbox,
-	type Step,
 	startClient,
 	Wait,
 	type WaitParams,
 } from "./agent.ts";
 import { takeLock } from "./lock.ts";
+import type { Sandbox, Step } from "./sandbox.ts";
 
 export interface TaskDraft {
 	id: string;

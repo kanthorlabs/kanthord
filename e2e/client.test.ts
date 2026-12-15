@@ -1,8 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import {
-	chmodSync,
-	existsSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -10,444 +7,88 @@ import {
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
-import { delimiter, dirname, join, relative } from "node:path";
+import { dirname, join } from "node:path";
 import { before, describe, test } from "node:test";
 import {
 	buildImage,
-	type ContentBlock,
-	completeLineListOf,
-	containerListOn,
 	endOf,
-	keepFailedSandbox,
-	partListOf,
-	type Request,
-	type Run,
-	requestListOf,
 	runClient,
-	runContract,
-	type Sandbox,
-	type Step,
-	sandboxOf,
-	sessionEntryPath,
 	startClient,
 	Wait,
 } from "./support/agent.ts";
 import { recordListOf } from "./support/client.ts";
 import {
+	assistantTextListOf,
+	bashStepOf,
+	brokenOutput,
+	type ConfigCase,
+	clientRunLimit,
+	commitCommand,
+	commitStep,
+	configOf,
+	criterion,
+	doneStep,
+	droppedListOf,
+	errorOf,
+	fakePodmanOf,
+	fifthTaskId,
+	fileBindingOf,
+	fileListOf,
+	finishedOutput,
+	firstTaskId,
+	fourthTaskId,
+	git,
+	gitIdentity,
+	helloCommand,
+	helloStep,
+	keyBodyList,
+	keyMark,
+	keyText,
+	lineListOf,
+	lineSeparator,
+	markerCommand,
+	orphanStepOf,
+	outcomeListOf,
+	outputEvidenceListOf,
+	outputOf,
+	outputPath,
+	outputSendBack,
+	outputStepOf,
+	removeCommand,
+	requirement,
+	run,
+	secondTaskId,
+	sessionCommand,
+	sessionFileListIn,
+	setupOf,
+	snapshotOf,
+	stateSendBack,
+	stateSendBackListOf,
+	statusOf,
+	thirdTaskId,
+	timingCaseList,
+	toolResultTextOf,
+	unconnectedLine,
+	userTextListOf,
+	validate,
+	verificationListOf,
+	workStepList,
+	writeTask,
+} from "./support/client-run.ts";
+import {
+	containerListOn,
+	keepFailedSandbox,
+	sandboxOf,
+} from "./support/sandbox.ts";
+import {
 	githubToken,
 	keyBodyLine,
-	privateKeyHead,
 	privateKeyTail,
 	stripeValue,
 } from "./support/secret-case.ts";
+import { partListOf, requestListOf } from "./support/transcript.ts";
 
-interface FakePodman {
-	seen: string;
-	env: Record<string, string>;
-}
-
-interface TaskDraft {
-	id: string;
-	binding: string;
-	verification: string[];
-}
-
-interface ClientSetup {
-	root: string;
-	client: string;
-	config: string;
-	remote: string;
-}
-
-interface ConfigParams {
-	network?: string;
-	override?: Record<string, unknown>;
-}
-
-interface ConfigCase {
-	override: Record<string, unknown>;
-	text?: string;
-	file: string;
-	line: string;
-}
-
-interface TimingCase {
-	timing: unknown;
-	path: string[];
-}
-
-interface OutputText {
-	summary: string;
-	remaining: string;
-	blocker: string;
-}
-
-const clientRunLimit = 1;
-const firstTaskId = "task_01M97XEYRA9D1B7D0JV2Y94541";
-const secondTaskId = "task_01M97XEYRA9D1B7D0JV2Y94542";
-const thirdTaskId = "task_01M97XEYRA9D1B7D0JV2Y94543";
-const fourthTaskId = "task_01M97XEYRA9D1B7D0JV2Y94544";
-const fifthTaskId = "task_01M97XEYRA9D1B7D0JV2Y94545";
-const requirement = "Write the file hello.txt at the top of the repository.";
-const criterion = "The file exists and the agent ran in the container.";
-const helloCommand = "test -f hello.txt";
-const markerCommand = "test -f /tmp/agent-marker";
-const outputPath = "/output/output.md";
 const workerIdLine = /^worker_id: worker_[0-9A-HJKMNP-TV-Z]{26}$/m;
-const keyVariable = "ANTHROPIC_API_KEY";
-const gitIdentity = { name: "KanthorD", email: "kanthord@example.com" };
-const commitCommand = "git add -A && git commit --quiet --message work";
-const outputSendBack =
-	"The output file /output/output.md does not follow its form.";
-const stateSendBack =
-	"The working directory /work holds changes that are not committed.";
-const lineSeparator = "\u2028";
-const timingCaseList: TimingCase[] = [
-	{ timing: [], path: [] },
-	{ timing: { extra: 1 }, path: ["extra"] },
-	{ timing: { heartbeat_period_second: 0 }, path: ["heartbeat_period_second"] },
-	{
-		timing: { heartbeat_period_second: 21 },
-		path: ["heartbeat_period_second"],
-	},
-	{ timing: { acquire_period_second: 1.5 }, path: ["acquire_period_second"] },
-	{ timing: { acquire_period_second: 3601 }, path: ["acquire_period_second"] },
-	{ timing: { lock_renew_second: "10" }, path: ["lock_renew_second"] },
-	{ timing: { lock_window_second: 3601 }, path: ["lock_window_second"] },
-	{ timing: { lock_window_second: 29 }, path: ["lock_renew_second"] },
-	{
-		timing: { lock_renew_second: 2, lock_window_second: 5 },
-		path: ["lock_renew_second"],
-	},
-	{ timing: { stop_limit_second: -1 }, path: ["stop_limit_second"] },
-	{ timing: { stop_limit_second: 3601 }, path: ["stop_limit_second"] },
-];
-const keyMark = "redacted.secret.private_key";
-const keyBodyList = ["first", "second"].map((word) =>
-	Buffer.from(`the ${word} body line of a key `.repeat(3))
-		.toString("base64")
-		.slice(0, 64),
-);
-const keyText = [
-	"The key follows.",
-	privateKeyHead,
-	...keyBodyList,
-	privateKeyTail,
-	"",
-].join("\n");
-const gitOptionList = [
-	"-c",
-	"user.name=kanthord",
-	"-c",
-	"user.email=kanthord@example.invalid",
-	"-c",
-	"init.defaultBranch=main",
-];
-
-const outputOf = (text: OutputText): string =>
-	[
-		"---",
-		"version: 1",
-		"---",
-		"",
-		"## Summary",
-		"",
-		text.summary,
-		"",
-		"## Decision",
-		"",
-		"- two-way: The file is at the top of the repository.",
-		"",
-		"## Remaining",
-		"",
-		...(text.remaining === "" ? [] : [text.remaining, ""]),
-		"## Blocker",
-		"",
-		...(text.blocker === "" ? [] : [text.blocker, ""]),
-		"## Suggestion",
-		"",
-	].join("\n");
-
-const finishedOutput = outputOf({
-	summary: "Wrote hello.txt.",
-	remaining: "",
-	blocker: "",
-});
-
-const brokenOutput = [
-	"---",
-	"version: 1",
-	"---",
-	"",
-	"## Summary",
-	"",
-	"## Claim",
-	"",
-	"The file is written.",
-	"",
-].join("\n");
-
-const commitStep: Step = { tool: "bash", input: { command: commitCommand } };
-
-const helloStep: Step = {
-	tool: "write",
-	input: { path: "/work/hello.txt", content: "hello\n" },
-};
-
-const outputStepOf = (content: string): Step => ({
-	tool: "write",
-	input: { path: outputPath, content },
-});
-
-const bashStepOf = (command: string): Step => ({
-	tool: "bash",
-	input: { command },
-});
-
-const doneStep: Step = { text: "done" };
-
-const orphanStepOf = (branch: string): Step =>
-	bashStepOf(
-		`git checkout --quiet --orphan ${branch} && git commit --quiet --all --message x`,
-	);
-
-const workStepList: Step[] = [
-	helloStep,
-	commitStep,
-	{ tool: "bash", input: { command: "touch /tmp/agent-marker" } },
-	{ tool: "write", input: { path: outputPath, content: finishedOutput } },
-	{ text: "done" },
-];
-
-const git = (argumentList: string[]): string =>
-	execFileSync("git", [...gitOptionList, ...argumentList], {
-		encoding: "utf8",
-		env: {
-			PATH: process.env.PATH,
-			GIT_CONFIG_NOSYSTEM: "1",
-			GIT_CONFIG_GLOBAL: "/dev/null",
-		},
-	});
-
-const makeRemote = (directory: string): string => {
-	const seed = join(directory, "seed");
-	const remote = join(directory, "remote.git");
-	git(["init", "--quiet", seed]);
-	writeFileSync(join(seed, "README.md"), "# Example\n");
-	git(["-C", seed, "add", "README.md"]);
-	git(["-C", seed, "commit", "--quiet", "--message", "first"]);
-	git(["clone", "--quiet", "--bare", seed, remote]);
-	return remote;
-};
-
-const taskRecordOf = (draft: TaskDraft): string =>
-	[
-		"---",
-		"version: 1",
-		`id: ${draft.id}`,
-		`name: Task ${draft.id.slice(-2)}`,
-		"label:",
-		"  worker: coder",
-		"bindings:",
-		`  repository: '${draft.binding}'`,
-		...(draft.verification.length === 0
-			? ["verification: []"]
-			: [
-					"verification:",
-					...draft.verification.map((command) => `  - ${command}`),
-				]),
-		"---",
-		"",
-		"## Requirement",
-		"",
-		requirement,
-		"",
-		"## Criterion",
-		"",
-		criterion,
-		"",
-	].join("\n");
-
-const writeTask = (root: string, draft: TaskDraft): void => {
-	const directory = join(root, "task", draft.id);
-	mkdirSync(directory, { recursive: true });
-	writeFileSync(join(directory, "record.md"), taskRecordOf(draft));
-	writeFileSync(
-		join(directory, "runtime.json"),
-		`${JSON.stringify({ version: 1, status: 1, message: [] })}\n`,
-	);
-};
-
-const configOf = (sandbox: Sandbox, params: ConfigParams): string => {
-	const config = {
-		version: 1,
-		directory: "client",
-		mission: { kind: "file", root: "root" },
-		llm: {
-			model: "anthropic/claude-sonnet-4-6",
-			variables: [keyVariable],
-			base_url: `http://${sandbox.fake}:8080`,
-		},
-		platform: { container: { network: params.network ?? sandbox.network } },
-		git: gitIdentity,
-		worker: [{ kind: "coder", selector: { worker: "coder" } }],
-		...params.override,
-	};
-	return JSON.stringify(config, null, "\t");
-};
-
-const setupOf = (sandbox: Sandbox, params: ConfigParams = {}): ClientSetup => {
-	const base = join(sandbox.directory, "setup");
-	mkdirSync(base);
-	const setup = {
-		root: join(base, "root"),
-		client: join(base, "client"),
-		config: join(base, "client.json"),
-		remote: makeRemote(base),
-	};
-	mkdirSync(setup.root);
-	writeFileSync(setup.config, configOf(sandbox, params));
-	return setup;
-};
-
-const fileBindingOf = (setup: ClientSetup): string =>
-	`file://${setup.remote}#main`;
-
-const run = (setup: ClientSetup): Promise<Run> =>
-	runClient(["run", "--config", setup.config]);
-
-const unconnectedLine =
-	"Error: unable to connect to Podman socket: failed to connect: ssh: handshake failed: EOF";
-const droppedFile = "dropped.log";
-const sessionCommand = "session";
-const removeCommand = "rm";
-const fakePodmanScript = [
-	"#!/bin/sh",
-	"name=$1",
-	'case " $* " in',
-	`*" ${sessionEntryPath} "*) name=${sessionCommand} ;;`,
-	"esac",
-	"key=$(printf '%s\\n' \"$@\" | cksum | cut -d' ' -f1)",
-	'if [ "$FAKE_PODMAN_DROP" = always ] || [ "$FAKE_PODMAN_DROP" = "$name" ] || mkdir "$FAKE_PODMAN_SEEN/$key" 2>/dev/null; then',
-	`\tprintf '%s\\n' "$name" >> "$FAKE_PODMAN_SEEN/${droppedFile}"`,
-	`\techo "${unconnectedLine}" >&2`,
-	"\texit 125",
-	"fi",
-	'PATH="$FAKE_PODMAN_PATH" exec podman "$@"',
-	"",
-].join("\n");
-
-const fakePodmanOf = (sandbox: Sandbox): FakePodman => {
-	const bin = join(sandbox.directory, "podman-bin");
-	const seen = join(sandbox.directory, "podman-seen");
-	mkdirSync(bin);
-	mkdirSync(seen);
-	writeFileSync(join(bin, "podman"), fakePodmanScript);
-	chmodSync(join(bin, "podman"), 0o755);
-	return {
-		seen,
-		env: {
-			PATH: `${bin}${delimiter}${process.env.PATH}`,
-			FAKE_PODMAN_PATH: process.env.PATH ?? "",
-			FAKE_PODMAN_SEEN: seen,
-		},
-	};
-};
-
-const droppedListOf = (fake: FakePodman): string[] =>
-	existsSync(join(fake.seen, droppedFile))
-		? completeLineListOf(readFileSync(join(fake.seen, droppedFile), "utf8"))
-		: [];
-
-const lineListOf = (text: string): string[] =>
-	text.split("\n").filter((line) => line !== "");
-
-const outcomeListOf = (result: Run): Record<string, string>[] =>
-	lineListOf(result.stdout).map((line) => JSON.parse(line));
-
-const fileListOf = (directory: string): string[] =>
-	existsSync(directory)
-		? readdirSync(directory, { recursive: true, withFileTypes: true })
-				.filter((entry) => entry.isFile())
-				.map((entry) => relative(directory, join(entry.parentPath, entry.name)))
-				.sort()
-		: [];
-
-const statusOf = (root: string, taskId: string): number =>
-	JSON.parse(readFileSync(join(root, "task", taskId, "runtime.json"), "utf8"))
-		.status;
-
-const errorOf = (record: string): string =>
-	record.slice(record.indexOf("## Error") + "## Error".length).trim();
-
-const verificationListOf = (root: string): string[] =>
-	recordListOf(root, "evidence").filter((record) =>
-		record.includes("\nverification:\n"),
-	);
-
-const validate = async (root: string): Promise<string> => {
-	const result = await runContract(["validate", root]);
-	assert.equal(result.status, 0, result.stderr);
-	return result.stdout;
-};
-
-const userTextListOf = (request: Request | undefined): string[] =>
-	partListOf(request)
-		.filter((part) => part.role === "user" && part.type === "text")
-		.map((part) => part.text);
-
-const assistantTextListOf = (request: Request | undefined): string[] =>
-	partListOf(request)
-		.filter((part) => part.role === "assistant" && part.type === "text")
-		.map((part) => part.text);
-
-const blockListOf = (request: Request): ContentBlock[] =>
-	request.messageList.flatMap((message) =>
-		typeof message.content === "string" ? [] : message.content,
-	);
-
-const textOfContent = (content: unknown): string =>
-	Array.isArray(content)
-		? content.map((block) => String(block?.text ?? "")).join("")
-		: String(content ?? "");
-
-const toolResultTextOf = (sandbox: Sandbox, command: string): string => {
-	const blockList = requestListOf(sandbox).flatMap(blockListOf);
-	const call = blockList.find(
-		(block) => block.type === "tool_use" && block.input?.command === command,
-	);
-	const result = blockList.find(
-		(block) =>
-			block.type === "tool_result" &&
-			call !== undefined &&
-			block.tool_use_id === call.id,
-	);
-	return textOfContent(result?.content);
-};
-
-const stateSendBackListOf = (sandbox: Sandbox, taskId: string): string[] => {
-	const heading = `# Task: Task ${taskId.slice(-2)}`;
-	const last = requestListOf(sandbox)
-		.filter((request) => userTextListOf(request)[0]?.includes(heading))
-		.at(-1);
-	return userTextListOf(last).filter((text) => text.startsWith(stateSendBack));
-};
-
-const sessionFileListIn = (setup: ClientSetup): string[] =>
-	fileListOf(join(setup.client, "execution")).filter(
-		(name) => name.includes("/session/") && name.endsWith(".jsonl"),
-	);
-
-const outputEvidenceListOf = (root: string): string[] =>
-	recordListOf(root, "evidence").filter((record) =>
-		record.includes("name: Agent output"),
-	);
-
-const snapshotOf = (root: string): string[] =>
-	fileListOf(root).map((name) => {
-		const path = join(root, name);
-		return `${name}\n${readFileSync(path, "utf8")}`;
-	});
 
 describe("client run", { concurrency: clientRunLimit }, () => {
 	before(buildImage);
