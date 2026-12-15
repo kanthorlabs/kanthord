@@ -19,7 +19,8 @@ import {
 	type EvidenceFile,
 	MissionErrorCode,
 } from "@kanthord/contracts/src/v1/mission.ts";
-import { FileGiver, FileMission } from "./mission.ts";
+import { FileMission } from "./mission.ts";
+import { FileGiver } from "./mission-giver.ts";
 
 interface Opened {
 	directory: string;

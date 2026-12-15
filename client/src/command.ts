@@ -4,16 +4,18 @@ import { TaskStatus } from "@kanthord/contracts/src/v1/task.ts";
 import { z } from "zod";
 import {
 	ClientMode,
-	type DetachedClient,
-	detachClient,
 	type MessagedTask,
 	messageTask,
 	type PausedTask,
 	pauseTask,
 	runClient,
+} from "./client.ts";
+import {
+	type DetachedClient,
+	detachClient,
 	type StoppedClient,
 	stopClient,
-} from "./client.ts";
+} from "./client-detach.ts";
 import { report } from "./output.ts";
 
 const ExitCode = {
