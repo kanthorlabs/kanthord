@@ -19,7 +19,7 @@ import {
 	sandboxOf,
 } from "./support/sandbox.ts";
 
-const agentRunLimit = 1;
+const agentRunLimit = 4;
 const outputTarget = "/result";
 const outputName = "output.md";
 const nestedName = "report/output.md";

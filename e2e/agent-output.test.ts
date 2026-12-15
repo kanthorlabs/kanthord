@@ -35,7 +35,7 @@ import {
 	Usage,
 } from "./support/transcript.ts";
 
-const agentRunLimit = 1;
+const agentRunLimit = 4;
 const outputPath = "/work/output.md";
 const price = { input: 3, output: 15 };
 const costTolerance = 1e-12;

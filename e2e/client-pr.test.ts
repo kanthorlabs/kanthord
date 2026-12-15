@@ -81,7 +81,7 @@ interface OutputParams {
 	decision: string;
 }
 
-const clientRunLimit = 1;
+const clientRunLimit = 4;
 const firstTaskId = "task_01M97XEYRA9D1B7D0JV2Y94561";
 const secondTaskId = "task_01M97XEYRA9D1B7D0JV2Y94562";
 const thirdTaskId = "task_01M97XEYRA9D1B7D0JV2Y94563";

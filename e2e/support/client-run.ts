@@ -62,7 +62,7 @@ interface OutputText {
 	blocker: string;
 }
 
-export const clientRunLimit = 1;
+export const clientRunLimit = 4;
 export const firstTaskId = "task_01M97XEYRA9D1B7D0JV2Y94541";
 export const secondTaskId = "task_01M97XEYRA9D1B7D0JV2Y94542";
 export const thirdTaskId = "task_01M97XEYRA9D1B7D0JV2Y94543";

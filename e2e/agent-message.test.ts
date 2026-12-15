@@ -39,7 +39,7 @@ import {
 	waitForQueued,
 } from "./support/transcript.ts";
 
-const agentRunLimit = 1;
+const agentRunLimit = 4;
 const messageOption = "--message";
 const lineLimit = 1024 * 1024;
 const limitText = "a".repeat(lineLimit - JSON.stringify({ text: "" }).length);

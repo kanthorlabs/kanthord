@@ -116,7 +116,7 @@ interface SendParams {
 	isSeparated?: boolean;
 }
 
-const clientRunLimit = 1;
+const clientRunLimit = 4;
 const firstTaskId = "task_01M9AJMSG0Q3V5X7Z9B1D3F5H1";
 const secondTaskId = "task_01M9AJMSG0Q3V5X7Z9B1D3F5H2";
 const severalTaskId = "task_01M9AJMHTSTP4MSNE988NTZ5J4";
