@@ -186,6 +186,11 @@ const hasObject = (copy: string, object: string): boolean => {
 	}
 };
 
+const kanthordRefListOf = (copy: string): string[] =>
+	lineListOf(
+		git(["-C", copy, "for-each-ref", "--format=%(refname)", "refs/kanthord"]),
+	);
+
 const branchListOf = (remote: string): string[] =>
 	lineListOf(
 		git([
@@ -585,18 +590,7 @@ describe("client run: branch and pull request", {
 			assert.equal(parsed.kind, "github_token", item.path);
 			assert.equal(hasObject(copy, parsed.object), false, item.path);
 		}
-		assert.deepEqual(
-			lineListOf(
-				git([
-					"-C",
-					copy,
-					"for-each-ref",
-					"--format=%(refname)",
-					"refs/kanthord",
-				]),
-			),
-			[],
-		);
+		assert.deepEqual(kanthordRefListOf(copy), []);
 		assert.ok(
 			!git(["-C", copy, "cat-file", "--batch-all-objects", "--batch"]).includes(
 				githubToken,
@@ -610,7 +604,7 @@ describe("client run: branch and pull request", {
 		await requireValid(setup.root);
 	});
 
-	test("edge case: a commit in another identity, and a tree with an entry that Git reads as .git, are refused before the push", async () => {
+	test("edge case: a commit in another identity, and a tree with an entry that Git reads as .git, are refused before the push and leave nothing in the repository copy", async () => {
 		const dotGit = "$(printf '.g\\342\\200\\214it')";
 		await using sandbox = await sandboxOf([
 			helloStep,
@@ -635,6 +629,10 @@ describe("client run: branch and pull request", {
 		).split("\n");
 		assert.equal(authorCode, "error.repository.author.unexpected");
 		assert.match(authorDetail ?? "", /^\{"commit":"[0-9a-f]{40}"\}$/);
+		const copy = copyOf(setup);
+		const refused = JSON.parse(authorDetail ?? "{}");
+		assert.equal(hasObject(copy, refused.commit), false);
+		assert.deepEqual(kanthordRefListOf(copy), []);
 		assert.equal(
 			errorOf(executionOf(setup, secondTaskId)).split("\n")[0],
 			"error.repository.bundle.invalid",

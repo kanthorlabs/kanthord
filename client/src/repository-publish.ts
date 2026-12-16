@@ -89,7 +89,10 @@ const createCheck = async (
 	params: PublishParams,
 ): Promise<void> => {
 	const format = requireGit(
-		await git(["-C", params.copy, "rev-parse", "--show-object-format"]),
+		await git(
+			["-C", params.copy, "rev-parse", "--show-object-format"],
+			params.signal,
+		),
 	);
 	requireGit(
 		await git(
@@ -97,6 +100,7 @@ const createCheck = async (
 				"init",
 				"--bare",
 				"--quiet",
+				"--template=",
 				`--object-format=${format.stdout.trim()}`,
 				"--",
 				check,
