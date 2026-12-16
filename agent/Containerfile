@@ -23,6 +23,6 @@ COPY contracts/src contracts/src
 COPY agent/src agent/src
 
 ENV NODE_COMPILE_CACHE=/kanthord/.compile-cache
-RUN node agent/src/session.ts; test -n "$(ls -A /kanthord/.compile-cache)"
+RUN node agent/src/session.ts; test -n "$(find /kanthord/.compile-cache -type f -print -quit)"
 
 ENTRYPOINT ["node", "/kanthord/agent/src/session.ts"]
