@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { before, describe, test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 import {
 	type AgentProcess,
 	agent,
 	buildImage,
 	closeInput,
+	letTimePass,
 	messageLineOf,
+	pauseCommandOf,
 	releaseHold,
 	sendInput,
 	startAgent,
@@ -52,7 +53,7 @@ const secondText = "error.output.remaining.malformed";
 const firstAnswer = "I fixed the summary and the decision.";
 const secondAnswer = "I fixed the remaining work.";
 
-const shortStep: Step = { tool: "bash", input: { command: "sleep 3" } };
+const shortStep: Step = { tool: "bash", input: { command: pauseCommandOf(3) } };
 const heldStep: Step = holdStepOf(`/work/${holdMarker}`);
 
 const startMessageRun = (
@@ -184,7 +185,7 @@ describe("agent message", { concurrency: agentRunLimit }, () => {
 		const name = `kanthord-open-${sandbox.id}`;
 		const open = startMessageRun(sandbox, ["--name", name]);
 		await waitForEvent(open, "agent_settled");
-		await sleep(holdMillisecond);
+		await letTimePass(holdMillisecond);
 		assert.equal(await isRunning(name), true);
 		closeInput(open);
 		const openRun = await open.result;

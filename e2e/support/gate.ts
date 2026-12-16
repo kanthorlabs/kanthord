@@ -56,6 +56,7 @@ export const assertImport = 'import assert from "node:assert/strict";';
 export const testImport = 'import { test } from "node:test";';
 export const zodImport = 'import { z } from "zod";';
 export const happyTitle = '"happy case: one is one"';
+export const holdWord = "sleep";
 
 export const caseOf = (call: string, title: string): string[] => [
 	`${call}(${title}, () => {`,

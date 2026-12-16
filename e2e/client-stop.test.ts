@@ -17,12 +17,12 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { before, describe, test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 import {
 	type AgentProcess,
 	buildImage,
 	endOf,
 	holdCommandOf,
+	letTimePass,
 	type Run,
 	releaseHold,
 	runClient,
@@ -481,7 +481,7 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 		for (const delay of startDelayList) {
 			await using sandbox = await sandboxOf([agentMarkerStep]);
 			const stopCase = startCase(sandbox, [helloCommand]);
-			await sleep(delay);
+			await letTimePass(delay);
 			stopCase.client.child.kill("SIGTERM");
 			const result = await stopCase.client.result;
 			const validated = await validate(stopCase.setup.root);
@@ -851,7 +851,7 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 			const target = join(outside, "linked");
 			await linkUnderLock(stopCase.setup, target);
 			const before = fileTextListIn(outside);
-			await sleep(heartbeatPeriod + heartbeatMargin);
+			await letTimePass(heartbeatPeriod + heartbeatMargin);
 			assert.deepEqual(fileTextListIn(outside), before);
 			await unlinkUnderLock(stopCase.setup, target);
 			stopCase.client.child.kill("SIGTERM");
@@ -873,7 +873,7 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 		});
 		stopCase.client.child.kill("SIGKILL");
 		await stopCase.client.result;
-		await sleep(1000);
+		await letTimePass(1000);
 		assert.equal((await containerListOn(sandbox)).length, 1);
 		expireClientLock(stopCase.setup);
 		const second = await startRun(stopCase.setup).result;

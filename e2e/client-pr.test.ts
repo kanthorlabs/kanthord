@@ -13,6 +13,7 @@ import {
 	type AgentProcess,
 	buildImage,
 	endOf,
+	holdWhileCommandOf,
 	type Run,
 	startClient,
 	waitForFile,
@@ -741,7 +742,7 @@ describe("client run: branch and pull request", {
 		mkdirSync(dirname(hook), { recursive: true });
 		writeFileSync(
 			hook,
-			`#!/bin/sh\n[ -e "${marker}" ] && exit 0\n: > "${marker}"\nwhile [ -e "${marker}" ]; do sleep 0.2; done\n`,
+			`#!/bin/sh\n[ -e "${marker}" ] && exit 0\n: > "${marker}"\n${holdWhileCommandOf(marker)}\n`,
 		);
 		chmodSync(hook, 0o755);
 		const client = startPr(setup);

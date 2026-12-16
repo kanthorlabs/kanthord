@@ -39,6 +39,7 @@
 		"./checks/linear-branch.ts",
 		"./checks/no-function-parameter.ts",
 		{ "path": "./checks/e2e-boundary.ts", "includes": ["e2e/**"] },
+		{ "path": "./checks/e2e-clock.ts", "includes": ["e2e/**/*.test.ts"] },
 		{
 			"path": "./checks/no-sync.ts",
 			"includes": ["agent/src/**", "client/src/**", "contracts/src/**"]
