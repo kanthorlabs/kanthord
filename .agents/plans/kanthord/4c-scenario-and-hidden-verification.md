@@ -40,7 +40,7 @@ Out:
 At `1db69fa`.
 
 - **The repository copy holds each branch and each tag of its remote.** `remote.origin.fetch` is `+refs/heads/*:refs/heads/*`, and each `prepare` runs `fetch --tags origin` (`client/src/repository.ts`). The key of a copy is the address of its remote. The agent reads the whole copy at `/repository`.
-- **A publish leaves `refs/kanthord/<execution id>` in the copy** (`fetchBundle` of `client/src/repository-publish.ts`), also when a later step refuses the publish (F141).
+- **A publish leaves `refs/kanthord/<execution id>` in the copy** (`fetchBundle` of `client/src/repository-publish.ts`), also when a later step refuses the publish (F141). Changed by issue #182: the publish fetches the bundle into a repository of its own, runs the secret and author checks there, and fetches into the copy only after both passed, so a refused publish leaves no ref and no object in the copy.
 - **The worker publishes only a change that passed.** `#publish` of `client/src/worker/pass.ts` makes the bundle and pushes only when each command of the verification passed, the state is clean, the output file is valid and the commit is new.
 - **The branch of a task is `kanthord/<task id>`** when `client.json` names no other pattern (`defaultBranchPattern` of `contracts/src/v1/branch.ts`).
 - **The working directory is `/work`,** a directory of the host, and a `git clone --shared` of the copy (`agent/src/platform.ts`).
@@ -324,7 +324,7 @@ The `dbc` skill ran on what this layer builds on: `readRecord` with the columns 
 | # | Finding | Severity | Door of the fix | Where it is settled |
 | - | ------- | -------- | --------------- | ------------------- |
 | F140 | `parseRepository` takes a position that is no whole commit, and `Task` takes an empty criterion. A scenario must refuse both. | known gap | two-way | `Scenario` and `ScenarioTask` above, in the contract commit of the build |
-| F141 | A publish that is refused for a secret leaves its commit in the repository copy, under `refs/kanthord/<execution id>`. | gap | two-way | Not in this layer: R76 reads the remote, and R77 gives each execution a copy of its own. An issue of its own, for the client. |
+| F141 | A publish that is refused for a secret leaves its commit in the repository copy, under `refs/kanthord/<execution id>`. | gap | two-way | Not in this layer: R76 reads the remote, and R77 gives each execution a copy of its own. An issue of its own, for the client: issue #182, form 2 ruled by the human on 2026-12-16. |
 | F142 | A requirement cannot hold a line of the form of a level 2 heading. 15 of 113 statements of DeepSWE hold one. | known gap | by the fix | The plan of 4d |
 
 What held: `readRecord` reads a task record with no `id` and no `bindings`, and refuses `id`, `bindings`, `externals`, `annotation`, an unknown key, `__proto__` and version 2; a byte order mark and CRLF line ends are removed; a root with the task of a scenario is accepted as `available`, and refused with an empty requirement or an empty criterion; the copy of a remote that ends at its position holds `refs/heads/main` and the ancestor tag only, also when the `HEAD` of the remote names a branch that is not there; a publish puts `kanthord/<task id>` on the remote at the published commit, and a refused one leaves the remote as it was; with a remote and a client directory of its own, execution B reads no commit of A, and with the remote of A or the client directory of A it reads it; a raw path with `#`, a space or a letter outside ASCII is refused as an address, and the same path written by `pathToFileURL` is accepted and prepared by Git.
@@ -416,5 +416,4 @@ Of the build, in its own issue, after layer 4b is built (rule 9, R71):
 - **An admission of each evaluation costs six runs of a verifier for each scenario** (R80): 59 to 75 seconds each for one task of DeepSWE on the Mac (T141).
 - **A grade is on one machine,** under `.dev/` (R25). It can be computed again while the remote and the scenario are there (R79).
 - **`results` and `tests` pass the name check in each file** (R83). No check keeps them to the schema that reads `ctrf.json`.
-- **A refused publish leaves its commit in the copy** (F141). With a copy for each execution, no other agent reads it.
 - **The source of a scenario is a `file://` repository in this layer.** A source over `https` worked in T145, and the plan of 4d rules it.
