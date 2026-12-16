@@ -39,6 +39,7 @@ interface Gate {
 
 const mainReference = "refs/remotes/origin/main";
 const linkedProgramList = ["node", "podman"];
+const cacheSwitch = "NODE_DISABLE_COMPILE_CACHE";
 const pushPath = process.env.PATH ?? "";
 const fullScope: Scope = { name: "full", testFileList: [] };
 
@@ -55,7 +56,9 @@ const gitTextOf = (argumentList: string[]): string =>
 const root = gitTextOf(["rev-parse", "--show-toplevel"]);
 
 const pushEnvironment = Object.fromEntries(
-	Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+	Object.entries(process.env).filter(
+		([key]) => !key.startsWith("GIT_") && key !== cacheSwitch,
+	),
 );
 
 const isProgram = (path: string): boolean => {
@@ -88,6 +91,7 @@ const linkProgramDirectory = (base: string): string => {
 const gateEnvironmentOf = (base: string): NodeJS.ProcessEnv => ({
 	...pushEnvironment,
 	PATH: [linkProgramDirectory(base), pushPath].join(delimiter),
+	NODE_COMPILE_CACHE: join(base, "compile-cache"),
 });
 
 const isDeletion = (commit: string): boolean =>

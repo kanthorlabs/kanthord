@@ -30,6 +30,8 @@ jobs:
         env:
           BRANCH: ${{ github.head_ref }}
       - run: node --run check -- --test-shard=${{ matrix.shard }}/2
+        env:
+          NODE_COMPILE_CACHE: ${{ runner.temp }}/compile-cache
 
   check:
     if: always()
