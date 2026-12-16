@@ -6,6 +6,7 @@ export interface Scope {
 }
 
 const docDirectory = "docs/";
+const planDirectory = ".agents/plans/";
 const docFileSet = new Set(["LICENSE", ".github/dbc/prompt.md"]);
 const docEnding = ".md";
 const skillDirectory = ".agents/skills/";
@@ -30,6 +31,7 @@ const isSkillDoc = (path: string): boolean => {
 
 const isDoc = (path: string): boolean =>
 	(path.startsWith(docDirectory) && path.endsWith(docEnding)) ||
+	(path.startsWith(planDirectory) && path.endsWith(docEnding)) ||
 	docFileSet.has(path) ||
 	isRootDoc(path) ||
 	isSkillDoc(path);

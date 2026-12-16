@@ -213,7 +213,7 @@ Ruled as R1.
 | `.github/workflows/check.yml` | Only when step 1 shows that the runner needs a set-up step for Podman. |
 | `.github/workflows/dbc.yml` | Only when the weekly DbC check must probe the commands of the agent. See "Open for the pull request of 2a" in `2-agent.md`. |
 | `docs/vocabulary.md` | The new terms. |
-| `docs/plan.md` | The slice table shows 2a to 2e. The rulings of `2-agent.md` that hold beyond slice 2 join the plan: R5, R8 and R9. Plan ruling 32 names `--models` as an exception (R17). |
+| `.agents/plans/kanthord.md` | The slice table shows 2a to 2e. The rulings of `2-agent.md` that hold beyond slice 2 join the plan: R5, R8 and R9. Plan ruling 32 names `--models` as an exception (R17). |
 
 ## Steps
 

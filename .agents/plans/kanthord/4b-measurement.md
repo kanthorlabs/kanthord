@@ -230,9 +230,9 @@ Each one is an E2E test, and tests 1 to 4c run with the fake model provider.
 | `contracts/src/v1/output.ts` | `ToolExecutionEndLine.result`, the role of `TurnEndLine` (F130), `UsageEntryLine` and `EventType.entryAppended` (R66). |
 | `contracts/example/` | Each execution record that the worker ends gains `measurement`. |
 | `docs/vocabulary.md` | `measurement`, `limit of cost`. |
-| `docs/plan.md` | The row of slice 4 when 4b is done. |
-| `docs/slices/4-evaluation.md` | R51 to the last ruling of this plan: the pull request of this plan. The build changes the status of 4b. |
-| `docs/slices/3-worker-and-client.md` | R73 names R67 of slice 4: the pull request of this plan. |
+| `.agents/plans/kanthord.md` | The row of slice 4 when 4b is done. |
+| `.agents/plans/kanthord/4-evaluation.md` | R51 to the last ruling of this plan: the pull request of this plan. The build changes the status of 4b. |
+| `.agents/plans/kanthord/3-worker-and-client.md` | R73 names R67 of slice 4: the pull request of this plan. |
 
 No dependency is added.
 

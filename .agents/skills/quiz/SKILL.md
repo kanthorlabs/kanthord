@@ -46,8 +46,8 @@ Read every source in full. Ask nothing yet.
 
 - The title and the description: `gh pr view <number> --json title,body,files`.
 - The whole diff: `gh pr diff <number>`.
-- The slice plan under `docs/slices/` that the pull request names.
-- Each ruling in `docs/plan.md` that the pull request adds or changes.
+- The slice plan under `.agents/plans/<plan-name>/` that the pull request names.
+- Each ruling in a plan `.agents/plans/<plan-name>.md` that the pull request adds or changes.
 - `AGENTS.md`, when the pull request changes it.
 
 ## 4. Write the questions

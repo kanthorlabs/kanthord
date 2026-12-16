@@ -320,11 +320,11 @@ Unit tests of R158: `client/src/worker/inbox.test.ts` holds S1 and S3, a message
 | `contracts/src/v1/task.ts`, `contracts/src/v1/mission.ts`, `contracts/src/v1/runtime.ts`, `contracts/src/v1/directory.ts`, `contracts/src/v1/git-host.ts`, `contracts/src/command.ts` | The contract of "The contract", the rules of `validate`, `new task`, the constants and the error codes. Its own commit. |
 | `contracts/example/*/task/*/runtime.json` | `"message": []`, and one example with a message that waits. |
 | `checks/e2e-first.json` | The entry of `client/src/worker/inbox.test.ts`, and one more sentence in the reason of `client/src/mission.test.ts` (R158). |
-| `docs/slices/1-file-based-contract.md` | R60, "The runtime file" and "The root": the key `message`, and the heartbeat that writes `runtime.json` when it takes a message. |
-| `docs/slices/3-worker-and-client.md` | The status of 3g. |
+| `.agents/plans/kanthord/1-file-based-contract.md` | R60, "The runtime file" and "The root": the key `message`, and the heartbeat that writes `runtime.json` when it takes a message. |
+| `.agents/plans/kanthord/3-worker-and-client.md` | The status of 3g. |
 | `docs/vocabulary.md` | `message`: also the record in `runtime.json` that `client message` writes and the heartbeat takes; `round`: one more `run` of the same session for the messages that came after the settle. |
 
-The pull request of this plan changes `docs/plan.md` (plan ruling 55), `docs/slices/3-worker-and-client.md` (R149 to R162, the layer 3g, "One shot and with messages", "One execution") and `docs/slices/5-dogfooding.md` (the hold time). `AGENTS.md`, `package.json` and the workflows do not change. No dependency is added (`AGENTS.md` rule 8).
+The pull request of this plan changes `.agents/plans/kanthord.md` (plan ruling 55), `.agents/plans/kanthord/3-worker-and-client.md` (R149 to R162, the layer 3g, "One shot and with messages", "One execution") and `.agents/plans/kanthord/5-dogfooding.md` (the hold time). `AGENTS.md`, `package.json` and the workflows do not change. No dependency is added (`AGENTS.md` rule 8).
 
 ## Steps
 

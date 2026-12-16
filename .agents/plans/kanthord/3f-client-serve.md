@@ -152,9 +152,9 @@ No integration or unit test: every case is reached by a command.
 | File | Change |
 | ---- | ------ |
 | `contracts/src/v1/client.ts` | `error.client.directory.invalid`, `error.client.directory.busy`, `error.client.stop.timeout` and `error.execution.client.lock_lost`; `line` and `column` in the detail of `error.client.config.invalid` for a file that is no JSON (R134). |
-| `docs/slices/3-worker-and-client.md` | The status of 3f; the row 3f of "Layers"; the rulings R132 to R141; the rows of this plan in "What this plan changes in earlier plans"; the repository copy in "Not tried" (T102). |
-| `docs/plan.md` | The name of layer 3f in the row of slice 3: client serve. |
-| `docs/slices/5-dogfooding.md` | The row "The client runs in the background from a command, and a second command stops it" names `client serve --detach` and `client stop`. |
+| `.agents/plans/kanthord/3-worker-and-client.md` | The status of 3f; the row 3f of "Layers"; the rulings R132 to R141; the rows of this plan in "What this plan changes in earlier plans"; the repository copy in "Not tried" (T102). |
+| `.agents/plans/kanthord.md` | The name of layer 3f in the row of slice 3: client serve. |
+| `.agents/plans/kanthord/5-dogfooding.md` | The row "The client runs in the background from a command, and a second command stops it" names `client serve --detach` and `client stop`. |
 
 `AGENTS.md`, `package.json` and the workflows do not change. No dependency is added: the lock, the session of `--detach` and the signal are built into Node (`AGENTS.md` rule 8).
 

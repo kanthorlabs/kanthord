@@ -20,7 +20,7 @@ interface Answer {
 }
 
 const repository = resolve(import.meta.dirname, "..", "..", "..", "..");
-const sliceDocument = "docs/slices/1-file-based-contract.md";
+const sliceDocument = ".agents/plans/kanthord/1-file-based-contract.md";
 const command = join(repository, "contracts", "src", "command.ts");
 const retried = join(repository, "contracts", "example", "retried");
 
