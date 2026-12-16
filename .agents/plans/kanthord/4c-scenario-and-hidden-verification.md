@@ -147,7 +147,7 @@ CMD ["sh", "/verifier/run.sh"]
 7. **Task.** Write the root: the task record with a new id and the binding `file://<remote>#main`, as `available`.
 8. **Execution.** Start `client run` as a process, with `KANTHORD_AGENT_IMAGE` set to the image of step 2, and a client directory of its own.
 9. **Grade.** Read the branches of the remote (E79). With a branch: make the patch in the repository copy, run the verifier, decide. Write `grade.json`.
-10. **Clean-up.** After the grade is written: write `change.bundle`, a bundle of the published branch from the position to its tip, and remove the remote and the repository copy of the execution. After the last grade of the scenario: remove its three images. An error of the grade removes nothing (R106).
+10. **Clean-up.** After the grade is written: write `change.bundle`, a bundle of the published branch from the position to its tip, and remove the remote and the repository copy of the execution. An `unpublished` execution has no published branch, so it gets no `change.bundle`. After the last grade of the scenario: remove its three images. An error of the grade removes nothing (R106).
 
 ```
 .dev/evals/<run>/<scenario>/
