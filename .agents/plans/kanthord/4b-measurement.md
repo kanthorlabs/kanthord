@@ -14,7 +14,7 @@ Each new part has an E2E test with the fake model provider first: a script with 
 
 - R40 left the place and the columns of the numbers of a measurement to this plan.
 - R3 rules a limit of cost, and R4 rules that it needs a price. Layer 4b builds both, and R28 sets no limit for a model until the evaluation is ready.
-- The report of layer 4d compares two evaluations by these numbers.
+- The report of layer 4e compares two evaluations by these numbers.
 
 ## Read from the code on 2026-12-14
 
