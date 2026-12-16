@@ -109,6 +109,7 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 
 | Term | Meaning | Do not say |
 | ---- | ------- | ---------- |
+| plan | The rulings and the slices of one goal, for agents only. A plan is `.agents/plans/<plan-name>.md`, and each of its slices is `.agents/plans/<plan-name>/<slice-name>.md`. | roadmap |
 | slice | One layer of the product, delivered by one pull request with one verifiable result. | milestone, sprint |
 | gate | The command `node --run check` and the same checks in GitHub Actions. | CI |
 | E2E test | A test that runs our own programs end to end. It fakes only an external platform. | integration test |
@@ -119,7 +120,7 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | evaluation | A run of the client against real resources: a real model, a real Git remote. | benchmark |
 | external platform | A system that we do not control, for example a model provider or GitHub. | third party |
 | quiz | The questions that an agent asks the human about a merged pull request. | review |
-| ruling | A decision of the human, recorded in `docs/plan.md` or in a slice plan. | |
+| ruling | A decision of the human, recorded in a plan or in a slice plan. | |
 | clause | One sentence about an operation of a contract that a run can decide: a precondition, a postcondition or an invariant. | assertion, rule |
 | precondition | What must be true before an operation runs. The operation refuses the rest. | |
 | postcondition | What must be true after an operation ran. | |

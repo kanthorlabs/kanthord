@@ -155,8 +155,8 @@ No integration or unit test: every case is reached by `client run`. `read` of a 
 | `contracts/src/v1/client.ts` | `repository` with `branch` (R125), and `host` of `git` (R128): `git` of `client.json` becomes `GitIdentity` with `host`. `GitIdentity` of `agent.ts`, which `ContainerPlatformParams` takes, does not change, so the platform gets the name and the email only. |
 | `contracts/src/v1/mission.ts` | `EvidenceInput.link` (R127). |
 | `contracts/example/*` | `annotation` in one task. |
-| `docs/slices/1-file-based-contract.md` | `annotation` of a task; the key `github.repository` of `externals` (R121); an evidence link of an external platform (R127). |
-| `docs/slices/3-worker-and-client.md` | The status of 3e; step 9 of "One execution"; the names of "Left to the layer plans"; the rulings of this plan. |
+| `.agents/plans/kanthord/1-file-based-contract.md` | `annotation` of a task; the key `github.repository` of `externals` (R121); an evidence link of an external platform (R127). |
+| `.agents/plans/kanthord/3-worker-and-client.md` | The status of 3e; step 9 of "One execution"; the names of "Left to the layer plans"; the rulings of this plan. |
 | `docs/vocabulary.md` | `bundle`, `annotation`, `git host` and `pr`. |
 
 `AGENTS.md`, `package.json` and the workflows do not change. No dependency is added: Git, `gh` and the scanner of 2c are there. `gh` is a program on the machine, as Podman is, and no package.

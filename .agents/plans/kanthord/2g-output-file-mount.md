@@ -146,9 +146,9 @@ The cases of 2e in `e2e/agent-output.test.ts` change their call only, from `vali
 | `contracts/src/command.ts` | `validate-output <directory> <pathname>`, and its usage line. In the commit of the contract. |
 | `e2e/agent-output.test.ts` | The call of `validate-output` in the cases of 2e. In the commit of the contract, because the old call fails against it. |
 | `checks/e2e-first.json` | The entry of `contracts/src/v1/output.test.ts` (R89). |
-| `docs/slices/2e-agent-output.md` | The form of `validate-output`, the code of a pathname in the table of the errors, and the function in place of `outputVerdictOf`. |
-| `docs/slices/2-agent.md` | The status of 2g. Its test file is in the list of the test files already. |
-| `docs/slices/2g-output-file-mount.md` | The status: built, with the issue. |
+| `.agents/plans/kanthord/2e-agent-output.md` | The form of `validate-output`, the code of a pathname in the table of the errors, and the function in place of `outputVerdictOf`. |
+| `.agents/plans/kanthord/2-agent.md` | The status of 2g. Its test file is in the list of the test files already. |
+| `.agents/plans/kanthord/2g-output-file-mount.md` | The status: built, with the issue. |
 | `docs/vocabulary.md` | `output file`: "at the path that the worker names in its prompt" becomes "below a directory of its own, which the worker mounts for it and names in its prompt (R88, R91)". |
 
 ## Steps

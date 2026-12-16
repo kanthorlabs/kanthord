@@ -38,7 +38,7 @@ At `a9e59a7`, with pi 1.8.0. The script of the first point is `.run/plan-4a/leve
 - **`mission.execution.open` takes `{ taskId, platform }`,** and the execution record holds `worker_id` and `platform`, and nothing of the model.
 - **The scanner knows the tokens of this layer by their form:** a GitHub token (`gh[pousr]_…`, `github_pat_…`) and a key that starts with `sk-`, which the login tokens of Anthropic and a key of OpenRouter do. Read, and not tried.
 - **`.env` is not in the root of this checkout today.** R15 and R29 name it.
-- **Not read:** `docs/slices/3g-message-to-a-task.md`. The secret guard of this session refused it for a secret literal on line 40. Slice 4 needs neither 3f nor 3g (`3-worker-and-client.md`).
+- **Not read:** `.agents/plans/kanthord/3g-message-to-a-task.md`. The secret guard of this session refused it for a secret literal on line 40. Slice 4 needs neither 3f nor 3g (`3-worker-and-client.md`).
 
 ## Scope
 
@@ -347,12 +347,12 @@ A push over `ssh` gets a fake in `e2e/`: `e2e/fake/ssh.ts`, a program named `ssh
 | `contracts/src/v1/execution.ts`, `mission.ts` | The columns `model` and `revision`, and `OpenInput` (R39). |
 | `contracts/example/` | Each execution record gains the columns. |
 | `AGENTS.md` | The row of `evals/` at level 3 in the path table of rule 5 (R17, R41). A level 1 file: the human reads the line in the pull request, as with `client/` (R32 of slice 3). |
-| `docs/plan.md` | Plan rulings 56, 57, 69 and 71: changed by the pull request of this plan. The build changes the row of slice 4 when 4a is done. |
+| `.agents/plans/kanthord.md` | Plan rulings 56, 57, 69 and 71: changed by the pull request of this plan. The build changes the row of slice 4 when 4a is done. |
 | `docs/vocabulary.md` | `thinking level`, `variant`, `scenario`. |
-| `docs/slices/4-evaluation.md` | R31 to R46, and each sentence of an earlier ruling that they change: the pull request of this plan. The build changes the status of 4a. |
-| `docs/slices/2a-agent-in-container.md`, `2b-mount-rule.md` | The usage line, and the rule of the login directory. |
-| `docs/slices/3-worker-and-client.md` | R25, R31, R80, R84, R121, R126, R128 and R147 name the ruling of slice 4 that changes them: the pull request of this plan. |
-| `docs/slices/3b-mission-and-first-task.md`, `3e-branch-and-pull-request.md`, `2b-mount-rule.md` | D37 and D40 of 3b, D76 and D77 of 3e, and the option `--credential` of 2b name the ruling of slice 4 that changes them: the pull request of this plan. |
+| `.agents/plans/kanthord/4-evaluation.md` | R31 to R46, and each sentence of an earlier ruling that they change: the pull request of this plan. The build changes the status of 4a. |
+| `.agents/plans/kanthord/2a-agent-in-container.md`, `2b-mount-rule.md` | The usage line, and the rule of the login directory. |
+| `.agents/plans/kanthord/3-worker-and-client.md` | R25, R31, R80, R84, R121, R126, R128 and R147 name the ruling of slice 4 that changes them: the pull request of this plan. |
+| `.agents/plans/kanthord/3b-mission-and-first-task.md`, `3e-branch-and-pull-request.md`, `2b-mount-rule.md` | D37 and D40 of 3b, D76 and D77 of 3e, and the option `--credential` of 2b name the ruling of slice 4 that changes them: the pull request of this plan. |
 
 No dependency is added.
 

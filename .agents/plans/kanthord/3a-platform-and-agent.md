@@ -242,11 +242,11 @@ No unit test and no integration test is planned in 3a, so `checks/e2e-first.json
 | `checks/singular-name.ts` | `mounts`, `variables` and `errors` join `exceptionWordSet` (R6, R56). |
 | `e2e/gate.test.ts` | The case of R6. |
 | `e2e/*.test.ts`, `e2e/support/agent.ts` | The rows above. |
-| `docs/slices/2a-agent-in-container.md` | The usage line, the rules of `run` without `--models`, the session entry under `podman exec`, the meaning of D10. |
-| `docs/slices/2b-mount-rule.md` | The usage line is marked as the form of 2b, before 2f (F42). |
-| `docs/plan.md` | Plan ruling 32: `mounts`, `variables` and `errors` are exceptions, and `--models` no longer is (R6, R30, R56). |
+| `.agents/plans/kanthord/2a-agent-in-container.md` | The usage line, the rules of `run` without `--models`, the session entry under `podman exec`, the meaning of D10. |
+| `.agents/plans/kanthord/2b-mount-rule.md` | The usage line is marked as the form of 2b, before 2f (F42). |
+| `.agents/plans/kanthord.md` | Plan ruling 32: `mounts`, `variables` and `errors` are exceptions, and `--models` no longer is (R6, R30, R56). |
 | `docs/vocabulary.md` | `platform`, `llm`, `working directory`. |
-| `docs/slices/3-worker-and-client.md` | The status of 3a, and the rulings of D5 to D14 from R46. |
+| `.agents/plans/kanthord/3-worker-and-client.md` | The status of 3a, and the rulings of D5 to D14 from R46. |
 
 `AGENTS.md`, `package.json` and the workflows do not change. No dependency is added.
 

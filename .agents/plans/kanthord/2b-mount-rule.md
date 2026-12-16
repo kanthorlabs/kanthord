@@ -122,9 +122,9 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 | File | Change |
 | ---- | ------ |
 | `contracts/src/v1/agent.ts` | The option `--env` and the twelve error codes. The reserved names of R49. The list of credential directories of R23. The system directories of the agent (R31). Its own commit. |
-| `docs/plan.md` | Plan ruling 22 grows by R20, R23, R31 and R48. Plan ruling 56 grows by the variable of R20 and R32, and by R49. |
+| `.agents/plans/kanthord.md` | Plan ruling 22 grows by R20, R23, R31 and R48. Plan ruling 56 grows by the variable of R20 and R32, and by R49. |
 | `docs/vocabulary.md` | `real path`: the path of a file after every symbolic link, `.` and `..` are resolved. `credential directory`: a directory of the list of R23. |
-| `docs/slices/2-agent.md` | The findings of the DbC run, and R62 to R69. |
+| `.agents/plans/kanthord/2-agent.md` | The findings of the DbC run, and R62 to R69. |
 | `e2e/agent.test.ts` | Case 6 mounts its directory on `/root/.profile`, because `/etc` is a system directory now (R64). |
 
 `AGENTS.md`, `checks/`, `package.json` and the workflows do not change.
