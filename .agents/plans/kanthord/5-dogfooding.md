@@ -120,7 +120,7 @@ orchestrator ──command──► message record ──► worker ──standa
 
 ## Output of an agent
 
-Ruled as R7 and R8: a contract defines what an agent produces for its worker, and a new layer 2e of slice 2 builds it. Its form below is proposed. The plan file of that layer is `docs/slices/2e-agent-output.md`, which takes this proposal (R16 of slice 2). The form is ruled in slice 2, as R21, R22 and R24 to R30.
+Ruled as R7 and R8: a contract defines what an agent produces for its worker, and a new layer 2e of slice 2 builds it. Its form below is proposed. The plan file of that layer is `.agents/plans/kanthord/2e-agent-output.md`, which takes this proposal (R16 of slice 2). The form is ruled in slice 2, as R21, R22 and R24 to R30.
 
 Why the worker needs more than slice 2a gives, which is the last text of the agent and an exit code:
 
@@ -276,7 +276,7 @@ Proposed. Each one becomes a check in the layer that builds it, where code can d
 
 | Slice | Need | State |
 | ----- | ---- | ----- |
-| 2 | The output of an agent: the events, the end and the output file (R7). | Layer 2e of slice 2 (R8, and R16 of slice 2). Its plan file is `docs/slices/2e-agent-output.md`. |
+| 2 | The output of an agent: the events, the end and the output file (R7). | Layer 2e of slice 2 (R8, and R16 of slice 2). Its plan file is `.agents/plans/kanthord/2e-agent-output.md`. |
 | 2 | `agent prompt` opens a session file that is there and continues it. | Layer 5b adds the option. It changes the contract of 2a: one session file then holds more than one agent run. |
 | 2a | `agent run` passes its standard input to the container, behind an option. `agent prompt` reads a message from it. | Layer 2f of slice 2 adds it, before slice 3 (R24 of slice 2). The message record and the worker part stay in layer 5a (R2). |
 | 3 | The client runs in the background from a command, and a second command stops it. | Layer 3f of slice 3: `client serve --detach` and `client stop` (R137, R138 of slice 3). |

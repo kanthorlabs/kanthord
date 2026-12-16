@@ -8,7 +8,7 @@ This plan was written before R60. `agent prompt` is now the session entry, `agen
 
 ## Source
 
-The proposed form is the section "Output of an agent" of `docs/slices/5-dogfooding.md`, on `main` since #34 (`b366470`). Its open decisions O1, O2 and O3 were the open decisions of this layer. R26, R28 and R29 rule them, and R30 rules D23, which the detail of this plan found.
+The proposed form is the section "Output of an agent" of `.agents/plans/kanthord/5-dogfooding.md`, on `main` since #34 (`b366470`). Its open decisions O1, O2 and O3 were the open decisions of this layer. R26, R28 and R29 rule them, and R30 rules D23, which the detail of this plan found.
 
 The output has three parts: the events, the end and the output file.
 
@@ -299,8 +299,8 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 | `contracts/src/v1/convention.test.ts` | With R26: the list of record entities gains `output`, and the assertion that a record has `id` keeps to the tables. A change of a check, level 2. |
 | `e2e/agent.test.ts`, `e2e/agent-mount.test.ts` | The expectations above. |
 | `docs/vocabulary.md` | `output` and `output file`, from "New terms" of `5-dogfooding.md`, `event line`, `output verdict` and `finished` (R27). `claim` does not enter (R26). |
-| `docs/slices/2-agent.md` | The findings of the DbC run, R74 and R75. |
-| `docs/slices/2a-agent-in-container.md` | The output of exit code 0 is the event lines of 2e. |
+| `.agents/plans/kanthord/2-agent.md` | The findings of the DbC run, R74 and R75. |
+| `.agents/plans/kanthord/2a-agent-in-container.md` | The output of exit code 0 is the event lines of 2e. |
 
 ## Steps
 

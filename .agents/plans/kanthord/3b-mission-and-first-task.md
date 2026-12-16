@@ -470,8 +470,8 @@ No unit test: every case above is reached by a program.
 | `contracts/src/v1/evidence.ts` | `Verification` exported, for `EvidenceInput` (D30). |
 | `contracts/example/*` | `worker_id` and `platform` in each execution, the outputs in linked files, and "Agent output" in the place of "Agent session" (D33, F65, R84). |
 | `checks/worker-boundary.ts`, `biome.json` | The lint of D45. |
-| `docs/slices/1-file-based-contract.md` | The two columns, the samples (F65) with "Agent output" in the place of "Agent session" (R84), and a note under R54 that `## Error` holds a code and a detail. |
-| `docs/slices/3-worker-and-client.md` | The status of 3b, and the rulings of this plan. |
+| `.agents/plans/kanthord/1-file-based-contract.md` | The two columns, the samples (F65) with "Agent output" in the place of "Agent session" (R84), and a note under R54 that `## Error` holds a code and a detail. |
+| `.agents/plans/kanthord/3-worker-and-client.md` | The status of 3b, and the rulings of this plan. |
 | `docs/vocabulary.md` | `mission`, `repository copy` and `lock`. `working directory` comes with 3a. |
 
 ## Steps

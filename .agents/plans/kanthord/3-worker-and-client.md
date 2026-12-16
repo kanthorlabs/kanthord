@@ -496,7 +496,7 @@ Slice 7 (server: lease):
 
 - The same columns in the tables: `worker_id` and `visible_at` of the task, `heartbeat_at` of the execution. The server writes each time with its own clock, never with a time that the client sends.
 - A lost execution never comes back. A heartbeat after the loss gets "lost", and the later `close` and `release` of that worker are refused, as `release` refuses a task that another worker opened (R70). In SQL each of them is an `UPDATE … WHERE` that changes no row, with `RETURNING` that gives nothing.
-- An expired task does not go back to the queue: it becomes `blocked`. This rules P2 of `docs/plan.md` in another way.
+- An expired task does not go back to the queue: it becomes `blocked`. This rules P2 of `.agents/plans/kanthord.md` in another way.
 - The worker retries a failed heartbeat within the period, and stops its agent itself when it could not reach the server for the whole grace, so that two holders never work at once.
 
 ## Left to the layer plans

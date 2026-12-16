@@ -8,7 +8,7 @@ description: Verify a contract of this repository with Design by Contract. Write
 Usage: `/skill:dbc [<slice document> | <contract file>]`
 
 - **With an argument:** check the contract that the document or the file defines.
-- **With no argument:** check the newest slice under `docs/slices/` whose status says that it is built.
+- **With no argument:** check the newest slice under `.agents/plans/<plan-name>/` whose status says that it is built.
 
 The skill changes no tracked file. Everything that it writes is under `.dev/`:
 
@@ -44,7 +44,7 @@ An earlier run may have left its result under `.dev/`. Do not start again from n
 - **`.dev/findings/` holds findings:** read every file. An open finding is fixed when every probe of its clauses shows `held` now, with no change to the probes. Change its line to `- Status: fixed, <date>`, here and in `README.md`, and keep the file. Do not write a finding a second time: step 9 says how to add to one.
 - **An old probe is `broken` or `invalid` now:** read the rulings of the slice document first. Three cases look the same in the report and are not the same.
   - A ruling changed the rule since the probe was written. The probe is out of date: change its `expected`, its input or its quote to the rule of today. This is no finding and no regression.
-  - A file that the probe changes moved, or its text changed. Change the probe.
+  - A file that the probe changes or that a clause quotes moved, or its text changed. Change the probe, or the `source` and the `quote` of the clause. The plan moved from `docs/plan.md` to `.agents/plans/kanthord.md`, and its slices from `docs/slices/` to `.agents/plans/kanthord/`.
   - The probe is broken against the rules of today. Only this one is a finding.
 - **A ruling settles a finding with no fix:** the ruling says that the behaviour is wanted, or that the limit is accepted. Change the line of the finding to `- Status: accepted, <date>, <the ruling>`, here and in `README.md`, and keep the file. Turn its probes round, so that they expect what the ruling says. An accepted finding stays accepted: its probes hold because they were turned round, not because of a fix. Never remove a finding file: the weekly report takes a removed file for a mistake.
 - **Then do steps 2 to 7 in full, as if no probe file was there.** A run that only runs the old probes again is not done. An earlier run never found everything: the last section of this file gives the numbers. Read the contract again, write the list of operations again, and write clauses that the probe file does not have yet. The end of the report says where the old probes did not look.
@@ -55,7 +55,7 @@ An earlier run may have left its result under `.dev/`. Do not start again from n
 Read every source before you write a clause.
 
 - The slice document: the table of rulings, each record table, the layout, the commands, the scope, the table of test cases.
-- The rulings of `docs/plan.md` that the slice names, and `docs/vocabulary.md`.
+- The rulings of its plan `.agents/plans/<plan-name>.md` that the slice names, and `docs/vocabulary.md`.
 - Every file of the contract under `contracts/src/`, tests included.
 - Every example under `contracts/example/`.
 - The E2E test of the contract under `e2e/`. It shows what a test already covers. Do not repeat it. Look for what it leaves out.
@@ -201,7 +201,7 @@ Give each finding three marks:
 - **Door of the fix**, by `AGENTS.md` rule 1. A fix that makes a schema or a reader refuse what it accepted before is `one-way`.
 - **Needs a ruling.** Yes, when the fix has two reasonable forms and the documents do not choose.
 
-Recommend by the ruling "sanitize first" of `docs/plan.md`: a fix first removes what carries no meaning, and refuses only what is still invalid after that. Whitespace at both ends of a value, a blank line around a text and a byte order mark carry no meaning. Recommend a refusal for a space at the end of a name only when you can say what the space means. A change of a letter, of a path or of an order is not sanitizing: there the fix refuses.
+Recommend by the ruling "sanitize first" of `.agents/plans/kanthord.md`: a fix first removes what carries no meaning, and refuses only what is still invalid after that. Whitespace at both ends of a value, a blank line around a text and a byte order mark carry no meaning. Recommend a refusal for a space at the end of a name only when you can say what the space means. A change of a letter, of a path or of an order is not sanitizing: there the fix refuses.
 
 ## 9. Write the findings
 
