@@ -480,6 +480,7 @@ describe("push", { concurrency: true }, () => {
 				PATH: item.path,
 				PROGRAM_NOTE: note,
 				NODE_COMPILE_CACHE: join(place.path, "cache-of-the-push"),
+				NODE_DISABLE_COMPILE_CACHE: "1",
 			};
 			accept(
 				await commitIn(directory, {
