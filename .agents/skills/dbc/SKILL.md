@@ -8,7 +8,7 @@ description: Verify a contract of this repository with Design by Contract. Write
 Usage: `/skill:dbc [<slice document> | <contract file>]`
 
 - **With an argument:** check the contract that the document or the file defines.
-- **With no argument:** check the newest slice under `docs/slices/` whose status says that it is built.
+- **With no argument:** check the newest slice under `.agents/plans/<plan-name>/` whose status says that it is built.
 
 The skill changes no tracked file. Everything that it writes is under `.dev/`:
 
@@ -55,7 +55,7 @@ An earlier run may have left its result under `.dev/`. Do not start again from n
 Read every source before you write a clause.
 
 - The slice document: the table of rulings, each record table, the layout, the commands, the scope, the table of test cases.
-- The rulings of `docs/plan.md` that the slice names, and `docs/vocabulary.md`.
+- The rulings of its plan `.agents/plans/<plan-name>.md` that the slice names, and `docs/vocabulary.md`.
 - Every file of the contract under `contracts/src/`, tests included.
 - Every example under `contracts/example/`.
 - The E2E test of the contract under `e2e/`. It shows what a test already covers. Do not repeat it. Look for what it leaves out.
@@ -201,7 +201,7 @@ Give each finding three marks:
 - **Door of the fix**, by `AGENTS.md` rule 1. A fix that makes a schema or a reader refuse what it accepted before is `one-way`.
 - **Needs a ruling.** Yes, when the fix has two reasonable forms and the documents do not choose.
 
-Recommend by the ruling "sanitize first" of `docs/plan.md`: a fix first removes what carries no meaning, and refuses only what is still invalid after that. Whitespace at both ends of a value, a blank line around a text and a byte order mark carry no meaning. Recommend a refusal for a space at the end of a name only when you can say what the space means. A change of a letter, of a path or of an order is not sanitizing: there the fix refuses.
+Recommend by the ruling "sanitize first" of `.agents/plans/kanthord.md`: a fix first removes what carries no meaning, and refuses only what is still invalid after that. Whitespace at both ends of a value, a blank line around a text and a byte order mark carry no meaning. Recommend a refusal for a space at the end of a name only when you can say what the space means. A change of a letter, of a path or of an order is not sanitizing: there the fix refuses.
 
 ## 9. Write the findings
 

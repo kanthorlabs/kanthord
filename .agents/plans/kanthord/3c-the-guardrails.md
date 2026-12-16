@@ -269,9 +269,9 @@ Level 3 or two-way. Listed for the report.
 | `checks/e2e-first.json` | The entry of `agent/src/agent.test.ts` (R48). |
 | `e2e/client.test.ts` | Cases 10 to 17, and the new rows of case 9. Every case of 3b whose fake writes a file in `/work` gains a step that commits it, so that it ends as it ends in 3b: a change of the input of a test, and no change of what it asserts. Each one is listed in the pull request. |
 | `e2e/agent.test.ts` | The case of two session files. |
-| `docs/slices/3b-mission-and-first-task.md` | The prompt gains the section "Commit". `client.json` gains `git`. |
-| `docs/slices/2e-agent-output.md` | The table of verdicts: `incorrect` is sent back by the worker of 3c, with its count. |
-| `docs/slices/3-worker-and-client.md` | The status of 3c, the rulings of D47 to D54, and "Left to the layer plans". |
+| `.agents/plans/kanthord/3b-mission-and-first-task.md` | The prompt gains the section "Commit". `client.json` gains `git`. |
+| `.agents/plans/kanthord/2e-agent-output.md` | The table of verdicts: `incorrect` is sent back by the worker of 3c, with its count. |
+| `.agents/plans/kanthord/3-worker-and-client.md` | The status of 3c, the rulings of D47 to D54, and "Left to the layer plans". |
 | `docs/vocabulary.md` | `state check`, `state kind` and `send-back`. |
 
 `AGENTS.md`, `package.json` and the workflows do not change. No dependency is added.

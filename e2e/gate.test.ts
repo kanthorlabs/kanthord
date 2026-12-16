@@ -394,7 +394,9 @@ describe("push", { concurrency: true }, () => {
 			branch: "docs/#1-plan",
 			message: "docs: add the plan",
 			fileByPath: {
-				"docs/plan.md": "# Plan\n",
+				"docs/vocabulary.md": "# Vocabulary\n",
+				".agents/plans/probe.md": "# Plan\n",
+				".agents/plans/probe/0-slice.md": "# Slice\n",
 				"AGENTS.md": "# Agents\n",
 				".agents/skills/probe/SKILL.md": "---\nname: probe\n---\n",
 			},
@@ -419,7 +421,7 @@ describe("push", { concurrency: true }, () => {
 			message: "test: add a test",
 			fileByPath: {
 				"e2e/extra.test.ts": passingTest,
-				"docs/plan.md": "# Plan\n",
+				".agents/plans/probe.md": "# Plan\n",
 			},
 		});
 		accept(tested);
@@ -429,7 +431,10 @@ describe("push", { concurrency: true }, () => {
 		const code = await pushFrom(directory, {
 			branch: "feat/#3-code",
 			message: "feat: add the code",
-			fileByPath: { "docs/extra.ts": cleanSource, "docs/plan.md": "# Plan\n" },
+			fileByPath: {
+				"docs/extra.ts": cleanSource,
+				".agents/plans/probe.md": "# Plan\n",
+			},
 		});
 		refuse(code, /The gate fails on refs\/heads\/feat\/#3-code at /);
 		assert.match(code.output, /with the full scope/);

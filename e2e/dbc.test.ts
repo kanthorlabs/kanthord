@@ -91,7 +91,7 @@ const mixedSource = [
 	'\t\tkind: "invariant",',
 	'\t\tstatement: "A stated clause with a short quote of a long sentence",',
 	'\t\tbasis: "stated",',
-	'\t\tsource: "docs/slices/1-file-based-contract.md",',
+	'\t\tsource: ".agents/plans/kanthord/1-file-based-contract.md",',
 	'\t\tquote: "at a time",',
 	'\t\tprobeList: [{ name: "an accepted input", way: "control", expected: "returned", run: () => 1 }],',
 	"\t},",
@@ -180,11 +180,11 @@ test("happy case: runs the example probe file, and every clause holds", async ()
 	);
 	assert.match(
 		result.output,
-		/## Sentences of the sources that no clause quotes\n[\s\S]*- docs\/slices\/1-file-based-contract\.md:\d+: The order of the ids is the order of the attempts/,
+		/## Sentences of the sources that no clause quotes\n[\s\S]*- \.agents\/plans\/kanthord\/1-file-based-contract\.md:\d+: The order of the ids is the order of the attempts/,
 	);
 	assert.doesNotMatch(
 		result.output,
-		/- docs\/slices\/1-file-based-contract\.md:\d+: At most one execution of a task runs at a time/,
+		/- \.agents\/plans\/kanthord\/1-file-based-contract\.md:\d+: At most one execution of a task runs at a time/,
 	);
 });
 
@@ -199,7 +199,7 @@ test("edge case: reports a clause that an accepted input, a refused input, a cra
 	assert.match(result.output, /- held stated: 2\n- held implied: 1\n/);
 	assert.match(
 		result.output,
-		/- docs\/slices\/1-file-based-contract\.md:\d+: At most one execution of a task runs at a time/,
+		/- \.agents\/plans\/kanthord\/1-file-based-contract\.md:\d+: At most one execution of a task runs at a time/,
 	);
 	assert.match(
 		result.output,

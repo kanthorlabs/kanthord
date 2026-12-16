@@ -289,8 +289,8 @@ No unit test: every case above is reached by a program.
 | `contracts/src/v1/agent.ts` | `worker` and `timeLimitSecond` of `ContainerPlatformParams` (D63, D64). |
 | The error codes | The five codes of "Error codes" and the seven of "The columns" (D58 to D60), each with its contract, as 3b placed its codes: `error.mission.task.unknown` in `MissionErrorCode` of `mission.ts`. |
 | `contracts/example/*` | The lease columns in each `runtime.json` of a task that is `executing`, and `heartbeat_at` in an execution. |
-| `docs/slices/1-file-based-contract.md` | R60, "The runtime file" and "The root": the lease columns and `heartbeat_at`; a heartbeat writes the execution record. |
-| `docs/slices/3-worker-and-client.md` | The status of 3d; "The interfaces" with `heartbeat` and `Giver`; the code of a stop in "One execution"; R23 by D55; the rulings of this plan. |
+| `.agents/plans/kanthord/1-file-based-contract.md` | R60, "The runtime file" and "The root": the lease columns and `heartbeat_at`; a heartbeat writes the execution record. |
+| `.agents/plans/kanthord/3-worker-and-client.md` | The status of 3d; "The interfaces" with `heartbeat` and `Giver`; the code of a stop in "One execution"; R23 by D55; the rulings of this plan. |
 | `docs/vocabulary.md` | `deadline` and `liveness`. |
 
 `AGENTS.md`, `package.json` and the workflows do not change. No dependency is added: the lock, the timer, `podman run --timeout` and the signals are built in.

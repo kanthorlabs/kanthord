@@ -141,9 +141,9 @@ No unit test and no integration test is planned, so `checks/e2e-first.json` gain
 | File | Change |
 | ---- | ------ |
 | `contracts/src/v1/agent.ts` | `RunInput.message`, `MessageLine`, `messageLineByteLimit`, `error.agent.message.malformed` and `error.agent.message.too_large`. Its own commit. |
-| `docs/slices/2a-agent-in-container.md` | The usage line of `agent run`, and the end of the session entry with `--message`. |
-| `docs/slices/2-agent.md` | The status of 2f. T31, the DbC run and R83 to R88 are recorded in the pull request of this plan. |
-| `docs/slices/2f-message.md` | The status: built, with the issue. |
+| `.agents/plans/kanthord/2a-agent-in-container.md` | The usage line of `agent run`, and the end of the session entry with `--message`. |
+| `.agents/plans/kanthord/2-agent.md` | The status of 2f. T31, the DbC run and R83 to R88 are recorded in the pull request of this plan. |
+| `.agents/plans/kanthord/2f-message.md` | The status: built, with the issue. |
 | `docs/vocabulary.md` | `message`: a text that a worker sends to an agent run while it runs, one JSON line on the standard input of `agent run --message`. It enters after the current tool call, or as a new turn when the agent settled. Do not say: steering message, follow-up, input. |
 
 The internals, level 3: `agent/src/input.ts`, `agent/src/container.ts`, `agent/src/prompt.ts`, a new `agent/src/message.ts` for the reader of the lines, and the usage text in `agent/src/output.ts`.
