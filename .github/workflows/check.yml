@@ -33,13 +33,21 @@ jobs:
         run: node --test --test-name-pattern "a usage error exits with 2" e2e/agent.test.ts
       - name: First pass, with the compile cache in shard 2
         run: |
-          if [ "$CACHED" = true ]; then export NODE_COMPILE_CACHE="$RUNNER_TEMP/compile-cache"; fi
+          git checkout agent/Containerfile
+          if [ "$CACHED" = true ]; then
+            export NODE_COMPILE_CACHE="$RUNNER_TEMP/compile-cache"
+            printf '\nENV NODE_COMPILE_CACHE=/kanthord/.compile-cache\nRUN node /kanthord/agent/src/session.ts; test -d /kanthord/.compile-cache\n' >> agent/Containerfile
+          fi
           node --test --test-shard=${{ matrix.shard }}/2
         env:
           CACHED: ${{ matrix.shard == 2 }}
       - name: Second pass, with the compile cache in shard 1
         run: |
-          if [ "$CACHED" = true ]; then export NODE_COMPILE_CACHE="$RUNNER_TEMP/compile-cache"; fi
+          git checkout agent/Containerfile
+          if [ "$CACHED" = true ]; then
+            export NODE_COMPILE_CACHE="$RUNNER_TEMP/compile-cache"
+            printf '\nENV NODE_COMPILE_CACHE=/kanthord/.compile-cache\nRUN node /kanthord/agent/src/session.ts; test -d /kanthord/.compile-cache\n' >> agent/Containerfile
+          fi
           node --test --test-shard=${{ matrix.shard }}/2
         env:
           CACHED: ${{ matrix.shard == 1 }}
