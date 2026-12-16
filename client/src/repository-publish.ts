@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { GitIdentity } from "@kanthord/contracts/src/v1/agent.ts";
 import {
 	RepositoryError,
@@ -81,29 +84,58 @@ const revisionOf = async (
 	return result.status === 0 ? result.stdout.trim() : undefined;
 };
 
-const fetchBundle = async (params: PublishParams): Promise<string> => {
-	const copy = params.copy;
+const createCheck = async (
+	check: string,
+	params: PublishParams,
+): Promise<void> => {
+	const format = requireGit(
+		await git(["-C", params.copy, "rev-parse", "--show-object-format"]),
+	);
+	requireGit(
+		await git(
+			[
+				"init",
+				"--bare",
+				"--quiet",
+				`--object-format=${format.stdout.trim()}`,
+				"--",
+				check,
+			],
+			params.signal,
+		),
+	);
+	const info = join(check, "objects", "info");
+	await mkdir(info, { recursive: true });
+	await writeFile(
+		join(info, "alternates"),
+		`${resolve(params.copy, "objects")}\n`,
+	);
+};
+
+const fetchBundle = async (
+	check: string,
+	params: PublishParams,
+): Promise<void> => {
 	requireBundle(
 		await git(
-			["-C", copy, "bundle", "verify", "--quiet", params.bundle],
+			["-C", check, "bundle", "verify", "--quiet", params.bundle],
 			params.signal,
 		),
 	);
 	const head = requireBundle(
 		await git(
-			["-C", copy, "bundle", "list-heads", params.bundle],
+			["-C", check, "bundle", "list-heads", params.bundle],
 			params.signal,
 		),
 	);
 	if (head.stdout.trim() !== `${params.commit} ${bundleRef}`) {
 		throw bundleInvalidOf(otherCommitReason);
 	}
-	const ref = `refs/kanthord/${params.executionId}`;
 	requireBundle(
 		await git(
 			[
 				"-C",
-				copy,
+				check,
 				"-c",
 				"fetch.fsckObjects=true",
 				"fetch",
@@ -111,15 +143,36 @@ const fetchBundle = async (params: PublishParams): Promise<string> => {
 				"--no-tags",
 				"--no-write-fetch-head",
 				params.bundle,
+				`+${bundleRef}:${bundleRef}`,
+			],
+			params.signal,
+		),
+	);
+	if ((await revisionOf(check, bundleRef)) !== params.commit) {
+		throw bundleInvalidOf(otherCommitReason);
+	}
+};
+
+const fetchChecked = async (
+	check: string,
+	params: PublishParams,
+): Promise<string> => {
+	const ref = `refs/kanthord/${params.executionId}`;
+	requireBundle(
+		await git(
+			[
+				"-C",
+				params.copy,
+				"fetch",
+				"--quiet",
+				"--no-tags",
+				"--no-write-fetch-head",
+				check,
 				`+${bundleRef}:${ref}`,
 			],
 			params.signal,
 		),
 	);
-	if ((await revisionOf(copy, ref)) !== params.commit) {
-		await git(["-C", copy, "update-ref", "-d", ref]);
-		throw bundleInvalidOf(otherCommitReason);
-	}
 	return ref;
 };
 
@@ -199,11 +252,14 @@ const requireBlob = (
 	return content;
 };
 
-const checkSecret = async (params: PublishParams): Promise<void> => {
+const checkSecret = async (
+	check: string,
+	params: PublishParams,
+): Promise<void> => {
 	const diff = await git(
 		[
 			"-C",
-			params.copy,
+			check,
 			"diff-tree",
 			"-r",
 			"--no-renames",
@@ -220,7 +276,7 @@ const checkSecret = async (params: PublishParams): Promise<void> => {
 	for (const blob of blobList) {
 		secretFoundOf(blob, blob.path);
 	}
-	const batch = await gitByte(["-C", params.copy, "cat-file", "--batch"], {
+	const batch = await gitByte(["-C", check, "cat-file", "--batch"], {
 		input: blobList.map((blob) => `${blob.object}\n`).join(""),
 		signal: params.signal,
 	});
@@ -239,11 +295,14 @@ const isSameIdentity = (fieldList: string[], identity: GitIdentity): boolean =>
 	fieldList[3] === identity.name &&
 	fieldList[4] === identity.email;
 
-const checkAuthor = async (params: PublishParams): Promise<void> => {
+const checkAuthor = async (
+	check: string,
+	params: PublishParams,
+): Promise<void> => {
 	const result = await git(
 		[
 			"-C",
-			params.copy,
+			check,
 			"rev-list",
 			"--no-commit-header",
 			identityFormat,
@@ -262,6 +321,19 @@ const checkAuthor = async (params: PublishParams): Promise<void> => {
 				detail: { commit: fieldList[0] ?? "" },
 			});
 		}
+	}
+};
+
+const checkedRefOf = async (params: PublishParams): Promise<string> => {
+	const check = `${params.copy}.check-${randomUUID()}`;
+	try {
+		await createCheck(check, params);
+		await fetchBundle(check, params);
+		await checkSecret(check, params);
+		await checkAuthor(check, params);
+		return await fetchChecked(check, params);
+	} finally {
+		await rm(check, { recursive: true, force: true });
 	}
 };
 
@@ -342,9 +414,7 @@ export const publishBundle = async (
 	value: PublishParams,
 ): Promise<Published> => {
 	const params = z.parse(PublishParams, value);
-	const ref = await fetchBundle(params);
-	await checkSecret(params);
-	await checkAuthor(params);
+	const ref = await checkedRefOf(params);
 	await push(ref, params);
 	return { base: await baseOf(params.copy, params.position) };
 };

@@ -4,6 +4,7 @@ import {
 	chmodSync,
 	existsSync,
 	mkdirSync,
+	readdirSync,
 	readFileSync,
 	writeFileSync,
 } from "node:fs";
@@ -167,6 +168,21 @@ const refOf = (remote: string, branch: string): string => {
 		]).trim();
 	} catch {
 		return "";
+	}
+};
+
+const copyOf = (setup: ClientSetup): string => {
+	const [copy, ...otherCopy] = readdirSync(join(setup.client, "repository"));
+	assert.deepEqual(otherCopy, []);
+	return join(setup.client, "repository", copy ?? "");
+};
+
+const hasObject = (copy: string, object: string): boolean => {
+	try {
+		git(["-C", copy, "cat-file", "-e", object]);
+		return true;
+	} catch {
+		return false;
 	}
 };
 
@@ -517,7 +533,7 @@ describe("client run: branch and pull request", {
 		}
 	});
 
-	test("edge case: a secret in a file, in UTF-16, in a binary file or in a path of the pushed commit refuses the push, and no value reaches the root", async () => {
+	test("edge case: a secret in a file, in UTF-16, in a binary file or in a path of the pushed commit refuses the push, and no value reaches the root or the repository copy", async () => {
 		const caseList = [
 			{
 				id: firstTaskId,
@@ -558,6 +574,7 @@ describe("client run: branch and pull request", {
 		}
 		const result = await runPr(setup);
 		assert.equal(result.status, 0, result.stderr);
+		const copy = copyOf(setup);
 		for (const item of caseList) {
 			assert.equal(lineOf(result, item.id).outcome, "blocked", item.path);
 			const [code, detail] = errorOf(executionOf(setup, item.id)).split("\n");
@@ -566,7 +583,25 @@ describe("client run: branch and pull request", {
 			assert.match(parsed.object ?? "", /^[0-9a-f]{40}$/, item.path);
 			assert.equal(parsed.path, item.path);
 			assert.equal(parsed.kind, "github_token", item.path);
+			assert.equal(hasObject(copy, parsed.object), false, item.path);
 		}
+		assert.deepEqual(
+			lineListOf(
+				git([
+					"-C",
+					copy,
+					"for-each-ref",
+					"--format=%(refname)",
+					"refs/kanthord",
+				]),
+			),
+			[],
+		);
+		assert.ok(
+			!git(["-C", copy, "cat-file", "--batch-all-objects", "--batch"]).includes(
+				githubToken,
+			),
+		);
 		assert.deepEqual(branchListOf(setup.remote), ["main"]);
 		assert.deepEqual(ghCallListOf(setup), []);
 		for (const text of snapshotOf(setup.root)) {
