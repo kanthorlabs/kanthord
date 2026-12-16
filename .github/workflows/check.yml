@@ -10,8 +10,12 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -25,4 +29,13 @@ jobs:
         run: node checks/branch-name.ts --name "$BRANCH"
         env:
           BRANCH: ${{ github.head_ref }}
-      - run: node --run check
+      - run: node --run check -- --test-shard=${{ matrix.shard }}/2
+
+  check:
+    if: always()
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.test.result }}
