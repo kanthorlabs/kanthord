@@ -1,6 +1,6 @@
 # Slice 4c: scenario and hidden verification
 
-Status: planned, in issue #180. Ruled by the human on 2026-12-16, in a walk of one decision at a time, as R71 to R82: E66 as R71, E67 as R72, E68 as R73, E69 as R74, E70 as R75, E71 as R76, E72 as R77, E73 as R78, E74 as R79, E75 as R80, and, after the trials, E76 as R81 and E77 as R82. E78 is open: two plural keys of an outside format, which plan ruling 32 leaves to the human. E79 to E84 are two-way, and the agent decided them at level 3. Not built: the build starts after layer 4b is built (R71). Read against `main` at `1db69fa`. The human approved the ranges on 2026-12-16: E66 to E85, T140 to T149, R71 to R90 and F140 to F149. In the review of pull request #181, on 2026-12-16: T146, a read of "The images" against `main` at `35bf73c`, and four sentences of `4-evaluation.md` that R74, R76 and R79 change and the first record left as they were.
+Status: planned, in issue #180. Ruled by the human on 2026-12-16, in a walk of one decision at a time, as R71 to R83: E66 as R71, E67 as R72, E68 as R73, E69 as R74, E70 as R75, E71 as R76, E72 as R77, E73 as R78, E74 as R79, E75 as R80, and, after the trials, E76 as R81, E77 as R82 and E78 as R83. No decision is open. E79 to E84 are two-way, and the agent decided them at level 3. Not built: the build starts after layer 4b is built (R71). Read against `main` at `1db69fa`. The human approved the ranges on 2026-12-16: E66 to E85, T140 to T149, R71 to R90 and F140 to F149. In the review of pull request #181, on 2026-12-16: T146, a read of "The images" against `main` at `35bf73c`, and four sentences of `4-evaluation.md` that R74, R76 and R79 change and the first record left as they were.
 
 `4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R67, and R71 on of this plan. A ruling of slice 3 is named as "R70 of slice 3".
 
@@ -68,7 +68,7 @@ At `1db69fa`.
 | E75 | The admission. | **Ruled as R80:** in each evaluation, once for a scenario, with six runs of the verifier, and with no record that skips it. Refused: a record by a digest, which the first draft had. | Two-way. |
 | E76 | Where the verifier gets the files of the position. Raised by T144: R74 and R75 did not say it. | **Ruled as R81, as recommended:** the runner gives them to the build of the verifier image, as a build context named `repository`. Refused: a third mount, and the checkout inside the environment image. | One-way with R73. |
 | E77 | How `evals/` reaches `readRecord` and `Task` of `contracts/`. Raised by the DbC run. | **Ruled as R82, as recommended:** `evals/` is a package of the workspace. Refused: an import by a path, and a new command of `contract`. | Two-way. It changes R41. Level 2. |
-| E78 | The reader of `ctrf.json` is a zod schema with the keys `results` and `tests`, which CTRF names. `checks/singular-name.ts` refuses both. | **Open. Recommended:** the human names `results` and `tests` as exceptions of plan ruling 32, for the keys of CTRF only, as R17 of slice 2 named `models` of pi. The check takes them for `evals/src/contract.ts` only. Refused: a read of the two keys with no schema, which goes round the check. | Level 2: a check, and plan ruling 32. Two-way. |
+| E78 | The reader of `ctrf.json` is a zod schema with the keys `results` and `tests`, which CTRF names. `checks/singular-name.ts` refuses both. | **Ruled as R83, in the form of two words in the list:** the human names `results` and `tests` as exceptions of plan ruling 32, and they join `exceptionWordSet`, as `errors` did by R56 of slice 3. The recommendation was a file of its own, `evals/src/ctrf.ts`, that `biome.json` leaves out of the check: Biome reported no error in that file, and still reported both keys in a second file. Refused: a read of the two keys with no schema, which goes round the check. | Level 2: a check, and plan ruling 32. Two-way. |
 | E79 | Which commit of the remote is graded (R76). | **Decided by the agent, level 3:** the remote of an execution holds `main` and at most one other branch. No other branch: `unpublished`. One: its tip is graded. More: an error of the grade. The runner reads the remote, and derives no branch name. | Two-way. |
 | E80 | How the remote and its binding are made (R77). | **Decided by the agent, level 3, from T142, T145 and the DbC run:** `git init --bare --initial-branch=main`; a fetch of the commit of the position into `refs/heads/main`; each tag of the source whose peeled commit is an ancestor of the position; the binding is `pathToFileURL(<remote>).href` with `#main`, so a checkout at a path with a space, `#` or a letter outside ASCII works. | Two-way. |
 | E81 | The limits of a verifier container, and what "the engine could not start it" is (R74, R75). | **Decided by the agent, level 3:** 1 GiB of memory and no swap, as a container of an agent, and 1800 seconds, the limit of a verifier of DeepSWE. Both are constants of `evals/`, and the plan of 4d rules a limit of its own for a task. Exit code 125 of `podman run` is an error of the grade. Any other end is a container that ran. | Two-way. |
@@ -301,7 +301,7 @@ export const Admission = z.strictObject({
 });
 ```
 
-- **`results` and `tests` are the keys of CTRF,** and `checks/singular-name.ts` refuses them: E78.
+- **`results` and `tests` are the keys of CTRF,** and `checks/singular-name.ts` refuses them today. R83 names both words as exceptions.
 - **`result` of a grade is a text.** Plan ruling 28 asks for an integer in a state column of the database. This file is no table of the server (R79), and the human reviews it in the contract commit.
 - **`ScenarioTask` refuses an empty section,** which `Task` takes for a `pending` task (F140).
 
@@ -354,11 +354,11 @@ Tests 1 to 7 are E2E tests in a new file, `e2e/evals-scenario.test.ts`, with the
 | ---- | ------ |
 | `evals/src/contract.ts` | New: `Scenario`, `ScenarioTask`, `CtrfReport`, `Grade`, `Admission`, and the error codes (R73, R74, R79, R80). |
 | `evals/package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` | `evals/` joins the workspace, with `@kanthord/contracts` and `zod` (R82). No new package. |
-| `checks/singular-name.ts` | `results` and `tests` for `evals/src/contract.ts`, when the human rules E78 so. |
+| `checks/singular-name.ts` | `results` and `tests` join `exceptionWordSet`, with a case of `e2e/gate.test.ts` (R83). |
 | `checks/e2e-first.json` | Two entries: tests 9 and 10. |
 | `docs/vocabulary.md` | `hidden verification`, `reference change`, `environment image`, `verifier`, `admission`, `grade`. |
 | `.agents/plans/kanthord.md` | The row of slice 4 when 4c is done. The pull request of this plan names the seven layers and moves Milestone 1 to layer 4f (R72). |
-| `.agents/plans/kanthord/4-evaluation.md` | R71 to R82, the new layer 4d, the sentences of "Hidden verification" that R74, R76 and R79 change, and the new terms: the pull request of this plan. The build changes the status of 4c. |
+| `.agents/plans/kanthord/4-evaluation.md` | R71 to R83, the new layer 4d, the sentences of "Hidden verification" that R74, R76 and R79 change, and the new terms: the pull request of this plan. The build changes the status of 4c. |
 | `.agents/plans/kanthord/4a-real-resources.md`, `4b-measurement.md` | The names of the layers after 4c (R72): the pull request of this plan. |
 
 `agent/Containerfile`, `agent/src/agent.ts` and `agent/src/podman.ts` are level 3. No dependency is added.
@@ -381,11 +381,11 @@ The scripts are in `.dev/trial-slice-4c/`.
 
 Of the planning, before any code:
 
-1. The human rules the ranges and each decision. Done on 2026-12-16, but for E78.
+1. The human rules the ranges and each decision. Done on 2026-12-16.
 2. Open the issue and the branch `docs/#180-plan-layer-4c` in a worktree under `.dev/`. Done.
 3. Run the DbC check and T140 to T145. Done on 2026-12-16.
-4. Change this plan by what the DbC check and the trials showed. A finding or a result that breaks a ruling goes back to the human. Done: E76 and E77 went back to the human, and E78 is in the pull request.
-5. Record each ruling in `4-evaluation.md`, with each sentence of an earlier ruling that it changes. Done for R71 to R82.
+4. Change this plan by what the DbC check and the trials showed. A finding or a result that breaks a ruling goes back to the human. Done: E76, E77 and E78 went back to the human.
+5. Record each ruling in `4-evaluation.md`, with each sentence of an earlier ruling that it changes. Done for R71 to R83.
 6. Open the pull request of the plan.
 
 Of the build, in its own issue, after layer 4b is built (rule 9, R71):
@@ -400,7 +400,7 @@ Of the build, in its own issue, after layer 4b is built (rule 9, R71):
 ## Done when
 
 - `node --run check` passes locally and in GitHub Actions.
-- The human approved each level 2 change of "Changes to level 1 and level 2 files": `evals/src/contract.ts`, the three package files, `checks/singular-name.ts` by the ruling of E78, the two entries of `checks/e2e-first.json`, and the terms of `docs/vocabulary.md`.
+- The human approved each level 2 change of "Changes to level 1 and level 2 files": `evals/src/contract.ts`, the three package files, `checks/singular-name.ts` by R83, the two entries of `checks/e2e-first.json`, and the terms of `docs/vocabulary.md`.
 - The pull request reports how long the three image builds of the E2E test take in GitHub Actions.
 - The pull request is merged.
 
@@ -415,5 +415,6 @@ Of the build, in its own issue, after layer 4b is built (rule 9, R71):
 - **The E2E test builds three images.** On the Mac the layer of the agent took 67 to 286 seconds (T143). A second build of the same images is cached. The build of this layer measures it in GitHub Actions.
 - **An admission of each evaluation costs six runs of a verifier for each scenario** (R80): 59 to 75 seconds each for one task of DeepSWE on the Mac (T141).
 - **A grade is on one machine,** under `.dev/` (R25). It can be computed again while the remote and the scenario are there (R79).
+- **`results` and `tests` pass the name check in each file** (R83). No check keeps them to the schema that reads `ctrf.json`.
 - **A refused publish leaves its commit in the copy** (F141). With a copy for each execution, no other agent reads it.
 - **The source of a scenario is a `file://` repository in this layer.** A source over `https` worked in T145, and the plan of 4d rules it.
