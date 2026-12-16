@@ -29,7 +29,33 @@ jobs:
         run: node checks/branch-name.ts --name "$BRANCH"
         env:
           BRANCH: ${{ github.head_ref }}
-      - run: node --run check -- --test-shard=${{ matrix.shard }}/2
+      - name: Build the test image before both passes
+        run: node --test --test-name-pattern "a usage error exits with 2" e2e/agent.test.ts
+      - name: First pass, with the compile cache in shard 2
+        run: |
+          if [ "$CACHED" = true ]; then export NODE_COMPILE_CACHE="$RUNNER_TEMP/compile-cache"; fi
+          node --test --test-shard=${{ matrix.shard }}/2
+        env:
+          CACHED: ${{ matrix.shard == 2 }}
+      - name: Second pass, with the compile cache in shard 1
+        run: |
+          if [ "$CACHED" = true ]; then export NODE_COMPILE_CACHE="$RUNNER_TEMP/compile-cache"; fi
+          node --test --test-shard=${{ matrix.shard }}/2
+        env:
+          CACHED: ${{ matrix.shard == 1 }}
+
+  measure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: .github/measure/unit.sh contracts/example/completed
 
   check:
     if: always()
