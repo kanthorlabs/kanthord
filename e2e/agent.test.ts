@@ -183,6 +183,29 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 		assert.equal(existsSync(join(sandbox.session, "target")), true);
 	});
 
+	test("edge case: a Node process in the container has the compile cache that the image holds, so the session entry does not compile its sources again at every start", async () => {
+		await using sandbox = await sandboxOf([
+			{
+				tool: "bash",
+				input: {
+					command:
+						'node --eval \'const directory = require("node:module").getCompileCacheDir(); console.log(directory, require("node:fs").readdirSync(directory).length);\' > /work/cache.txt',
+				},
+			},
+			{ text: "done" },
+		]);
+		const run = await agent(runArgumentList(sandbox));
+		assert.equal(run.status, 0, run.stderr);
+		const [directory = "", count = ""] = readFileSync(
+			join(sandbox.work, "cache.txt"),
+			"utf8",
+		)
+			.trim()
+			.split(" ");
+		assert.ok(directory.startsWith("/kanthord/.compile-cache/"), directory);
+		assert.ok(Number(count) > 0, count);
+	});
+
 	test("edge case: git in the container makes an object file by a rename and not by a link, so that a commit on a directory of the host reads back the object that it wrote (#157)", async () => {
 		await using sandbox = await sandboxOf([
 			{
