@@ -220,6 +220,7 @@ const pushFrom = async (
 };
 
 interface ProgramNote {
+	cache: string;
 	git: string[];
 	node: string[];
 	podman: string[];
@@ -227,6 +228,7 @@ interface ProgramNote {
 
 const noteTest = lineListOf(
 	'import { existsSync, realpathSync, writeFileSync } from "node:fs";',
+	'import { getCompileCacheDir } from "node:module";',
 	'import { delimiter, join } from "node:path";',
 	'import { test } from "node:test";',
 	"",
@@ -242,6 +244,7 @@ const noteTest = lineListOf(
 	"\twriteFileSync(",
 	'\t\tprocess.env.PROGRAM_NOTE ?? "",',
 	"\t\tJSON.stringify({",
+	'\t\t\tcache: getCompileCacheDir() ?? "",',
 	'\t\t\tgit: programListOf("git"),',
 	'\t\t\tnode: programListOf("node"),',
 	'\t\t\tpodman: programListOf("podman"),',
@@ -436,7 +439,7 @@ describe("push", { concurrency: true }, () => {
 		assert.match(code.output, /the code holds/);
 	});
 
-	test("edge case: finds node and podman in the first directory of the PATH of the gate, as the PATH of the push finds them, passes over a podman that is a file without the right to run or a directory, finds git as the push does, and links no podman that the PATH of the push does not hold", async () => {
+	test("edge case: finds node and podman in the first directory of the PATH of the gate, as the PATH of the push finds them, passes over a podman that is a file without the right to run or a directory, finds git as the push does, links no podman that the PATH of the push does not hold, and runs its tests with a compile cache of its own", async () => {
 		using project = projectDirectory();
 		const directory = project.path;
 		await writeRepository(directory);
@@ -468,7 +471,11 @@ describe("push", { concurrency: true }, () => {
 			},
 		];
 		for (const [index, item] of caseList.entries()) {
-			const environment = { PATH: item.path, PROGRAM_NOTE: note };
+			const environment = {
+				PATH: item.path,
+				PROGRAM_NOTE: note,
+				NODE_COMPILE_CACHE: join(place.path, "cache-of-the-push"),
+			};
 			accept(
 				await commitIn(directory, {
 					...semantic,
@@ -506,6 +513,10 @@ describe("push", { concurrency: true }, () => {
 			assert.ok(holder.startsWith(gateBase), holder);
 			assert.equal(basename(holder), "bin");
 			assert.deepEqual(nodeRest, [realpathSync(nodeFound)]);
+			assert.equal(
+				dirname(noted.cache),
+				join(dirname(holder), "compile-cache"),
+			);
 			assert.deepEqual(
 				noted.podman,
 				item.podmanList.flatMap((program) => [join(holder, "podman"), program]),

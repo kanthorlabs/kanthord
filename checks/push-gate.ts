@@ -88,6 +88,7 @@ const linkProgramDirectory = (base: string): string => {
 const gateEnvironmentOf = (base: string): NodeJS.ProcessEnv => ({
 	...pushEnvironment,
 	PATH: [linkProgramDirectory(base), pushPath].join(delimiter),
+	NODE_COMPILE_CACHE: join(base, "compile-cache"),
 });
 
 const isDeletion = (commit: string): boolean =>
