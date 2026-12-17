@@ -190,10 +190,10 @@ const sumOf = async (path: string): Promise<Measurement> => {
 	for await (const line of lineList) {
 		addCount(sum, lineCountOf(line));
 	}
-	return {
+	return z.parse(Measurement, {
 		llm: { ...sum.llm, cost: roundedOf(sum.llm.cost) },
 		tool: sum.tool,
-	};
+	});
 };
 
 export const measurementOf = async (

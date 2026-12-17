@@ -56,6 +56,8 @@ import { requestListOf } from "./support/transcript.ts";
 const clientRunLimit = 1;
 const firstTaskId = "task_01M97XEYRA9D1B7D0JV2Y94561";
 const secondTaskId = "task_01M97XEYRA9D1B7D0JV2Y94562";
+const thirdTaskId = "task_01M97XEYRA9D1B7D0JV2Y94563";
+const httpsBinding = "https://github.com/kanthorlabs/example.git#main";
 const helloCommand = "test -f hello.txt";
 const commitCommand = "git add -A && git commit --quiet --message work";
 const keyPath = "/tmp/key.txt";
@@ -69,6 +71,24 @@ const deadlineDistance = 30_000;
 const statusByName = { blocked: -1, completed: 3 };
 const noCorrection = { output: 0, state: 0 };
 const cutLine = '{"type":"turn_end","message":{"role":"assistant","usage":{"in';
+const sessionStdout = "/proc/$PPID/fd/1";
+const largestLine = JSON.stringify({
+	type: "turn_end",
+	message: {
+		role: "assistant",
+		usage: {
+			input: Number.MAX_SAFE_INTEGER,
+			output: 0,
+			cacheRead: 0,
+			cacheWrite: 0,
+			totalTokens: 0,
+			cost: { total: 0 },
+		},
+	},
+});
+const pastSumStep = bashStepOf(
+	`printf '%s\\n%s\\n' '${largestLine}' '${largestLine}' > ${sessionStdout}`,
+);
 
 const usageOf = (input: number, output: number): TurnUsage => ({
 	input,
@@ -268,6 +288,57 @@ describe("client measurement", { concurrency: clientRunLimit }, () => {
 			llm: llmOf([firstUsage], sonnetPrice),
 			tool: { call: 1, failed: 0, refused: 0 },
 		});
+		const validated = await validate(setup.root);
+		assert.equal(validated.status, 0, validated.stdout);
+		assert.deepEqual(await containerListOn(sandbox), []);
+	});
+
+	test("edge case: an execution with no number of its event lines, because it ends before its agent starts or because its lines add up past what a measurement holds, still holds the corrections of its worker, and a client that starts again closes such an execution with no measurement", async () => {
+		await using sandbox = await sandboxOf([
+			{ toolList: [pastSumStep, helloStep, outputStep] },
+			commitStep,
+			doneStep,
+			pastSumStep,
+			agentMarkerStep,
+		]);
+		const setup = setupOf(sandbox, shortTiming);
+		writeTask(setup.root, {
+			id: firstTaskId,
+			binding: httpsBinding,
+			verification: [helloCommand],
+		});
+		setupWith(setup, [secondTaskId, thirdTaskId]);
+		const client = startRun(setup);
+		await waitForMarker(setup, agentMarker, { source: client });
+		const eventFile = eventFileOf(setup, executionOf(setup, thirdTaskId));
+		const wait = new Wait({ source: client });
+		while (!readFileSync(eventFile, "utf8").includes(largestLine)) {
+			await wait.next();
+		}
+		client.child.kill("SIGKILL");
+		await client.result;
+		expireClientLock(setup);
+		const again = await startRun(setup).result;
+		assert.equal(again.status, 0, again.stderr);
+		const refused = executionOf(setup, firstTaskId);
+		assert.ok(
+			errorOf(refused).startsWith("error.repository.protocol.refused\n"),
+			errorOf(refused),
+		);
+		assert.deepEqual(measurementOf(refused), { correction: noCorrection });
+		const closed = executionOf(setup, secondTaskId);
+		assert.equal(errorOf(closed), "");
+		assert.deepEqual(measurementOf(closed), { correction: noCorrection });
+		assert.equal(
+			runtimeOf(setup.root, secondTaskId).status,
+			statusByName.completed,
+		);
+		const left = executionOf(setup, thirdTaskId);
+		assert.equal(
+			errorOf(left).split("\n")[0],
+			"error.execution.heartbeat.lost",
+		);
+		assert.equal(measurementOf(left), undefined);
 		const validated = await validate(setup.root);
 		assert.equal(validated.status, 0, validated.stdout);
 		assert.deepEqual(await containerListOn(sandbox), []);

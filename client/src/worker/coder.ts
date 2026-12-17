@@ -228,11 +228,11 @@ export class CoderWorker {
 		return this.#closed(attempt, Closing.closed);
 	}
 
-	async #measurementOf(attempt: Attempt): Promise<Measurement | undefined> {
-		const measurement = await measurementOf(attempt.place.event);
-		return measurement === undefined
-			? undefined
-			: { ...measurement, correction: { ...attempt.correction } };
+	async #measurementOf(attempt: Attempt): Promise<Measurement> {
+		return {
+			...(await measurementOf(attempt.place.event)),
+			correction: { ...attempt.correction },
+		};
 	}
 
 	#costLimitOf(attempt: Attempt): CostLimit | undefined {
