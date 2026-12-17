@@ -1,8 +1,8 @@
 # Slice 4e: scenario set and report
 
-Status: planned, in issue #186. Ruled by the human on 2026-12-16, in a walk of one decision at a time, as R111 to R130: E106 as R111, E107 as R112, E108 as R113, E109 as R114, E110 as R115, E111 as R116, E123 as R117, E124 as R118, E112 as R119, E122 as R120, E125 as R121, E113 as R122, E114 as R123, E126 as R124, E127 as R125, E116 as R126, E117 as R127, E128 as R128, E120 as R129 and E121 as R130. E115, E118 and E119 are two-way, and the agent decided them at level 3. Two proposals came up after the walk and wait for the human: see "Proposed, not ruled". Not built: the build starts after layer 4d is built (R111). Read against `main` at `658f473`. The session uses the ranges E106 to E128, T160 to T169, R111 to R130 and F160 to F169.
+Status: planned, in issue #186. Ruled by the human on 2026-12-16, in a walk of one decision at a time, as R111 to R130: E106 as R111, E107 as R112, E108 as R113, E109 as R114, E110 as R115, E111 as R116, E123 as R117, E124 as R118, E112 as R119, E122 as R120, E125 as R121, E113 as R122, E114 as R123, E126 as R124, E127 as R125, E116 as R126, E117 as R127, E128 as R128, E120 as R129 and E121 as R130. E115, E118 and E119 are two-way, and the agent decided them at level 3. Two items came up after the walk, and the human ruled both on 2026-12-16, as R131 and R132: see "Ruled after the walk". No decision is open. Not built: the build starts after layer 4d is built (R111). Read against `main` at `658f473`. The session uses the ranges E106 to E128, T160 to T169, R111 to R132 and F160 to F169.
 
-`4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R109, and R111 to R130 of this plan. A ruling of slice 3 is named as "R70 of slice 3".
+`4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R109, and R111 to R132 of this plan. A ruling of slice 3 is named as "R70 of slice 3".
 
 ## Result
 
@@ -71,7 +71,7 @@ At `658f473`.
 | E125 | How a left out execution is stored. | **Ruled as R121, as recommended:** a fourth result of the grade, `left_out`, with the key `error`. Refused: no file, and a file of its own. | One-way: a stored data format. Level 2. |
 | E113 | The pass rate, the ratio and its range. | **Ruled as R122, as recommended:** what counts, the same scenarios for both variants, and "not decided" for a range that crosses an edge. The numbers of the method are level 3. Refused: separate draws for each variant, and 90 of 100. | One-way: the meaning of a published number. |
 | E114 | The comparison of two variants. | **Ruled as R123, as recommended:** "better" only when the whole range of the gain lies above zero. Refused: the single noise number, and five baselines. | Two-way. |
-| E115 | The report: its file, its schema, its measures. | **Decided by the agent, level 3.** See "The report". One field goes past the closed list of R107: see "Proposed, not ruled". | Two-way. |
+| E115 | The report: its file, its schema, its measures. | **Decided by the agent, level 3.** See "The report". One field went past the closed list of R107, and R132 adds it. | Two-way. R132 is one-way. |
 | E126 | No record holds the counts of the two guardrails. Found in the walk of E115. | **Ruled as R124:** a third group of the measurement, built with layer 4b. The human chose its name, `correction`. Refused: a count of the prompts of the session file, and no count. | One-way: a stored data format. Level 2. |
 | E127 | `correction` and `send-back` name the same thing. | **Ruled as R125:** `correction` replaces `send-back` in the vocabulary and the code, in a slice of its own. The agent first recommended both terms. Refused: both terms, and a rewrite of the earlier plans. | Two-way. Level 2. |
 | E116 | What 4e builds for the own set. | **Ruled as R126, as recommended:** the report of a set from a directory holds numbers only, and the count of its evaluations is ruled with the own set. Refused: a file of the set that says what may be printed, and a counter now. | One-way: a publication. |
@@ -179,7 +179,7 @@ An execution is left out when neither the model nor the workflow caused its end.
 
 Counted, and never left out: `error.execution.limit.time`, `error.execution.limit.cost`, `error.agent.prompt.failed`, `error.container.command.killed`, each code of the output file and of the state check, `error.repository.push.failed`, and each other case of R76. Each proposed code is read by the human in the contract commit.
 
-**The new error code of the agent.** `failureOf` of `agent/src/prompt.ts` gives `error.agent.provider.failed` to a last message with the stop reason `error`, unless `isContextOverflow` of pi says that the context is full. Every other end keeps `error.agent.prompt.failed`.
+**The new error code of the agent.** `failureOf` of `agent/src/prompt.ts` gives `error.agent.provider.failed` to a last message with the stop reason `error`, unless `isContextOverflow` of pi says that the context is full. `agent/` imports that function from `@earendil-works/pi-ai`, a direct dependency since R131. Every other end keeps `error.agent.prompt.failed`.
 
 **T163** ran the two functions of pi 1.8.0 on eleven messages that the agent wrote in the form of each provider. A full context of Anthropic and of OpenRouter: overflow, so counted. An overload, a rate limit, a server error, a login that ended, a wrong key, a quota, a credit that is used up, a request that the provider refuses for its form, and an unknown text: no overflow, so left out. No message came from a real provider.
 
@@ -233,7 +233,7 @@ Before step 4 the runner stops what an earlier runner left: it runs `client stop
 | ------- | --- |
 | The pass rate | The `passed` executions divided by the counted ones. |
 | The count of each result | `passed`, `failed`, `unpublished`, `left_out`. |
-| The reasons | Each `unpublished` and each `left_out` execution by its error code. See "Proposed, not ruled". |
+| The reasons | Each `unpublished` and each `left_out` execution by its error code, with no detail (R132). |
 | The cost of a pass | The middle value of the cost, the tokens, the turns and the duration of the `passed` executions, from `measurement` (R54) and the two times of the record. |
 | The limits | The executions that ended at a limit of time or of cost. |
 | The corrections | The executions with a correction, and how many of them passed (R124). `output` and `state` apart. |
@@ -354,12 +354,12 @@ New error codes, proposed:
 | `error.deepswe.name.duplicated` | Two tasks of a set get the same name (R128). | `name` |
 | `error.report.anchor.unknown` | The anchor is no variant of the run that names it. | `arm`, `model` |
 
-## Proposed, not ruled
+## Ruled after the walk (R131, R132)
 
-Two items came up after the walk, while this plan was written. Each waits for the human.
+Two items came up after the walk, while this plan was written. The human ruled both on 2026-12-16, as recommended.
 
-1. **`@earendil-works/pi-ai` as a direct dependency of `agent/`,** at 1.8.0, the version that `@earendil-works/pi-coding-agent` 1.8.0 already brings. R119 lets `failureOf` ask `isContextOverflow` of pi, and `agent/` cannot import that function today: it is exported by `pi-ai` and not by the index of `pi-coding-agent`. The built-in that was considered: none, the function holds the message patterns of each provider. The gap: without it a full context that compaction could not repair gets the provider code and is left out. The cost: one more line in `agent/package.json` and one importer in `pnpm-lock.yaml`, no new package, and a second place that names the version of pi. The other form: the session entry follows the event `compaction_end` of pi with the reason `overflow`, and imports nothing; it rests on the order of two events, which no trial has run. Recommended: the dependency. Level 2: a dependency. Two-way.
-2. **The closed list of R107 gains "the error code of an execution, with its count".** E115 gives each variant its `unpublished` and its `left_out` executions by error code, and the walk told the human that R107 already rules what the report publishes. That was wrong for this one field: an error code is a name of KanthorD and no text of DeepSWE, but the list of R107 is closed and does not hold it. Without the field the report shows how many executions the workflow held back, and not why, which R115 reads in place of W0. Recommended: add it. One-way: a publication.
+1. **R131: `@earendil-works/pi-ai` is a direct dependency of `agent/`,** at 1.8.0, the version that `@earendil-works/pi-coding-agent` 1.8.0 already brings. R119 lets `failureOf` ask `isContextOverflow` of pi, and `agent/` could not import that function: `pi-ai` exports it, and the index of `pi-coding-agent` does not (T163). The built-in that was considered: none, the function holds the message patterns of each provider. The gap: without it a full context that compaction could not repair gets the provider code and is left out. The cost: one more line in `agent/package.json` and one importer in `pnpm-lock.yaml`, no new package, and a second place that names the version of pi, which a change of the version of pi must move too. Refused: the session entry follows the event `compaction_end` of pi with the reason `overflow` and imports nothing, which rests on the order of two events that no trial has run. Level 2: a dependency. Two-way.
+2. **R132: the closed list of R107 gains "the error code of an execution, with its count".** The report gives each variant its `unpublished` and its `left_out` executions by error code. An error code is a name of KanthorD and no text of DeepSWE, but the list of R107 is closed and did not hold it. In the walk the agent said that R107 already rules what the report publishes, and that was wrong for this one field. Without the field the report shows how many executions the workflow held back, and not why, which R115 reads in place of W0. Only the code is published, and never its detail: a detail can hold a text of a command or of a provider. One-way: a publication.
 
 ## What reaches outside 4e
 
@@ -406,11 +406,11 @@ Tests 1 to 5 are E2E tests in a new file, `e2e/evals-evaluation.test.ts`, with t
 | File | Change |
 | ---- | ------ |
 | `contracts/src/v1/agent.ts` | One error code, `error.agent.provider.failed` (R119). |
-| `agent/package.json`, `pnpm-lock.yaml` | Proposed, not ruled: `@earendil-works/pi-ai` at 1.8.0. See "Proposed, not ruled". |
+| `agent/package.json`, `pnpm-lock.yaml` | `@earendil-works/pi-ai` at 1.8.0, with no new package (R131). |
 | `evals/src/contract.ts` | `Arm`, `Evaluation`, `Report` and its parts, the fourth result and the key `error` of `Grade`, and the error codes. |
 | `docs/vocabulary.md` | The terms of this plan, and `grade` with four results (R121). The rename of R125 is a slice of its own. |
 | `.agents/plans/kanthord.md` | The row of slice 4, and the own set (R130). The pull request of this plan. |
-| `.agents/plans/kanthord/4-evaluation.md` | R111 to R130, and each sentence that they change. The pull request of this plan. The build changes the status of 4e. |
+| `.agents/plans/kanthord/4-evaluation.md` | R111 to R132, and each sentence that they change. The pull request of this plan. The build changes the status of 4e. |
 | `.agents/plans/kanthord/2-agent.md`, `4a-real-resources.md`, `4b-measurement.md`, `4c-scenario-and-hidden-verification.md`, `4d-the-deepswe-subset.md` | Each sentence that R114, R115, R117, R118, R121, R124, R127 and R128 change. The pull request of this plan. |
 
 `agent/src/prompt.ts` and everything else of `evals/src/` are level 3. `checks/e2e-first.json` gains no entry: each test is an E2E test.
@@ -434,13 +434,13 @@ Of the planning, before any code:
 1. The human rules each decision. Done on 2026-12-16, in a walk of one decision at a time. The record of the walk is `.dev/plan-slice-4e/ruling.md`.
 2. Open the issue and the branch `docs/#186-plan-layer-4e` in a worktree under `.dev/`. Done.
 3. Run the DbC check and T160 to T164. Done on 2026-12-16, on the Mac.
-4. Record each ruling in `4-evaluation.md`, with each sentence of an earlier ruling that it changes. Done for R111 to R130.
+4. Record each ruling in `4-evaluation.md`, with each sentence of an earlier ruling that it changes. Done for R111 to R132.
 5. Open the pull request of the plan.
 
 Of the build, in its own issue, after layer 4d is built (rule 9, R111). It is cut into two pull requests, each with one verifiable result (rule 6, R129):
 
-0. Read this plan against `main` again. A change of 4a to 4d that breaks a ruling of this plan goes back to the human. The human rules the two items of "Proposed, not ruled".
-1. The first pull request, the runner: tests 1 to 5 and 10, the contract commit of `contracts/`, the contract commit of `evals/src/contract.ts` with `Arm`, `Evaluation` and `Grade`, `failureOf`, the name of R128, and `evals/src/evaluation.ts`.
+0. Read this plan against `main` again. A change of 4a to 4d that breaks a ruling of this plan goes back to the human.
+1. The first pull request, the runner: tests 1 to 5 and 10, the contract commit of `contracts/`, the dependency of R131, the contract commit of `evals/src/contract.ts` with `Arm`, `Evaluation` and `Grade`, `failureOf`, the name of R128, and `evals/src/evaluation.ts`.
 2. The second pull request, the report: tests 6 to 9, the contract commit with `Report`, and `evals/src/report.ts`.
 3. The gate on the Mac and in GitHub Actions. The first pull request reports what test 1 adds to the gate.
 4. The real evaluation of R129, on `homelab`: one task of DeepSWE, the arm F0 with W1, `anthropic/claude-sonnet-5-5:high`, a repetition of 1. The second pull request reports it.
@@ -448,7 +448,7 @@ Of the build, in its own issue, after layer 4d is built (rule 9, R111). It is cu
 ## Done when
 
 - `node --run check` passes locally and in GitHub Actions.
-- The human approved each level 2 change of "Changes to level 1 and level 2 files", and ruled the two items of "Proposed, not ruled".
+- The human approved each level 2 change of "Changes to level 1 and level 2 files".
 - The second pull request reports the real evaluation of R129 with what R107 allows: the task id, the grade, the measurement, the duration and the cost.
 - Both pull requests are merged.
 
