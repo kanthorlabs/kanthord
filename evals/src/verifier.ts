@@ -19,7 +19,7 @@ export interface TestNameList {
 	pass_to_pass: string[];
 }
 
-export interface Verdict {
+export interface Decided {
 	isPassed: boolean;
 	fail_to_pass: Record<string, TestResult>;
 	pass_to_pass: Record<string, TestResult>;
@@ -83,7 +83,7 @@ const resultMapOf = (
 export const decide = (
 	list: TestNameList,
 	statusByName: StatusByName,
-): Verdict => {
+): Decided => {
 	const failToPass = resultMapOf(list.fail_to_pass, statusByName);
 	const passToPass = resultMapOf(list.pass_to_pass, statusByName);
 	return {

@@ -75,13 +75,13 @@ const verify = async (
 		report: join(params.directory, "report"),
 	});
 	const endedAt = Date.now();
-	const verdict = decide(scenario.scenario, statusByName);
+	const decided = decide(scenario.scenario, statusByName);
 	return Grade.parse({
 		...step.base,
-		result: verdict.isPassed ? GradeResult.passed : GradeResult.failed,
+		result: decided.isPassed ? GradeResult.passed : GradeResult.failed,
 		commit,
-		fail_to_pass: verdict.fail_to_pass,
-		pass_to_pass: verdict.pass_to_pass,
+		fail_to_pass: decided.fail_to_pass,
+		pass_to_pass: decided.pass_to_pass,
 		started_at: startedAt,
 		ended_at: endedAt,
 	});

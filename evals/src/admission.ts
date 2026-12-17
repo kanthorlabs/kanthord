@@ -116,11 +116,11 @@ export const admit = async (params: AdmissionParams): Promise<Admission> => {
 			patch: patchByKind[patch],
 			report: join(directory, String(position + 1), "report"),
 		});
-		const verdict = decide(scenario.scenario, statusByName);
+		const decided = decide(scenario.scenario, statusByName);
 		runList.push({
 			patch,
-			fail_to_pass: verdict.fail_to_pass,
-			pass_to_pass: verdict.pass_to_pass,
+			fail_to_pass: decided.fail_to_pass,
+			pass_to_pass: decided.pass_to_pass,
 		});
 	}
 	const reasonByTest = reasonByTestOf(runList);
