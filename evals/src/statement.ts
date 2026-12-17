@@ -18,15 +18,18 @@ const markOffsetOf = (text: string, start: number): number | undefined => {
 	return text.charAt(offset) === headingMark ? offset : undefined;
 };
 
+const isMarked = (node: Node): boolean =>
+	node.type === "heading" &&
+	node.position?.start.line === node.position?.end.line;
+
 const headingOffsetListOf = (text: string): number[] => {
 	const offsetList: number[] = [];
 	const stack: Node[] = [...fromMarkdown(text).children];
 	for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
 		stack.push(...childListOf(node));
-		const offset =
-			node.type === "heading"
-				? markOffsetOf(text, node.position?.start.offset ?? 0)
-				: undefined;
+		const offset = isMarked(node)
+			? markOffsetOf(text, node.position?.start.offset ?? 0)
+			: undefined;
 		if (offset !== undefined) {
 			offsetList.push(offset);
 		}
