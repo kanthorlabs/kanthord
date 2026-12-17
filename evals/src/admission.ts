@@ -62,35 +62,41 @@ const breachListOfRun = (run: AdmissionRun): Breach[] => [
 		.map(([test]) => ({ test, reason: passToPassReasonOf(run.patch) })),
 ];
 
-const resultListOf = (runList: AdmissionRun[], test: string): string[] =>
-	runList.map(
-		(run) => run.fail_to_pass[test] ?? run.pass_to_pass[test] ?? "missing",
-	);
+const resultByTestOf = (run: AdmissionRun): Map<string, string> =>
+	new Map(Object.entries({ ...run.fail_to_pass, ...run.pass_to_pass }));
+
+const isUnstable = (
+	resultByTestList: Map<string, string>[],
+	test: string,
+): boolean =>
+	new Set(
+		resultByTestList.map((resultByTest) => resultByTest.get(test) ?? "missing"),
+	).size > 1;
 
 const unstableListOf = (runList: AdmissionRun[]): Breach[] =>
 	Object.values(AdmissionPatch).flatMap((patch) => {
-		const patchRunList = runList.filter((run) => run.patch === patch);
-		const testList = Object.keys({
-			...patchRunList[0]?.fail_to_pass,
-			...patchRunList[0]?.pass_to_pass,
-		});
-		return testList
-			.filter((test) => new Set(resultListOf(patchRunList, test)).size > 1)
+		const resultByTestList = runList
+			.filter((run) => run.patch === patch)
+			.map(resultByTestOf);
+		return [...(resultByTestList[0]?.keys() ?? [])]
+			.filter((test) => isUnstable(resultByTestList, test))
 			.map((test) => ({ test, reason: AdmissionReason.unstable }));
 	});
 
 export const reasonByTestOf = (
 	runList: AdmissionRun[],
 ): Record<string, string[]> => {
-	const reasonByTest: Record<string, string[]> = {};
+	const reasonSetByTest = new Map<string, Set<string>>();
 	for (const breach of [
 		...runList.flatMap(breachListOfRun),
 		...unstableListOf(runList),
 	]) {
-		const reasonList = reasonByTest[breach.test] ?? [];
-		reasonByTest[breach.test] = [...new Set([...reasonList, breach.reason])];
+		const reasonSet = reasonSetByTest.get(breach.test) ?? new Set();
+		reasonSetByTest.set(breach.test, reasonSet.add(breach.reason));
 	}
-	return reasonByTest;
+	return Object.fromEntries(
+		[...reasonSetByTest].map(([test, reasonSet]) => [test, [...reasonSet]]),
+	);
 };
 
 export const admit = async (params: AdmissionParams): Promise<Admission> => {
