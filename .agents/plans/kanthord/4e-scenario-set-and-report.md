@@ -1,6 +1,6 @@
 # Slice 4e: scenario set and report
 
-Status: planned, in issue #186. Ruled by the human on 2026-12-16, in a walk of one decision at a time, as R111 to R130: E106 as R111, E107 as R112, E108 as R113, E109 as R114, E110 as R115, E111 as R116, E123 as R117, E124 as R118, E112 as R119, E122 as R120, E125 as R121, E113 as R122, E114 as R123, E126 as R124, E127 as R125, E116 as R126, E117 as R127, E128 as R128, E120 as R129 and E121 as R130. E115, E118 and E119 are two-way, and the agent decided them at level 3. Two items came up after the walk, and the human ruled both on 2026-12-16, as R131 and R132: see "Ruled after the walk". No decision of the walk is open. Not built: the build starts after layer 4d is built (R111). Read against `main` at `658f473`. The session uses the ranges E106 to E128, T160 to T169, R111 to R132 and F160 to F169. In the review of pull request #187, on 2026-12-17: what the report does with an error that names no code ("The report", `ErrorCodeText`), the arm name `position`, the end of a range with no upper end, the entry of pi that exports the two functions of T163, and tests 4, 5, 6 and 9. The same review added to the plan of 4b the schema and the two tests of R118 and R124. Two questions of the review wait for the human, and are not ruled: see "Open after the review".
+Status: planned, in issue #186. Ruled by the human on 2026-12-16, in a walk of one decision at a time, as R111 to R130: E106 as R111, E107 as R112, E108 as R113, E109 as R114, E110 as R115, E111 as R116, E123 as R117, E124 as R118, E112 as R119, E122 as R120, E125 as R121, E113 as R122, E114 as R123, E126 as R124, E127 as R125, E116 as R126, E117 as R127, E128 as R128, E120 as R129 and E121 as R130. E115, E118 and E119 are two-way, and the agent decided them at level 3. Two items came up after the walk, and the human ruled both on 2026-12-16, as R131 and R132: see "Ruled after the walk". No decision of the walk is open. Not built: the build starts after layer 4d is built (R111). Read against `main` at `658f473`. The session uses the ranges E106 to E128, T160 to T169, R111 to R132 and F160 to F169. In the review of pull request #187, on 2026-12-17: what the report does with an error that names no code ("The report", `ErrorCodeText`), the arm name `position`, the end of a range with no upper end, the entry of pi that exports the two functions of T163, and tests 4, 5, 6 and 9. The same review added to the plan of 4b the schema and the two tests of R118 and R124. Two questions of the review wait for the human, and are not ruled: see "Open after the review". On 2026-12-17 the plan of 4f added to this plan what its rulings R146, R147, R149, R150, R151 and R152 change here, before the build (R141): see "What the plan of 4f adds".
 
 `4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R109, and R111 to R132 of this plan. A ruling of slice 3 is named as "R70 of slice 3".
 
@@ -31,9 +31,9 @@ In:
 Out:
 
 - The arm W0. No plain worker and no option of `agent run` (R115).
-- The writer of F1, and the size of the subset. The plan of 4f rules both (R112, R93).
+- The writer of F1, and the size of the subset. The plan of 4f rules both (R112, R93), as R143 to R145 and R149.
 - The own set: its scenarios, its place in `kanthorlabs/kanthord-scenario`, and the count of its evaluations. A plan of its own (R130).
-- More than one execution at a time (R116).
+- More than one execution at a time (R116). R151 of the plan of 4f brings it in: see "What the plan of 4f adds".
 - The retry and the compaction of pi (R117, R118), and the rename of `send-back` (R125). Each is a slice of its own.
 - The group `correction` of the measurement (R124). The build of 4b.
 - A schedule in GitHub Actions (R25).
@@ -120,6 +120,7 @@ They enter `docs/vocabulary.md` in the pull request that first builds them.
 - **A `record` directory must hold each scenario of the set.** A scenario with no `task.md` there ends the evaluation before its first execution, with `error.evaluation.format.missing`.
 - **`--client <file>`** stays an option, as in 4c. It holds what belongs to one machine: the credential directory, the network, the Git identity. The runner sets `directory`, `mission.root`, `llm.model` and `llm.thinking` for each execution, `worker` from the arm, and the three keys of R98 and R102 for a task of DeepSWE.
 - **The anchor is not in the file.** `report.ts` names it (R24).
+- **Two keys more, since the plan of 4f:** `cost_limit_usd` (R150) and `concurrency` (R151). See "What the plan of 4f adds".
 
 ## The directory of an evaluation (R114)
 
@@ -160,7 +161,7 @@ They enter `docs/vocabulary.md` in the pull request that first builds them.
 7. **After the last grade of a scenario:** remove its images (R106).
 8. **End.** The runner prints the run directory and exits with 0.
 
-- **One execution at a time** (R116). T124, the lock of pi between two containers on one credential directory, has not run, and `homelab` holds one container of 8192 MB at a time (R102).
+- **One execution at a time** (R116). T124, the lock of pi between two containers on one credential directory, has not run, and `homelab` holds one container of 8192 MB at a time (R102). R151 of the plan of 4f changes this: the evaluation file holds `concurrency`, with the default 1, T124 ran in the build of 4a, and the 8192 MB are a limit and no reservation.
 - **A signal to the runner** stops its `client run`, which closes the execution with `error.execution.client.stopped`. The runner writes the `left_out` grade and exits with 1. It starts no second execution.
 
 ## What is left out (R119, R120, R121)
@@ -220,7 +221,8 @@ Before step 4 the runner stops what an earlier runner left: it runs `client stop
 - **The reader refuses a set** in which two tasks get the same name, with `error.deepswe.name.duplicated`.
 - **The name is never published.** The closed list of R107 allows the task id and does not hold this name.
 - **The task id stays** in the path under `.dev/evals/`, in `grade.json` and in the report.
-- **A `record` format** brings a `task.md` with a name of its own. The plan of 4f rules that the writer of F1 puts no task id there.
+- **A `record` format** brings a `task.md` with a name of its own. The plan of 4f rules that the writer of F1 puts no task id there (R143): code gives the record the name of this section.
+- **The runner writes each task record with `writeRecord`,** and never copies a name into a file as plain text. About 7 of 1,000 names hold digits only, or digits around one `e`, and YAML reads such a text with no quotes as a number (F170 of the plan of 4f).
 
 ## The report (E115, R122, R123, R126, R127)
 
@@ -259,7 +261,7 @@ Before step 4 the runner stops what an earlier runner left: it runs `client stop
 | ------- | ------------ |
 | `evals/src/evaluation.ts <file> --client <file>` | Runs an evaluation. |
 | `evals/src/evaluation.ts --resume <run> --client <file>` | Resumes one. |
-| `evals/src/report.ts <run>` | Reports one evaluation. `--against <run>` compares with a second one. `--anchor-arm`, `--anchor-model` and `--anchor-run` name the anchor. |
+| `evals/src/report.ts <run>` | Reports one evaluation. `--against <run>` compares with a second one. `--anchor-arm`, `--anchor-model` and `--anchor-run` name the anchor. `--against` and `--anchor-run` also take a committed report file (R146). |
 | `evals/src/admit.ts`, `evals/src/scenario.ts` | As in 4c and 4d, for an author and for one scenario. The command of a set calls the same functions. |
 
 ## The contract changes
@@ -372,6 +374,54 @@ Two questions came up in the review of pull request #187, on 2026-12-17. Neither
 1. **A `left_out` grade for a directory that holds no execution.** `Grade` of 4c asks for `task_id` and `execution_id`. A directory `<n>/` can hold no execution record: a runner that was killed before `client run` opened an execution, and a `client run` that ends before it opens one, for example when no worker of `client.json` selects the label of a `task.md` of a `record` arm. The resume gives the first one a `left_out` grade (E118), which the schema refuses for the missing ids, and this plan does not say what the runner does with the second one. Recommended: in a `left_out` grade, `task_id` and `execution_id` are optional, there when the directory holds them, and a `client run` that ends with no closed execution record gets the grade of an abandoned directory, `left_out` with `error.evaluation.execution.abandoned`, so the stop after two in a row (R120) catches a set-up that is wrong. The other form: such a directory gets no grade, and the runner ends the evaluation at once with an error code of its own. One-way: a stored data format (R121). Level 2.
 2. **An execution whose remote holds more than one branch beside `main`.** E79 of 4c makes it an error of the grade, `error.grade.branch.ambiguous`, and writes no grade. In a set, the resume grades that directory again (E118) and meets the same error each time, so the evaluation never ends. Only the worker publishes to the remote of an execution (R76), so the case is no act of the model. Recommended: the runner writes the grade `left_out` with that error, as for the two errors of R100 (R121), and the closed list of "What is left out" gains the code. The other form: the evaluation stops, and a person removes the directory by hand. One-way: the meaning of the pass rate (R119).
 
+## What the plan of 4f adds
+
+The plan of 4f, `4f-baseline.md`, was ruled on 2026-12-17, before this layer is built. Six of its rulings change what this layer builds, and this section records each one (R141). Where a sentence above says another thing, this section holds. The human reads each name again in the contract commit of the build.
+
+**The evaluation file** (R150, R151):
+
+```ts
+cost_limit_usd: z.number().positive().default(999),
+concurrency: z.int().min(1).default(1),
+```
+
+- **`cost_limit_usd`** is the limit of money of the evaluation, in USD. A file that names none gets 999, and the stored copy always holds the key. So no evaluation runs with no limit.
+- **`concurrency`** is the count of executions that run at once, with the default 1. The stored copy always holds it.
+- **The stored copy** also holds, for each `record` arm, `format.digest`: a map from the name of a scenario to the SHA-256 of the bytes of its `task.md`, as the runner read it (R147). An evaluation file names none.
+
+**The run** (R150, R151):
+
+- **Before each start,** the runner sums `measurement.llm.cost` of each execution record of the run, counted or left out. At `cost_limit_usd` it starts no execution, waits for the running ones, and ends with `error.evaluation.limit.cost`. It cuts no execution, so it changes no grade.
+- **The runner stays task by task** (R106), and runs up to `concurrency` executions of the current task at once, each with its grade. It refuses no number for the memory of the machine.
+- **The slots of one task start in the order of step 5,** and a slot that is left out runs again as before (R120). The count of left out executions in a row follows the order of their ends. After two in a row the runner starts no execution, waits for the running ones, and ends.
+- **A signal to the runner** stops each running `client run`.
+
+**The resume** (R147, R149, R150, R151):
+
+- **`--size <n>`** grows a `deepswe` set: the runner writes the new size into `evaluation.json`, and takes the tasks from the old size to the new one, for each variant. A size below the stored one ends with `error.evaluation.size.smaller`.
+- **`--cost-limit <usd>`** and **`--concurrency <n>`** change the two keys of the stored copy.
+- **A record that changed is refused:** before step 4, the runner compares each `task.md` of a `record` arm with the digest of the stored copy, and ends with `error.evaluation.format.changed`. A record of a new task of a grown set gets its digest then.
+
+**The report** (R146, R147, R150, R152):
+
+- **`--against` and `--anchor-run` take a run directory or a report file.** From a report file the command reads, for each scenario and each variant, the count of each result and the two digests below. A report file with no row of a scenario, as the one of a `directory` set (R126), ends with `error.report.scenario.missing`.
+- **`ScenarioReport`** gains `digest`, the digest of the scenario, and `record`, a map from the name of a `record` arm to the digest of its record. Both are names, and R147 adds the second to the closed list of R107.
+- **Two variants compare on a scenario** only when the digest of the scenario is the same on both sides, and for a `record` arm the digest of the record too (R122, R147).
+- **`VariantReport`** gains `cost`, the sum of the cost of each of its executions, counted or left out, and `pass_rate_low` and `pass_rate_high`, the range of its pass rate by the draws of "The range". Both ends are absent when the variant holds no counted execution.
+
+**The tests** gain these cases:
+
+| # | Case | Asserts |
+| - | ---- | ------- |
+| 11 | `e2e/evals-evaluation.test.ts`, edge case: the limit of money stops an evaluation between two executions | The fake reports a usage with a known cost. With a `cost_limit_usd` below the cost of two executions, `evaluation.ts` exits with 1 and `error.evaluation.limit.cost` after the second grade, with no `left_out` grade. `--resume` with `--cost-limit` finishes it. A file with no key stores 999 (R150). |
+| 12 | Edge case: several executions of one task at once | With a `concurrency` of 2 and a fake that holds its answer, two containers of one scenario run at the same time and never three, and no container of the next scenario starts before the last grade of the first. Each execution has its directory and its grade, as in test 1 (R151). |
+| 13 | Edge case: a set that grows, and a record that changed | In one test, on a `deepswe` set that the test makes: `--resume` with a larger `--size` runs the new tasks only, and `evaluation.json` holds the new size and the digest of each new record; a smaller size ends with `error.evaluation.size.smaller`; one changed byte of a `task.md` of a `record` arm ends a resume with `error.evaluation.format.changed` (R147, R149). |
+| 14 | `e2e/evals-report.test.ts`, edge case: a report file as an input | In one test: `--against` with the `report.json` of a second run gives the same gain as `--against` with its run directory; a task whose record has another digest on one side is in no gain; a report file of a `directory` set ends with `error.report.scenario.missing`; the cost of a variant is the sum of its executions, a left out one included; the range of a pass rate holds the pass rate (R146, R147, R150, R152). |
+
+**The error codes** `error.evaluation.limit.cost`, `error.evaluation.size.smaller`, `error.evaluation.format.changed` and `error.report.scenario.missing` are in the table of the plan of 4f.
+
+**Known limits:** the runner can pass the limit of money by `concurrency` executions; an execution with no closed record adds no cost to the sum; under a shortfall of memory a verifier looks like a wrong change (T156 of 4d), and more than one execution at once makes it more likely.
+
 ## What reaches outside 4e
 
 | Ruling | What | Where it is built |
@@ -418,7 +468,7 @@ Tests 1 to 5 are E2E tests in a new file, `e2e/evals-evaluation.test.ts`, with t
 | ---- | ------ |
 | `contracts/src/v1/agent.ts` | One error code, `error.agent.provider.failed` (R119). |
 | `agent/package.json`, `pnpm-lock.yaml` | `@earendil-works/pi-ai` at 1.8.0, with no new package (R131). |
-| `evals/src/contract.ts` | `Arm`, `Evaluation`, `Report` and its parts, the fourth result and the key `error` of `Grade`, and the error codes. |
+| `evals/src/contract.ts` | `Arm`, `Evaluation`, `Report` and its parts, the fourth result and the key `error` of `Grade`, and the error codes. With what the plan of 4f adds: the keys `cost_limit_usd` and `concurrency`, the digest of a record, and the new fields of `Report`. |
 | `docs/vocabulary.md` | The terms of this plan, and `grade` with four results (R121). The rename of R125 is a slice of its own. |
 | `.agents/plans/kanthord.md` | The row of slice 4, and the own set (R130). The pull request of this plan. |
 | `.agents/plans/kanthord/4-evaluation.md` | R111 to R132, and each sentence that they change. The pull request of this plan. The build changes the status of 4e. |
