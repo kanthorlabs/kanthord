@@ -303,6 +303,8 @@ describe("validate an execution", { concurrency: true }, () => {
 				"anthropic/claude-sonnet-5-5",
 				"anthropic/claude-sonnet-5-5:fast",
 				"'anthropic/claude sonnet:high'",
+				"'anthropic/claude-sonnet-5-5 :high'",
+				'"anthropic/claude-sonnet-5-5\\t:high"',
 			].map((value) => ({
 				name: `a model ${value}`,
 				change: editExecution(`model: ${exampleModel}`, `model: ${value}`),

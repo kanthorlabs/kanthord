@@ -433,6 +433,8 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 				"anthropic/claude-sonnet-4-6",
 				"anthropic/claude-sonnet-4-6:fast",
 				"anthropic/claude sonnet-4-6:off",
+				"anthropic/claude-sonnet-4-6 :off",
+				"anthropic/claude-sonnet-4-6\t:off",
 				"anthropic/claude-sonnet-4-6:",
 			].map((model) => [
 				"run",
