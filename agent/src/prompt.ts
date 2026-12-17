@@ -36,6 +36,7 @@ interface PromptState {
 	session: AgentSession | undefined;
 	runtime: ModelRuntime | undefined;
 	isStopRequested: boolean;
+	failure: AgentError | undefined;
 	printing: Promise<void>;
 	ending: PromiseWithResolvers<never>;
 }
@@ -63,6 +64,8 @@ const abortedReason = "aborted";
 const errorReason = "error";
 const settledEvent = "agent_settled";
 const agentEndEvent = "agent_end";
+const agentStartEvent = "agent_start";
+const compactionEndEvent = "compaction_end";
 const messageOption = {
 	streamingBehavior: "steer",
 	expandPromptTemplates: false,
@@ -72,6 +75,7 @@ const promptState: PromptState = {
 	session: undefined,
 	runtime: undefined,
 	isStopRequested: false,
+	failure: undefined,
 	printing: Promise.resolve(),
 	ending: Promise.withResolvers(),
 };
@@ -241,8 +245,41 @@ const failureOf = (
 	});
 };
 
+const failedMessageOf = (
+	event: AgentSessionEvent,
+): SessionMessage | undefined => {
+	if (event.type !== agentEndEvent || event.willRetry) {
+		return undefined;
+	}
+	const last = event.messages.at(-1);
+	return last !== undefined &&
+		"stopReason" in last &&
+		last.stopReason === errorReason
+		? last
+		: undefined;
+};
+
+const pendingFailureOf = (event: AgentSessionEvent): AgentError | undefined => {
+	const failedMessage = failedMessageOf(event);
+	if (failedMessage !== undefined) {
+		return failureOf(failedMessage);
+	}
+	if (event.type === compactionEndEvent && event.willRetry) {
+		return undefined;
+	}
+	return promptState.failure;
+};
+
+const trackFailure = (event: AgentSessionEvent): void => {
+	promptState.failure = pendingFailureOf(event);
+};
+
+const settledFailureOf = (
+	last: SessionMessage | undefined,
+): AgentError | undefined => promptState.failure ?? failureOf(last);
+
 const requireSettled = (session: AgentSession): void => {
-	const failure = failureOf(session.messages.at(-1));
+	const failure = settledFailureOf(session.messages.at(-1));
 	if (failure !== undefined) {
 		throw failure;
 	}
@@ -260,27 +297,12 @@ const settle = async (session: AgentSession, prompt: string): Promise<void> => {
 	requireSettled(session);
 };
 
-const failedMessageOf = (
-	event: AgentSessionEvent,
-): SessionMessage | undefined => {
-	if (event.type !== agentEndEvent || event.willRetry) {
-		return undefined;
-	}
-	const last = event.messages.at(-1);
-	return last !== undefined &&
-		"stopReason" in last &&
-		last.stopReason === errorReason
-		? last
-		: undefined;
-};
-
 const failureOfEvent = (event: AgentSessionEvent): AgentError | undefined => {
-	const failedMessage = failedMessageOf(event);
-	if (failedMessage !== undefined) {
-		return failureOf(failedMessage);
+	if (event.type === agentStartEvent) {
+		return promptState.failure;
 	}
 	if (event.type === settledEvent) {
-		return failureOf(promptState.session?.messages.at(-1));
+		return settledFailureOf(promptState.session?.messages.at(-1));
 	}
 	return undefined;
 };
@@ -353,6 +375,7 @@ export const runPrompt = async (value: SessionInput): Promise<number> => {
 		const session = await openSession(input);
 		promptState.session = session;
 		listen(session);
+		session.subscribe(trackFailure);
 		await talk(session, input);
 		session.dispose();
 		return SessionStatus.settled;
