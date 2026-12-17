@@ -1,10 +1,18 @@
 import { lastLineOf, type Ran, runProgram } from "./program.ts";
 
-const settingList = [
+export const GitProtocol = {
+	file: "file",
+	https: "https",
+} as const;
+export type GitProtocol = (typeof GitProtocol)[keyof typeof GitProtocol];
+
+const settingListOf = (protocol: GitProtocol): string[] => [
 	"-c",
 	"protocol.allow=never",
 	"-c",
-	"protocol.file.allow=always",
+	`protocol.${protocol}.allow=always`,
+	"-c",
+	"credential.helper=",
 ];
 
 const gitEnvironment = (): NodeJS.ProcessEnv => ({
@@ -15,13 +23,19 @@ const gitEnvironment = (): NodeJS.ProcessEnv => ({
 	GIT_TERMINAL_PROMPT: "0",
 });
 
-export const runGit = (argumentList: string[]): Promise<Ran> =>
-	runProgram("git", [...settingList, ...argumentList], {
+export const runGit = (
+	argumentList: string[],
+	protocol: GitProtocol = GitProtocol.file,
+): Promise<Ran> =>
+	runProgram("git", [...settingListOf(protocol), ...argumentList], {
 		env: gitEnvironment(),
 	});
 
-export const git = async (argumentList: string[]): Promise<string> => {
-	const ran = await runGit(argumentList);
+export const git = async (
+	argumentList: string[],
+	protocol: GitProtocol = GitProtocol.file,
+): Promise<string> => {
+	const ran = await runGit(argumentList, protocol);
 	if (ran.status !== 0) {
 		throw new Error(
 			`git ${argumentList.join(" ")} failed: ${lastLineOf(ran.stderr)}`,

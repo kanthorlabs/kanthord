@@ -4,13 +4,41 @@ import {
 	defaultImage,
 	imageVariable,
 } from "@kanthord/contracts/src/v1/agent.ts";
-import { ImageKind, ScenarioError, ScenarioErrorCode } from "./contract.ts";
+import { z } from "zod";
+import {
+	DeepsweError,
+	DeepsweErrorCode,
+	ImageKind,
+	ScenarioError,
+	ScenarioErrorCode,
+} from "./contract.ts";
 import { lastLineOf, runProgram } from "./program.ts";
 
 export interface ScenarioImage {
 	environment: string;
 	agent: string;
 	verifier: string;
+}
+
+export interface AgentBuildParams {
+	environment: string;
+	agent: string;
+	output: string;
+	platform?: string;
+}
+
+export interface PullParams {
+	task: string;
+	repository: string;
+	digest: string;
+	name: string;
+}
+
+export interface LayerParams {
+	tests: string;
+	base: string;
+	verifier: string;
+	output: string;
 }
 
 export interface BuildParams {
@@ -27,6 +55,13 @@ interface ImageBuild {
 }
 
 const agentContainerFile = resolve(import.meta.dirname, "..", "Containerfile");
+const layerContainerFile = resolve(
+	import.meta.dirname,
+	"..",
+	"verifier-layer",
+	"Containerfile",
+);
+const contextDirectory = "context";
 const imagePrefix = "kanthord-scenario";
 const agentNode = "/kanthord/bin/node";
 const containerFile = "Containerfile";
@@ -84,15 +119,34 @@ export const buildEnvironment = async (params: BuildParams): Promise<void> => {
 		tag: params.image.environment,
 		argumentList: ["--file", join(context, containerFile), context],
 	});
-	await requireProgram(params.image.environment, "git");
-	const empty = join(params.output, "context");
+	await buildAgent({
+		environment: params.image.environment,
+		agent: params.image.agent,
+		output: params.output,
+	});
+};
+
+export const buildAgent = async (params: AgentBuildParams): Promise<void> => {
+	const input = z.parse(
+		z.object({
+			environment: z.string(),
+			agent: z.string(),
+			output: z.string(),
+			platform: z.string().optional(),
+		}),
+		params,
+	);
+	await requireProgram(input.environment, "git");
+	const empty = join(input.output, contextDirectory);
 	await mkdir(empty, { recursive: true });
 	await build({
 		kind: ImageKind.agent,
-		tag: params.image.agent,
+		tag: input.agent,
 		argumentList: [
+			"--pull=never",
+			...(input.platform === undefined ? [] : ["--platform", input.platform]),
 			"--build-arg",
-			`ENVIRONMENT=${params.image.environment}`,
+			`ENVIRONMENT=${input.environment}`,
 			"--build-arg",
 			`AGENT=${agentImageName()}`,
 			"--file",
@@ -100,7 +154,70 @@ export const buildEnvironment = async (params: BuildParams): Promise<void> => {
 			empty,
 		],
 	});
-	await requireProgram(params.image.agent, agentNode);
+	await requireProgram(input.agent, agentNode);
+};
+
+export const requirePulled = async (params: PullParams): Promise<void> => {
+	const input = z.parse(
+		z.object({
+			task: z.string(),
+			repository: z.string(),
+			digest: z.string(),
+			name: z.string(),
+		}),
+		params,
+	);
+	const pinned = `${input.repository}@${input.digest}`;
+	const held = await runProgram("podman", ["image", "exists", pinned]);
+	const pulled =
+		held.status === 0
+			? held
+			: await runProgram("podman", ["pull", "--quiet", pinned]);
+	if (pulled.status !== 0) {
+		throw new DeepsweError(DeepsweErrorCode.imageUnavailable, {
+			detail: { task: input.task, reason: lastLineOf(pulled.stderr) },
+		});
+	}
+	const tagged = await runProgram("podman", ["tag", pinned, input.name]);
+	if (tagged.status !== 0) {
+		throw new Error(`podman tag failed: ${lastLineOf(tagged.stderr)}`);
+	}
+};
+
+export const buildLayer = async (params: LayerParams): Promise<void> => {
+	const input = z.parse(
+		z.object({
+			tests: z.string(),
+			base: z.string(),
+			verifier: z.string(),
+			output: z.string(),
+		}),
+		params,
+	);
+	await build({
+		kind: ImageKind.verifier,
+		tag: input.base,
+		argumentList: [
+			"--pull=never",
+			"--file",
+			join(input.tests, "Dockerfile"),
+			input.tests,
+		],
+	});
+	const empty = join(input.output, contextDirectory);
+	await mkdir(empty, { recursive: true });
+	await build({
+		kind: ImageKind.verifier,
+		tag: input.verifier,
+		argumentList: [
+			"--pull=never",
+			"--build-arg",
+			`VERIFIER=${input.base}`,
+			"--file",
+			layerContainerFile,
+			empty,
+		],
+	});
 };
 
 export const buildVerifier = async (params: BuildParams): Promise<void> => {
@@ -120,13 +237,11 @@ export const buildVerifier = async (params: BuildParams): Promise<void> => {
 	});
 };
 
-export const removeImage = async (image: ScenarioImage): Promise<void> => {
+export const removeImageList = async (nameList: string[]): Promise<void> => {
 	await runProgram("podman", [
 		"rmi",
 		"--force",
 		"--ignore",
-		image.verifier,
-		image.agent,
-		image.environment,
+		...z.parse(z.array(z.string()), nameList),
 	]);
 };
