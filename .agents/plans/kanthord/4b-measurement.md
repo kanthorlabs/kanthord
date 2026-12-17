@@ -24,7 +24,7 @@ At `7ef6f73`, with pi 1.8.0.
 - **The contract already reads the usage of a turn:** `EventUsage` and `TurnEndLine` of `contracts/src/v1/output.ts` hold `input`, `output`, `cacheRead`, `cacheWrite`, `totalTokens` and `cost.total`. `ToolExecutionEndLine` holds `toolName`, `isError` and an optional `durationMs`.
 - **The execution record has no number of a measurement.** It holds `started_at`, `heartbeat_at`, `ended_at`, `evidence` and `error` (`contracts/src/v1/execution.ts`). `CloseInput` takes `executionId` and an optional `error`.
 - **pi has `AgentSession.getSessionStats()`,** with the counts of the messages and the tool calls, the tokens and the cost of the session (`dist/core/agent-session.d.ts`). It runs in the session entry, inside the container.
-- **The session file of pi holds usage in more places than a message of the agent:** a `usage` entry, for example `cache_warm`, and the `usage` of a `compaction` and of a `branch_summary` entry (`docs/session-format.md` of pi). Compaction is off today (`agent/src/prompt.ts`).
+- **The session file of pi holds usage in more places than a message of the agent:** a `usage` entry, for example `cache_warm`, and the `usage` of a `compaction` and of a `branch_summary` entry (`docs/session-format.md` of pi). Compaction is off today (`agent/src/prompt.ts`). R118 of the plan of 4e turns compaction on, and adds the usage of a `compaction` entry to the measurement.
 - **A command of the agent can add or break an event line** (R74 of slice 2), and can write the session file (R98 of slice 3).
 
 ## Decisions
@@ -70,6 +70,8 @@ measurement:
 
 - **One optional column, `measurement`, of the execution record,** with optional groups. Each group is a closed map, there whole or not at all.
 - **This layer writes two groups:** `llm`, the numbers of the model, and `tool`, the tool calls. A later group, `time` for example, is one more optional key, and it changes no other group.
+- **Added by the plan of 4e, and built with this layer (R124):** a third group, `correction`, with two counts from 0: `output`, how often the worker asked its agent to correct the output file, and `state`, how often for a change that is not committed. The worker holds both numbers today, in `SendBackCount` of `client/src/worker/pass.ts`, and gives them to the close of the execution. An execution of a worker that asks for no correction holds no such group.
+- **Added by the plan of 4e, and built with this layer (R118):** compaction is on. An `entry_appended` line whose entry has the type `compaction` adds `entry.usage`, when the entry holds one, to `llm.input`, `output`, `cache_read`, `cache_write` and `cost`, and not to `llm.turn`. The limit of cost (R52) counts it too, and the contract gains a line schema for it, as `UsageEntryLine` of R66. Not verified: that this usage reaches the event lines; pi marks the field "if available".
 - **`execution.close` writes it,** so `CloseInput` gains an optional `measurement`. A judged execution has none: the judge does not read the event lines. Two rules keep that rare: a worker that is alive closes an execution at its limit of time itself, before the deadline (R67), and a client that starts again writes the measurement of each execution that it left, in the close of `endLeft` (R60).
 - **A count is a whole number from 0. `cost` is a number from 0, in USD,** as pi reports it from its own list of prices (T11 of `4-evaluation.md`).
 - **In the database,** the column is one JSON column (plan ruling 31).

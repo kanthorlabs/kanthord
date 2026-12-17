@@ -57,8 +57,8 @@ Out of scope:
 - The measurement, the place of its numbers and the limit of cost: layer 4b (R40).
 - The hidden verification, a scenario set, the report: layers 4c and 4e.
 - Opus, DeepSeek V4 Flash, Luna and a key of OpenRouter. R30 keeps that key in the same file, so the mount of this layer carries it with no change.
-- Two executions at the same time on one login directory. Trial T124 tries the lock, and layer 4e is the first caller.
-- The system prompt of KanthorD, compaction and retry: a round of layer 4g.
+- Two executions at the same time on one login directory. Trial T124 tries the lock, and layer 4e is the first caller. R116 changes it: an evaluation runs one execution at a time, so no layer calls it yet.
+- The system prompt of KanthorD: a round of layer 4g. The retry and the compaction of pi are on by R117 and R118, in a slice of their own, before the real run of this layer. Before R117 and R118 this read: "The system prompt of KanthorD, compaction and retry: a round of layer 4g."
 - A proof of the limit of time with a real model provider. The E2E test of layer 3d proves the limit, and an hour of tokens proves nothing more (R27).
 
 ## The contract changes
@@ -228,7 +228,7 @@ revision: 3f9c2e1b7a4d5c6e8f0a1b2c3d4e5f6a7b8c9d0e
 - **Code that is in no checkout** gives `unknown`. It happens today: `checks/push-gate.ts` runs the tests on a tree that `git checkout-index` wrote, with no `.git`. A variable that names the revision of a build with no checkout is not built.
 - **No `worker` column.** The human found it redundant next to `worker_id`. Read on 2026-12-13: in a file-based root, `worker_id` does not lead to the kind. `worker.json` of the client directory holds the ids only, and the kind comes from the place of the worker in `client.json`. With one kind, `coder`, the column would say nothing. The slice that adds a second worker kind rules how a root names it.
 - **No `image` column.**
-- **What a report does with `-dirty` and `unknown`** is for the plan of 4e.
+- **What a report does with `-dirty` and `unknown`** is for the plan of 4e. R123 rules it: the report prints the revision of each variant, marks a variant that holds `-dirty`, `unknown` or two revisions, and refuses nothing.
 
 ## The credentials of who builds (R44)
 
