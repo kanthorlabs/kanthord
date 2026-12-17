@@ -35,6 +35,8 @@ interface ToolListStep {
 
 interface ErrorStep {
 	status: number;
+	error?: string;
+	message?: string;
 	release?: string;
 }
 
@@ -73,6 +75,7 @@ interface Block {
 const messagePath = "/v1/messages";
 const defaultPort = "8080";
 const outOfScriptStatus = 400;
+const defaultErrorType = "invalid_request_error";
 const defaultUsage: Usage = { input: 1, output: 1 };
 const fullOutputMark = "{{fullOutputPath}}";
 const fullOutputPrefix = "Full output: ";
@@ -132,14 +135,14 @@ const send = (
 	response.write(`event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`);
 };
 
-const sendError = (response: ServerResponse, status: number): void => {
-	response.writeHead(status, { "content-type": "application/json" });
+const sendError = (response: ServerResponse, step: ErrorStep): void => {
+	response.writeHead(step.status, { "content-type": "application/json" });
 	response.end(
 		JSON.stringify({
 			type: "error",
 			error: {
-				type: "invalid_request_error",
-				message: `the fake answers ${status}`,
+				type: step.error ?? defaultErrorType,
+				message: step.message ?? `the fake answers ${step.status}`,
 			},
 		}),
 	);
@@ -153,7 +156,7 @@ const sendReleased = (response: ServerResponse, step: ErrorStep): void => {
 		setTimeout(sendReleased, releaseWaitStep, response, step);
 		return;
 	}
-	sendError(response, step.status);
+	sendError(response, step);
 };
 
 const fullOutputPathOf = (body: string): string => {
@@ -249,7 +252,7 @@ const answer = (body: string, response: ServerResponse): void => {
 	turn += 1;
 	const step = stepOf(body);
 	if (step === undefined) {
-		sendError(response, outOfScriptStatus);
+		sendError(response, { status: outOfScriptStatus });
 		return;
 	}
 	if ("status" in step) {
@@ -262,7 +265,7 @@ const answer = (body: string, response: ServerResponse): void => {
 const handle = (request: IncomingMessage, response: ServerResponse): void => {
 	const path = new URL(request.url ?? "", "http://fake").pathname;
 	if (request.method !== "POST" || path !== messagePath) {
-		sendError(response, 404);
+		sendError(response, { status: 404 });
 		return;
 	}
 	let body = "";
