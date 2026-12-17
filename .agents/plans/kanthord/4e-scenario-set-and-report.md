@@ -1,8 +1,8 @@
 # Slice 4e: scenario set and report
 
-Status: planned, in issue #186. Ruled by the human on 2026-12-16, in a walk of one decision at a time, as R111 to R130: E106 as R111, E107 as R112, E108 as R113, E109 as R114, E110 as R115, E111 as R116, E123 as R117, E124 as R118, E112 as R119, E122 as R120, E125 as R121, E113 as R122, E114 as R123, E126 as R124, E127 as R125, E116 as R126, E117 as R127, E128 as R128, E120 as R129 and E121 as R130. E115, E118 and E119 are two-way, and the agent decided them at level 3. Two items came up after the walk, and the human ruled both on 2026-12-16, as R131 and R132: see "Ruled after the walk". No decision of the walk is open. Not built: the build starts after layer 4d is built (R111). Read against `main` at `658f473`. The session uses the ranges E106 to E128, T160 to T169, R111 to R132 and F160 to F169. In the review of pull request #187, on 2026-12-17: what the report does with an error that names no code ("The report", `ErrorCodeText`), the arm name `position`, the end of a range with no upper end, the entry of pi that exports the two functions of T163, and tests 4, 5, 6 and 9. The same review added to the plan of 4b the schema and the two tests of R118 and R124. Two questions of the review wait for the human, and are not ruled: see "Open after the review". On 2026-12-17 the plan of 4f added to this plan what its rulings R146, R147, R149, R150, R151 and R152 change here, before the build (R141): see "What the plan of 4f adds".
+Status: planned, in issue #186. Ruled by the human on 2026-12-16, in a walk of one decision at a time, as R111 to R130: E106 as R111, E107 as R112, E108 as R113, E109 as R114, E110 as R115, E111 as R116, E123 as R117, E124 as R118, E112 as R119, E122 as R120, E125 as R121, E113 as R122, E114 as R123, E126 as R124, E127 as R125, E116 as R126, E117 as R127, E128 as R128, E120 as R129 and E121 as R130. E115, E118 and E119 are two-way, and the agent decided them at level 3. Two items came up after the walk, and the human ruled both on 2026-12-16, as R131 and R132: see "Ruled after the walk". No decision of the walk is open. Not built: the build starts after layer 4d is built (R111). Read against `main` at `658f473`. The session uses the ranges E106 to E130, T160 to T169, R111 to R134 and F160 to F169. In the review of pull request #187, on 2026-12-17: what the report does with an error that names no code ("The report", `ErrorCodeText`), the arm name `position`, the end of a range with no upper end, the entry of pi that exports the two functions of T163, and tests 4, 5, 6 and 9. The same review added to the plan of 4b the schema and the two tests of R118 and R124. The two questions that the review left open are ruled by the human on 2026-12-17, E129 as R133 and E130 as R134: see "Ruled after the review". On 2026-12-17 the plan of 4f added to this plan what its rulings R146, R147, R149, R150, R151 and R152 change here, before the build (R141): see "What the plan of 4f adds".
 
-`4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R109, and R111 to R132 of this plan. A ruling of slice 3 is named as "R70 of slice 3".
+`4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R109, and R111 to R134 of this plan. A ruling of slice 3 is named as "R70 of slice 3".
 
 ## Result
 
@@ -81,6 +81,8 @@ At `658f473`.
 | E119 | The commands and the names. | **Decided by the agent, level 3.** See "The commands". | Two-way. |
 | E120 | What proves 4e, and its cut. | **Ruled as R129:** two pull requests with their E2E tests, and one real execution on `homelab`. The agent first recommended no real model. Refused: three real executions, and none. | Two-way. Level 1 for the credential. |
 | E121 | No layer makes the own set. | **Ruled as R130, as recommended:** a plan of its own, which starts when layer 4c is built. Refused: the plan of 4f rules it, and a plan in this walk. | Two-way. |
+| E129 | A `left_out` grade for a directory that holds no execution record. Raised in the review of pull request #187. | **Ruled as R133, as recommended:** `task_id` and `execution_id` are optional in a `left_out` grade, and a `client run` that ends with no closed execution record gets the grade of an abandoned directory. Refused: no grade, and an end of the evaluation at once with an error code of its own. See "Ruled after the review". | One-way: a stored data format. Level 2. |
+| E130 | An execution whose remote holds more than one branch beside `main`. Raised in the same review. | **Ruled as R134, as recommended:** the grade `left_out` with `error.grade.branch.ambiguous`, and the slot runs again. Refused: the evaluation stops, and a person removes the directory by hand. See "Ruled after the review". | One-way: the meaning of the pass rate. |
 
 ## Terms of this plan
 
@@ -177,7 +179,8 @@ An execution is left out when neither the model nor the workflow caused its end.
 | `error.execution.client.stopped`, `error.execution.client.lock_lost`, `error.execution.heartbeat.lost` | The client stopped or died. |
 | `error.worker.execution.unexpected` | An error of the worker that is no `KanthordError`: a defect of our code. |
 | `error.grade.reward.missing`, `error.grade.reward.mismatch` | The two errors of the grade of R100. |
-| `error.evaluation.execution.abandoned` | New. A resume found a directory with no closed execution record. |
+| `error.evaluation.execution.abandoned` | New. A directory of an execution holds no closed execution record: a resume found it so, or a `client run` ended so (E118, R133). |
+| `error.grade.branch.ambiguous` | The remote of an execution holds more than one branch beside `main` (E79 of 4c, R134). Only the worker publishes there, so it is a defect of our code and no act of the model. |
 
 Counted, and never left out: `error.execution.limit.time`, `error.execution.limit.cost`, `error.agent.prompt.failed`, `error.container.command.killed`, each code of the output file and of the state check, `error.repository.push.failed`, and each other case of R76. Each proposed code is read by the human in the contract commit.
 
@@ -200,6 +203,9 @@ Counted, and never left out: `error.execution.limit.time`, `error.execution.limi
 ```
 
 - **Each finished execution holds one `grade.json`.** A directory with no `grade.json` has one meaning: not graded yet.
+- **In a `left_out` grade, `task_id` and `execution_id` are optional** (R133): there when the directory holds an execution record.
+- **A `client run` that ends with no closed execution record** gets the grade of an abandoned directory at once: `left_out` with `error.evaluation.execution.abandoned` (R133). So a set-up that is wrong, for example a `task.md` of a `record` arm whose label no worker selects, stops the evaluation after two tries (R120).
+- **An execution whose remote holds more than one branch beside `main`** gets the grade `left_out` with `error.grade.branch.ambiguous`, and its slot runs again (R134). Decided by the agent, level 3: no commit is graded, so no `change.patch` is made, and `change.bundle` holds each of those branches, from the position to its tip. So the defect can be read after the remote is removed (R106).
 - **R74 does not change.** When the engine cannot start the verifier, no grade is written, nothing is removed, and the runner ends with `error.grade.verifier.unavailable`. A resume grades the execution again.
 - **R106 holds for each result.** After a grade is written, the remote and the repository copy are removed.
 
@@ -210,7 +216,7 @@ Counted, and never left out: `error.execution.limit.time`, `error.execution.limi
 1. **A scenario whose slots are all counted** is passed by.
 2. **Any other scenario is admitted again first.** So R80 holds as ruled: no execution starts in a process that did not admit its scenario, and nothing reads `admission.json` to skip a check.
 3. **An admission that now refuses** writes `refused`. The scenario is in no pass rate (R122), also with earlier grades.
-4. **For each variant and each slot:** a directory with `grade.json` is done. A directory with a closed execution record and no `grade.json` is graded again (R74, R106). A directory with no closed execution record is abandoned: it gets a `left_out` grade with `error.evaluation.execution.abandoned`, and the slot runs in the next directory.
+4. **For each variant and each slot:** a directory with `grade.json` is done. A directory with a closed execution record and no `grade.json` is graded again (R74, R106). A directory with no closed execution record is abandoned: it gets a `left_out` grade with `error.evaluation.execution.abandoned`, with no `task_id` and no `execution_id` when it holds no execution record at all (R133), and the slot runs in the next directory.
 5. **The count of left out executions in a row starts at zero.**
 
 Before step 4 the runner stops what an earlier runner left: it runs `client stop` on each client directory with no `grade.json`, and waits for it. A container of 8192 MB beside a new one does not fit `homelab`. R151 of the plan of 4f corrects that reason: the 8192 MB are a limit and no reservation. The stop stays.
@@ -228,7 +234,7 @@ Before step 4 the runner stops what an earlier runner left: it runs `client stop
 
 `node evals/src/report.ts <run>` reads `evaluation.json`, each `admission.json`, each `grade.json`, each execution record and each `event.jsonl` of one run directory. It writes `report.json` into that directory, and prints a Markdown text. `--against <run>` reads a second run directory and adds the gains. `--anchor-arm <name>` and `--anchor-model <reference>` name the anchor, in the run or in the `--against` run with `--anchor-run`.
 
-**What counts** (R122). An execution counts when its grade is `passed`, `failed` or `unpublished`. A `left_out` execution does not count. A scenario that its admission refused holds no execution and is in no pass rate.
+**What counts** (R122). An execution counts when its grade is `passed`, `failed` or `unpublished`. A `left_out` execution does not count. A scenario that its admission refused holds no execution and is in no pass rate. A `left_out` execution with no execution record (R133) is in the count of `left_out` and in its reason, and in no other measure.
 
 **For each variant:**
 
@@ -307,14 +313,17 @@ export const Evaluation = z
 	.refine(hasShortModelDirectory, { message: "model_too_long" });
 ```
 
-`Grade` of 4c, two changes (R121):
+`Grade` of 4c, four changes (R121, R133):
 
 ```ts
+task_id: idOf("task").optional(),
+execution_id: idOf("execution").optional(),
 result: z.literal(["passed", "failed", "unpublished", "left_out"]),
 error: ErrorCodeText.optional(),
 ```
 
-- **`error`** is required with `left_out`, and refused with any other result. `commit`, the two maps and the two times stay as in 4c: there only after a run of the verifier.
+- **`error`** is required with `left_out`, and refused with any other result.
+- **`task_id` and `execution_id`** are optional with `left_out`, and required with any other result (R133). Both are there or neither: an execution record holds both. `commit`, the two maps and the two times stay as in 4c: there only after a run of the verifier.
 - **`ErrorCodeText` is new: one text in the form of an error code,** `error.` and then parts of lower case letters, digits and `_`, with `.` between them, at most 100 characters, checked part by part with no regular expression (plan ruling 45). It is a form and no list, so a grade of an earlier day still passes after the closed list of R119 changes. `Grade` and the map `reason` of the report take no other text, so the report publishes a code and never a word of a detail (R132, F160). Added in the review of pull request #187.
 
 `Report`, the published fields only:
@@ -355,7 +364,7 @@ New error codes, proposed:
 | `error.evaluation.set.empty` | A `directory` set holds no scenario. | `path` |
 | `error.evaluation.format.missing` | A `record` directory holds no `task.md` for a scenario of the set (R112). | `arm`, `scenario` |
 | `error.evaluation.execution.left_out` | Two executions in a row are left out (R120). | `error`, the last error code |
-| `error.evaluation.execution.abandoned` | A resume found a directory with no closed execution record (E118). The `error` of a `left_out` grade. | none |
+| `error.evaluation.execution.abandoned` | A directory of an execution holds no closed execution record: a resume found it so, or a `client run` ended so (E118, R133). The `error` of a `left_out` grade. | none |
 | `error.evaluation.run.unknown` | The run directory of `--resume`, of `report.ts` or of `--against` holds no `evaluation.json`. | `path` |
 | `error.deepswe.name.duplicated` | Two tasks of a set get the same name (R128). | `name` |
 | `error.report.anchor.unknown` | The anchor is no variant of the run that names it. | `arm`, `model` |
@@ -367,12 +376,12 @@ Two items came up after the walk, while this plan was written. The human ruled b
 1. **R131: `@earendil-works/pi-ai` is a direct dependency of `agent/`,** at 1.8.0, the version that `@earendil-works/pi-coding-agent` 1.8.0 already brings. R119 lets `failureOf` ask `isContextOverflow` of pi, and `agent/` could not import that function: `pi-ai` exports it, and the index of `pi-coding-agent` does not (T163). The built-in that was considered: none, the function holds the message patterns of each provider. The gap: without it a full context that compaction could not repair gets the provider code and is left out. The cost: one more line in `agent/package.json` and one importer in `pnpm-lock.yaml`, no new package, and a second place that names the version of pi, which a change of the version of pi must move too. Refused: the session entry follows the event `compaction_end` of pi with the reason `overflow` and imports nothing, which rests on the order of two events that no trial has run. Level 2: a dependency. Two-way.
 2. **R132: the closed list of R107 gains "the error code of an execution, with its count".** The report gives each variant its `unpublished` and its `left_out` executions by error code. An error code is a name of KanthorD and no text of DeepSWE, but the list of R107 is closed and did not hold it. In the walk the agent said that R107 already rules what the report publishes, and that was wrong for this one field. Without the field the report shows how many executions the workflow held back, and not why, which R115 reads in place of W0. Only the code is published, and never its detail: a detail can hold a text of a command or of a provider. One-way: a publication.
 
-## Open after the review
+## Ruled after the review (R133, R134)
 
-Two questions came up in the review of pull request #187, on 2026-12-17. Neither is ruled. Both change what the runner stores, so the first pull request of the build waits for both (`AGENTS.md` rule 2).
+Two questions came up in the review of pull request #187, on 2026-12-17. The human ruled both on 2026-12-17, as recommended. They were E129 and E130.
 
-1. **A `left_out` grade for a directory that holds no execution.** `Grade` of 4c asks for `task_id` and `execution_id`. A directory `<n>/` can hold no execution record: a runner that was killed before `client run` opened an execution, and a `client run` that ends before it opens one, for example when no worker of `client.json` selects the label of a `task.md` of a `record` arm. The resume gives the first one a `left_out` grade (E118), which the schema refuses for the missing ids, and this plan does not say what the runner does with the second one. Recommended: in a `left_out` grade, `task_id` and `execution_id` are optional, there when the directory holds them, and a `client run` that ends with no closed execution record gets the grade of an abandoned directory, `left_out` with `error.evaluation.execution.abandoned`, so the stop after two in a row (R120) catches a set-up that is wrong. The other form: such a directory gets no grade, and the runner ends the evaluation at once with an error code of its own. One-way: a stored data format (R121). Level 2.
-2. **An execution whose remote holds more than one branch beside `main`.** E79 of 4c makes it an error of the grade, `error.grade.branch.ambiguous`, and writes no grade. In a set, the resume grades that directory again (E118) and meets the same error each time, so the evaluation never ends. Only the worker publishes to the remote of an execution (R76), so the case is no act of the model. Recommended: the runner writes the grade `left_out` with that error, as for the two errors of R100 (R121), and the closed list of "What is left out" gains the code. The other form: the evaluation stops, and a person removes the directory by hand. One-way: the meaning of the pass rate (R119).
+1. **R133: a `left_out` grade for a directory that holds no execution.** `Grade` of 4c asks for `task_id` and `execution_id`. A directory `<n>/` can hold no execution record: a runner that was killed before `client run` opened an execution, and a `client run` that ends before it opens one, for example when no worker of `client.json` selects the label of a `task.md` of a `record` arm. Ruled: in a `left_out` grade, `task_id` and `execution_id` are optional, there when the directory holds an execution record, and a `client run` that ends with no closed execution record gets the grade of an abandoned directory, `left_out` with `error.evaluation.execution.abandoned`, so the stop after two in a row (R120) catches a set-up that is wrong. Refused: such a directory gets no grade, and the runner ends the evaluation at once with an error code of its own. One-way: a stored data format (R121). Level 2.
+2. **R134: an execution whose remote holds more than one branch beside `main`.** E79 of 4c made it an error of the grade, `error.grade.branch.ambiguous`, and wrote no grade. In a set, the resume grades that directory again (E118) and meets the same error each time, so the evaluation never ends. Only the worker publishes to the remote of an execution (R76), so the case is no act of the model. Ruled: the runner writes the grade `left_out` with that error, as for the two errors of R100 (R121), the slot runs again (R120), and the closed list of "What is left out" gains the code. Refused: the evaluation stops, and a person removes the directory by hand. Known limit: such a defect of our worker lowers no pass rate, and shows as a count in the report (R132) and in check 2 of the gate of the baseline (R153). One-way: the meaning of the pass rate (R119).
 
 ## What the plan of 4f adds
 
@@ -453,10 +462,10 @@ Tests 1 to 5 are E2E tests in a new file, `e2e/evals-evaluation.test.ts`, with t
 | - | ---- | ------- |
 | 1 | The happy case: one evaluation of a `directory` set with two scenarios, two arms, `source` and a `record` directory that the test wrote, two models and a repetition of 2 | `evaluation.ts` exits with 0. `evaluation.json` is there. Each scenario has one `admission.json`. Each of the 16 executions has its directory by R114 and one `grade.json`. An execution of the `record` arm got the requirement of its `task.md` in its prompt, the same for both models. The engine holds no image of a scenario at the end (R106). |
 | 2 | Edge case: an execution that is left out runs again | The fake fails one execution with an overload that outlasts the retries of pi. Its directory `1/` holds `grade.json` with `left_out` and `error.agent.provider.failed`. The slot ran again in `2/`, and the evaluation ended with 0 (R119 to R121). |
-| 3 | Edge case: two left out executions in a row stop the evaluation, and a resume finishes it | The fake fails each request. `evaluation.ts` exits with 1 and `error.evaluation.execution.left_out`, with two `left_out` grades and no third execution. Then the fake answers, and `--resume` admits the scenario again, runs each open slot, and exits with 0 (R120, E118). |
-| 4 | Edge case: a resume meets each kind of directory | In one test, on a run directory that a stopped evaluation left: a directory with a closed execution record and no `grade.json` is graded and gets no second execution, and one whose error is a sentence that names no code gets the grade `unpublished` and is not left out (F160); a directory with no closed record gets `left_out` with `error.evaluation.execution.abandoned`; a scenario whose slots are all counted is not admitted again; a scenario whose admission now refuses gets `refused` and no execution (E118). |
+| 3 | Edge case: two left out executions in a row stop the evaluation, and a resume finishes it | The fake fails each request. `evaluation.ts` exits with 1 and `error.evaluation.execution.left_out`, with two `left_out` grades and no third execution. Then the fake answers, and `--resume` admits the scenario again, runs each open slot, and exits with 0. The same stop comes with a `record` arm whose `task.md` holds a label that no worker selects: two directories with no execution record, each with a `left_out` grade that names `error.evaluation.execution.abandoned` and holds no `task_id` and no `execution_id` (R120, R133, E118). |
+| 4 | Edge case: a resume meets each kind of directory | In one test, on a run directory that a stopped evaluation left: a directory with a closed execution record and no `grade.json` is graded and gets no second execution, and one whose error is a sentence that names no code gets the grade `unpublished` and is not left out (F160); a directory with no closed record gets `left_out` with `error.evaluation.execution.abandoned`; a directory whose remote holds two branches beside `main` gets `left_out` with `error.grade.branch.ambiguous`, and its slot runs again (R134); a scenario whose slots are all counted is not admitted again; a scenario whose admission now refuses gets `refused` and no execution (E118). |
 | 5 | Edge case: an evaluation that is refused before its first execution | In one test: an unknown key, two arms with one name, an arm with the name `position`, two models with one directory name, a model of 300 characters, a repetition of 0, a `directory` set with no scenario, and a `record` directory that misses one scenario. Each one exits with 1 and its error code, and makes no run directory (R113, R114, F162). |
-| 6 | The happy case of the report: a run directory with known grades | `report.ts` exits with 0, and `report.json` passes `Report`. The pass rate of each variant, the count of each result, the reasons, the middle values of the `passed` executions and the count of the limits are the numbers of the directory. A `left_out` execution and a refused scenario are in no pass rate. Two runs of the command give the same file (R122). |
+| 6 | The happy case of the report: a run directory with known grades | `report.ts` exits with 0, and `report.json` passes `Report`. The pass rate of each variant, the count of each result, the reasons, the middle values of the `passed` executions and the count of the limits are the numbers of the directory. A `left_out` execution and a refused scenario are in no pass rate. A `left_out` grade with no `task_id`, no `execution_id` and no execution record is in the count of `left_out` and in its reason. Two runs of the command give the same file (R122, R133). |
 | 7 | Edge case: the ratio, the gain and their words | In one test: a variant that equals the anchor on each scenario has the ratio 1 and a range of one point; a variant that passes each execution where the anchor passes half has a range above 1.2, `outside` the upper edge; an anchor that passes nothing gives no ratio; with `--against`, the same grades on both sides give the gain 0 and `not_decided`, and a second run that passes each execution gives `better`; a scenario that only one side holds is in no ratio and in no gain; an anchor that is no variant ends with `error.report.anchor.unknown` (R122, R123). |
 | 8 | Edge case: nothing of a private set is printed | For a `directory` set, `report.json` holds no row of a scenario, and neither the file nor the text holds the name of a scenario of the fixture. For a `deepswe` set that the test makes, the row of a task holds its task id and no name of R128 (R126, R128). |
 | 9 | Edge case: the counts that a person looks at | In one test: an event file with a `bash` call and a `codemode` call that name the repository of DeepSWE gives two executions with a signal; a line with no arguments gives none and no error; an execution record with `-dirty` marks its variant; an execution record with the group `correction` gives an execution with a correction, `output` and `state` apart, and the count of those that passed; an `unpublished` execution whose error names no code is in the count of `unpublished` and in no reason, and neither the file nor the text holds a word of that error (R124, R127, R132, F160, F161). |
@@ -468,11 +477,11 @@ Tests 1 to 5 are E2E tests in a new file, `e2e/evals-evaluation.test.ts`, with t
 | ---- | ------ |
 | `contracts/src/v1/agent.ts` | One error code, `error.agent.provider.failed` (R119). |
 | `agent/package.json`, `pnpm-lock.yaml` | `@earendil-works/pi-ai` at 1.8.0, with no new package (R131). |
-| `evals/src/contract.ts` | `Arm`, `Evaluation`, `Report` and its parts, the fourth result and the key `error` of `Grade`, and the error codes. With what the plan of 4f adds: the keys `cost_limit_usd` and `concurrency`, the digest of a record, and the new fields of `Report`. |
+| `evals/src/contract.ts` | `Arm`, `Evaluation`, `Report` and its parts, the fourth result, the key `error` and the two optional ids of `Grade` (R121, R133), and the error codes. With what the plan of 4f adds: the keys `cost_limit_usd` and `concurrency`, the digest of a record, and the new fields of `Report`. |
 | `docs/vocabulary.md` | The terms of this plan, and `grade` with four results (R121). The rename of R125 is a slice of its own. |
 | `.agents/plans/kanthord.md` | The row of slice 4, and the own set (R130). The pull request of this plan. |
-| `.agents/plans/kanthord/4-evaluation.md` | R111 to R132, and each sentence that they change. The pull request of this plan. The build changes the status of 4e. |
-| `.agents/plans/kanthord/2-agent.md`, `4a-real-resources.md`, `4b-measurement.md`, `4c-scenario-and-hidden-verification.md`, `4d-the-deepswe-subset.md` | Each sentence that R114, R115, R117, R118, R121, R124, R127 and R128 change. The pull request of this plan. |
+| `.agents/plans/kanthord/4-evaluation.md` | R111 to R132, and each sentence that they change. The pull request of this plan. R133 and R134, and each sentence that they change: pull request #193. The build changes the status of 4e. |
+| `.agents/plans/kanthord/2-agent.md`, `4a-real-resources.md`, `4b-measurement.md`, `4c-scenario-and-hidden-verification.md`, `4d-the-deepswe-subset.md` | Each sentence that R114, R115, R117, R118, R121, R124, R127 and R128 change. The pull request of this plan. Each sentence of the plan of 4c that R133 and R134 change: pull request #193. |
 
 `agent/src/prompt.ts` and everything else of `evals/src/` are level 3. `checks/e2e-first.json` gains no entry: each test is an E2E test.
 
@@ -495,12 +504,12 @@ Of the planning, before any code:
 1. The human rules each decision. Done on 2026-12-16, in a walk of one decision at a time. The record of the walk is `.dev/plan-slice-4e/ruling.md`.
 2. Open the issue and the branch `docs/#186-plan-layer-4e` in a worktree under `.dev/`. Done.
 3. Run the DbC check and T160 to T164. Done on 2026-12-16, on the Mac.
-4. Record each ruling in `4-evaluation.md`, with each sentence of an earlier ruling that it changes. Done for R111 to R132.
+4. Record each ruling in `4-evaluation.md`, with each sentence of an earlier ruling that it changes. Done for R111 to R132, and for R133 and R134 in pull request #193.
 5. Open the pull request of the plan.
 
 Of the build, in its own issue, after layer 4d is built (rule 9, R111). It is cut into two pull requests, each with one verifiable result (rule 6, R129):
 
-0. Read this plan against `main` again. A change of 4a to 4d that breaks a ruling of this plan goes back to the human. The human rules the two questions of "Open after the review" before step 1.
+0. Read this plan against `main` again. A change of 4a to 4d that breaks a ruling of this plan goes back to the human. The human ruled the two questions of the review on 2026-12-17, as R133 and R134.
 1. The first pull request, the runner: tests 1 to 5 and 10, the contract commit of `contracts/`, the dependency of R131, the contract commit of `evals/src/contract.ts` with `Arm`, `Evaluation` and `Grade`, `failureOf`, the name of R128, and `evals/src/evaluation.ts`.
 2. The second pull request, the report: tests 6 to 9, the contract commit with `Report`, and `evals/src/report.ts`.
 3. The gate on the Mac and in GitHub Actions. The first pull request reports what test 1 adds to the gate.
@@ -520,6 +529,7 @@ Of the build, in its own issue, after layer 4d is built (rule 9, R111). It is cu
 - **An evaluation that nobody watches stops** at the first outage that outlasts the retries of pi and one more try (R120). The machine then waits for a person.
 - **A second draw replaces a left out execution** (R120). A long execution meets an outage more often than a short one, so the counted ones can lean to the short ones. The gate of 2 of 100 of the baseline bounds it.
 - **An unknown failure with the stop reason `error` is taken as a provider failure** (R119, T163): for example a request that the provider refuses for its form.
+- **A defect of our worker that pushes two branches lowers no pass rate** (R134). It shows as a count in the report, and in check 2 of the gate of the baseline (R153).
 - **The stored code of a `left_out` grade is the judgment of the day** (R121). A later change of the closed list moves no old grade.
 - **No W0** (R115). No verifier runs on work that the coder held back, so the loss of the workflow is an upper bound, and the cost of its longer prompt shows in no record.
 - **A task format is a directory of task records** (R112). A format that also changes the prompt of the worker does not fit.
