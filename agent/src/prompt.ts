@@ -17,6 +17,7 @@ import {
 	modelPartOf,
 	stateDirectoryPrefix,
 } from "@kanthord/contracts/src/v1/agent.ts";
+import { modelTextOf } from "@kanthord/contracts/src/v1/platform.ts";
 import { z } from "zod";
 import { secretGuard } from "./extension/secret-guard.ts";
 import { SessionInput } from "./input.ts";
@@ -33,6 +34,7 @@ type ContextFileList = Parameters<
 
 interface PromptState {
 	session: AgentSession | undefined;
+	runtime: ModelRuntime | undefined;
 	isStopRequested: boolean;
 	printing: Promise<void>;
 	ending: PromiseWithResolvers<never>;
@@ -68,6 +70,7 @@ const messageOption = {
 
 const promptState: PromptState = {
 	session: undefined,
+	runtime: undefined,
 	isStopRequested: false,
 	printing: Promise.resolve(),
 	ending: Promise.withResolvers(),
@@ -147,15 +150,26 @@ const ownContextFileOf = (
 	),
 });
 
+const requireThinking = (session: AgentSession, input: SessionInput): void => {
+	if (session.getAvailableThinkingLevels().includes(input.thinking)) {
+		return;
+	}
+	session.dispose();
+	throw new AgentError(ErrorCode.thinkingUnsupported, {
+		detail: { model: modelTextOf(input) },
+	});
+};
+
 const openSession = async (input: SessionInput): Promise<AgentSession> => {
 	const directory = resolve(input.directory);
 	const state = await mkdtemp(join(tmpdir(), stateDirectoryPrefix));
 	const part = modelPartOf(input.model);
 	const modelRuntime = await ModelRuntime.create({
-		authPath: join(state, "auth.json"),
+		authPath: input.credential ?? join(state, "auth.json"),
 		modelsPath: null,
 		allowModelNetwork: false,
 	});
+	promptState.runtime = modelRuntime;
 	if (input.baseUrl !== undefined) {
 		modelRuntime.registerProvider(part.provider, { baseUrl: input.baseUrl });
 	}
@@ -193,7 +207,7 @@ const openSession = async (input: SessionInput): Promise<AgentSession> => {
 		cwd: directory,
 		agentDir: state,
 		model,
-		thinkingLevel: "off",
+		thinkingLevel: input.thinking,
 		tools: toolList,
 		modelRuntime,
 		resourceLoader,
@@ -204,6 +218,7 @@ const openSession = async (input: SessionInput): Promise<AgentSession> => {
 			directory,
 		),
 	});
+	requireThinking(session, input);
 	return session;
 };
 
@@ -343,6 +358,7 @@ export const runPrompt = async (value: SessionInput): Promise<number> => {
 		promptState.session?.dispose();
 		throw failed(cause);
 	} finally {
+		await promptState.runtime?.settleCredentialWrites();
 		await promptState.printing;
 	}
 };

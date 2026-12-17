@@ -4,9 +4,15 @@ import {
 	ExitCode,
 } from "@kanthord/contracts/src/v1/agent.ts";
 import type { Agent } from "@kanthord/contracts/src/v1/platform.ts";
+import { credentialWarningOf, requireCredentialFile } from "./credential.ts";
 import { buildImage, stopAgent } from "./image.ts";
-import { requireNoArgument, runOptionOf, stopInputOf } from "./input.ts";
-import { report, UsageError } from "./output.ts";
+import {
+	type RunOption,
+	requireNoArgument,
+	runOptionOf,
+	stopInputOf,
+} from "./input.ts";
+import { report, UsageError, writeText } from "./output.ts";
 import { ContainerPlatform } from "./platform.ts";
 
 type Handler = (argumentList: string[]) => Promise<number>;
@@ -30,8 +36,22 @@ const requireNoStop = (pair: Pair): void => {
 	}
 };
 
+const checkCredential = async (option: RunOption): Promise<void> => {
+	const directory = option.platform.credential;
+	const path = option.input.llm.credential?.path;
+	if (directory === undefined || path === undefined) {
+		return;
+	}
+	await requireCredentialFile({ directory, path });
+	const warning = await credentialWarningOf({ directory, path });
+	if (warning !== undefined) {
+		await writeText(process.stderr, warning);
+	}
+};
+
 const runAgent = async (argumentList: string[]): Promise<number> => {
 	const option = runOptionOf(argumentList);
+	await checkCredential(option);
 	const platform = new ContainerPlatform(option.platform);
 	const pair: Pair = {
 		platform,

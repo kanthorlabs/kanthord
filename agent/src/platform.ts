@@ -4,11 +4,11 @@ import {
 	ContainerError,
 	ContainerPlatformParams,
 	ErrorCode,
-	type GitIdentity,
 	MountTarget,
 	type RepositoryCopy,
 	stopLimitSecond,
 } from "@kanthord/contracts/src/v1/agent.ts";
+import type { GitIdentity } from "@kanthord/contracts/src/v1/git-identity.ts";
 import { idOf } from "@kanthord/contracts/src/v1/id.ts";
 import {
 	FileOutputSource,
@@ -170,11 +170,13 @@ export class ContainerPlatform implements Platform {
 				name: this.#name,
 				image: this.#image,
 				output: noOutput,
+				credential: this.#params.credential,
 			});
 		}
 		return new ContainerAgent({
 			name: this.#name,
 			image: this.#image,
+			credential: this.#params.credential,
 			output: new FileOutputSource(
 				definition,
 				requireOutputDirectory(this.#params.output),

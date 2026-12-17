@@ -1,14 +1,22 @@
+import { basename, dirname, posix, resolve } from "node:path";
 import { type ParseArgsOptionsConfig, parseArgs } from "node:util";
 import { TextList } from "@kanthord/contracts/src/text.ts";
 import {
 	ContainerPlatformParams,
 	ModelReference,
 	MountList,
+	MountTarget,
 	MountText,
 	OptionText,
 	StopInput,
 } from "@kanthord/contracts/src/v1/agent.ts";
-import { RunInput } from "@kanthord/contracts/src/v1/platform.ts";
+import { AbsolutePath } from "@kanthord/contracts/src/v1/path.ts";
+import {
+	CredentialKind,
+	ModelLevel,
+	RunInput,
+	ThinkingLevel,
+} from "@kanthord/contracts/src/v1/platform.ts";
 import { WebUrl } from "@kanthord/contracts/src/v1/url.ts";
 import { z } from "zod";
 import { checkedOf, isUsageError } from "./error.ts";
@@ -25,6 +33,7 @@ const sessionOption = {
 	directory: { type: "string" },
 	session: { type: "string" },
 	message: { type: "boolean" },
+	credential: { type: "string" },
 } satisfies ParseArgsOptionsConfig;
 
 const runOption = {
@@ -41,6 +50,8 @@ const PlatformOption = ContainerPlatformParams.extend({
 
 export const SessionInput = z.strictObject({
 	model: ModelReference,
+	thinking: ThinkingLevel,
+	credential: AbsolutePath.optional(),
 	baseUrl: WebUrl.optional(),
 	directory: OptionText,
 	session: OptionText,
@@ -83,6 +94,24 @@ const requireOnePositional = (positionalList: string[]): void => {
 	}
 };
 
+interface CredentialPlace {
+	directory: string | undefined;
+	path: string | undefined;
+}
+
+const credentialPlaceOf = (file: string | undefined): CredentialPlace =>
+	file === undefined || file.trim() === ""
+		? { directory: file, path: undefined }
+		: {
+				directory: dirname(resolve(file)),
+				path: posix.join(MountTarget.credential, basename(resolve(file))),
+			};
+
+const modelLevelOf = (text: string | undefined) => {
+	const level = ModelLevel.safeParse(text);
+	return level.success ? level.data : { model: text, thinking: undefined };
+};
+
 export const requireNoArgument = (argumentList: string[]): void => {
 	if (z.parse(TextList, argumentList).length > 0) {
 		throw new UsageError("usage");
@@ -95,19 +124,25 @@ export const runOptionOf = (argumentList: string[]): RunOption => {
 		runOption,
 	);
 	requireOnePositional(positionalList);
+	const credential = credentialPlaceOf(option.credential);
 	const platform = inputOf(PlatformOption, {
 		name: option.name,
 		directory: option.directory,
 		session: option.session,
 		mounts: option.mount ?? [],
 		network: option.network,
+		credential: credential.directory,
 	});
 	const input = inputOf(RunInput, {
 		prompt: positionalList[0],
 		llm: {
-			model: option.model,
+			...modelLevelOf(option.model),
 			variables: option.env ?? [],
 			base_url: option["base-url"],
+			credential:
+				credential.path === undefined
+					? undefined
+					: { kind: CredentialKind.file, path: credential.path },
 		},
 		message: option.message ? process.stdin : undefined,
 		event: process.stdout,
@@ -131,7 +166,8 @@ export const sessionInputOf = (argumentList: string[]): SessionInput => {
 	);
 	requireOnePositional(positionalList);
 	return inputOf(SessionInput, {
-		model: option.model,
+		...modelLevelOf(option.model),
+		credential: option.credential,
 		baseUrl: option["base-url"],
 		directory: option.directory,
 		session: option.session,

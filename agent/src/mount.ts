@@ -19,6 +19,7 @@ const MountOption = {
 	session: "session",
 	repository: "repository",
 	output: "output",
+	credential: "credential",
 } as const;
 
 type MountOption = (typeof MountOption)[keyof typeof MountOption];
@@ -61,6 +62,7 @@ const directoryOptionList: MountOption[] = [
 	MountOption.session,
 	MountOption.repository,
 	MountOption.output,
+	MountOption.credential,
 ];
 
 const isSome = async (matchList: Promise<boolean>[]): Promise<boolean> =>
@@ -267,6 +269,17 @@ const ownMountListOf = (params: ContainerPlatformParams): CheckedMount[] => [
 					given: params.output,
 					source: params.output,
 					target: MountTarget.output,
+					mode: MountMode.readWrite,
+				},
+			]),
+	...(params.credential === undefined
+		? []
+		: [
+				{
+					option: MountOption.credential,
+					given: params.credential,
+					source: params.credential,
+					target: MountTarget.credential,
 					mode: MountMode.readWrite,
 				},
 			]),
