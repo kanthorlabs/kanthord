@@ -31,7 +31,7 @@ In:
 Out:
 
 - A set, the arms, the models, three executions of a scenario, the report and its schema of published fields (R107). Layer 4e.
-- The size of the subset. The plan of 4f rules it (R93).
+- The size of the subset. The plan of 4f rules it (R93): the human rules the first size after step 1 of the baseline, and stay or grow at its gate (R149).
 - The arm W0, `agent run` alone, on a task of DeepSWE. R115 rules it: no W0 for now, and `agent run` gains no option. Before R115 this read: "It needs the working directory of R98 as an option of `agent run`, and the plan of 4e rules it."
 - A longer limit of time than 3600 seconds (R27). A change of a tuning round.
 - The `https` form of a repository address for the client (R36). It stays unbuilt (R97).
