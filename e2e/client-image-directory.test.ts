@@ -32,6 +32,7 @@ import {
 	containerConfigOf,
 	fileImageDirectory,
 	imageDirectory,
+	insideImageDirectory,
 	otherImageDirectory,
 	removeWorkImage,
 	runOn,
@@ -86,11 +87,12 @@ describe("client run with a working directory inside the image", {
 		assert.deepEqual(await containerListOn(sandbox), []);
 	});
 
-	test("edge case: an image that holds /work, a path that is no directory and a HEAD that is not the commit of the binding each block the task before the agent starts", async (t) => {
+	test("edge case: an image that holds /work, a path that is no directory, a directory inside the repository and a HEAD that is not the commit of the binding each block the task before the agent starts", async (t) => {
 		await using sandbox = await sandboxOf([]);
 		const base = setupOf(sandbox);
 		const image = await buildWorkImage(base);
 		t.after(() => removeWorkImage(image));
+		const commit = git(["--git-dir", base.remote, "rev-parse", "main"]).trim();
 		const blockedList = [
 			{
 				name: "with-work",
@@ -105,10 +107,16 @@ describe("client run with a working directory inside the image", {
 				error: `error.container.directory.unusable\n${JSON.stringify({ path: fileImageDirectory, reason: "not_a_directory" })}`,
 			},
 			{
+				name: "inside",
+				path: insideImageDirectory,
+				image: image.plain,
+				error: `error.repository.head.mismatch\n${JSON.stringify({ head: "", commit })}`,
+			},
+			{
 				name: "other-head",
 				path: otherImageDirectory,
 				image: image.plain,
-				error: "error.repository.head.mismatch\n",
+				error: `error.repository.head.mismatch\n${JSON.stringify({ head: image.otherHead, commit })}`,
 			},
 		];
 		for (const item of blockedList) {

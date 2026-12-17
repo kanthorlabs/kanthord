@@ -14,6 +14,7 @@ import type { ClientSetup } from "./client-run.ts";
 export interface WorkImage {
 	plain: string;
 	withWork: string;
+	otherHead: string;
 }
 
 interface ImageFile {
@@ -25,6 +26,7 @@ interface ImageFile {
 export const imageDirectory = "/srv/app";
 export const otherImageDirectory = "/srv/other";
 export const fileImageDirectory = "/srv/file";
+export const insideImageDirectory = `${imageDirectory}/inside`;
 export const memoryLimitMegabyte = 512;
 export const cpuLimit = 1.5;
 
@@ -54,6 +56,23 @@ const build = async (image: ImageFile): Promise<string> => {
 	return image.name;
 };
 
+const headOf = async (image: string): Promise<string> => {
+	const result = await podman([
+		"run",
+		"--rm",
+		"--pull=never",
+		"--entrypoint",
+		"git",
+		image,
+		"-C",
+		otherImageDirectory,
+		"rev-parse",
+		"HEAD",
+	]);
+	assert.equal(result.status, 0, result.stderr);
+	return result.stdout.trim();
+};
+
 export const buildWorkImage = async (
 	setup: ClientSetup,
 ): Promise<WorkImage> => {
@@ -65,7 +84,7 @@ export const buildWorkImage = async (
 		lineList: [
 			`FROM ${testImage}`,
 			`COPY seed ${imageDirectory}`,
-			`RUN cp -a ${imageDirectory} ${otherImageDirectory} && git -C ${otherImageDirectory} -c user.name=other -c user.email=other@example.invalid commit --quiet --allow-empty --message other && touch ${fileImageDirectory}`,
+			`RUN cp -a ${imageDirectory} ${otherImageDirectory} && git -C ${otherImageDirectory} -c user.name=other -c user.email=other@example.invalid commit --quiet --allow-empty --message other && touch ${fileImageDirectory} && mkdir ${insideImageDirectory}`,
 		],
 	});
 	const withWork = await build({
@@ -73,7 +92,7 @@ export const buildWorkImage = async (
 		name: `${name}-work`,
 		lineList: [`FROM ${plain}`, "RUN mkdir /work"],
 	});
-	return { plain, withWork };
+	return { plain, withWork, otherHead: await headOf(plain) };
 };
 
 export const removeWorkImage = async (image: WorkImage): Promise<void> => {
