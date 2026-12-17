@@ -120,6 +120,11 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 		assert.deepEqual(otherExecution, []);
 		assert.match(execution ?? "", workerIdLine);
 		assert.match(execution ?? "", /^platform: container$/m);
+		assert.match(execution ?? "", /^model: anthropic\/claude-sonnet-4-6:off$/m);
+		assert.match(
+			execution ?? "",
+			/^revision: ([0-9a-f]{40}|[0-9a-f]{64})(-dirty)?$|^revision: unknown$/m,
+		);
 		assert.match(execution ?? "", /^ended_at: \d+$/m);
 		assert.equal(errorOf(execution ?? ""), "");
 		const verificationList = verificationListOf(setup.root);
@@ -194,23 +199,27 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 		await validate(setup.root);
 	});
 
-	test("edge case: a repository binding whose protocol is not file is refused before the agent starts", async () => {
+	test("edge case: a repository binding over https is refused, and one over ssh that cannot connect fails its fetch with no prompt, each before the agent starts", async () => {
 		await using sandbox = await sandboxOf([]);
 		const setup = setupOf(sandbox);
 		const bindingList = [
 			{
 				id: firstTaskId,
-				binding: "git@github.com:kanthorlabs/example.git#main",
-				protocol: "ssh",
+				binding: "ssh://git@127.0.0.1:1/example/repo.git#main",
+				error: "error.repository.fetch.failed\n",
 			},
 			{
 				id: secondTaskId,
 				binding: "https://github.com/kanthorlabs/example.git#main",
-				protocol: "https",
+				error: `error.repository.protocol.refused\n${JSON.stringify({ protocol: "https" })}`,
 			},
 		];
 		for (const item of bindingList) {
-			writeTask(setup.root, { ...item, verification: [helloCommand] });
+			writeTask(setup.root, {
+				id: item.id,
+				binding: item.binding,
+				verification: [helloCommand],
+			});
 		}
 		const result = await run(setup);
 		assert.equal(result.status, 0, result.stderr);
@@ -224,9 +233,9 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 				record.includes(`task_id: ${item.id}`),
 			);
 			assert.match(execution ?? "", /^platform: container$/m);
-			assert.equal(
+			assert.ok(
+				errorOf(execution ?? "").startsWith(item.error),
 				errorOf(execution ?? ""),
-				`error.repository.protocol.refused\n${JSON.stringify({ protocol: item.protocol })}`,
 			);
 		}
 		assert.deepEqual(requestListOf(sandbox), []);
@@ -583,7 +592,9 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 				line: `${file}: error.client.config.invalid {"path":["extra"]}`,
 			},
 			{
-				override: { llm: { model: "anthropic/claude-sonnet-4-6" } },
+				override: {
+					llm: { model: "anthropic/claude-sonnet-4-6", thinking: "off" },
+				},
 				file,
 				line: `${file}: error.client.config.invalid {"path":["llm","variables"]}`,
 			},

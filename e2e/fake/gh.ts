@@ -194,6 +194,13 @@ const main = (): number => {
 		process.env.FAKE_GH_LOG ?? "",
 		`${JSON.stringify(argumentList)}\n`,
 	);
+	const tokenLog = process.env.FAKE_GH_TOKEN_LOG ?? "";
+	if (tokenLog !== "") {
+		appendFileSync(
+			tokenLog,
+			`${JSON.stringify(process.env.GH_TOKEN ?? null)}\n`,
+		);
+	}
 	if (process.env.FAKE_GH_REFUSED === command) {
 		return refuse();
 	}

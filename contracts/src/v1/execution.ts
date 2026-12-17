@@ -1,12 +1,27 @@
 import { z } from "zod";
+import { Commit } from "./agent.ts";
 import { idOf } from "./id.ts";
-import { PlatformKind } from "./platform.ts";
+import { ModelText, PlatformKind } from "./platform.ts";
 import type { RecordDefinition } from "./record.ts";
 import { LastSectionText } from "./section.ts";
 
 const lastMoment = 8640000000000000;
 
 export const Epoch = z.int().min(0).max(lastMoment);
+
+export const unknownRevision = "unknown";
+export const dirtySuffix = "-dirty";
+
+const isRevision = (text: string): boolean => {
+	const commit = text.endsWith(dirtySuffix)
+		? text.slice(0, -dirtySuffix.length)
+		: text;
+	return text === unknownRevision || Commit.safeParse(commit).success;
+};
+
+export const Revision = z
+	.string()
+	.refine(isRevision, { message: "malformed_revision" });
 
 const isInOrder = (idList: string[]): boolean =>
 	idList.every(
@@ -19,6 +34,8 @@ export const Execution = z
 		task_id: idOf("task"),
 		worker_id: idOf("worker"),
 		platform: z.enum(PlatformKind),
+		model: ModelText,
+		revision: Revision,
 		started_at: Epoch,
 		heartbeat_at: Epoch.optional(),
 		ended_at: Epoch.optional(),

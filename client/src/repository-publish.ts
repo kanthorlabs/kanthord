@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { GitIdentity } from "@kanthord/contracts/src/v1/agent.ts";
+import { GitIdentity } from "@kanthord/contracts/src/v1/git-identity.ts";
 import {
 	RepositoryError,
 	RepositoryErrorCode,

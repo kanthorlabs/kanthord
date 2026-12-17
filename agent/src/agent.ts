@@ -8,12 +8,20 @@ import {
 	AgentError,
 	ContainerError,
 	ErrorCode,
+	isErrorCode,
 	MountTarget,
 	stopLimitSecond,
 } from "@kanthord/contracts/src/v1/agent.ts";
-import { type Agent, RunInput } from "@kanthord/contracts/src/v1/platform.ts";
+import {
+	type Agent,
+	modelTextOf,
+	PlatformKind,
+	platformSchema,
+	RunInput,
+} from "@kanthord/contracts/src/v1/platform.ts";
 import { z } from "zod";
 import { CONNECT_PAUSE_MILLISECOND_LIST } from "./constant.ts";
+import { requireCredentialFile } from "./credential.ts";
 import { sessionEntry } from "./entry.ts";
 import { dataOf, errorOfLine } from "./error.ts";
 import { SessionStatus } from "./output.ts";
@@ -38,12 +46,14 @@ export interface ContainerAgentParams<T> {
 	name: string;
 	image: string;
 	output: OutputReader<T>;
+	credential?: string;
 }
 
 const ContainerAgentParams = z.object({
 	name: z.string(),
 	image: z.string(),
 	output: withMethod<OutputReader<unknown>>(["read"]),
+	credential: z.string().optional(),
 });
 
 export const noOutput: OutputReader<undefined> = {
@@ -122,7 +132,10 @@ const sessionArgumentListOf = (
 	sessionFile: string,
 ): string[] => [
 	"--model",
-	input.llm.model,
+	modelTextOf(input.llm),
+	...(input.llm.credential === undefined
+		? []
+		: ["--credential", input.llm.credential.path]),
 	"--directory",
 	MountTarget.directory,
 	"--session",
@@ -258,6 +271,19 @@ export class ContainerAgent<T> implements Agent<T> {
 
 	async run(value: RunInput): Promise<T> {
 		const result = z.safeParse(RunInput, value);
+		const accepted = z.safeParse(platformSchema[PlatformKind.container], value);
+		const issue = accepted.error?.issues[0];
+		const isKnown = (result.error?.issues ?? []).some((item) =>
+			isErrorCode(item.message),
+		);
+		if (issue !== undefined && !isKnown) {
+			throw new AgentError(ErrorCode.runUnsupported, {
+				detail: {
+					platform: PlatformKind.container,
+					path: issue.path.map(String),
+				},
+			});
+		}
 		if (this.#isBusy) {
 			throw new AgentError(ErrorCode.runBusy);
 		}
@@ -278,7 +304,22 @@ export class ContainerAgent<T> implements Agent<T> {
 		await this.#stopping;
 	}
 
+	async #requireCredential(input: RunInput): Promise<void> {
+		const path = input.llm.credential?.path;
+		const directory = this.#params.credential;
+		if (path === undefined) {
+			return;
+		}
+		if (directory === undefined) {
+			throw new ContainerError(ErrorCode.credentialUnmounted, {
+				detail: { path },
+			});
+		}
+		await requireCredentialFile({ directory, path });
+	}
+
 	async #run(input: RunInput): Promise<T> {
+		await this.#requireCredential(input);
 		await requireVariable(input.llm.variables, this.#params.image);
 		if (this.#isStopRequested) {
 			throw new AgentError(ErrorCode.promptStopped);

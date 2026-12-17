@@ -348,6 +348,8 @@ const writeBrokenTask = (root: string): string[] => {
 			`task_id: ${brokenTaskId}`,
 			"worker_id: worker_01M97XEYR9ZQ8N5M2J7H9XCVAB",
 			"platform: elsewhere",
+			"model: anthropic/claude-sonnet-4-6:off",
+			"revision: unknown",
 			"started_at: 1765094400000",
 			"evidence: []",
 			"---",

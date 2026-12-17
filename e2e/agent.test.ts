@@ -52,6 +52,29 @@ const allocatedText = "allocated";
 const aliveText = "alive";
 const allocateCommand = `node -e 'const list = []; for (let count = 0; count < 24; count += 1) { list.push(Buffer.alloc(64 * 2 ** 20, 1)); } console.log("${allocatedText}")'`;
 
+const freeModel = "vercel-ai-gateway/nvidia/nemotron-3.5-lightning-free:off";
+const freeKeyVariable = "AI_GATEWAY_API_KEY";
+
+interface Thinking {
+	type?: string;
+}
+
+interface OutputConfig {
+	effort?: string;
+}
+
+interface RequestBody {
+	model?: string;
+	thinking?: Thinking;
+	output_config?: OutputConfig;
+}
+
+const bodyListOf = (sandbox: Sandbox): RequestBody[] =>
+	readFileSync(sandbox.log, "utf8")
+		.split("\n")
+		.filter((line) => line !== "")
+		.map((line): RequestBody => JSON.parse(line));
+
 const mountMalformedCode = "error.container.mount.malformed";
 const mountMalformedLine = `${mountMalformedCode} {"option":"mount"}`;
 const floodStepCount = 4;
@@ -330,7 +353,7 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 		const caseList = [
 			{ params: {}, code: "error.agent.prompt.failed", isOpened: true },
 			{
-				params: { model: "anthropic/kanthord-unknown-model" },
+				params: { model: "anthropic/kanthord-unknown-model:off" },
 				code: "error.agent.model.unknown",
 				isOpened: false,
 			},
@@ -348,6 +371,51 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 		await assertNoContainer(sandbox);
 	});
 
+	test("edge case: the thinking level of --model reaches the model provider, the id of a model keeps each slash and each colon before its level, and a level that the model does not have is refused before any request", async () => {
+		await using sandbox = await sandboxOf([
+			{ text: "done" },
+			{ text: "done" },
+			{ text: "done" },
+		]);
+		for (const model of [
+			"anthropic/claude-sonnet-4-6:high",
+			"anthropic/claude-sonnet-4-6:off",
+		]) {
+			const run = await agent(runArgumentList(sandbox, { model }));
+			assert.equal(run.status, 0, `${model}\n${run.stderr}`);
+		}
+		const free = await agent(
+			runArgumentList(sandbox, {
+				model: freeModel,
+				variables: [freeKeyVariable],
+			}),
+			{ env: { [freeKeyVariable]: "kanthord-made-up-key" } },
+		);
+		assert.equal(free.status, 0, free.stderr);
+		const [high, off, freeBody] = bodyListOf(sandbox);
+		assert.equal(high?.thinking?.type, "adaptive");
+		assert.equal(high?.output_config?.effort, "high");
+		assert.equal(off?.thinking?.type, "disabled");
+		assert.equal(freeBody?.model, "nvidia/nemotron-3.5-lightning-free");
+		const refusedList = [
+			{
+				model: "anthropic/claude-sonnet-4-6:xhigh",
+				line: 'error.agent.thinking.unsupported {"model":"anthropic/claude-sonnet-4-6:xhigh"}',
+			},
+			{
+				model: "anthropic/claude-sonnet-4-6:batch:off",
+				line: 'error.agent.model.unknown {"model":"anthropic/claude-sonnet-4-6:batch"',
+			},
+		];
+		for (const item of refusedList) {
+			const run = await agent(runArgumentList(sandbox, { model: item.model }));
+			assert.equal(run.status, 1, run.stderr);
+			assert.ok(errorLineOf(run).startsWith(item.line), errorLineOf(run));
+		}
+		assert.equal(bodyListOf(sandbox).length, 3);
+		await assertNoContainer(sandbox);
+	});
+
 	test("edge case: a usage error exits with 2 and the usage text", async () => {
 		const optionList = ["--directory", "/work", "--session", "/session"];
 		const caseList = [
@@ -361,6 +429,20 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 			["run", "--model", fakeModel, ...optionList, dashPrompt],
 			["run", ...optionList, "Do the task."],
 			["run", "--model", "fake", ...optionList, "Do the task."],
+			...[
+				"anthropic/claude-sonnet-4-6",
+				"anthropic/claude-sonnet-4-6:fast",
+				"anthropic/claude sonnet-4-6:off",
+				"anthropic/claude-sonnet-4-6 :off",
+				"anthropic/claude-sonnet-4-6\t:off",
+				"anthropic/claude-sonnet-4-6:",
+			].map((model) => [
+				"run",
+				"--model",
+				model,
+				...optionList,
+				"Do the task.",
+			]),
 			["run", "--model", fakeModel, "--unknown", "Do the task."],
 			[
 				"run",

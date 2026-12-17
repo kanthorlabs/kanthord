@@ -64,6 +64,7 @@ The goal of these rules: the human spends attention only on what cannot be undon
 | `contracts/`                                                       | 2     |
 | `agent/`                                                           | 3     |
 | `client/`                                                          | 3     |
+| `evals/`                                                           | 3     |
 | `.agents/skills/`                                                  | 2     |
 | `checks/`, `biome.json`, `tsconfig.json`, `.husky/`, `.github/`    | 2     |
 | `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`            | 2     |

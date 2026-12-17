@@ -78,7 +78,20 @@ const Code = {
 	envDuplicate: "error.container.env.duplicate",
 	envReserved: "error.container.env.reserved",
 	promptFailed: "error.agent.prompt.failed",
+	credentialMissing: "error.container.credential.missing",
 } as const;
+
+const warningCode = "warning.container.credential.shared_directory";
+
+const credentialFileOf = (directory: string): string => {
+	mkdirSync(directory, { recursive: true });
+	const file = join(directory, "auth.json");
+	writeFileSync(
+		file,
+		JSON.stringify({ anthropic: { type: "api_key", key: madeUpKey } }),
+	);
+	return file;
+};
 
 const homeOf = (sandbox: Sandbox): string => {
 	const home = join(sandbox.directory, "home");
@@ -393,6 +406,46 @@ describe("agent mount", { concurrency: agentRunLimit }, () => {
 		for (const run of [unnamed, named]) {
 			assert.equal(`${run.stdout}${run.stderr}`.includes(madeUpKey), false);
 		}
+	});
+
+	test("edge case: the credential file of --credential reaches the model provider with no variable, on a read-write mount at /credential that no --mount reaches, and a directory with a second entry warns once", async () => {
+		await using sandbox = await sandboxOf([
+			{ tool: "bash", input: { command: "touch /credential/written" } },
+			doneStep,
+			doneStep,
+		]);
+		const inside = credentialFileOf(join(homeOf(sandbox), ".pi", "agent"));
+		const missing = join(sandbox.directory, "credential-empty", "auth.json");
+		mkdirSync(dirname(missing));
+		await assertRefused(sandbox, [
+			{
+				option: mount(sandbox.config, "/credential"),
+				code: Code.systemAgentTarget,
+			},
+			{ option: ["--credential", missing], code: Code.credentialMissing },
+			{ option: ["--credential", inside], code: Code.credentialSource },
+		]);
+		const own = join(sandbox.directory, "credential-own");
+		const run = await runIn(sandbox, ["--credential", credentialFileOf(own)], {
+			variables: [],
+		});
+		assert.equal(run.status, 0, run.stderr);
+		assert.equal(run.stderr.includes(warningCode), false, run.stderr);
+		assert.equal(existsSync(join(own, "written")), true);
+		assert.equal(requestListOf(sandbox).length, 2);
+		assert.equal(`${run.stdout}${run.stderr}`.includes(madeUpKey), false);
+		const shared = join(sandbox.directory, "credential-shared");
+		const sharedFile = credentialFileOf(shared);
+		writeFileSync(join(shared, "settings.json"), "{}");
+		const warned = await runIn(sandbox, ["--credential", sharedFile], {
+			variables: [],
+		});
+		assert.equal(warned.status, 0, warned.stderr);
+		assert.equal(
+			warned.stderr.split("\n")[0],
+			`${warningCode} ${JSON.stringify({ source: shared, entry: "settings.json", count: 1 })}`,
+		);
+		assert.equal(warned.stderr.split(warningCode).length, 2);
 	});
 
 	test("edge case: a variable that is not set, malformed, repeated or reserved is refused, no error line holds the text of a malformed or missing name, and a variable that --env does not name stays out", async () => {

@@ -6,7 +6,6 @@ import {
 	type KanthordError,
 } from "@kanthord/contracts/src/error.ts";
 import { withMethod } from "@kanthord/contracts/src/method.ts";
-import { GitIdentity } from "@kanthord/contracts/src/v1/agent.ts";
 import {
 	ClientError,
 	ClientErrorCode,
@@ -16,11 +15,10 @@ import {
 	GitHostError,
 	GitHostErrorCode,
 	GitHostKind,
-	githubRepositoryKey,
-	hostRepositoryOf,
 	PrState,
 	type PrView,
 } from "@kanthord/contracts/src/v1/git-host.ts";
+import { GitIdentity } from "@kanthord/contracts/src/v1/git-identity.ts";
 import { Mission } from "@kanthord/contracts/src/v1/mission.ts";
 import {
 	type CoderOutput,
@@ -33,7 +31,6 @@ import {
 	Llm,
 	Platform,
 } from "@kanthord/contracts/src/v1/platform.ts";
-import type { Task } from "@kanthord/contracts/src/v1/task.ts";
 import { z } from "zod";
 import { OUTPUT_CHECK_LIMIT, STATE_CHECK_LIMIT_GIT } from "../constant.ts";
 import { type PreparedRepository, RepositoryStore } from "../repository.ts";
@@ -50,6 +47,7 @@ import {
 	StateKind,
 	stateCheckByKind,
 } from "./state.ts";
+import { prRepositoryOf } from "./target.ts";
 
 export const GitHostMap = z.custom<ReadonlyMap<GitHostKind, GitHost>>(
 	(value) => value instanceof Map,
@@ -153,14 +151,6 @@ const cutLineOf = (count: number): string =>
 		? ""
 		: `[kanthord] the first ${count} bytes of the output are cut.\n`;
 
-const hostRepositoryOfTask = (task: Task): string | undefined => {
-	const externalMap = task.externals ?? {};
-	const external = Object.hasOwn(externalMap, githubRepositoryKey)
-		? externalMap[githubRepositoryKey]
-		: undefined;
-	return external === undefined ? undefined : hostRepositoryOf(external);
-};
-
 const CoderPassParams = z.object({
 	mission: Mission,
 	repository: RepositoryStore,
@@ -263,7 +253,7 @@ export class CoderPass {
 			signal: attempt.abort.signal,
 		});
 		attempt.pushed = clean.commit;
-		const repository = hostRepositoryOfTask(attempt.task);
+		const repository = prRepositoryOf(attempt.task);
 		const host = this.#params.gitHostMap.get(GitHostKind.github);
 		if (repository === undefined || host === undefined) {
 			return;

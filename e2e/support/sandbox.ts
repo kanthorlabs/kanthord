@@ -85,7 +85,7 @@ export interface RunParams {
 const fakeFile = join(repository, "e2e", "fake", "model-provider.ts");
 export const baseImage =
 	"docker.io/library/node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f";
-export const fakeModel = "anthropic/claude-sonnet-4-6";
+export const fakeModel = "anthropic/claude-sonnet-4-6:off";
 const fakePort = 8080;
 const keptRoot = join(tmpdir(), "kanthord-e2e-kept");
 const keptAgeLimit = 259_200_000;

@@ -34,7 +34,7 @@ import {
 const taskIdLine = "id: task_01M97XEYRA9D1B7D0JV2Y94545";
 const nameLine = "name: Add a health endpoint";
 const githubRepositoryKeyText = "  github.repository: ";
-const githubRepositoryLine = `${githubRepositoryKeyText}git@github.com:kanthorlabs/example.git`;
+const githubRepositoryLine = `${githubRepositoryKeyText}git@github.com:kanthorlabs/example.git#main`;
 const annotationLine = '  issue: "12"';
 
 const editRuntime = (from: string, to: string): RecordEdit => ({
@@ -204,13 +204,18 @@ describe("validate a task", { concurrency: true }, () => {
 				name: "a repository binding with spaces around it",
 				change: editTask(address, `' ${address} '`),
 			},
-			{
-				name: "a github.repository in the form ssh:// with no .git",
+			...[
+				"ssh://git@github.com/kanthorlabs/example#main",
+				"ssh://github.com/kanthorlabs/example.git#epic",
+				"ssh://git@github.com:22/kanthorlabs/example.git#v1.0.0",
+				"github.com:kanthorlabs/example.git#main",
+			].map((value) => ({
+				name: `a github.repository ${value}`,
 				change: editTask(
 					githubRepositoryLine,
-					`${githubRepositoryKeyText}ssh://git@github.com/kanthorlabs/example`,
+					`${githubRepositoryKeyText}${value}`,
 				),
-			},
+			})),
 			{
 				name: "an annotation of a key with a prefix and a value of 200 characters",
 				change: editTask(
@@ -729,10 +734,16 @@ describe("validate a task", { concurrency: true }, () => {
 					/task\/task_\w+\/record\.md: error\.task\.externals\.not_web_url/,
 			},
 			...[
-				"https://github.com/kanthorlabs/example",
-				"git@github.com:kanthorlabs/example/extra.git",
-				"git@gitlab.com:kanthorlabs/example.git",
-				"git@github.com:kanthorlabs/..",
+				"https://github.com/kanthorlabs/example#main",
+				"git@github.com:kanthorlabs/example/extra.git#main",
+				"git@gitlab.com:kanthorlabs/example.git#main",
+				"git@github.com:kanthorlabs/..#main",
+				"git@github.com:kanthorlabs/example.git",
+				"git@github.com:kanthorlabs/example.git#",
+				"git@github.com:kanthorlabs/example.git#a..b",
+				"ssh://git@github.com:2222/kanthorlabs/example.git#main",
+				"ssh://person@github.com/kanthorlabs/example.git#main",
+				"git@kanthorlabs.github.com:kanthorlabs/example.git#main",
 			].map((value) => ({
 				name: `the github.repository ${value}`,
 				change: editTask(
@@ -746,7 +757,7 @@ describe("validate a task", { concurrency: true }, () => {
 				name: "a github.repository with a token",
 				change: editTask(
 					githubRepositoryLine,
-					`${githubRepositoryKeyText}https://ghp_token@github.com/kanthorlabs/example.git`,
+					`${githubRepositoryKeyText}https://ghp_token@github.com/kanthorlabs/example.git#main`,
 				),
 				reason:
 					/task\/task_\w+\/record\.md: error\.task\.externals\.credential_in_url \{"path":"externals.github.repository"\}/,

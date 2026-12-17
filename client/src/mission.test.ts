@@ -80,6 +80,8 @@ const openedOf = async (directory: string): Promise<Opened> => {
 	const execution = await mission.execution.open({
 		taskId,
 		platform: "container",
+		model: "anthropic/claude-sonnet-4-6:off",
+		revision: "unknown",
 	});
 	return { directory, mission, execution };
 };
