@@ -122,6 +122,8 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | evaluation | A run of the client against real resources: a real model, a real Git remote. | benchmark |
 | scenario | The fixed input of an evaluation: a task and a repository at a position. | test case, benchmark task |
 | variant | What an evaluation holds fixed and a comparison changes. An execution names its model with its thinking level and the revision of the code of KanthorD, as the columns `model` and `revision` (R39 of slice 4). | configuration, setup |
+| measurement | The numbers of one execution, which code computes from the event lines of its agent: the tokens, the cost and the turns of the model (`llm`), the tool calls (`tool`), and the corrections of the worker (`correction`). The column `measurement` of the execution record (R54 of slice 4). | stats, metrics |
+| limit of cost | The cost in USD at which a worker stops an execution: `llm.cost_limit_usd` of `client.json`. The execution ends with `error.execution.limit.cost`, and its task becomes `blocked` (R52 of slice 4). | budget, cap |
 | external platform | A system that we do not control, for example a model provider or GitHub. | third party |
 | quiz | The questions that an agent asks the human about a merged pull request. | review |
 | ruling | A decision of the human, recorded in a plan or in a slice plan. | |
