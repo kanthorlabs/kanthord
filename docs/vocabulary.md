@@ -123,6 +123,12 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | scenario | The fixed input of an evaluation: a task and a repository at a position. | test case, benchmark task |
 | variant | What an evaluation holds fixed and a comparison changes. An execution names its model with its thinking level and the revision of the code of KanthorD, as the columns `model` and `revision` (R39 of slice 4). | configuration, setup |
 | measurement | The numbers of one execution, which code computes from the event lines of its agent: the tokens, the cost and the turns of the model (`llm`), the tool calls (`tool`), and the corrections of the worker (`correction`). The column `measurement` of the execution record (R54 of slice 4). | stats, metrics |
+| hidden verification | The tests of a scenario that the agent never sees, run by its verifier on the change that an execution published. Its result is the grade. | hidden test suite |
+| reference change | The change that solves a scenario: `reference.patch`, the output of `git diff --binary <position> <commit>` (R73 of slice 4). | solution, gold patch |
+| environment image | The image of a scenario with the programs that its work needs, and no agent, no test and no checkout of its repository. Code puts the agent on top (R78 of slice 4). | base image |
+| verifier | The image and the container of a scenario that apply a change at its position, put back and run the hidden tests, and write `ctrf.json`. It decides nothing: one function of the runner decides (R74 of slice 4). | grader |
+| admission | The check of a scenario before its executions, in each evaluation: six runs of its verifier, three with no change and three with the reference change. The file `admission.json` (R80 of slice 4). | validation |
+| grade | The result of the hidden verification of one execution: `passed`, `failed` or `unpublished`, with the result of each test by its name. The file `grade.json` next to the root of the execution (R79 of slice 4). | score, reward, verdict |
 | limit of cost | The cost in USD at which a worker stops an execution: `llm.cost_limit_usd` of `client.json`. The execution ends with `error.execution.limit.cost`, and its task becomes `blocked` (R52 of slice 4). | budget, cap |
 | external platform | A system that we do not control, for example a model provider or GitHub. | third party |
 | quiz | The questions that an agent asks the human about a merged pull request. | review |

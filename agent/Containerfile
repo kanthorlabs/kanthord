@@ -4,7 +4,9 @@ RUN apt-get update \
 	&& apt-get install --yes --no-install-recommends git ripgrep ca-certificates \
 	&& rm -rf /var/lib/apt/lists/*
 
-RUN git config --system core.createObject rename
+RUN git config --system core.createObject rename \
+	&& mkdir -p /kanthord/bin \
+	&& ln -s /usr/local/bin/node /kanthord/bin/node
 
 ENV PI_OFFLINE=1 \
 	COREPACK_ENABLE_DOWNLOAD_PROMPT=0
@@ -25,4 +27,4 @@ COPY agent/src agent/src
 ENV NODE_COMPILE_CACHE=/kanthord/.compile-cache
 RUN node agent/src/session.ts; test -n "$(find /kanthord/.compile-cache -type f -print -quit)"
 
-ENTRYPOINT ["node", "/kanthord/agent/src/session.ts"]
+ENTRYPOINT ["/kanthord/bin/node", "/kanthord/agent/src/session.ts"]

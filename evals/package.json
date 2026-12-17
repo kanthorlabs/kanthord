@@ -1,0 +1,10 @@
+{
+	"name": "@kanthord/evals",
+	"private": true,
+	"license": "Apache-2.0",
+	"type": "module",
+	"dependencies": {
+		"@kanthord/contracts": "workspace:*",
+		"zod": "4.6.7"
+	}
+}

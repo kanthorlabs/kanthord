@@ -136,6 +136,7 @@ describe("singular name", { concurrency: true }, () => {
 					"\tmounts: z.string(),",
 					"\tvariables: z.string(),",
 					"\terrors: z.string(),",
+					"\tresults: z.object({ tests: z.array(z.string()) }),",
 					"});",
 					"export const errorsOfMounts = 1;",
 				),

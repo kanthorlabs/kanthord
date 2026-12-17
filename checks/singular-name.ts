@@ -12,6 +12,8 @@ const exceptionWordSet = new Set([
 	"externals",
 	"mounts",
 	"params",
+	"results",
+	"tests",
 	"variables",
 ]);
 

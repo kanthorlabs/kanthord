@@ -22,7 +22,7 @@ import {
 import { z } from "zod";
 import { CONNECT_PAUSE_MILLISECOND_LIST } from "./constant.ts";
 import { requireCredentialFile } from "./credential.ts";
-import { sessionEntry } from "./entry.ts";
+import { nodeProgram, sessionEntry } from "./entry.ts";
 import { dataOf, errorOfLine } from "./error.ts";
 import { SessionStatus } from "./output.ts";
 import {
@@ -160,7 +160,7 @@ const execArgumentListOf = ({
 	...(input.message === undefined ? [] : ["--interactive"]),
 	...variableArgumentListOf(input.llm.variables),
 	name,
-	"node",
+	nodeProgram,
 	sessionEntry,
 	...sessionArgumentListOf(input, sessionFile),
 ];
