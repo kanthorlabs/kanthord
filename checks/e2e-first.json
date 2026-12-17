@@ -63,5 +63,15 @@
 		"path": "contracts/src/v1/status.test.ts",
 		"kind": "unit",
 		"reason": "No program makes a move of a status before the worker of slice 3. The walk calls the move function, and an E2E test imports nothing from outside `e2e/`."
+	},
+	{
+		"path": "evals/src/admission.test.ts",
+		"kind": "integration",
+		"reason": "No program makes a verifier give another status for one test in three runs of one patch: a fresh container with no network, no variable and the same files gives the same result each time, so no E2E test can show that the admission names a test that changes between its runs (R80 of slice 4)."
+	},
+	{
+		"path": "evals/src/remote.test.ts",
+		"kind": "integration",
+		"reason": "No program gives the check of a remote a ref after the position: the runner makes each remote itself, by a fetch of the commit of the position and of each tag that is an ancestor of it, so no E2E test can show that a branch or a tag after the position is refused with `error.scenario.remote.ahead` (R77 of slice 4)."
 	}
 ]
