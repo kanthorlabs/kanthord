@@ -32,7 +32,7 @@ interface TaskDraft {
 	verification: string[];
 }
 
-interface ClientSetup {
+export interface ClientSetup {
 	root: string;
 	client: string;
 	config: string;
@@ -42,6 +42,7 @@ interface ClientSetup {
 interface ConfigParams {
 	network?: string;
 	override?: Record<string, unknown>;
+	name?: string;
 }
 
 export interface ConfigCase {
@@ -284,7 +285,7 @@ export const setupOf = (
 	sandbox: Sandbox,
 	params: ConfigParams = {},
 ): ClientSetup => {
-	const base = join(sandbox.directory, "setup");
+	const base = join(sandbox.directory, params.name ?? "setup");
 	mkdirSync(base);
 	const setup = {
 		root: join(base, "root"),
