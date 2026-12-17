@@ -213,7 +213,7 @@ Counted, and never left out: `error.execution.limit.time`, `error.execution.limi
 4. **For each variant and each slot:** a directory with `grade.json` is done. A directory with a closed execution record and no `grade.json` is graded again (R74, R106). A directory with no closed execution record is abandoned: it gets a `left_out` grade with `error.evaluation.execution.abandoned`, and the slot runs in the next directory.
 5. **The count of left out executions in a row starts at zero.**
 
-Before step 4 the runner stops what an earlier runner left: it runs `client stop` on each client directory with no `grade.json`, and waits for it. A container of 8192 MB beside a new one does not fit `homelab`.
+Before step 4 the runner stops what an earlier runner left: it runs `client stop` on each client directory with no `grade.json`, and waits for it. A container of 8192 MB beside a new one does not fit `homelab`. R151 of the plan of 4f corrects that reason: the 8192 MB are a limit and no reservation. The stop stays.
 
 ## The name of a task of DeepSWE (R128)
 
@@ -405,7 +405,7 @@ concurrency: z.int().min(1).default(1),
 **The report** (R146, R147, R150, R152):
 
 - **`--against` and `--anchor-run` take a run directory or a report file.** From a report file the command reads, for each scenario and each variant, the count of each result and the two digests below. A report file with no row of a scenario, as the one of a `directory` set (R126), ends with `error.report.scenario.missing`.
-- **`ScenarioReport`** gains `digest`, the digest of the scenario, and `record`, a map from the name of a `record` arm to the digest of its record. Both are names, and R147 adds the second to the closed list of R107.
+- **`ScenarioReport`** gains `digest`, the digest of the scenario, and `record`, a map from the name of a `record` arm to the digest of its record. Both are names: R146 adds the first to the closed list of R107, and R147 the second.
 - **Two variants compare on a scenario** only when the digest of the scenario is the same on both sides, and for a `record` arm the digest of the record too (R122, R147).
 - **`VariantReport`** gains `cost`, the sum of the cost of each of its executions, counted or left out, and `pass_rate_low` and `pass_rate_high`, the range of its pass rate by the draws of "The range". Both ends are absent when the variant holds no counted execution.
 
@@ -515,7 +515,7 @@ Of the build, in its own issue, after layer 4d is built (rule 9, R111). It is cu
 
 ## Known limits
 
-- **An evaluation is long.** 20 tasks, two arms, two models and three executions are 240 executions, one at a time (R116), each up to 3600 seconds (R27). No real duration exists yet.
+- **An evaluation is long.** 20 tasks, two arms, two models and three executions are 240 executions, one at a time (R116), each up to 3600 seconds (R27). R151 of the plan of 4f adds `concurrency`, with the default 1. No real duration exists yet.
 - **At about 20 scenarios most ratios read "not decided"** (T160, a simulation). The plan of 4f rules the size, and the baseline measures the real range when it runs the same evaluation twice.
 - **An evaluation that nobody watches stops** at the first outage that outlasts the retries of pi and one more try (R120). The machine then waits for a person.
 - **A second draw replaces a left out execution** (R120). A long execution meets an outage more often than a short one, so the counted ones can lean to the short ones. The gate of 2 of 100 of the baseline bounds it.

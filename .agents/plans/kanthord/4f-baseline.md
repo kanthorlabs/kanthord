@@ -26,7 +26,7 @@ In:
 - The calibration and its command (R152, R157).
 - The gate of the baseline and its command (R153).
 - The committed report files (R146).
-- In the plan of 4e, before its build: the limit of money, the count of executions at once, the growth of a set, the digest of a record, and a report file as an input (R146, R147, R149, R150, R151).
+- In the plan of 4e, before its build: the limit of money, the count of executions at once, the growth of a set, the digest of a record, a report file as an input, and the range of a pass rate (R146, R147, R149, R150, R151, R152).
 
 Out:
 
@@ -69,7 +69,7 @@ At `117af9d`.
 | E148 | Whether Milestone 1 waits for the own set. | **Ruled as R154, as recommended:** it does not. Refused: the baseline also runs the ten own scenarios. | Two-way. |
 | E151 | Who reads the bill. Raised by the human in the walk of E150. | **Ruled as R155, by the human:** code reads it from the JSONL files that pi writes for each execution, and the human reads no data of the platform of the provider. The agent first read the ruling as a new file, and the human corrected it. | Two-way. |
 | E150 | What proves 4f, and its cut. | **Ruled as R156, as recommended:** three pull requests and two stops. | Two-way. |
-| E152 | The number that the calibration compares with. Raised by T170 and T171, after the walk. | **Ruled as R157, as recommended:** the published trials of the same tasks, of the nearest older model of the same family at `high`. "We will adjust baseline later if need." Refused: the 74% of all 113 tasks. | Two-way. It changes R152. |
+| E152 | The number that the calibration compares with. Raised by T170 and T171, after the walk. | **Ruled as R157, as recommended:** the published trials of the same tasks, of the nearest older model of the same family at `high`. "We will adjust baseline later if need." Refused: the 74% of all 113 tasks. | Two-way: the number. It changes R152. One-way: the committed file of the published trials, a publication. |
 
 Decided by the agent, level 3, and listed for the pull request of this plan:
 
@@ -280,7 +280,7 @@ The evaluation file of C:
 | `evals/src/gate.ts <A> <B> <C> <D>` | Decides the gate, and writes `evals/report/gate.json`. |
 | `evals/src/evaluation.ts`, `evals/src/report.ts` | As in 4e, with what "What reaches back into 4e" lists. |
 
-Each command of this layer takes the pinned commit and the path of the image file by an option too, for its E2E test, as the commands of 4d do (E105 of 4d).
+Each command of this layer takes the pinned commit and the path of the image file by an option too, for its E2E test, as the commands of 4d do (E105 of 4d). `published.ts` also takes the address of the site by an option, as `evals/src/fetch.ts` takes another address: its E2E test gives a fake site.
 
 ## The contract changes
 
@@ -382,6 +382,7 @@ New error codes, proposed:
 | `error.evaluation.size.smaller` | `--size` of a resume is below the size of the stored copy (R149). In 4e. | `size` |
 | `error.report.scenario.missing` | `--against` or `--anchor-run` names a report file with no row of a scenario (R146). In 4e. | `path` |
 | `error.calibration.published.missing` | A task of the report has no counted trial of the nearest model in the published file. | `scenario` |
+| `error.calibration.published.unavailable` | `published.ts` could not read the page of a task of the pin. The file does not change. | `scenario` |
 | `error.gate.variant.missing` | A report file does not hold the variant that a check reads. | `run`, `arm`, `model` |
 
 The codes from `error.format.writing.failed` to `error.format.command.failed` are the error of a refused writing, in `writing.json`. No detail of them is published.
@@ -421,7 +422,7 @@ Not probed: the writer, the calibration and the gate, which do not exist yet, an
 
 ## Tests, written first
 
-Tests 1 to 4 are E2E tests in a new file, `e2e/evals-writer.test.ts`, with the fake model provider, on a task in the form of DeepSWE that the test makes, as the test of 4d does. Tests 5 to 8 are E2E tests in a new file, `e2e/evals-gate.test.ts`: they run the commands on report files that the test writes, with no container.
+Tests 1 to 4 are E2E tests in a new file, `e2e/evals-writer.test.ts`, with the fake model provider, on a task in the form of DeepSWE that the test makes, as the test of 4d does. Tests 5 to 9 are E2E tests in a new file, `e2e/evals-gate.test.ts`, with no container: tests 5 to 7 run the commands on report files that the test writes, test 8 reads the committed files, and test 9 runs `published.ts` on a fake site of DeepSWE, a program of `e2e/fake/`.
 
 | # | Case | Asserts |
 | - | ---- | ------- |
@@ -433,6 +434,7 @@ Tests 1 to 4 are E2E tests in a new file, `e2e/evals-writer.test.ts`, with the f
 | 6 | Edge case: each check of the gate | In one test: D passes each execution where C passes half, so check 1 is `failed` and the command exits with 1; 2 of 100 executions are left out, so check 2 is `failed`; Opus passes 85 of 100 on a `deepswe` set, so check 3 is `outside` and the command exits with 0; the same on a `directory` set is `failed`; a task whose record has another digest in D is in no gain; a report file with no variant of `f1-r1-w1` ends with `error.gate.variant.missing` (R147, R153). |
 | 7 | Edge case: the word of the calibration | In one test, with a published file that the test writes: a report whose range of the pass rate lies below the published pass rate gives `low` and exit 1; a range that holds it gives `not_low` and exit 0; a refused task counts on neither side; a task with no published trial ends with `error.calibration.published.missing` (R152, R157). |
 | 8 | Edge case: the committed files | Each file of `evals/report/` whose name is a run name passes `Report`, and `gate.json` passes `Gate`. `evals/src/deepswe-published.json` passes `Published` and holds each task of the image file (R146). Pull request 2 adds the case for the published file, and pull request 3 the report files. |
+| 9 | Edge case: the published file follows the site | In one test, with a fake site: `published.ts` writes, for each task of the pin, the counted trials and the passed ones of the two models at `high`; a trial that DeepSWE does not count in its score, a trial at another level and a trial of another model are in no count; a task whose page the site does not have ends with `error.calibration.published.unavailable`, and the file does not change (R157). Added in the review of pull request #191: without it no E2E test runs `published.ts`, and the test of 4d does the same for `evals/src/image.ts`. |
 
 The plan of 4e gains the cases of what reaches back into it: see its section "What the plan of 4f adds".
 
@@ -475,7 +477,7 @@ Of the build, in its own issue, after layer 4e is built (rule 9, R141). It is th
 
 0. Read this plan against `main` again. A change of 4b to 4e that breaks a ruling of this plan goes back to the human.
 1. Pull request 1, the writer: tests 1 to 4, the contract commit with `Writing` and `WritingRecord`, and `evals/src/write.ts`. Outside the gate: one real record, of the first task of the draw, by Opus, on the evaluation machine. The pull request reports its digest, its writings, its cost and its duration.
-2. Pull request 2, the two commands that decide: tests 5 to 8, the contract commit with `Published`, `Check` and `Gate`, `evals/src/published.ts` with its file, `evals/src/calibrate.ts` and `evals/src/gate.ts`.
+2. Pull request 2, the two commands that decide: tests 5 to 9, the contract commit with `Published`, `Check` and `Gate`, `evals/src/published.ts` with its file, `evals/src/calibrate.ts` and `evals/src/gate.ts`.
 3. Step 1, with T173. The agent reports in the issue. **Stop:** the human rules the size, the money and `concurrency`.
 4. `write.ts` on the whole subset. Then evaluation A, its report file, and `calibrate.ts`. **Stop only when the word is `low`** (R152).
 5. Evaluations B, C and D, each with its report file.
@@ -508,5 +510,6 @@ Of the build, in its own issue, after layer 4e is built (rule 9, R141). It is th
 - **Check 3 of the gate reads one number, and not its range** (R153).
 - **The cost is what pi computes from its list of prices** (R155). Nothing compares it with the bill of the provider.
 - **The published trials are of older models** (R157): the calibration is a check of the order of size.
+- **The page of a task is no interface that DeepSWE promises.** T170 read the trials from the script of the page, with regular expressions, as a trial. Plan ruling 45 refuses a regular expression in `published.ts` but for a marked exception, and the form of the page can change. The build of pull request 2 settles how the script reads a page, and the committed file keeps the numbers of the day it was made.
 - **The draw of T170 is a trial form.** The build of 4d holds the real one, and its first 20 tasks can differ in a tie.
 - **Not verified:** the count of requests at once that the subscription allows (R151); whether 1 GiB holds a writing; the real duration of an admission for each task of the subset.
