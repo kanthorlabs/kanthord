@@ -1,6 +1,6 @@
 # Slice 4: evaluation
 
-Status: planned. Ruled in part by the human on 2026-12-08, on 2026-12-12 and on 2026-12-13: see "Ruled so far". Not started. It starts after slice 3 is done: layer 3g is the one layer left. Layer 4a is planned in `4a-real-resources.md`, in issue #123. Layer 4b is planned in `4b-measurement.md`, in issue #153. Layer 4c is planned in `4c-scenario-and-hidden-verification.md`, in issue #180. Layer 4d is planned in `4d-the-deepswe-subset.md`, in issue #184. Each layer gets its own plan file, and the human rules what is still open, before the build. Read against `main` at `419bbd5` on 2026-12-08, and at `f48276b` on 2026-12-12 for each section that names that date.
+Status: in progress: layer 4a is built. Ruled in part by the human on 2026-12-08, on 2026-12-12 and on 2026-12-13: see "Ruled so far". Layer 4a is planned in `4a-real-resources.md`, in issue #123, and built in issue #188. Layer 4b is planned in `4b-measurement.md`, in issue #153. Layer 4c is planned in `4c-scenario-and-hidden-verification.md`, in issue #180. Layer 4d is planned in `4d-the-deepswe-subset.md`, in issue #184. Each layer gets its own plan file, and the human rules what is still open, before the build. Read against `main` at `419bbd5` on 2026-12-08, and at `f48276b` on 2026-12-12 for each section that names that date.
 
 `5-dogfooding.md` holds the loop that this slice is one half of: run, measure, improve.
 
