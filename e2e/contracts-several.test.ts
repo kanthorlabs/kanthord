@@ -21,6 +21,7 @@ import {
 	setStatus,
 	severalExecutionIdList,
 	severalTaskIdList,
+	unmeasured,
 	validateAfter,
 	visibleAt,
 	workerId,
@@ -47,6 +48,7 @@ const completeFirstExecution: Change = {
 
 const endFirstExecutionLater: Change = {
 	alter: (directory: string) => {
+		applyChange(directory, unmeasured);
 		edit({
 			directory,
 			path: pathListOf(directory, "execution")[0] ?? "",
@@ -58,6 +60,7 @@ const endFirstExecutionLater: Change = {
 
 const runLastExecution: Change = {
 	alter: (directory: string) => {
+		applyChange(directory, unmeasured);
 		edit({
 			directory,
 			path: pathListOf(directory, "execution")[1] ?? "",
@@ -247,6 +250,7 @@ describe("validate several tasks", { concurrency: true }, () => {
 				name: "one running execution for each of two tasks",
 				change: {
 					alter: (directory: string) => {
+						applyChange(directory, unmeasured);
 						applyChange(directory, {
 							...editSeveral("execution", 0),
 							from: endLine,

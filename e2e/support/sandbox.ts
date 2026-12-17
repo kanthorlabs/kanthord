@@ -33,6 +33,8 @@ import { takeAgentSlot } from "./slot.ts";
 export interface StepUsage {
 	input: number;
 	output: number;
+	cacheRead?: number;
+	cacheWrite?: number;
 }
 
 export interface TextStep {
@@ -48,6 +50,7 @@ export interface ToolStep {
 
 export interface ToolListStep {
 	toolList: ToolStep[];
+	usage?: StepUsage;
 }
 
 export interface ErrorStep {

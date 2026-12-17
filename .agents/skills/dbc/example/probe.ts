@@ -64,6 +64,17 @@ const endLineOf = (record: string): string => {
 	return line === undefined ? endLinePrefix : `${line}\n`;
 };
 
+const measurementStart = "measurement:\n";
+const frontmatterEnd = "---\n";
+
+const measurementOf = (record: string): string => {
+	const text = readFileSync(record, "utf8");
+	const start = text.indexOf(measurementStart);
+	return start === -1
+		? measurementStart
+		: text.slice(start, text.indexOf(frontmatterEnd, start));
+};
+
 const readWithTwoRunning = (): unknown => {
 	const directory = copyOf(retried);
 	const recordDirectoryList = fileListOf(
@@ -73,6 +84,7 @@ const readWithTwoRunning = (): unknown => {
 	for (const recordDirectory of recordDirectoryList) {
 		const record = join(recordDirectory, "record.md");
 		replaceIn(record, { from: endLineOf(record), to: "" });
+		replaceIn(record, { from: measurementOf(record), to: "" });
 	}
 	return readDirectory(directory);
 };

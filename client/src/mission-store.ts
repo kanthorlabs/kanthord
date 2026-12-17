@@ -4,6 +4,7 @@ import type { TaskResult } from "@kanthord/contracts/src/v1/directory.ts";
 import {
 	type Execution,
 	executionDefinition,
+	type Measurement,
 } from "@kanthord/contracts/src/v1/execution.ts";
 import { newId } from "@kanthord/contracts/src/v1/id.ts";
 import { matchSelector, Selector } from "@kanthord/contracts/src/v1/label.ts";
@@ -29,6 +30,11 @@ import {
 } from "@kanthord/contracts/src/v1/task.ts";
 import { z } from "zod";
 import { LEASE_LIMIT_SECOND } from "./constant.ts";
+import {
+	eventPathOf,
+	measurementOf,
+	roundedMeasurementOf,
+} from "./measurement.ts";
 import { FileEvidence } from "./mission-evidence.ts";
 import {
 	dataOf,
@@ -70,6 +76,7 @@ interface EndParams {
 	execution: Execution;
 	error: KanthordError | undefined;
 	now: number;
+	measurement?: Measurement;
 }
 
 const lineFeed = "\n";
@@ -98,6 +105,7 @@ const FileStoreParams = z.object({
 	root: z.instanceof(FileRoot),
 	evidence: z.instanceof(FileEvidence),
 	workerId: z.string(),
+	directory: z.string(),
 });
 export type FileStoreParams = z.infer<typeof FileStoreParams>;
 
@@ -105,12 +113,14 @@ export class FileStore {
 	readonly #root: FileRoot;
 	readonly #evidence: FileEvidence;
 	readonly #workerId: string;
+	readonly #directory: string;
 
 	constructor(params: FileStoreParams) {
 		z.parse(FileStoreParams, params);
 		this.#root = params.root;
 		this.#evidence = params.evidence;
 		this.#workerId = params.workerId;
+		this.#directory = params.directory;
 	}
 
 	async acquire(value: Selector): Promise<Task | undefined> {
@@ -256,6 +266,7 @@ export class FileStore {
 			}),
 			error: input.error,
 			now: Date.now(),
+			measurement: input.measurement,
 		});
 		await this.#root.writeExecution(ended);
 		return ended;
@@ -275,7 +286,12 @@ export class FileStore {
 		}
 		const runtime = (await this.#root.requireResult(current.task_id)).runtime;
 		if (current.ended_at !== undefined) {
-			return { execution: current, status: runtime.status, message: [] };
+			return {
+				execution: current,
+				status: runtime.status,
+				message: [],
+				visible_at: runtime.visible_at,
+			};
 		}
 		const now = Date.now();
 		const error = judgeErrorOf({ execution: current, runtime, now });
@@ -288,7 +304,12 @@ export class FileStore {
 			heartbeat_at: Math.max(now, current.started_at),
 		};
 		await this.#root.writeExecution(beaten);
-		return { execution: beaten, status: runtime.status, message };
+		return {
+			execution: beaten,
+			status: runtime.status,
+			message,
+			visible_at: runtime.visible_at,
+		};
 	}
 
 	async endLeft(value: Variant): Promise<EndedExecution[]> {
@@ -327,6 +348,9 @@ export class FileStore {
 				execution: last.execution,
 				error,
 				now,
+				measurement: await measurementOf(
+					eventPathOf(this.#directory, last.execution.id),
+				),
 			});
 			return [this.#endedExecutionOf(heartbeat.execution)];
 		}
@@ -385,7 +409,7 @@ export class FileStore {
 			to: this.#releaseStatusOf(result, TaskStatus.blocked),
 			lease: noLease,
 		});
-		return { execution: ended, status, message: [] };
+		return { execution: ended, status, message: [], visible_at: undefined };
 	}
 
 	#newExecution(result: TaskResult, variant: Variant): Execution {
@@ -419,6 +443,7 @@ export class FileStore {
 				execution.heartbeat_at ?? 0,
 			),
 			evidence: evidenceIdList,
+			measurement: roundedMeasurementOf(params.measurement),
 			error: errorTextOf(params.error),
 		};
 	}

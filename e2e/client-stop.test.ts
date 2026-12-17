@@ -794,7 +794,7 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 		assert.deepEqual(await containerListOn(sandbox), []);
 	});
 
-	test("edge case: a deadline that passed ends the execution by the limit of time at the next heartbeat", async () => {
+	test("edge case: a deadline that passed ends the execution by the limit of time at the next heartbeat, and the judge writes no measurement", async () => {
 		await using sandbox = await sandboxOf([agentMarkerStep]);
 		const stopCase = startCase(sandbox, [helloCommand]);
 		await waitForMarker(stopCase.setup, agentMarker, {
@@ -815,6 +815,9 @@ describe("client run stops", { concurrency: clientRunLimit }, () => {
 		assert.equal(
 			runtimeOf(stopCase.setup.root, firstTaskId).status,
 			statusByName.blocked,
+		);
+		assert.ok(
+			!executionOf(stopCase.setup, firstTaskId).includes("\nmeasurement:"),
 		);
 	});
 

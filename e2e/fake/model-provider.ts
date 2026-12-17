@@ -15,6 +15,8 @@ import { parseArgs } from "node:util";
 interface Usage {
 	input: number;
 	output: number;
+	cacheRead?: number;
+	cacheWrite?: number;
 }
 
 interface TextStep {
@@ -229,7 +231,12 @@ const stream = (step: AnswerStep, reply: Reply): void => {
 			content: [],
 			stop_reason: null,
 			stop_sequence: null,
-			usage: { input_tokens: usage.input, output_tokens: 0 },
+			usage: {
+				input_tokens: usage.input,
+				output_tokens: 0,
+				cache_read_input_tokens: usage.cacheRead ?? 0,
+				cache_creation_input_tokens: usage.cacheWrite ?? 0,
+			},
 		},
 	});
 	for (const block of blockList) {

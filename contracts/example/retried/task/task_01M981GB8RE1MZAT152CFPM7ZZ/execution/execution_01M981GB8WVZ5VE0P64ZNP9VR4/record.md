@@ -12,6 +12,21 @@ evidence:
   - evidence_01M981GB8WVZ5VE0P64ZNP9VR5
   - evidence_01M981GB8WVZ5VE0P64ZNP9VR6
   - evidence_01M981GB8WVZ5VE0P64ZNP9VR7
+measurement:
+  llm:
+    input: 610
+    output: 1650
+    cache_read: 98700
+    cache_write: 18300
+    cost: 0.07334
+    turn: 9
+  tool:
+    call: 11
+    failed: 0
+    refused: 0
+  correction:
+    output: 0
+    state: 1
 ---
 
 ## Error

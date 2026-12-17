@@ -2,7 +2,7 @@ import { z } from "zod";
 import { KanthordError } from "../error.ts";
 import { withMethod } from "../method.ts";
 import { Verification } from "./evidence.ts";
-import { type Execution, Revision } from "./execution.ts";
+import { type Execution, Measurement, Revision } from "./execution.ts";
 import { idOf } from "./id.ts";
 import type { Selector } from "./label.ts";
 import type { Outcome } from "./outcome.ts";
@@ -27,6 +27,7 @@ export const MissionErrorCode = {
 	messageTooMany: "error.mission.message.too_many",
 	messageWaiting: "error.mission.message.waiting",
 	executionLimitTime: "error.execution.limit.time",
+	executionLimitCost: "error.execution.limit.cost",
 	executionHeartbeatLost: "error.execution.heartbeat.lost",
 } as const;
 export type MissionErrorCode =
@@ -70,6 +71,7 @@ export type EvidenceInput = z.infer<typeof EvidenceInput>;
 export const CloseInput = z.strictObject({
 	executionId: idOf("execution"),
 	error: z.instanceof(KanthordError).optional(),
+	measurement: Measurement.optional(),
 });
 export type CloseInput = z.infer<typeof CloseInput>;
 
@@ -87,6 +89,7 @@ export interface Heartbeat {
 	execution: Execution;
 	status: TaskStatus;
 	message: Message[];
+	visible_at: number | undefined;
 }
 
 export interface MissionExecution {

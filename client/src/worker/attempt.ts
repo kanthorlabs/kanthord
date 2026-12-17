@@ -2,7 +2,10 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { KanthordError } from "@kanthord/contracts/src/error.ts";
 import { Limit } from "@kanthord/contracts/src/parallel.ts";
-import { Execution } from "@kanthord/contracts/src/v1/execution.ts";
+import {
+	type CorrectionMeasurement,
+	Execution,
+} from "@kanthord/contracts/src/v1/execution.ts";
 import type { PrView } from "@kanthord/contracts/src/v1/git-host.ts";
 import type { CoderOutput } from "@kanthord/contracts/src/v1/output.ts";
 import {
@@ -12,7 +15,9 @@ import {
 } from "@kanthord/contracts/src/v1/platform.ts";
 import { Task } from "@kanthord/contracts/src/v1/task.ts";
 import { z } from "zod";
+import { eventPathOf } from "../measurement.ts";
 import type { PreparedRepository } from "../repository.ts";
+import type { CostLimit } from "./cost.ts";
 import { Inbox } from "./inbox.ts";
 import type { VerificationResult } from "./prompt.ts";
 
@@ -22,6 +27,7 @@ const ExecutionPlace = z.object({
 	output: z.string(),
 	session: z.string(),
 	evidence: z.string(),
+	event: z.string(),
 });
 export type ExecutionPlace = z.infer<typeof ExecutionPlace>;
 
@@ -49,6 +55,7 @@ export const placeOf = async (
 		output: join(root, "output"),
 		session: join(root, "session"),
 		evidence: join(root, "evidence"),
+		event: eventPathOf(directory, execution.id),
 	};
 	for (const path of [
 		place.work,
@@ -103,6 +110,8 @@ export class Attempt {
 	pushed: string | undefined;
 	outputRound: number | undefined;
 	closing: Closing = Closing.open;
+	costLimit: CostLimit | undefined;
+	readonly correction: CorrectionMeasurement = { output: 0, state: 0 };
 
 	constructor(params: AttemptParams) {
 		z.parse(AttemptParams, params);
