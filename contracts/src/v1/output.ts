@@ -383,6 +383,8 @@ export const EventType = {
 	toolExecutionStart: "tool_execution_start",
 	toolExecutionUpdate: "tool_execution_update",
 	toolExecutionEnd: "tool_execution_end",
+	entryAppended: "entry_appended",
+	compactionEnd: "compaction_end",
 	agentSettled: "agent_settled",
 } as const;
 export type EventType = (typeof EventType)[keyof typeof EventType];
@@ -414,7 +416,7 @@ export const MessageEndLine = z.looseObject({
 
 export const TurnEndLine = z.looseObject({
 	type: z.literal(EventType.turnEnd),
-	message: z.looseObject({ role: z.string(), usage: EventUsage }),
+	message: z.looseObject({ role: z.literal("assistant"), usage: EventUsage }),
 });
 
 export const ToolExecutionStartLine = z.looseObject({
@@ -429,6 +431,24 @@ export const ToolExecutionEndLine = z.looseObject({
 	toolName: z.string(),
 	isError: z.boolean(),
 	durationMs: z.number().min(0).optional(),
+	result: z.looseObject({
+		content: z.array(z.looseObject({ text: z.string().optional() })),
+		usage: EventUsage.optional(),
+	}),
+});
+
+export const UsageEntryLine = z.looseObject({
+	type: z.literal(EventType.entryAppended),
+	entry: z.looseObject({
+		type: z.literal("usage"),
+		kind: z.string(),
+		usage: EventUsage,
+	}),
+});
+
+export const CompactionEndLine = z.looseObject({
+	type: z.literal(EventType.compactionEnd),
+	result: z.looseObject({ usage: EventUsage.optional() }).optional(),
 });
 
 export const AgentSettledLine = z.looseObject({

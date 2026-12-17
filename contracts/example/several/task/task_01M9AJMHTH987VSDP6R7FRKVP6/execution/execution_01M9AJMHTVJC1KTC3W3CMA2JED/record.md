@@ -11,6 +11,21 @@ ended_at: 1765095240000
 evidence:
   - evidence_01M9AJMHTVJC1KTC3W3CMA2JEE
   - evidence_01M9AJMHTVJC1KTC3W3CMA2JEF
+measurement:
+  llm:
+    input: 420
+    output: 1830
+    cache_read: 152300
+    cache_write: 21400
+    cost: 0.08787
+    turn: 12
+  tool:
+    call: 14
+    failed: 2
+    refused: 0
+  correction:
+    output: 0
+    state: 0
 ---
 
 ## Error

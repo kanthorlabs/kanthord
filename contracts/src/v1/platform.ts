@@ -84,6 +84,7 @@ export const Llm = z.strictObject({
 	variables: VariableList,
 	base_url: WebUrl.optional(),
 	credential: LlmCredential.optional(),
+	cost_limit_usd: z.number().positive().optional(),
 });
 export type Llm = z.infer<typeof Llm>;
 

@@ -24,7 +24,7 @@ const llmBlock = [
 	"    output: 250",
 	"    cache_read: 6400",
 	"    cache_write: 3400",
-	"    cost: 0.02217",
+	"    cost: 0.01414",
 	"    turn: 3",
 	"",
 ].join("\n");
@@ -86,7 +86,7 @@ describe("validate the measurement of an execution", {
 				name: "a count of 0 and a cost of 0",
 				change: listOf(
 					editMeasurement("    input: 1250", "    input: 0"),
-					editExecution("    cost: 0.02217", "    cost: 0"),
+					editExecution("    cost: 0.01414", "    cost: 0"),
 				),
 			},
 		]);
@@ -114,7 +114,7 @@ describe("validate the measurement of an execution", {
 			})),
 			{
 				name: "a negative cost",
-				change: editMeasurement("    cost: 0.02217", "    cost: -0.1"),
+				change: editMeasurement("    cost: 0.01414", "    cost: -0.1"),
 				reason: measurementReason("too_small", "measurement.llm.cost"),
 			},
 			{

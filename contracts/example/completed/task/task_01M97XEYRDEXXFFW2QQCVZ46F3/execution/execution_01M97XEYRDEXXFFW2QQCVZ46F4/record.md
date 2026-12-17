@@ -13,6 +13,21 @@ evidence:
   - evidence_01M97XEYRDEXXFFW2QQCVZ46F5
   - evidence_01M97XEYRDEXXFFW2QQCVZ46F6
   - evidence_01M97XEYRDEXXFFW2QQCVZ46F7
+measurement:
+  llm:
+    input: 1250
+    output: 250
+    cache_read: 6400
+    cache_write: 3400
+    cost: 0.01414
+    turn: 3
+  tool:
+    call: 5
+    failed: 1
+    refused: 1
+  correction:
+    output: 0
+    state: 0
 ---
 
 ## Error

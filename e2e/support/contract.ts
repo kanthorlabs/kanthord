@@ -344,7 +344,29 @@ export const fileDirectoryOf = (directory: string): string =>
 
 export const keep: Change = [];
 
+const measurementStart = "measurement:\n";
+const frontmatterEnd = "---\n";
+
+const dropMeasurement = (path: string): void => {
+	const text = readFileSync(path, "utf8");
+	const start = text.indexOf(measurementStart);
+	if (start === -1) {
+		return;
+	}
+	const end = text.indexOf(frontmatterEnd, start);
+	writeFileSync(path, `${text.slice(0, start)}${text.slice(end)}`);
+};
+
+export const unmeasured: Change = {
+	alter: (directory: string) => {
+		for (const path of pathListOf(directory, "execution")) {
+			dropMeasurement(join(directory, path));
+		}
+	},
+};
+
 export const running: Change = listOf(
+	unmeasured,
 	editExecution(endLine, ""),
 	setStatus("executing"),
 );

@@ -12,6 +12,21 @@ evidence:
   - evidence_01M97XEYRE88BQE94WCW644Y65
   - evidence_01M97XEYRE88BQE94WCW644Y66
   - evidence_01M97XEYRE88BQE94WCW644Y67
+measurement:
+  llm:
+    input: 350
+    output: 940
+    cache_read: 61200
+    cache_write: 12100
+    cost: 0.04647
+    turn: 7
+  tool:
+    call: 8
+    failed: 1
+    refused: 0
+  correction:
+    output: 0
+    state: 0
 ---
 
 ## Error

@@ -24,6 +24,7 @@ import {
 	type StatusName,
 	setStatus,
 	statusByName,
+	unmeasured,
 	validateAfter,
 	verification,
 	writeExecution,
@@ -46,7 +47,7 @@ const pairList: Pair[] = [
 	{
 		lastExecution: "running",
 		example: "completed",
-		change: editExecution(endLine, ""),
+		change: listOf(unmeasured, editExecution(endLine, "")),
 		statusList: ["executing", "paused"],
 	},
 	{
@@ -185,7 +186,9 @@ const addRound = (directory: string, draft: RoundDraft): void => {
 	const executionPath = pathOf(directory, "execution");
 	const text = readFileSync(join(directory, executionPath), "utf8");
 	const start = text.indexOf(evidenceListPattern) + evidenceListPattern.length;
-	const end = text.indexOf("---", start);
+	const end = [text.indexOf("measurement:", start), text.indexOf("---", start)]
+		.filter((position) => position !== -1)
+		.reduce((first, second) => Math.min(first, second));
 	const idList = [
 		...text
 			.slice(start, end)

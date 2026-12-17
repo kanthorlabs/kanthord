@@ -45,6 +45,7 @@ export const ErrorCode = {
 	credentialMissing: "error.container.credential.missing",
 	containerRequired: "error.agent.container.required",
 	modelUnknown: "error.agent.model.unknown",
+	modelUnpriced: "error.agent.model.unpriced",
 	thinkingUnsupported: "error.agent.thinking.unsupported",
 	runUnsupported: "error.agent.run.unsupported",
 	promptFailed: "error.agent.prompt.failed",

@@ -275,7 +275,12 @@ export class FileStore {
 		}
 		const runtime = (await this.#root.requireResult(current.task_id)).runtime;
 		if (current.ended_at !== undefined) {
-			return { execution: current, status: runtime.status, message: [] };
+			return {
+				execution: current,
+				status: runtime.status,
+				message: [],
+				visible_at: runtime.visible_at,
+			};
 		}
 		const now = Date.now();
 		const error = judgeErrorOf({ execution: current, runtime, now });
@@ -288,7 +293,12 @@ export class FileStore {
 			heartbeat_at: Math.max(now, current.started_at),
 		};
 		await this.#root.writeExecution(beaten);
-		return { execution: beaten, status: runtime.status, message };
+		return {
+			execution: beaten,
+			status: runtime.status,
+			message,
+			visible_at: runtime.visible_at,
+		};
 	}
 
 	async endLeft(value: Variant): Promise<EndedExecution[]> {
@@ -385,7 +395,7 @@ export class FileStore {
 			to: this.#releaseStatusOf(result, TaskStatus.blocked),
 			lease: noLease,
 		});
-		return { execution: ended, status, message: [] };
+		return { execution: ended, status, message: [], visible_at: undefined };
 	}
 
 	#newExecution(result: TaskResult, variant: Variant): Execution {
