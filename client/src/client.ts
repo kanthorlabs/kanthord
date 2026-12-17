@@ -208,7 +208,12 @@ const workerSetOf = async (
 		join(path.directory, repositoryDirectory),
 	);
 	const missionList = idList.map(
-		(workerId) => new FileMission({ root: path.root, workerId }),
+		(workerId) =>
+			new FileMission({
+				root: path.root,
+				workerId,
+				directory: path.directory,
+			}),
 	);
 	const gitHostMap = gitHostMapOf(config.git.host);
 	const workerList = config.worker.flatMap((item, position) => {

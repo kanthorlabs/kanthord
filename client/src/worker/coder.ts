@@ -1,12 +1,14 @@
 import { createWriteStream } from "node:fs";
-import { join } from "node:path";
 import { finished } from "node:stream/promises";
 import { KanthordError } from "@kanthord/contracts/src/error.ts";
 import {
 	ClientError,
 	ClientErrorCode,
 } from "@kanthord/contracts/src/v1/client.ts";
-import type { Execution } from "@kanthord/contracts/src/v1/execution.ts";
+import type {
+	Execution,
+	Measurement,
+} from "@kanthord/contracts/src/v1/execution.ts";
 import { Revision } from "@kanthord/contracts/src/v1/execution.ts";
 import {
 	GitHostError,
@@ -34,13 +36,16 @@ import {
 import { RepositoryError } from "@kanthord/contracts/src/v1/repository.ts";
 import { type Task, TaskStatus } from "@kanthord/contracts/src/v1/task.ts";
 import { z } from "zod";
+import { measurementOf } from "../measurement.ts";
 import { RepositoryStore } from "../repository.ts";
 import { Attempt, Closing, placeOf } from "./attempt.ts";
 import { branchOf, RepositoryConfigMap } from "./branch.ts";
+import { CostLimit } from "./cost.ts";
 import { AttemptEvidence } from "./evidence.ts";
 import { CoderPass, GitHostMap, type Guard } from "./pass.ts";
 import { promptOf, roundPromptOf } from "./prompt.ts";
 import { Pulse } from "./pulse.ts";
+import { deadlineErrorOf, lostErrorOf, stopErrorOf } from "./stop-error.ts";
 import { workBindingOf } from "./target.ts";
 
 const CoderWorkerParams = z.object({
@@ -70,8 +75,6 @@ export interface WorkerResult {
 	isAcquired: boolean;
 	line: ExecutionLine | undefined;
 }
-
-const eventFile = "event.jsonl";
 
 const nameOf = (execution: Execution): string => execution.id.replace("_", "-");
 
@@ -108,21 +111,6 @@ const skippedOf = (error: unknown): undefined => {
 };
 
 const ignore = (): undefined => undefined;
-
-const lostErrorOf = (attempt: Attempt): MissionError =>
-	new MissionError(MissionErrorCode.executionHeartbeatLost, {
-		detail:
-			attempt.heartbeatAt === undefined
-				? { started_at: attempt.execution.started_at }
-				: { heartbeat_at: attempt.heartbeatAt },
-	});
-
-const stopErrorOf = (attempt: Attempt, heartbeat: Heartbeat): KanthordError =>
-	heartbeat.status === TaskStatus.paused
-		? new ClientError(ClientErrorCode.taskPaused)
-		: new MissionError(MissionErrorCode.taskNotExecuting, {
-				detail: { task: attempt.task.id, status: heartbeat.status },
-			});
 
 const executionErrorOf = (attempt: Attempt, error: unknown): unknown => {
 	if (error instanceof MissionError && !attempt.isStopped) {
@@ -184,6 +172,7 @@ export class CoderWorker {
 		}
 		const place = await placeOf(this.#params.directory, execution);
 		const attempt = new Attempt({ task, execution, kind, place });
+		attempt.costLimit = this.#costLimitOf(attempt);
 		const pulse = new Pulse({
 			execution: this.#params.mission.execution,
 			executionId: execution.id,
@@ -234,8 +223,26 @@ export class CoderWorker {
 		await this.#params.mission.execution.close({
 			executionId: attempt.execution.id,
 			error: attempt.reason ?? this.#codeOf(error),
+			measurement: await this.#measurementOf(attempt),
 		});
 		return this.#closed(attempt, Closing.closed);
+	}
+
+	async #measurementOf(attempt: Attempt): Promise<Measurement | undefined> {
+		const measurement = await measurementOf(attempt.place.event);
+		return measurement === undefined
+			? undefined
+			: { ...measurement, correction: { ...attempt.correction } };
+	}
+
+	#costLimitOf(attempt: Attempt): CostLimit | undefined {
+		const limit = this.#params.llm.cost_limit_usd;
+		if (limit === undefined) {
+			return undefined;
+		}
+		const costLimit = new CostLimit(limit);
+		void costLimit.reached.then((error) => this.#stopAttempt(attempt, error));
+		return costLimit;
 	}
 
 	async #listen(attempt: Attempt, pulse: Pulse): Promise<void> {
@@ -250,8 +257,9 @@ export class CoderWorker {
 	async #closeWork(attempt: Attempt): Promise<boolean> {
 		await attempt.keeping;
 		await this.#evidence.addOutput(attempt);
+		const measurement = await this.#measurementOf(attempt);
 		return this.#params.mission.execution
-			.close({ executionId: attempt.execution.id })
+			.close({ executionId: attempt.execution.id, measurement })
 			.then(
 				() => this.#closed(attempt, Closing.closed),
 				(error) => this.#closeRefused(attempt, error),
@@ -291,6 +299,7 @@ export class CoderWorker {
 			.close({
 				executionId: attempt.execution.id,
 				error: attempt.reason ?? lostErrorOf(attempt),
+				measurement: await this.#measurementOf(attempt),
 			})
 			.catch(ignore);
 		await mission.release({ taskId: attempt.task.id }).catch(ignore);
@@ -310,6 +319,10 @@ export class CoderWorker {
 		this.#evidence.keepList(attempt, attempt.inbox.add(heartbeat.message));
 		if (heartbeat.status !== TaskStatus.executing) {
 			this.#stopAttempt(attempt, stopErrorOf(attempt, heartbeat));
+		}
+		const deadlineError = deadlineErrorOf(heartbeat);
+		if (deadlineError !== undefined) {
+			this.#stopAttempt(attempt, deadlineError);
 		}
 	}
 
@@ -387,7 +400,7 @@ export class CoderWorker {
 		const agent = platform.agent({ output: coderOutputDefinition });
 		attempt.agent = agent;
 		await agent.start();
-		const event = createWriteStream(join(attempt.place.root, eventFile));
+		const event = createWriteStream(attempt.place.event);
 		try {
 			await this.#roundList(attempt, { agent, platform, event, prepared });
 		} finally {

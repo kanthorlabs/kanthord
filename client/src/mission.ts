@@ -20,6 +20,7 @@ import { type EndedExecution, FileStore, Variant } from "./mission-store.ts";
 const FileMissionParams = z.object({
 	root: z.string(),
 	workerId: z.string(),
+	directory: z.string(),
 });
 export type FileMissionParams = z.infer<typeof FileMissionParams>;
 
@@ -54,7 +55,12 @@ export class FileMission implements Mission {
 		const params = z.parse(FileMissionParams, value);
 		const root = new FileRoot({ path: params.root, isLeftReported: true });
 		const evidence = new FileEvidence(root);
-		this.#store = new FileStore({ root, evidence, workerId: params.workerId });
+		this.#store = new FileStore({
+			root,
+			evidence,
+			workerId: params.workerId,
+			directory: params.directory,
+		});
 		this.execution = new FileExecution(this.#store);
 		this.evidence = evidence;
 	}

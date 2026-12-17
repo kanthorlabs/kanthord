@@ -291,6 +291,7 @@ export class CoderPass {
 			}
 			if (settle.output === undefined) {
 				count.output += 1;
+				attempt.correction.output += 1;
 				prompt = outputSendBackOf(settle.errorList);
 				continue;
 			}
@@ -306,13 +307,17 @@ export class CoderPass {
 				throw stateErrorOf(state);
 			}
 			count.state += 1;
+			attempt.correction.state += 1;
 			prompt = stateSendBackOf(state, attempt.commit);
 		}
 	}
 
 	async #settle(attempt: Attempt, params: TurnParams): Promise<Settle> {
 		const message = new PassThrough();
-		const watch = settleWatchOf({ file: params.guard.event });
+		const watch = settleWatchOf({
+			file: params.guard.event,
+			reader: attempt.costLimit,
+		});
 		void watch.settled.then(() => attempt.inbox.close());
 		this.#evidence.keepList(attempt, attempt.inbox.open(message));
 		try {

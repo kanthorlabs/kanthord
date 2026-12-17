@@ -75,6 +75,7 @@ const openedOf = async (directory: string): Promise<Opened> => {
 	const mission = new FileMission({
 		root: join(directory, "root"),
 		workerId,
+		directory: join(directory, "client"),
 	});
 	await mission.acquire({ worker: "coder" });
 	const execution = await mission.execution.open({

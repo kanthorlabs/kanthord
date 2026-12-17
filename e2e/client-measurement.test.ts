@@ -299,7 +299,9 @@ describe("client measurement", { concurrency: clientRunLimit }, () => {
 			"error.execution.limit.time",
 		);
 		assert.ok((numberOf(execution, "ended_at") ?? deadline) < deadline);
-		assert.equal(measurementOf(execution)?.llm?.turn, 1);
+		const measurement = measurementOf(execution);
+		assert.equal(measurement?.llm?.turn, 2);
+		assert.deepEqual(measurement?.tool, { call: 1, failed: 1, refused: 0 });
 		assert.equal(
 			runtimeOf(setup.root, firstTaskId).status,
 			statusByName.blocked,
