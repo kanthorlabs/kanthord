@@ -23,6 +23,7 @@ export interface TaskDraft {
 	binding: string;
 	verification: string[];
 	name?: string;
+	externals?: Record<string, string>;
 }
 
 export interface ClientSetup {
@@ -152,6 +153,14 @@ const taskRecordOf = (draft: TaskDraft): string =>
 		"  worker: coder",
 		"bindings:",
 		`  repository: '${draft.binding}'`,
+		...(draft.externals === undefined
+			? []
+			: [
+					"externals:",
+					...Object.entries(draft.externals).map(
+						([key, value]) => `  ${key}: '${value}'`,
+					),
+				]),
 		...(draft.verification.length === 0
 			? ["verification: []"]
 			: [
@@ -188,6 +197,7 @@ export const configOf = (params: ConfigParams): string =>
 			mission: { kind: "file", root: "root" },
 			llm: {
 				model: "anthropic/claude-sonnet-4-6",
+				thinking: "off",
 				variables: [keyVariable],
 				base_url: `http://${params.fake}:8080`,
 			},

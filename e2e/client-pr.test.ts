@@ -55,6 +55,7 @@ interface PrTask {
 	verification?: string[];
 	annotation?: Record<string, string>;
 	github?: boolean;
+	position?: string;
 }
 
 interface PrSetup extends ClientSetup {
@@ -241,6 +242,7 @@ const configOf = (
 			mission: { kind: "file", root: "root" },
 			llm: {
 				model: "anthropic/claude-sonnet-4-6",
+				thinking: "off",
 				variables: [keyVariable],
 				base_url: `http://${sandbox.fake}:8080`,
 			},
@@ -298,7 +300,10 @@ const taskRecordOf = (setup: ClientSetup, task: PrTask): string =>
 		`  repository: ${yamlOf(task.binding ?? `file://${setup.remote}#main`)}`,
 		...(task.github === false
 			? []
-			: ["externals:", `  github.repository: ${yamlOf(githubRepository)}`]),
+			: [
+					"externals:",
+					`  github.repository: ${yamlOf(`${githubRepository}#${task.position ?? "main"}`)}`,
+				]),
 		...verificationLineListOf(task.verification ?? [helloCommand]),
 		"---",
 		"",
@@ -918,14 +923,8 @@ describe("client run: branch and pull request", {
 		const setup = prSetupOf(sandbox);
 		const main = refOf(setup.remote, "main");
 		git(["-C", setup.remote, "tag", "v1", main]);
-		writePrTask(setup, {
-			id: firstTaskId,
-			binding: `file://${setup.remote}#${main}`,
-		});
-		writePrTask(setup, {
-			id: secondTaskId,
-			binding: `file://${setup.remote}#v1`,
-		});
+		writePrTask(setup, { id: firstTaskId, position: main });
+		writePrTask(setup, { id: secondTaskId, position: "v1" });
 		const result = await runPr(setup);
 		assert.equal(result.status, 0, result.stderr);
 		const createList = ghCallListOf(setup).filter(

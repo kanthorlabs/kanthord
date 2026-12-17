@@ -22,6 +22,8 @@ import {
 	editExecution,
 	endLine,
 	evidencePathOf,
+	exampleModel,
+	exampleRevision,
 	executionId,
 	fileDirectoryOf,
 	fileLinkPrefix,
@@ -290,6 +292,44 @@ describe("validate an execution", { concurrency: true }, () => {
 				change: editExecution("platform: container", `platform: ${value}`),
 				reason:
 					/execution\/execution_\w+\/record\.md: error\.execution\.platform\.(unknown_value|invalid_type) \{"path":"platform"\}/,
+			})),
+			{
+				name: "an execution with no model",
+				change: editExecution(`model: ${exampleModel}\n`, ""),
+				reason:
+					/execution\/execution_\w+\/record\.md: error\.execution\.model\.missing \{"path":"model"\}/,
+			},
+			...[
+				"anthropic/claude-sonnet-5-5",
+				"anthropic/claude-sonnet-5-5:fast",
+				"'anthropic/claude sonnet:high'",
+			].map((value) => ({
+				name: `a model ${value}`,
+				change: editExecution(`model: ${exampleModel}`, `model: ${value}`),
+				reason:
+					/execution\/execution_\w+\/record\.md: error\.execution\.model\.malformed_model \{"path":"model"\}/,
+			})),
+			{
+				name: "an execution with no revision",
+				change: editExecution(`revision: ${exampleRevision}\n`, ""),
+				reason:
+					/execution\/execution_\w+\/record\.md: error\.execution\.revision\.missing \{"path":"revision"\}/,
+			},
+			...[
+				exampleRevision.slice(1),
+				`${exampleRevision}0`,
+				`${exampleRevision}${exampleRevision}`.slice(1, 64),
+				`${exampleRevision}${exampleRevision}`.slice(0, 65),
+				exampleRevision.toUpperCase(),
+				`${exampleRevision}-clean`,
+			].map((value) => ({
+				name: `a revision ${value}`,
+				change: editExecution(
+					`revision: ${exampleRevision}`,
+					`revision: ${value}`,
+				),
+				reason:
+					/execution\/execution_\w+\/record\.md: error\.execution\.revision\.malformed_revision \{"path":"revision"\}/,
 			})),
 			{
 				name: "an exit code of 256",

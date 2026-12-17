@@ -268,6 +268,7 @@ export const configOf = (sandbox: Sandbox, params: ConfigParams): string => {
 		mission: { kind: "file", root: "root" },
 		llm: {
 			model: "anthropic/claude-sonnet-4-6",
+			thinking: "off",
 			variables: [keyVariable],
 			base_url: `http://${sandbox.fake}:8080`,
 		},

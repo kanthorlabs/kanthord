@@ -82,6 +82,8 @@ export const fileLinkPrefix = `file:///${completedExecutionPath}/file/`;
 export const endLine = "ended_at: 1765095240000\n";
 export const address = "git@github.com:kanthorlabs/example.git#main";
 export const workerId = "worker_01M97XEYR9ZQ8N5M2J7H9XCVAB";
+export const exampleModel = "anthropic/claude-sonnet-5-5:high";
+export const exampleRevision = "658f4730ab1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e";
 export const verification =
 	"verification:\n  - pnpm run check\n  - pnpm run test:health";
 const acceptedOutput = "The root follows the contract";
@@ -360,6 +362,8 @@ const executionRecordOf = (id: string, lineList: string[]): string =>
 		...lineList,
 		`worker_id: ${workerId}`,
 		"platform: container",
+		`model: ${exampleModel}`,
+		`revision: ${exampleRevision}`,
 		"evidence: []",
 		"---",
 		"",

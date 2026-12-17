@@ -7,7 +7,7 @@ import { ContainerAgent, noOutput } from "./agent.ts";
 
 const input: RunInput = {
 	prompt: "Do the task.",
-	llm: { model: "anthropic/claude-sonnet-4-6", variables: [] },
+	llm: { model: "anthropic/claude-sonnet-4-6", thinking: "off", variables: [] },
 };
 
 const agentOf = (): ContainerAgent<undefined> =>
@@ -40,4 +40,36 @@ test("edge case: a run before start(), after stop() and after a start() that fol
 	await assert.rejects(agent.run(input), isNotStarted);
 	await agent.start();
 	await assert.rejects(agent.run(input), isNotStarted);
+});
+
+test("edge case: a run with an input that the container platform does not accept, a credential of another kind or a path outside /credential, is refused with error.agent.run.unsupported and the path of the issue", async () => {
+	const agent = agentOf();
+	await agent.start();
+	const caseList = [
+		{
+			credential: { kind: "binding", path: "/credential/auth.json" },
+			key: "kind",
+		},
+		{ credential: { kind: "file", path: "/work/auth.json" }, key: "path" },
+	];
+	for (const item of caseList) {
+		const value = JSON.parse(
+			JSON.stringify({
+				...input,
+				llm: { ...input.llm, credential: item.credential },
+			}),
+		);
+		await assert.rejects(
+			agent.run(value),
+			(error: unknown) =>
+				error instanceof KanthordError &&
+				error.code === ErrorCode.runUnsupported &&
+				JSON.stringify(error.detail) ===
+					JSON.stringify({
+						platform: "container",
+						path: ["llm", "credential", item.key],
+					}),
+		);
+	}
+	await agent.stop();
 });

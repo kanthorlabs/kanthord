@@ -48,7 +48,7 @@ const forgeByteCount = 64 * 1024 * 1024;
 const heapLimitOption = "--max-old-space-size=32";
 const sessionStderr = "/proc/$PPID/fd/2";
 const forgeFlood = `head -c ${forgeByteCount} /dev/zero | tr '\\0' a > ${sessionStderr}`;
-const freeModel = "vercel-ai-gateway/nvidia/nemotron-3.5-lightning-free";
+const freeModel = "vercel-ai-gateway/nvidia/nemotron-3.5-lightning-free:off";
 const freeKeyVariable = "AI_GATEWAY_API_KEY";
 
 const finishedOutput = [

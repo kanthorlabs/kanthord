@@ -2,7 +2,7 @@
 	{
 		"path": "agent/src/agent.test.ts",
 		"kind": "unit",
-		"reason": "No program calls `run` of one agent twice at once, or before `start()` or after `stop()`: `agent run` calls `start()` and then `run` once, and the coder worker calls `run` again only after the earlier `run` settled (R48 of slice 3)."
+		"reason": "No program calls `run` of one agent twice at once, or before `start()` or after `stop()`: `agent run` calls `start()` and then `run` once, and the coder worker calls `run` again only after the earlier `run` settled (R48 of slice 3). No program gives `run` an input that its platform does not accept: `agent run` makes a credential of the kind `file` below `/credential`, and `parseClientConfig` refuses another one (R34 of slice 4)."
 	},
 	{
 		"path": "agent/src/extension/secret-guard.test.ts",
