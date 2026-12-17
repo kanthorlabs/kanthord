@@ -3,7 +3,6 @@ import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import {
 	ContainerError,
-	ContainerPlatformParams,
 	credentialDirectoryList,
 	ErrorCode,
 	isWithin,
@@ -11,6 +10,10 @@ import {
 	MountTarget,
 	mountTargetOf,
 } from "@kanthord/contracts/src/v1/agent.ts";
+import {
+	ContainerPlatformParams,
+	DirectoryKind,
+} from "@kanthord/contracts/src/v1/container.ts";
 import { z } from "zod";
 
 const MountOption = {
@@ -291,13 +294,17 @@ const mountListOf = (params: ContainerPlatformParams): CheckedMount[] => [
 		option: MountOption.mount,
 		given: mount.source,
 	})),
-	{
-		option: MountOption.directory,
-		given: params.directory,
-		source: params.directory,
-		target: MountTarget.directory,
-		mode: MountMode.readWrite,
-	},
+	...(params.directory.kind === DirectoryKind.mount
+		? [
+				{
+					option: MountOption.directory,
+					given: params.directory.path,
+					source: params.directory.path,
+					target: MountTarget.directory,
+					mode: MountMode.readWrite,
+				},
+			]
+		: []),
 	{
 		option: MountOption.session,
 		given: params.session,

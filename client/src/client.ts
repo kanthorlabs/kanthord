@@ -230,6 +230,7 @@ const workerSetOf = async (
 						llm: config.llm,
 						revision,
 						directory: path.directory,
+						platform: config.platform,
 						repositoryConfig: config.repository ?? {},
 						identity,
 						gitHostMap,

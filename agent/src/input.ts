@@ -2,7 +2,6 @@ import { basename, dirname, posix, resolve } from "node:path";
 import { type ParseArgsOptionsConfig, parseArgs } from "node:util";
 import { TextList } from "@kanthord/contracts/src/text.ts";
 import {
-	ContainerPlatformParams,
 	ModelReference,
 	MountList,
 	MountTarget,
@@ -10,6 +9,10 @@ import {
 	OptionText,
 	StopInput,
 } from "@kanthord/contracts/src/v1/agent.ts";
+import {
+	ContainerPlatformParams,
+	DirectoryKind,
+} from "@kanthord/contracts/src/v1/container.ts";
 import { AbsolutePath } from "@kanthord/contracts/src/v1/path.ts";
 import {
 	CredentialKind,
@@ -133,7 +136,10 @@ export const runOptionOf = (argumentList: string[]): RunOption => {
 	const credential = credentialPlaceOf(option.credential);
 	const platform = inputOf(PlatformOption, {
 		name: option.name,
-		directory: option.directory,
+		directory:
+			option.directory === undefined
+				? undefined
+				: { kind: DirectoryKind.mount, path: option.directory },
 		session: option.session,
 		mounts: option.mount ?? [],
 		network: option.network,

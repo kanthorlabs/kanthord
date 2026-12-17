@@ -637,6 +637,25 @@ describe("client run", { concurrency: clientRunLimit }, () => {
 				file,
 				line: `${file}: error.client.config.invalid {"path":["git","email"]}`,
 			})),
+			...[
+				{ image_directory: "/" },
+				{ image_directory: "/work" },
+				{ image_directory: "/work/app" },
+				{ image_directory: "/usr/app" },
+				{ image_directory: "/tmp" },
+				{ image_directory: "srv/app" },
+				{ image_directory: "/srv/../app" },
+				{ memory_limit_megabyte: 5 },
+				{ memory_limit_megabyte: 512.5 },
+				{ cpu_limit: 0 },
+				{ cpu_limit: "1" },
+			].map((container) => ({
+				override: {
+					platform: { container: { network: sandbox.network, ...container } },
+				},
+				file,
+				line: `${file}: error.client.config.invalid ${JSON.stringify({ path: ["platform", "container", ...Object.keys(container)] })}`,
+			})),
 			...timingCaseList.map((timingCase) => ({
 				override: { timing: timingCase.timing },
 				file,

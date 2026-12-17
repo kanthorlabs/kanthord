@@ -11,6 +11,12 @@ import {
 	RepositoryCopy,
 	VariableList,
 } from "./agent.ts";
+import {
+	CpuLimit,
+	DirectoryKind,
+	ImageWorkDirectory,
+	MemoryLimitMegabyte,
+} from "./container.ts";
 import { type Output, type OutputDefinition, Pathname } from "./output.ts";
 import { AbsolutePath } from "./path.ts";
 import { RecordDefinition } from "./record.ts";
@@ -165,12 +171,20 @@ export interface CommandOutput {
 	durationMs: number;
 }
 
+export const WorkDirectory = z.discriminatedUnion("kind", [
+	z.strictObject({ kind: z.literal(DirectoryKind.mount), path: AbsolutePath }),
+	ImageWorkDirectory,
+]);
+export type WorkDirectory = z.infer<typeof WorkDirectory>;
+
 export const PlatformParams = z.strictObject({
 	name: Name,
 	repository: RepositoryCopy,
-	directory: AbsolutePath,
+	directory: WorkDirectory,
 	output: AbsolutePath,
 	session: AbsolutePath,
+	memoryLimitMegabyte: MemoryLimitMegabyte.optional(),
+	cpuLimit: CpuLimit.optional(),
 });
 export type PlatformParams = z.infer<typeof PlatformParams>;
 

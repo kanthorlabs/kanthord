@@ -23,6 +23,7 @@ export const RepositoryErrorCode = {
 	fetchFailed: "error.repository.fetch.failed",
 	positionMissing: "error.repository.position.missing",
 	cloneFailed: "error.repository.clone.failed",
+	headMismatch: "error.repository.head.mismatch",
 	branchAnnotationMissing: "error.repository.branch.annotation_missing",
 	branchMalformed: "error.repository.branch.malformed",
 	bundleFailed: "error.repository.bundle.failed",

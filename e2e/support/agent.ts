@@ -39,9 +39,9 @@ export const contractCommand = join(
 	"command.ts",
 );
 export const agentLabel = "io.kanthord.agent.name";
-const imageVariable = "KANTHORD_AGENT_IMAGE";
+export const imageVariable = "KANTHORD_AGENT_IMAGE";
 const repositoryHashLength = 12;
-const testImage = `kanthord-agent-test-${createHash("sha256")
+export const testImage = `kanthord-agent-test-${createHash("sha256")
 	.update(repository)
 	.digest("hex")
 	.slice(0, repositoryHashLength)}`;
