@@ -9,8 +9,6 @@ import {
 	letter,
 	Text,
 } from "../text.ts";
-import { GitIdentity } from "./git-identity.ts";
-import { idOf } from "./id.ts";
 import { AbsolutePath } from "./path.ts";
 
 export class ContainerError extends KanthordError {}
@@ -43,6 +41,7 @@ export const ErrorCode = {
 	readTooLarge: "error.container.read.too_large",
 	credentialUnmounted: "error.container.credential.unmounted",
 	credentialMissing: "error.container.credential.missing",
+	directoryUnusable: "error.container.directory.unusable",
 	containerRequired: "error.agent.container.required",
 	modelUnknown: "error.agent.model.unknown",
 	modelUnpriced: "error.agent.model.unpriced",
@@ -260,6 +259,15 @@ const isStateTarget = (target: string): boolean =>
 	target === stateDirectoryParent ||
 	target.startsWith(posix.join(stateDirectoryParent, stateDirectoryPrefix));
 
+export const isAgentTarget = (path: string): boolean => {
+	const target = mountTargetOf(z.parse(Text, path));
+	return (
+		target === separator ||
+		isStateTarget(target) ||
+		systemTargetList.some((system) => isOverlapping(system, target))
+	);
+};
+
 type TargetRule = (target: string, earlierList: string[]) => boolean;
 
 interface MountTargetRule {
@@ -425,22 +433,6 @@ export const RepositoryCopy = z.strictObject({
 });
 
 export type RepositoryCopy = z.infer<typeof RepositoryCopy>;
-
-export const ContainerPlatformParams = z.strictObject({
-	name: Name.optional(),
-	directory: OptionText,
-	session: OptionText,
-	mounts: MountList,
-	network: NetworkName.optional(),
-	repository: RepositoryCopy.optional(),
-	output: AbsolutePath.optional(),
-	git: GitIdentity.optional(),
-	worker: idOf("worker").optional(),
-	timeLimitSecond: z.int().min(1).optional(),
-	credential: AbsolutePath.optional(),
-});
-
-export type ContainerPlatformParams = z.infer<typeof ContainerPlatformParams>;
 
 export const StopInput = z.strictObject({
 	name: Name,

@@ -4,6 +4,7 @@ import { jsonPlaceOf } from "../json.ts";
 import { Text } from "../text.ts";
 import { NetworkName, OptionText } from "./agent.ts";
 import { BranchPattern } from "./branch.ts";
+import { CpuLimit, ImageDirectory, MemoryLimitMegabyte } from "./container.ts";
 import { GitHostConfig } from "./git-host.ts";
 import { GitIdentity } from "./git-identity.ts";
 import { Selector } from "./label.ts";
@@ -45,6 +46,9 @@ export type WorkerKind = (typeof WorkerKind)[keyof typeof WorkerKind];
 export const ContainerConfig = z.strictObject({
 	network: NetworkName.optional(),
 	credential: AbsolutePath.optional(),
+	image_directory: ImageDirectory.optional(),
+	memory_limit_megabyte: MemoryLimitMegabyte.optional(),
+	cpu_limit: CpuLimit.optional(),
 });
 export type ContainerConfig = z.infer<typeof ContainerConfig>;
 
