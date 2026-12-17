@@ -57,7 +57,9 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | credential directory | A directory of the host that holds credentials, from the list of R23 of slice 2, for example `~/.ssh`. `agent run` refuses it as a source. | |
 | agent run | One start of the agent in a container, until it ends. It can have a name, and a signal or `agent stop` ends it. `run` alone is not a term: say `agent run` for this, and `execution` for an attempt at a task. | |
 | model provider | The external platform that serves a model through its API, for example Anthropic. | LLM provider, vendor |
-| llm | Everything of the model that one run of an agent needs: `model`, `variables` and the optional `base_url`. One schema, `Llm`, checks it in `client.json` and in `RunInput` (R30 and R52 of slice 3). | model config, model provider |
+| llm | Everything of the model that one run of an agent needs: `model`, `thinking`, `variables`, and the optional `base_url` and `credential`. One schema, `Llm`, checks it in `client.json` and in `RunInput` (R30 and R52 of slice 3, R31 and R33 of slice 4). | model config, model provider |
+| thinking level | How much a model thinks before it answers: one of the seven levels of pi, `off`, `minimal`, `low`, `medium`, `high`, `xhigh` and `max`. A model with its level is one text, `<provider>/<model>:<thinking>`, wherever a model is a text (R31 of slice 4). The agent refuses a level that the model does not have. | effort, reasoning level |
+| credential file | The authentication file of pi that holds the login or the key of a model provider: `llm.credential`, at `/credential/<name>` in the container. Its directory on the host is `platform.container.credential`, mounted read-write (R33 of slice 4). It is not a credential directory. | auth file, secret file |
 | platform | The place that we control where an agent runs and where its worker runs the verification, behind the interface `Platform`. `ContainerPlatform` is the first kind: one container whose main process waits. An external platform is a system that we do not control. A platform is real in an E2E test, unless it is also an external platform (R13 of slice 3). | workplace, environment |
 | working directory | The directory where the agent works: `--directory` of `agent run` and `directory` of `ContainerPlatformParams`, at `/work` in its container (R7 of slice 3). | workspace |
 | repository copy | The bare clone of one repository that a client keeps under `repository/` of its directory and shares between its tasks. Git on the host fetches into it, and it never deletes an object (R15 of slice 3). A working directory is a `git clone --shared` of it, at `/repository` in its container. | cache, mirror |
@@ -118,6 +120,8 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | happy case | The main path of a capability: a valid input and the expected result. The first test of a suite. | happy path, golden path |
 | edge case | A case off the main path that the product must handle: a limit, an invalid input, a failure. | corner case |
 | evaluation | A run of the client against real resources: a real model, a real Git remote. | benchmark |
+| scenario | The fixed input of an evaluation: a task and a repository at a position. | test case, benchmark task |
+| variant | What an evaluation holds fixed and a comparison changes. An execution names its model with its thinking level and the revision of the code of KanthorD, as the columns `model` and `revision` (R39 of slice 4). | configuration, setup |
 | external platform | A system that we do not control, for example a model provider or GitHub. | third party |
 | quiz | The questions that an agent asks the human about a merged pull request. | review |
 | ruling | A decision of the human, recorded in a plan or in a slice plan. | |
