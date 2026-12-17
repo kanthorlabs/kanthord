@@ -10,7 +10,7 @@ import {
 } from "@kanthord/contracts/src/v1/agent.ts";
 import { z } from "zod";
 import { CONNECT_PAUSE_MILLISECOND_LIST } from "./constant.ts";
-import { stopEntry } from "./entry.ts";
+import { nodeProgram, stopEntry } from "./entry.ts";
 
 const PodmanResult = z.object({
 	status: z.number().nullable(),
@@ -173,7 +173,7 @@ export const imageName = (): string =>
 	(process.env[imageVariable] ?? "").trim() || defaultImage;
 
 export const endSession = async (name: string): Promise<void> => {
-	await podman(["exec", z.parse(Text, name), "node", stopEntry]);
+	await podman(["exec", z.parse(Text, name), nodeProgram, stopEntry]);
 };
 
 export const removeLabeled = async (label: string): Promise<void> => {
