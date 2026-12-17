@@ -100,6 +100,7 @@ const probeCommand = `pwd -P && ls ${ignoredFile}`;
 const imageKindList = ["agent", "verifier", "tests"];
 const madeTaskList: HarborTask[] = [];
 const criterionSentence = "The requirement is met.";
+const underlinedHeading = "#sum-all stays one file\n===\n";
 
 const madeTaskOf = async (
 	directory: string,
@@ -403,6 +404,18 @@ describe("evals: a task of DeepSWE", () => {
 			errorLineOf(missing).startsWith("error.deepswe.fetch.failed"),
 			missing.stderr,
 		);
+		for (const name of ["HEAD", commit.slice(0, 7), "--upload-pack=false"]) {
+			const namedRoot = join(place.path, "named");
+			const named = await runCommand(fetchCommand, [
+				"--address",
+				address,
+				"--root",
+				namedRoot,
+				`--commit=${name}`,
+			]);
+			assert.equal(named.status, 2, `${name}: ${named.stderr}`);
+			assert.equal(existsSync(namedRoot), false, name);
+		}
 	});
 
 	test("edge case: a task that breaks a rule of its image, its repository, its engine or its form is refused before any verifier runs", async () => {
@@ -510,12 +523,12 @@ describe("evals: a task of DeepSWE", () => {
 		);
 	});
 
-	test("edge case: the reader moves each heading of a statement two levels down, refuses a statement that it cannot read back, admits a short base commit and trims a test name", async () => {
+	test("edge case: the reader moves each heading of a statement two levels down, leaves an underlined heading as it is, refuses a statement that it cannot read back, admits a short base commit and trims a test name", async () => {
 		await using sandbox = await sandboxOf(referenceScript);
 		const task = await madeTaskOf(sandbox.directory, {
 			baseLength: 7,
 			passToPass: ["keeps the old sum "],
-			instruction: `# Sum of a list\n\n${statement}\n\n## Scope\n\nOnly \`src/sum-all.ts\`.\n`,
+			instruction: `# Sum of a list\n\n${statement}\n\n## Scope\n\nOnly \`src/sum-all.ts\`.\n\n${underlinedHeading}\nNo other file.\n`,
 		});
 		const instruction = readFileSync(join(task.path, "instruction.md"), "utf8");
 		writeFileSync(
@@ -538,6 +551,7 @@ describe("evals: a task of DeepSWE", () => {
 		const prompt = firstPromptOf(sandbox);
 		assert.ok(prompt.includes("### Sum of a list\n"), prompt);
 		assert.ok(prompt.includes("#### Scope\n"), prompt);
+		assert.ok(prompt.includes(`\n${underlinedHeading}`), prompt);
 		const grade = gradeOf(directory);
 		assert.equal(grade.result, "passed");
 		assert.deepEqual(Object.keys(grade.pass_to_pass ?? {}), [
