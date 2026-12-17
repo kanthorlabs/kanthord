@@ -1,7 +1,7 @@
 import { Readable, Writable } from "node:stream";
 import { z } from "zod";
 import { withMethod } from "../method.ts";
-import { Text } from "../text.ts";
+import { hasControlCharacter, hasWhitespace, Text } from "../text.ts";
 import {
 	isWithin,
 	ModelReference,
@@ -98,7 +98,11 @@ const modelLevelOf = (text: string): ModelLevel | undefined => {
 	const position = text.lastIndexOf(thinkingSeparator);
 	const model = ModelReference.safeParse(text.slice(0, position));
 	const thinking = ThinkingLevel.safeParse(text.slice(position + 1));
-	return position >= 0 && model.success && thinking.success
+	return position >= 0 &&
+		!hasWhitespace(text) &&
+		!hasControlCharacter(text) &&
+		model.success &&
+		thinking.success
 		? { model: model.data, thinking: thinking.data }
 		: undefined;
 };
