@@ -360,7 +360,7 @@ describe("agent output", { concurrency: agentRunLimit }, () => {
 		]);
 		const failed = await agent(runArgumentList(sandbox));
 		assert.equal(failed.status, 1);
-		assert.match(errorLineOf(failed), /^error\.agent\.prompt\.failed/);
+		assert.match(errorLineOf(failed), /^error\.agent\.provider\.failed/);
 		SessionHeader.parse(eventListOf(failed.stdout)[0]);
 		const stoppedRun = startAgent(runArgumentList(sandbox));
 		await waitForFile(join(sandbox.work, "marker-1"), {
@@ -475,7 +475,7 @@ describe("agent output", { concurrency: agentRunLimit }, () => {
 			assert.equal(failed.status, 1, forge);
 			assert.deepEqual(
 				codeListOf(failed),
-				["error.agent.prompt.failed"],
+				["error.agent.provider.failed"],
 				forge,
 			);
 		}

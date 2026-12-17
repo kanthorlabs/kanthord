@@ -89,7 +89,7 @@ describe("agent retry and compaction", { concurrency: agentRunLimit }, () => {
 		}
 	});
 
-	test("edge case: a request that fails with an overload after each retry of pi ends the agent run with its error code, also with the input open for messages", async () => {
+	test("edge case: a request that fails with an overload after each retry of pi ends the agent run with the error code of a provider failure, also with the input open for messages", async () => {
 		await Promise.all(
 			modeList.map(async (optionList) => {
 				await using sandbox = await sandboxOf(
@@ -97,7 +97,7 @@ describe("agent retry and compaction", { concurrency: agentRunLimit }, () => {
 				);
 				const run = await endOf(startRun(sandbox, optionList));
 				assert.equal(run.status, 1, run.stderr);
-				assert.match(errorLineOf(run), /^error\.agent\.prompt\.failed/);
+				assert.match(errorLineOf(run), /^error\.agent\.provider\.failed/);
 				assert.equal(
 					typeListOf(eventListOf(run.stdout), "auto_retry_start").length,
 					retryLimit,
@@ -149,7 +149,7 @@ describe("agent retry and compaction", { concurrency: agentRunLimit }, () => {
 		);
 	});
 
-	test("edge case: a request that fails with a context overflow and leaves pi nothing to compact ends the agent run with its error code and the error of the model provider, also with the input open for messages", async () => {
+	test("edge case: a request that fails with a context overflow and leaves pi nothing to compact ends the agent run with the error code of a failed prompt, and not of a provider failure, and the error of the model provider, also with the input open for messages", async () => {
 		await Promise.all(
 			modeList.map(async (optionList) => {
 				await using sandbox = await sandboxOf([overflowStep]);
