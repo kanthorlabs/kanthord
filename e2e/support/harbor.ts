@@ -210,6 +210,7 @@ const buildFixtureImage = async ({
 			? [
 					`FROM ${testImage}`,
 					"ENTRYPOINT []",
+					"RUN rm -rf /kanthord && mv /usr/local/bin/node /usr/bin/node",
 					"COPY app /app",
 					...(edit.imageLine ?? []),
 				]
