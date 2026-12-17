@@ -52,6 +52,7 @@ export interface ToolListStep {
 
 export interface ErrorStep {
 	status: number;
+	error?: string;
 	release?: string;
 }
 
