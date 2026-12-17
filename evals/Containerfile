@@ -1,9 +1,9 @@
 ARG ENVIRONMENT
 ARG AGENT
 FROM ${AGENT} AS agent
+RUN rm /kanthord/bin/node && cp /usr/local/bin/node /kanthord/bin/node
 FROM ${ENVIRONMENT}
 COPY --from=agent /kanthord /kanthord
-COPY --from=agent /usr/local/bin/node /kanthord/bin/node
 ENV PI_OFFLINE=1 \
 	NODE_COMPILE_CACHE=/kanthord/.compile-cache
 RUN git config --system core.createObject rename
