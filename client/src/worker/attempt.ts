@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { KanthordError } from "@kanthord/contracts/src/error.ts";
 import { Limit } from "@kanthord/contracts/src/parallel.ts";
+import { DirectoryKind } from "@kanthord/contracts/src/v1/container.ts";
 import {
 	type CorrectionMeasurement,
 	Execution,
@@ -12,6 +13,7 @@ import {
 	type Agent,
 	type Platform,
 	PlatformKind,
+	type WorkDirectory,
 } from "@kanthord/contracts/src/v1/platform.ts";
 import { Task } from "@kanthord/contracts/src/v1/task.ts";
 import { z } from "zod";
@@ -57,15 +59,27 @@ export const placeOf = async (
 		evidence: join(root, "evidence"),
 		event: eventPathOf(directory, execution.id),
 	};
-	for (const path of [
-		place.work,
-		place.output,
-		place.session,
-		place.evidence,
-	]) {
+	for (const path of [place.output, place.session, place.evidence]) {
 		await mkdir(path, { recursive: true });
 	}
 	return place;
+};
+
+const WorkDirectoryParams = z.object({
+	place: ExecutionPlace,
+	imageDirectory: z.string().optional(),
+});
+export type WorkDirectoryParams = z.infer<typeof WorkDirectoryParams>;
+
+export const workDirectoryOf = async (
+	params: WorkDirectoryParams,
+): Promise<WorkDirectory> => {
+	const input = z.parse(WorkDirectoryParams, params);
+	if (input.imageDirectory !== undefined) {
+		return { kind: DirectoryKind.image, path: input.imageDirectory };
+	}
+	await mkdir(input.place.work, { recursive: true });
+	return { kind: DirectoryKind.mount, path: input.place.work };
 };
 
 const roundDirectory = "round";

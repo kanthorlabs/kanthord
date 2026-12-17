@@ -58,6 +58,8 @@ export class ClientPlatformFactory implements PlatformFactory {
 			git: this.#params.git,
 			worker: this.#params.workerId,
 			timeLimitSecond,
+			memoryLimitMegabyte: params.memoryLimitMegabyte,
+			cpuLimit: params.cpuLimit,
 			credential: this.#params.config.container?.credential,
 		});
 	}

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { KanthordError } from "@kanthord/contracts/src/error.ts";
-import { ContainerPlatformParams } from "@kanthord/contracts/src/v1/agent.ts";
+import { ContainerPlatformParams } from "@kanthord/contracts/src/v1/container.ts";
 import {
 	coderOutputDefinition,
 	OutputErrorCode,
@@ -21,7 +21,7 @@ test("happy case: a platform with an output directory gives an agent with an out
 	using temporary = temporaryDirectory();
 	const directory = temporary.path;
 	const platform = new ContainerPlatform({
-		directory,
+		directory: { kind: "mount", path: directory },
 		session: directory,
 		mounts: [],
 		output: directory,
@@ -33,7 +33,7 @@ test("edge case: a platform with no output directory refuses an agent with an ou
 	using temporary = temporaryDirectory();
 	const directory = temporary.path;
 	const platform = new ContainerPlatform({
-		directory,
+		directory: { kind: "mount", path: directory },
 		session: directory,
 		mounts: [],
 	});
@@ -49,7 +49,7 @@ test("edge case: a platform with no output directory refuses an agent with an ou
 test("edge case: the repository copy and the output directory follow the rule of PlatformParams in ContainerPlatformParams", () => {
 	const base = {
 		name: "execution-01m97xeyra9d1b7d0jv2y94546",
-		directory: "/work",
+		directory: { kind: "mount", path: "/work" },
 		session: "/session",
 	};
 	const caseList = [

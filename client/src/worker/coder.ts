@@ -4,6 +4,7 @@ import { KanthordError } from "@kanthord/contracts/src/error.ts";
 import {
 	ClientError,
 	ClientErrorCode,
+	PlatformConfig,
 } from "@kanthord/contracts/src/v1/client.ts";
 import type {
 	Execution,
@@ -38,7 +39,7 @@ import { type Task, TaskStatus } from "@kanthord/contracts/src/v1/task.ts";
 import { z } from "zod";
 import { measurementOf } from "../measurement.ts";
 import { RepositoryStore } from "../repository.ts";
-import { Attempt, Closing, placeOf } from "./attempt.ts";
+import { Attempt, Closing, placeOf, workDirectoryOf } from "./attempt.ts";
 import { branchOf, RepositoryConfigMap } from "./branch.ts";
 import { CostLimit } from "./cost.ts";
 import { AttemptEvidence } from "./evidence.ts";
@@ -56,6 +57,7 @@ const CoderWorkerParams = z.object({
 	llm: Llm,
 	revision: Revision,
 	directory: z.string(),
+	platform: PlatformConfig,
 	repositoryConfig: RepositoryConfigMap,
 	identity: GitIdentity,
 	gitHostMap: GitHostMap,
@@ -385,12 +387,18 @@ export class CoderWorker {
 			attempt.abort.signal,
 		);
 		attempt.requireGoing();
+		const container = this.#params.platform[attempt.kind];
 		const platform = this.#params.factory.create(attempt.kind, {
 			name: nameOf(attempt.execution),
 			repository: { copy: prepared.copy, commit: prepared.commit },
-			directory: attempt.place.work,
+			directory: await workDirectoryOf({
+				place: attempt.place,
+				imageDirectory: container?.image_directory,
+			}),
 			output: attempt.place.output,
 			session: attempt.place.session,
+			memoryLimitMegabyte: container?.memory_limit_megabyte,
+			cpuLimit: container?.cpu_limit,
 		});
 		attempt.platform = platform;
 		attempt.prepared = prepared;

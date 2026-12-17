@@ -2,12 +2,15 @@ import { randomUUID } from "node:crypto";
 import { Text } from "@kanthord/contracts/src/text.ts";
 import {
 	ContainerError,
-	ContainerPlatformParams,
 	ErrorCode,
 	MountTarget,
 	type RepositoryCopy,
 	stopLimitSecond,
 } from "@kanthord/contracts/src/v1/agent.ts";
+import {
+	ContainerPlatformParams,
+	DirectoryKind,
+} from "@kanthord/contracts/src/v1/container.ts";
 import type { GitIdentity } from "@kanthord/contracts/src/v1/git-identity.ts";
 import { idOf } from "@kanthord/contracts/src/v1/id.ts";
 import {
@@ -56,7 +59,8 @@ interface CreateParams {
 }
 
 const anonymousPrefix = "kanthord-agent-";
-const memoryLimit = "1g";
+const defaultMemoryLimitMegabyte = 1024;
+const megabyteUnit = "m";
 const takenReason = "already in use";
 const waitCommand = ["--entrypoint", "sleep"];
 const waitArgument = "infinity";
@@ -66,8 +70,26 @@ const cloneScript = `commit="$1"
 shift
 git clone --quiet --shared --no-checkout "$@" -- ${MountTarget.repository} ${MountTarget.directory} && exec git -C ${MountTarget.directory} checkout --quiet --detach "$commit"`;
 const cloneScriptName = "clone";
+const unusableExitCode = 3;
+const headExitCode = 4;
+const presentReason = "exists";
+const notADirectoryReason = "not_a_directory";
+const linkScript = `path="$1"
+commit="$2"
+shift 2
+work=${MountTarget.directory}
+if [ -e "$work" ] || [ -L "$work" ]; then printf '${presentReason}'; exit ${unusableExitCode}; fi
+if [ ! -d "$path" ]; then printf '${notADirectoryReason}'; exit ${unusableExitCode}; fi
+ln -s "$path" "$work" || exit 1
+head=$(git -C "$work" rev-parse --verify --quiet 'HEAD^{commit}')
+if [ -n "$commit" ] && [ "$head" != "$commit" ]; then printf '%s' "$head"; exit ${headExitCode}; fi
+if [ $# -eq 2 ]; then git -C "$work" config ${identityNameKey} "$1" && exec git -C "$work" config ${identityEmailKey} "$2"; fi`;
+const linkScriptName = "link";
 const readScript = `test -f "$1" && test ! -L "$1" && exec head -c ${READ_LIMIT_BYTE + 1} "$1"`;
 const readScriptName = "read";
+
+const identityArgumentListOf = (git: GitIdentity | undefined): string[] =>
+	git === undefined ? [] : [git.name, git.email];
 
 const identityOptionListOf = (git: GitIdentity | undefined): string[] =>
 	git === undefined
@@ -117,6 +139,14 @@ const requireOutputDirectory = (output: string | undefined): string => {
 		});
 	}
 	return output;
+};
+
+const linkErrorOf = (path: string, output: string): Error => {
+	const detail =
+		output === presentReason
+			? { path: MountTarget.directory, reason: output }
+			: { path, reason: output };
+	return new ContainerError(ErrorCode.directoryUnusable, { detail });
 };
 
 const cloneFailed = (reason: string): RepositoryError =>
@@ -251,7 +281,38 @@ export class ContainerPlatform implements Platform {
 		const mountList = await checkedMountListOf(this.#params);
 		await this.#run({ image: this.#image, mountList });
 		this.#isCreated = true;
+		const directory = this.#params.directory;
+		if (directory.kind === DirectoryKind.image) {
+			await this.#link(directory.path);
+			return;
+		}
 		await this.#clone(this.#params.repository);
+	}
+
+	async #link(path: string): Promise<void> {
+		const commit = this.#params.repository?.commit ?? "";
+		const result = await podman([
+			"exec",
+			this.#name,
+			"sh",
+			"-c",
+			linkScript,
+			linkScriptName,
+			path,
+			commit,
+			...identityArgumentListOf(this.#params.git),
+		]);
+		if (result.status === unusableExitCode) {
+			throw linkErrorOf(path, result.stdout);
+		}
+		if (result.status === headExitCode) {
+			throw new RepositoryError(RepositoryErrorCode.headMismatch, {
+				detail: { head: result.stdout, commit },
+			});
+		}
+		if (result.status !== 0) {
+			throw cloneFailed(lastLineOf(result.stderr));
+		}
 	}
 
 	async #clone(repository: RepositoryCopy | undefined): Promise<void> {
@@ -293,6 +354,8 @@ export class ContainerPlatform implements Platform {
 		const network = this.#params.network;
 		const worker = this.#params.worker;
 		const timeLimit = this.#params.timeLimitSecond;
+		const cpuLimit = this.#params.cpuLimit;
+		const memoryLimit = `${this.#params.memoryLimitMegabyte ?? defaultMemoryLimitMegabyte}${megabyteUnit}`;
 		return [
 			"run",
 			"--pull=never",
@@ -314,6 +377,7 @@ export class ContainerPlatform implements Platform {
 			memoryLimit,
 			"--memory-swap",
 			memoryLimit,
+			...(cpuLimit === undefined ? [] : ["--cpus", String(cpuLimit)]),
 			...(network === undefined ? [] : ["--network", network]),
 			...mountArgumentListOf(params.mountList),
 			...waitCommand,
