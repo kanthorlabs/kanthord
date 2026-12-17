@@ -1,6 +1,6 @@
 # Slice 4c: scenario and hidden verification
 
-Status: planned, in issue #180. Ruled by the human on 2026-12-16, in a walk of one decision at a time, as R71 to R83: E66 as R71, E67 as R72, E68 as R73, E69 as R74, E70 as R75, E71 as R76, E72 as R77, E73 as R78, E74 as R79, E75 as R80, and, after the trials, E76 as R81, E77 as R82 and E78 as R83. No decision is open. E79 to E84 are two-way, and the agent decided them at level 3. Not built: the build starts after layer 4b is built (R71). Read against `main` at `1db69fa`. The human approved the ranges on 2026-12-16: E66 to E85, T140 to T149, R71 to R90 and F140 to F149. In the review of pull request #181, on 2026-12-16: T146, a read of "The images" against `main` at `35bf73c`, and four sentences of `4-evaluation.md` that R74, R76 and R79 change and the first record left as they were. In the plan of layer 4d, on 2026-12-16, in issue #184: R97, R102 and R106 change sentences of this plan, each marked with its ruling, and the build of this layer builds the clean-up of R106.
+Status: planned, in issue #180. Ruled by the human on 2026-12-16, in a walk of one decision at a time, as R71 to R83: E66 as R71, E67 as R72, E68 as R73, E69 as R74, E70 as R75, E71 as R76, E72 as R77, E73 as R78, E74 as R79, E75 as R80, and, after the trials, E76 as R81, E77 as R82 and E78 as R83. No decision is open. E79 to E84 are two-way, and the agent decided them at level 3. Not built: the build starts after layer 4b is built (R71). Read against `main` at `1db69fa`. The human approved the ranges on 2026-12-16: E66 to E85, T140 to T149, R71 to R90 and F140 to F149. In the review of pull request #181, on 2026-12-16: T146, a read of "The images" against `main` at `35bf73c`, and four sentences of `4-evaluation.md` that R74, R76 and R79 change and the first record left as they were. In the plan of layer 4d, on 2026-12-16, in issue #184: R97, R102 and R106 change sentences of this plan, each marked with its ruling, and the build of this layer builds the clean-up of R106. In the plan of layer 4e, on 2026-12-16, in issue #186: R114, R121 and R127 add sentences to this plan, each marked with its ruling.
 
 `4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R67, and R71 on of this plan. A ruling of slice 3 is named as "R70 of slice 3".
 
@@ -72,7 +72,7 @@ At `1db69fa`.
 | E79 | Which commit of the remote is graded (R76). | **Decided by the agent, level 3:** the remote of an execution holds `main` and at most one other branch. No other branch: `unpublished`. One: its tip is graded. More: an error of the grade. The runner reads the remote, and derives no branch name. | Two-way. |
 | E80 | How the remote and its binding are made (R77). | **Decided by the agent, level 3, from T142, T145 and the DbC run:** `git init --bare --initial-branch=main`; a fetch of the commit of the position into `refs/heads/main`; each tag of the source whose peeled commit is an ancestor of the position; the binding is `pathToFileURL(<remote>).href` with `#main`, so a checkout at a path with a space, `#` or a letter outside ASCII works. | Two-way. |
 | E81 | The limits of a verifier container, and what "the engine could not start it" is (R74, R75). | **Decided by the agent, level 3:** 1 GiB of memory and no swap, as a container of an agent, and 1800 seconds, the limit of a verifier of DeepSWE. Both are constants of `evals/`, and the plan of 4d rules a limit of its own for a task. Exit code 125 of `podman run` is an error of the grade. Any other end is a container that ran. R102 rules the limits of a task of DeepSWE: the memory, the CPUs and the time of its `task.toml`. A scenario directory keeps these constants. | Two-way. |
-| E82 | The signals of "Hidden verification". | **Decided by the agent, level 3:** not in this layer. They need the reader of the event lines of 4b and the report of 4e. | Two-way. |
+| E82 | The signals of "Hidden verification". | **Decided by the agent, level 3:** not in this layer. They need the reader of the event lines of 4b and the report of 4e. | Two-way. R127 rules one signal, a tool call that names DeepSWE, built in layer 4e. |
 | E83 | The commands of `evals/`, and the directory of an evaluation. | **Decided by the agent, level 3:** `evals/src/admit.ts <scenario>` and `evals/src/scenario.ts <scenario> --client <file>`. See "The run of one scenario". Layer 4e builds the command of a set on the same functions. | Two-way. |
 | E84 | The `digest` of a grade (R79). | **Decided by the agent, level 3:** SHA-256 over each file of the scenario directory, by its path in order and its bytes. It says which scenario a grade belongs to. Nothing skips a check by it (R80). | Two-way. |
 
@@ -166,6 +166,8 @@ CMD ["sh", "/verifier/run.sh"]
 
 After step 10, `1/remote.git/` and the repository copy are gone, and `1/change.bundle` is there (R106).
 
+Each function of this layer takes the directory of an execution as its input, and reads nothing from its path (R114). The command of a set of layer 4e gives `<scenario>/<arm>/<model>/<n>/`, and `evals/src/scenario.ts` keeps `<scenario>/1/`.
+
 `evals/src/admit.ts <scenario>` does steps 1 to 5, for an author.
 
 ## The remote of an execution (R77, E80)
@@ -230,7 +232,7 @@ podman run --rm --pull=never --network none --http-proxy=false \
 }
 ```
 
-- **`result` is `passed`, `failed` or `unpublished`.** `commit`, the two maps and the two times are there only after a run of the verifier.
+- **`result` is `passed`, `failed` or `unpublished`.** `commit`, the two maps and the two times are there only after a run of the verifier. R121 of the plan of 4e adds a fourth result, `left_out`, with the key `error`, for an execution that does not count: layer 4e builds it, and the schema `Grade` below gains both then.
 - **`unpublished`:** the remote of the execution holds no branch but `main`. The execution record says why.
 - **Each name of the two lists is in its map,** with `passed` or `failed`. The share of the tests that passed is derived, and never stored.
 - **The execution record does not change,** and `validate` accepts the root as before.
