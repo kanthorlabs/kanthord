@@ -41,6 +41,7 @@ const rootDirectory = "root";
 
 const ClientValue = z.looseObject({
 	mission: z.looseObject({}),
+	platform: z.looseObject({ container: z.looseObject({}).optional() }),
 });
 
 const ExecutionLine = z.looseObject({
@@ -48,13 +49,21 @@ const ExecutionLine = z.looseObject({
 	execution_id: z.string(),
 });
 
-const configTextOf = (text: string): string => {
+const configTextOf = (text: string, prepared: Prepared): string => {
 	const value = ClientValue.parse(JSON.parse(text));
+	const platform =
+		prepared.container === undefined
+			? value.platform
+			: {
+					...value.platform,
+					container: { ...value.platform.container, ...prepared.container },
+				};
 	return `${JSON.stringify(
 		{
 			...value,
 			directory: clientDirectory,
 			mission: { ...value.mission, root: rootDirectory },
+			platform,
 		},
 		null,
 		"\t",
@@ -92,26 +101,27 @@ const startedOf = (stdout: string): Started | undefined => {
 };
 
 export const execute = async (params: ExecutionParams): Promise<Started> => {
-	const { scenario, image } = params.prepared;
+	const prepared = params.prepared;
 	const remote = join(params.directory, "remote.git");
 	await mkdir(params.directory, { recursive: true });
 	await makeRemote({
-		source: scenario.source,
-		position: scenario.position,
+		source: prepared.source.source,
+		ref: prepared.source.ref,
+		position: prepared.position,
 		remote,
 	});
-	await requireAtPosition(remote, scenario.position);
+	await requireAtPosition(remote, prepared.position);
 	await writeTask({
 		root: join(params.directory, rootDirectory),
-		task: scenario.task,
+		task: prepared.task,
 		binding: bindingOf(remote),
 	});
 	const config = join(params.directory, "client.json");
-	await writeFile(config, configTextOf(params.client));
+	await writeFile(config, configTextOf(params.client, prepared));
 	const ran = await runProgram(
 		process.execPath,
 		[clientCommand, "run", "--config", config],
-		{ env: { ...process.env, [imageVariable]: image.agent } },
+		{ env: { ...process.env, [imageVariable]: prepared.image.agent } },
 	);
 	process.stderr.write(ran.stderr);
 	const started = startedOf(ran.stdout);

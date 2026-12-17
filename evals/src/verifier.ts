@@ -4,14 +4,28 @@ import {
 	CtrfReport,
 	GradeError,
 	GradeErrorCode,
+	Reward,
 	type TestResult,
 } from "./contract.ts";
 import { lastLineOf, runProgram } from "./program.ts";
+
+export interface VerifierSetting {
+	memoryMegabyte: number;
+	cpu: number | undefined;
+	limitSecond: number;
+	isRewarded: boolean;
+}
 
 export interface VerifierParams {
 	image: string;
 	patch: string;
 	report: string;
+	setting: VerifierSetting;
+}
+
+export interface VerifierReport {
+	statusByName: StatusByName;
+	reward: number | undefined;
 }
 
 export interface TestNameList {
@@ -27,11 +41,23 @@ export interface Decided {
 
 export type StatusByName = ReadonlyMap<string, TestResult>;
 
-export const VERIFIER_MEMORY = "1g";
+export interface RewardedParams {
+	report: VerifierReport;
+	isRewarded: boolean;
+}
+
+export const VERIFIER_MEMORY_MEGABYTE = 1024;
 export const VERIFIER_LIMIT_SECOND = 1800;
+export const defaultVerifierSetting: VerifierSetting = {
+	memoryMegabyte: VERIFIER_MEMORY_MEGABYTE,
+	cpu: undefined,
+	limitSecond: VERIFIER_LIMIT_SECOND,
+	isRewarded: false,
+};
 const REPORT_LIMIT_BYTE = 100 * 1024 * 1024;
 const OUTPUT_LIMIT_CHARACTER = 64 * 1024;
 const reportFile = "ctrf.json";
+const rewardFile = "reward.json";
 const unstartedStatus = 125;
 const passedStatus = "passed";
 
@@ -47,6 +73,19 @@ const isRegularFile = async (path: string): Promise<boolean> => {
 const parseReport = (text: string): CtrfReport | undefined => {
 	try {
 		return CtrfReport.safeParse(JSON.parse(text)).data;
+	} catch {
+		return undefined;
+	}
+};
+
+const readReward = async (directory: string): Promise<number | undefined> => {
+	const path = join(directory, rewardFile);
+	if (!(await isRegularFile(path))) {
+		return undefined;
+	}
+	try {
+		return Reward.safeParse(JSON.parse(await readFile(path, "utf8"))).data
+			?.reward;
 	} catch {
 		return undefined;
 	}
@@ -96,9 +135,31 @@ export const decide = (
 	};
 };
 
+export const decideRewarded = (
+	list: TestNameList,
+	params: RewardedParams,
+): Decided => {
+	const decided = decide(list, params.report.statusByName);
+	if (!params.isRewarded) {
+		return decided;
+	}
+	const reward = params.report.reward;
+	if (reward === undefined) {
+		throw new GradeError(GradeErrorCode.rewardMissing);
+	}
+	if ((reward === 1) !== decided.isPassed) {
+		throw new GradeError(GradeErrorCode.rewardMismatch, {
+			detail: { reward, result: decided.isPassed ? "passed" : "failed" },
+		});
+	}
+	return decided;
+};
+
 export const runVerifier = async (
 	params: VerifierParams,
-): Promise<StatusByName> => {
+): Promise<VerifierReport> => {
+	const setting = params.setting;
+	const memory = `${setting.memoryMegabyte}m`;
 	await mkdir(params.report, { recursive: true });
 	const ran = await runProgram(
 		"podman",
@@ -110,11 +171,12 @@ export const runVerifier = async (
 			"none",
 			"--http-proxy=false",
 			"--memory",
-			VERIFIER_MEMORY,
+			memory,
 			"--memory-swap",
-			VERIFIER_MEMORY,
+			memory,
+			...(setting.cpu === undefined ? [] : ["--cpus", String(setting.cpu)]),
 			"--timeout",
-			String(VERIFIER_LIMIT_SECOND),
+			String(Math.ceil(setting.limitSecond)),
 			"--mount",
 			`type=bind,source=${params.patch},target=/change.patch,readonly=true`,
 			"--mount",
@@ -128,5 +190,8 @@ export const runVerifier = async (
 			detail: { reason: lastLineOf(ran.stderr) },
 		});
 	}
-	return readReport(params.report);
+	return {
+		statusByName: await readReport(params.report),
+		reward: setting.isRewarded ? await readReward(params.report) : undefined,
+	};
 };

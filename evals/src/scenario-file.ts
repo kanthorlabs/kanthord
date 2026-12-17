@@ -83,7 +83,7 @@ const readScenarioJson = async (path: string): Promise<Scenario> => {
 	return parsed.data;
 };
 
-const taskDefinition = {
+export const scenarioTaskDefinition = {
 	entity: "task",
 	schema: ScenarioTask,
 	sectionList: ["requirement", "criterion"],
@@ -122,7 +122,7 @@ export const readScenario = async (
 	}
 	const scenario = await readScenarioJson(path);
 	const task = readRecord(
-		taskDefinition,
+		scenarioTaskDefinition,
 		await readText(join(path, taskFile), taskFile),
 	);
 	await requireFile(path);

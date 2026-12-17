@@ -5,7 +5,7 @@ import type { Started } from "./execution.ts";
 import { git } from "./git.ts";
 import type { Prepared } from "./prepare.ts";
 import { branchListOf, tipOf } from "./remote.ts";
-import { decide, runVerifier } from "./verifier.ts";
+import { decideRewarded, runVerifier } from "./verifier.ts";
 
 export interface GradeParams {
 	prepared: Prepared;
@@ -54,7 +54,7 @@ const verify = async (
 	params: GradeParams,
 ): Promise<Grade> => {
 	const remote = remoteOf(params.directory);
-	const scenario = params.prepared.scenario;
+	const prepared = params.prepared;
 	const commit = await tipOf(remote, step.branch);
 	const patch = join(params.directory, patchFile);
 	await git([
@@ -65,17 +65,21 @@ const verify = async (
 		"--no-ext-diff",
 		"--no-textconv",
 		`--output=${patch}`,
-		scenario.position,
+		prepared.position,
 		commit,
 	]);
 	const startedAt = Date.now();
-	const statusByName = await runVerifier({
-		image: params.prepared.image.verifier,
+	const report = await runVerifier({
+		image: prepared.image.verifier,
 		patch,
 		report: join(params.directory, "report"),
+		setting: prepared.verifier,
 	});
 	const endedAt = Date.now();
-	const decided = decide(scenario.scenario, statusByName);
+	const decided = decideRewarded(prepared.testList, {
+		report,
+		isRewarded: prepared.verifier.isRewarded,
+	});
 	return Grade.parse({
 		...step.base,
 		result: decided.isPassed ? GradeResult.passed : GradeResult.failed,
@@ -101,7 +105,7 @@ const cleanUp = async (
 			"--quiet",
 			join(params.directory, bundleFile),
 			branch,
-			`^${params.prepared.scenario.position}`,
+			`^${params.prepared.position}`,
 		]);
 	}
 	await rm(remote, { recursive: true, force: true });
@@ -112,7 +116,7 @@ const cleanUp = async (
 };
 
 export const grade = async (params: GradeParams): Promise<Grade> => {
-	const scenario = params.prepared.scenario;
+	const prepared = params.prepared;
 	const branchList = await branchListOf(remoteOf(params.directory));
 	if (branchList.length > 1) {
 		throw new GradeError(GradeErrorCode.branchAmbiguous, {
@@ -121,8 +125,8 @@ export const grade = async (params: GradeParams): Promise<Grade> => {
 	}
 	const base: Base = {
 		version: 1,
-		scenario: scenario.name,
-		digest: scenario.digest,
+		scenario: prepared.name,
+		digest: prepared.digest,
 		task_id: params.started.taskId,
 		execution_id: params.started.executionId,
 	};

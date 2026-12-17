@@ -1,0 +1,3 @@
+ARG VERIFIER
+FROM ${VERIFIER}
+CMD ["sh", "-c", "mkdir -p /logs/artifacts /logs/verifier && cp /change.patch /logs/artifacts/model.patch && /tests/test.sh; cp /logs/verifier/ctrf.json /logs/verifier/reward.json /report/ 2>/dev/null; true"]

@@ -7,6 +7,7 @@ import { lastLineOf, runProgram } from "./program.ts";
 
 export interface RemoteParams {
 	source: string;
+	ref?: string;
 	position: string;
 	remote: string;
 }
@@ -67,7 +68,7 @@ export const makeRemote = async (params: RemoteParams): Promise<void> => {
 		"--quiet",
 		"--no-tags",
 		params.source,
-		`${params.position}:${mainRef}`,
+		`${params.ref ?? params.position}:${mainRef}`,
 	]);
 	const tagList = tagLineListOf(
 		await git(["ls-remote", "--tags", params.source]),

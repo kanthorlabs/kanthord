@@ -9,14 +9,23 @@ import {
 	ScenarioErrorCode,
 	type TestResult,
 } from "./contract.ts";
-import type { ScenarioImage } from "./image.ts";
-import type { ScenarioDirectory } from "./scenario-file.ts";
-import { decide, runVerifier } from "./verifier.ts";
+import {
+	decideRewarded,
+	runVerifier,
+	type TestNameList,
+	type VerifierSetting,
+} from "./verifier.ts";
 
 export interface AdmissionParams {
-	scenario: ScenarioDirectory;
-	image: ScenarioImage;
+	name: string;
+	digest: string;
+	testList: TestNameList;
+	reference: string;
+	verifier: string;
+	setting: VerifierSetting;
 	output: string;
+	position?: string;
+	image?: string;
 }
 
 interface Breach {
@@ -100,7 +109,6 @@ export const reasonByTestOf = (
 };
 
 export const admit = async (params: AdmissionParams): Promise<Admission> => {
-	const scenario = params.scenario;
 	const directory = join(params.output, admissionDirectory);
 	await mkdir(directory, { recursive: true });
 	const patchByKind: Record<AdmissionPatch, string> = {
@@ -108,15 +116,19 @@ export const admit = async (params: AdmissionParams): Promise<Admission> => {
 		reference: join(directory, referenceFile),
 	};
 	await writeFile(patchByKind.empty, "");
-	await copyFile(join(scenario.path, referenceFile), patchByKind.reference);
+	await copyFile(params.reference, patchByKind.reference);
 	const runList: AdmissionRun[] = [];
 	for (const [position, patch] of patchOrder.entries()) {
-		const statusByName = await runVerifier({
-			image: params.image.verifier,
+		const report = await runVerifier({
+			image: params.verifier,
 			patch: patchByKind[patch],
 			report: join(directory, String(position + 1), "report"),
+			setting: params.setting,
 		});
-		const decided = decide(scenario.scenario, statusByName);
+		const decided = decideRewarded(params.testList, {
+			report,
+			isRewarded: params.setting.isRewarded,
+		});
 		runList.push({
 			patch,
 			fail_to_pass: decided.fail_to_pass,
@@ -128,11 +140,13 @@ export const admit = async (params: AdmissionParams): Promise<Admission> => {
 	const isRefused = testList.length > 0;
 	const admission = Admission.parse({
 		version: 1,
-		scenario: scenario.name,
-		digest: scenario.digest,
+		scenario: params.name,
+		digest: params.digest,
 		result: isRefused ? AdmissionResult.refused : AdmissionResult.admitted,
 		run: runList,
 		...(isRefused ? { error: ScenarioErrorCode.admissionRefused } : {}),
+		position: params.position,
+		image: params.image,
 	});
 	await writeFile(
 		join(params.output, admissionFile),
