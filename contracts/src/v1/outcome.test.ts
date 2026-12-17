@@ -18,6 +18,8 @@ const execution: Execution = {
 	task_id: task.id,
 	worker_id: "worker_01M981GB8V1CQZ5GG4FAQQJ6X3",
 	platform: "container",
+	model: "anthropic/claude-sonnet-4-6:off",
+	revision: "unknown",
 	started_at: 1,
 	ended_at: 2,
 	evidence: [],

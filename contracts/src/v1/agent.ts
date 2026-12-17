@@ -6,10 +6,10 @@ import {
 	hasControlCharacter,
 	hasWhitespace,
 	isEvery,
-	isSingleLine,
 	letter,
 	Text,
 } from "../text.ts";
+import { GitIdentity } from "./git-identity.ts";
 import { idOf } from "./id.ts";
 import { AbsolutePath } from "./path.ts";
 
@@ -41,8 +41,12 @@ export const ErrorCode = {
 	commandKilled: "error.container.command.killed",
 	readNotAFile: "error.container.read.not_a_file",
 	readTooLarge: "error.container.read.too_large",
+	credentialUnmounted: "error.container.credential.unmounted",
+	credentialMissing: "error.container.credential.missing",
 	containerRequired: "error.agent.container.required",
 	modelUnknown: "error.agent.model.unknown",
+	thinkingUnsupported: "error.agent.thinking.unsupported",
+	runUnsupported: "error.agent.run.unsupported",
 	promptFailed: "error.agent.prompt.failed",
 	promptStopped: "error.agent.prompt.stopped",
 	messageMalformed: "error.agent.message.malformed",
@@ -52,6 +56,12 @@ export const ErrorCode = {
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
+
+export const WarningCode = {
+	credentialSharedDirectory: "warning.container.credential.shared_directory",
+} as const;
+
+export type WarningCode = (typeof WarningCode)[keyof typeof WarningCode];
 
 export const ExitCode = {
 	settled: 0,
@@ -79,6 +89,7 @@ export const MountTarget = {
 	session: "/session",
 	repository: "/repository",
 	output: "/output",
+	credential: "/credential",
 } as const;
 
 export type MountTarget = (typeof MountTarget)[keyof typeof MountTarget];
@@ -110,6 +121,7 @@ export const systemAgentTargetList = [
 	MountTarget.session,
 	MountTarget.repository,
 	MountTarget.output,
+	MountTarget.credential,
 ] as const;
 
 export const stateDirectoryParent = "/tmp";
@@ -301,7 +313,12 @@ export interface ModelPart {
 
 const isModelReference = (text: string): boolean => {
 	const position = text.indexOf(modelSeparator);
-	return position >= 1 && position < text.length - 1;
+	return (
+		position >= 1 &&
+		position < text.length - 1 &&
+		!hasWhitespace(text) &&
+		!hasControlCharacter(text)
+	);
 };
 
 export const ModelReference = OptionText.refine(isModelReference, {
@@ -408,49 +425,6 @@ export const RepositoryCopy = z.strictObject({
 
 export type RepositoryCopy = z.infer<typeof RepositoryCopy>;
 
-export const gitNameLengthLimit = 200;
-export const gitEmailLengthMinimum = 3;
-export const gitEmailLengthLimit = 254;
-const gitEndCharacter = `.,:;"'\\`;
-const gitRefusedCharacter = "<>";
-const gitEmailSeparator = "@";
-
-const lengthOf = (text: string): number => [...text].length;
-
-const isGitText = (text: string): boolean =>
-	isSingleLine(text) &&
-	!hasControlCharacter(text) &&
-	![...text].some((character) => gitRefusedCharacter.includes(character)) &&
-	!gitEndCharacter.includes(text.charAt(0)) &&
-	!gitEndCharacter.includes(text.charAt(text.length - 1));
-
-const isGitName = (text: string): boolean =>
-	lengthOf(text) >= 1 &&
-	lengthOf(text) <= gitNameLengthLimit &&
-	isGitText(text);
-
-const emailPartCount = 2;
-
-const isEmailPartList = (partList: string[]): boolean =>
-	partList.length === emailPartCount && partList.every((part) => part !== "");
-
-const isGitEmail = (text: string): boolean =>
-	lengthOf(text) >= gitEmailLengthMinimum &&
-	lengthOf(text) <= gitEmailLengthLimit &&
-	isGitText(text) &&
-	!hasWhitespace(text) &&
-	isEmailPartList(text.split(gitEmailSeparator));
-
-export const GitIdentity = z.strictObject({
-	name: z.string().trim().refine(isGitName, { message: "malformed_git_name" }),
-	email: z
-		.string()
-		.trim()
-		.refine(isGitEmail, { message: "malformed_git_email" }),
-});
-
-export type GitIdentity = z.infer<typeof GitIdentity>;
-
 export const ContainerPlatformParams = z.strictObject({
 	name: Name.optional(),
 	directory: OptionText,
@@ -462,6 +436,7 @@ export const ContainerPlatformParams = z.strictObject({
 	git: GitIdentity.optional(),
 	worker: idOf("worker").optional(),
 	timeLimitSecond: z.int().min(1).optional(),
+	credential: AbsolutePath.optional(),
 });
 
 export type ContainerPlatformParams = z.infer<typeof ContainerPlatformParams>;

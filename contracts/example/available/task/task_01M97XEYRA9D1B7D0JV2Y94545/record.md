@@ -11,7 +11,7 @@ bindings:
   repository: git@github.com:kanthorlabs/example.git#main
 externals:
   github.issue: https://github.com/kanthorlabs/example/issues/12
-  github.repository: git@github.com:kanthorlabs/example.git
+  github.repository: git@github.com:kanthorlabs/example.git#main
 verification:
   - pnpm run check
   - pnpm run test:health

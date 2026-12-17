@@ -1,8 +1,11 @@
 import { Readable, Writable } from "node:stream";
 import { z } from "zod";
 import { withMethod } from "../method.ts";
+import { Text } from "../text.ts";
 import {
+	isWithin,
 	ModelReference,
+	MountTarget,
 	Name,
 	OptionText,
 	RepositoryCopy,
@@ -49,12 +52,96 @@ export const AgentParams = z.object({
 	output: RecordDefinition.optional(),
 });
 
+export const ThinkingLevel = z.enum([
+	"off",
+	"minimal",
+	"low",
+	"medium",
+	"high",
+	"xhigh",
+	"max",
+]);
+export type ThinkingLevel = z.infer<typeof ThinkingLevel>;
+
+export const CredentialKind = {
+	file: "file",
+} as const;
+export type CredentialKind =
+	(typeof CredentialKind)[keyof typeof CredentialKind];
+
+export const FileCredential = z.strictObject({
+	kind: z.literal(CredentialKind.file),
+	path: AbsolutePath,
+});
+export type FileCredential = z.infer<typeof FileCredential>;
+
+export const LlmCredential = z.discriminatedUnion("kind", [FileCredential]);
+export type LlmCredential = z.infer<typeof LlmCredential>;
+
 export const Llm = z.strictObject({
 	model: ModelReference,
+	thinking: ThinkingLevel,
 	variables: VariableList,
 	base_url: WebUrl.optional(),
+	credential: LlmCredential.optional(),
 });
 export type Llm = z.infer<typeof Llm>;
+
+const thinkingSeparator = ":";
+
+export interface ModelLevel {
+	model: string;
+	thinking: ThinkingLevel;
+}
+
+const modelLevelOf = (text: string): ModelLevel | undefined => {
+	const position = text.lastIndexOf(thinkingSeparator);
+	const model = ModelReference.safeParse(text.slice(0, position));
+	const thinking = ThinkingLevel.safeParse(text.slice(position + 1));
+	return position >= 0 && model.success && thinking.success
+		? { model: model.data, thinking: thinking.data }
+		: undefined;
+};
+
+export const ModelText = OptionText.refine(
+	(text) => modelLevelOf(text) !== undefined,
+	{ error: "malformed_model" },
+);
+
+export const ModelLevel = OptionText.transform((text, context): ModelLevel => {
+	const level = modelLevelOf(text);
+	if (level === undefined) {
+		context.issues.push({
+			code: "custom",
+			message: "malformed_model",
+			input: text,
+		});
+		return z.NEVER;
+	}
+	return level;
+});
+
+export const modelTextOf = (value: ModelLevel): string => {
+	const input = z.parse(
+		z.object({ model: ModelReference, thinking: ThinkingLevel }),
+		value,
+	);
+	return `${input.model}${thinkingSeparator}${input.thinking}`;
+};
+
+const isBelowCredential = (path: string): boolean =>
+	path !== MountTarget.credential &&
+	isWithin(z.parse(Text, path), MountTarget.credential);
+
+export const ContainerLlm = Llm.extend({
+	credential: FileCredential.extend({
+		path: AbsolutePath.refine(isBelowCredential, { error: "outside_mount" }),
+	}).optional(),
+});
+
+export const platformSchema = {
+	[PlatformKind.container]: z.looseObject({ llm: ContainerLlm }),
+} satisfies Record<PlatformKind, z.ZodType>;
 
 export const RunInput = z.strictObject({
 	prompt: OptionText,

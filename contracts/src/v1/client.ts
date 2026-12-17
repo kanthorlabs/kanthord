@@ -2,11 +2,13 @@ import { z } from "zod";
 import { KanthordError } from "../error.ts";
 import { jsonPlaceOf } from "../json.ts";
 import { Text } from "../text.ts";
-import { GitIdentity, NetworkName, OptionText } from "./agent.ts";
+import { NetworkName, OptionText } from "./agent.ts";
 import { BranchPattern } from "./branch.ts";
 import { GitHostConfig } from "./git-host.ts";
+import { GitIdentity } from "./git-identity.ts";
 import { Selector } from "./label.ts";
-import { Llm } from "./platform.ts";
+import { AbsolutePath } from "./path.ts";
+import { Llm, PlatformKind, platformSchema } from "./platform.ts";
 import { contractVersion, forbiddenKeyPathListOf } from "./record.ts";
 import { isRepositoryAddress } from "./repository.ts";
 
@@ -42,6 +44,7 @@ export type WorkerKind = (typeof WorkerKind)[keyof typeof WorkerKind];
 
 export const ContainerConfig = z.strictObject({
 	network: NetworkName.optional(),
+	credential: AbsolutePath.optional(),
 });
 export type ContainerConfig = z.infer<typeof ContainerConfig>;
 
@@ -107,20 +110,37 @@ const RepositoryAddress = z
 	.string()
 	.refine(isRepositoryAddress, "malformed_address");
 
-export const ClientConfig = z.strictObject({
-	version: z.literal(contractVersion),
-	directory: OptionText,
-	mission: z.strictObject({
-		kind: z.enum(MissionKind),
-		root: OptionText,
-	}),
-	llm: Llm,
-	platform: PlatformConfig,
-	git: ClientGit,
-	repository: z.record(RepositoryAddress, RepositoryConfig).optional(),
-	worker: z.array(WorkerConfig),
-	timing: ClientTiming.prefault({}),
-});
+export const ClientConfig = z
+	.strictObject({
+		version: z.literal(contractVersion),
+		directory: OptionText,
+		mission: z.strictObject({
+			kind: z.enum(MissionKind),
+			root: OptionText,
+		}),
+		llm: Llm,
+		platform: PlatformConfig,
+		git: ClientGit,
+		repository: z.record(RepositoryAddress, RepositoryConfig).optional(),
+		worker: z.array(WorkerConfig),
+		timing: ClientTiming.prefault({}),
+	})
+	.check((context) => {
+		for (const kind of Object.values(PlatformKind)) {
+			const issueList =
+				context.value.platform[kind] === undefined
+					? []
+					: (platformSchema[kind].safeParse(context.value).error?.issues ?? []);
+			context.issues.push(
+				...issueList.map((issue) => ({
+					code: "custom" as const,
+					message: issue.message,
+					input: context.value,
+					path: issue.path,
+				})),
+			);
+		}
+	});
 export type ClientConfig = z.infer<typeof ClientConfig>;
 
 const isMap = (value: unknown): value is Record<string, unknown> =>

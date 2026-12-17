@@ -2,13 +2,13 @@ import { z } from "zod";
 import { KanthordError } from "../error.ts";
 import { withMethod } from "../method.ts";
 import { Verification } from "./evidence.ts";
-import type { Execution } from "./execution.ts";
+import { type Execution, Revision } from "./execution.ts";
 import { idOf } from "./id.ts";
 import type { Selector } from "./label.ts";
 import type { Outcome } from "./outcome.ts";
 import { Pathname } from "./output.ts";
 import { AbsolutePath } from "./path.ts";
-import { PlatformKind } from "./platform.ts";
+import { ModelText, PlatformKind } from "./platform.ts";
 import { asLine, trimmed } from "./reason.ts";
 import type { Message, Task, TaskRuntime, TaskStatus } from "./task.ts";
 import { WebUrl } from "./url.ts";
@@ -35,6 +35,8 @@ export type MissionErrorCode =
 export const OpenInput = z.strictObject({
 	taskId: idOf("task"),
 	platform: z.enum(PlatformKind),
+	model: ModelText,
+	revision: Revision,
 });
 export type OpenInput = z.infer<typeof OpenInput>;
 

@@ -2,7 +2,9 @@ import { z } from "zod";
 import { KanthordError } from "../error.ts";
 import { withMethod } from "../method.ts";
 import { digit, isEvery, letter, Text } from "../text.ts";
+import { VariableName } from "./agent.ts";
 import { asLine, type ReasonOf, trimmed } from "./reason.ts";
+import { parseRepository, type Repository } from "./repository.ts";
 import { hasCredential, isWebUrl, WebUrl } from "./url.ts";
 
 export class GitHostError extends KanthordError {}
@@ -10,6 +12,7 @@ export class GitHostError extends KanthordError {}
 export const GitHostErrorCode = {
 	prFailed: "error.git_host.pr.failed",
 	prTerminal: "error.git_host.pr.terminal",
+	variableMissing: "error.git_host.variable.missing",
 } as const;
 export type GitHostErrorCode =
 	(typeof GitHostErrorCode)[keyof typeof GitHostErrorCode];
@@ -27,6 +30,7 @@ export type GithubImplementation =
 
 export const GithubConfig = z.strictObject({
 	kind: z.enum(GithubImplementation),
+	variable: VariableName.optional(),
 });
 export type GithubConfig = z.infer<typeof GithubConfig>;
 
@@ -35,10 +39,16 @@ export const GitHostConfig = z.strictObject({
 });
 export type GitHostConfig = z.infer<typeof GitHostConfig>;
 
+export const gitHostVariable = {
+	[GitHostKind.github]: "GH_TOKEN",
+} as const satisfies Record<GitHostKind, string>;
+
 export const githubRepositoryKey = "github.repository";
 
 const githubHost = "github.com";
-const githubPrefixList = [`git@${githubHost}:`, `ssh://git@${githubHost}/`];
+const githubProtocol = "ssh";
+const githubUserList = ["", "git"];
+const githubPortList = ["", "22"];
 const gitSuffix = ".git";
 const githubPartCharacter = `${letter}${digit}-_.`;
 const githubPartCount = 2;
@@ -49,34 +59,47 @@ const isGithubPart = (part: string): boolean =>
 	part !== ".." &&
 	isEvery(part, githubPartCharacter);
 
-const githubPathOf = (text: string): string | undefined => {
-	const prefix = githubPrefixList.find((item) => text.startsWith(item));
-	if (prefix === undefined) {
+const repositoryOf = (text: string): Repository | undefined => {
+	try {
+		return parseRepository(text);
+	} catch {
 		return undefined;
 	}
-	const rest = text.slice(prefix.length);
+};
+
+const isGithub = (repository: Repository): boolean =>
+	repository.protocol === githubProtocol &&
+	repository.host === githubHost &&
+	githubUserList.includes(repository.user) &&
+	githubPortList.includes(repository.port);
+
+const githubPathOf = (repository: Repository): string | undefined => {
+	const rest = repository.path.slice(1);
 	const path = rest.endsWith(gitSuffix)
 		? rest.slice(0, -gitSuffix.length)
 		: rest;
 	const partList = path.split("/");
-	return partList.length === githubPartCount && partList.every(isGithubPart)
+	return isGithub(repository) &&
+		partList.length === githubPartCount &&
+		partList.every(isGithubPart)
 		? path
 		: undefined;
 };
 
+export const githubRepositoryOf = (text: string): string | undefined => {
+	const repository = repositoryOf(z.parse(Text, text));
+	const path = repository === undefined ? undefined : githubPathOf(repository);
+	return path === undefined ? undefined : `${githubHost}/${path}`;
+};
+
 export const githubRepositoryReasonOf: ReasonOf = (text) => {
 	const input = z.parse(Text, text);
-	if (githubPathOf(input) !== undefined) {
+	if (githubRepositoryOf(input) !== undefined) {
 		return undefined;
 	}
 	return isWebUrl(input) && hasCredential(input)
 		? "credential_in_url"
 		: "malformed_github_repository";
-};
-
-export const hostRepositoryOf = (text: string): string | undefined => {
-	const path = githubPathOf(z.parse(Text, text));
-	return path === undefined ? undefined : `${githubHost}/${path}`;
 };
 
 export const PrInput = z.strictObject({
