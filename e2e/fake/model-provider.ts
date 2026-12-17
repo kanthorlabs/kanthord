@@ -36,6 +36,7 @@ interface ToolListStep {
 interface ErrorStep {
 	status: number;
 	error?: string;
+	message?: string;
 	release?: string;
 }
 
@@ -141,7 +142,7 @@ const sendError = (response: ServerResponse, step: ErrorStep): void => {
 			type: "error",
 			error: {
 				type: step.error ?? defaultErrorType,
-				message: `the fake answers ${step.status}`,
+				message: step.message ?? `the fake answers ${step.status}`,
 			},
 		}),
 	);

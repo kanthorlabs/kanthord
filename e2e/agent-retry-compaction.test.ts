@@ -36,6 +36,14 @@ const summaryUsage = { input: 7000, output: 300 };
 const summarySystemText = "You are a context summarization assistant.";
 
 const overloadStep: Step = { status: 529, error: "overloaded_error" };
+const longWriteStep: Step = {
+	tool: "write",
+	input: { path: "long.txt", content: longText },
+};
+const overflowStep: Step = {
+	status: 400,
+	message: `prompt is too long: ${contextWindow + 1} tokens > ${contextWindow} maximum`,
+};
 
 const modeList: string[][] = [[], [messageOption]];
 
@@ -46,6 +54,12 @@ const CompactionEnd = z.looseObject({
 		summary: z.string(),
 		usage: z.looseObject({ input: z.number(), output: z.number() }),
 	}),
+});
+
+const OverflowCompactionEnd = z.looseObject({
+	type: z.literal("compaction_end"),
+	reason: z.literal("overflow"),
+	willRetry: z.boolean(),
 });
 
 const startRun = (sandbox: Sandbox, optionList: string[]): AgentProcess => {
@@ -112,5 +126,39 @@ describe("agent retry and compaction", { concurrency: agentRunLimit }, () => {
 		assert.match(compaction.result.summary, new RegExp(summaryText));
 		assert.equal(compaction.result.usage.input, summaryUsage.input);
 		assert.equal(compaction.result.usage.output, summaryUsage.output);
+	});
+
+	test("edge case: a request that fails with a context overflow makes pi compact and retry, and the agent run completes, also with the input open for messages", async () => {
+		await Promise.all(
+			modeList.map(async (optionList) => {
+				await using sandbox = await sandboxOf([
+					longWriteStep,
+					overflowStep,
+					{ text: summaryText },
+					{ text: finalText },
+				]);
+				const run = await endOf(startRun(sandbox, optionList));
+				assert.equal(run.status, 0, run.stderr);
+				const eventList = eventListOf(run.stdout);
+				assert.equal(lastTextOf(eventList), finalText);
+				const [end, ...rest] = typeListOf(eventList, "compaction_end");
+				assert.deepEqual(rest, []);
+				assert.equal(OverflowCompactionEnd.parse(end).willRetry, true);
+				assert.equal(requestListOf(sandbox).length, 4);
+			}),
+		);
+	});
+
+	test("edge case: a request that fails with a context overflow and leaves pi nothing to compact ends the agent run with its error code and the error of the model provider, also with the input open for messages", async () => {
+		await Promise.all(
+			modeList.map(async (optionList) => {
+				await using sandbox = await sandboxOf([overflowStep]);
+				const run = await endOf(startRun(sandbox, optionList));
+				assert.equal(run.status, 1, run.stderr);
+				assert.match(errorLineOf(run), /^error\.agent\.prompt\.failed/);
+				assert.match(errorLineOf(run), /prompt is too long/);
+				assert.equal(requestListOf(sandbox).length, 1);
+			}),
+		);
 	});
 });
