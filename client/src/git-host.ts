@@ -1,9 +1,11 @@
 import { spawn } from "node:child_process";
 import {
 	type GitHost,
+	GitHostConfig,
 	GitHostError,
 	GitHostErrorCode,
 	GitHostKind,
+	gitHostVariable,
 	type Pr,
 	PrInput,
 	PrState,
@@ -22,6 +24,7 @@ interface GhResult {
 
 interface GhParams {
 	input?: string;
+	env: NodeJS.ProcessEnv;
 }
 
 const missingReason = "gh is not on the path";
@@ -45,11 +48,12 @@ const viewReason = "gh gave no state of a pr";
 const lastLineOf = (text: string): string =>
 	text.trim().split("\n").at(-1) ?? "";
 
-const gh = (argumentList: string[], params: GhParams = {}): Promise<GhResult> =>
+const gh = (argumentList: string[], params: GhParams): Promise<GhResult> =>
 	new Promise((settle) => {
 		const child = spawn("gh", argumentList, {
 			stdio: ["pipe", "pipe", "pipe"],
 			detached: true,
+			env: params.env,
 		});
 		let stdout = "";
 		let stderr = "";
@@ -107,26 +111,39 @@ const openLinkOf = (text: string): string | undefined => {
 	return parsed.data[0]?.url;
 };
 
+const environmentOf = (variable: string | undefined): NodeJS.ProcessEnv =>
+	variable === undefined
+		? process.env
+		: { ...process.env, [gitHostVariable.github]: process.env[variable] };
+
 export class GhGitHost implements GitHost {
 	readonly kind = GitHostKind.github;
+	readonly #env: NodeJS.ProcessEnv;
+
+	constructor(variable: string | undefined) {
+		this.#env = environmentOf(z.parse(z.string().optional(), variable));
+	}
 
 	async pr(value: PrInput): Promise<Pr> {
 		const input = z.parse(PrInput, value);
 		const listed = requireGh(
-			await gh([
-				"pr",
-				"list",
-				"--repo",
-				input.repository,
-				"--head",
-				input.head,
-				"--state",
-				"open",
-				"--json",
-				"url",
-				"--limit",
-				"1",
-			]),
+			await gh(
+				[
+					"pr",
+					"list",
+					"--repo",
+					input.repository,
+					"--head",
+					input.head,
+					"--state",
+					"open",
+					"--json",
+					"url",
+					"--limit",
+					"1",
+				],
+				{ env: this.#env },
+			),
 		);
 		const open = openLinkOf(listed.stdout);
 		const common = [
@@ -141,13 +158,17 @@ export class GhGitHost implements GitHost {
 		];
 		if (open !== undefined) {
 			requireGh(
-				await gh(["pr", "edit", open, ...common], { input: input.body }),
+				await gh(["pr", "edit", open, ...common], {
+					input: input.body,
+					env: this.#env,
+				}),
 			);
 			return { link: linkOf(open) };
 		}
 		const created = requireGh(
 			await gh(["pr", "create", ...common, "--head", input.head], {
 				input: input.body,
+				env: this.#env,
 			}),
 		);
 		return { link: linkOf(created.stdout) };
@@ -156,7 +177,9 @@ export class GhGitHost implements GitHost {
 	async view(value: PrViewInput): Promise<PrView> {
 		const input = z.parse(PrViewInput, value);
 		const viewed = requireGh(
-			await gh(["pr", "view", input.link, "--json", "state,url"]),
+			await gh(["pr", "view", input.link, "--json", "state,url"], {
+				env: this.#env,
+			}),
 		);
 		return viewOf(viewed.stdout);
 	}
@@ -173,5 +196,24 @@ const viewOf = (text: string): PrView => {
 	};
 };
 
-export const gitHostMapOf = (): ReadonlyMap<GitHostKind, GitHost> =>
-	new Map([[GitHostKind.github, new GhGitHost()]]);
+export const requireGitHostVariable = (
+	value: GitHostConfig | undefined,
+): void => {
+	const config = z.parse(GitHostConfig.optional(), value);
+	const name = config?.github?.variable;
+	if (name === undefined || process.env[name] !== undefined) {
+		return;
+	}
+	throw new GitHostError(GitHostErrorCode.variableMissing, {
+		detail: { name },
+	});
+};
+
+export const gitHostMapOf = (
+	value: GitHostConfig | undefined,
+): ReadonlyMap<GitHostKind, GitHost> => {
+	const config = z.parse(GitHostConfig.optional(), value);
+	return new Map([
+		[GitHostKind.github, new GhGitHost(config?.github?.variable)],
+	]);
+};

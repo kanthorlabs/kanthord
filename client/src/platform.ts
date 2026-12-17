@@ -3,11 +3,11 @@ import {
 	removeWorkerContainer,
 	requireContainer,
 } from "@kanthord/agent/src/platform.ts";
-import { GitIdentity } from "@kanthord/contracts/src/v1/agent.ts";
 import {
 	HEARTBEAT_GRACE_SECOND,
 	PlatformConfig,
 } from "@kanthord/contracts/src/v1/client.ts";
+import { GitIdentity } from "@kanthord/contracts/src/v1/git-identity.ts";
 import {
 	type Platform,
 	type PlatformFactory,
@@ -58,6 +58,7 @@ export class ClientPlatformFactory implements PlatformFactory {
 			git: this.#params.git,
 			worker: this.#params.workerId,
 			timeLimitSecond,
+			credential: this.#params.config.container?.credential,
 		});
 	}
 }

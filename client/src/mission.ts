@@ -15,7 +15,7 @@ import type { Task } from "@kanthord/contracts/src/v1/task.ts";
 import { z } from "zod";
 import { FileEvidence } from "./mission-evidence.ts";
 import { dataOf, FileRoot } from "./mission-root.ts";
-import { type EndedExecution, FileStore } from "./mission-store.ts";
+import { type EndedExecution, FileStore, Variant } from "./mission-store.ts";
 
 const FileMissionParams = z.object({
 	root: z.string(),
@@ -67,7 +67,7 @@ export class FileMission implements Mission {
 		return this.#store.release(dataOf(z.safeParse(ReleaseInput, input)));
 	}
 
-	endLeft(): Promise<EndedExecution[]> {
-		return this.#store.endLeft();
+	endLeft(variant: Variant): Promise<EndedExecution[]> {
+		return this.#store.endLeft(z.parse(Variant, variant));
 	}
 }

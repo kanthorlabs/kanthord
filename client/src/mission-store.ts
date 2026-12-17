@@ -18,7 +18,6 @@ import {
 	ReleaseInput,
 } from "@kanthord/contracts/src/v1/mission.ts";
 import type { Outcome } from "@kanthord/contracts/src/v1/outcome.ts";
-import { PlatformKind } from "@kanthord/contracts/src/v1/platform.ts";
 import { writeRecord } from "@kanthord/contracts/src/v1/record.ts";
 import { redactSecret } from "@kanthord/contracts/src/v1/secret.ts";
 import { Mover, moveStatus } from "@kanthord/contracts/src/v1/status.ts";
@@ -46,6 +45,9 @@ import {
 	withoutMessageOf,
 } from "./mission-rule.ts";
 import { redactDetail } from "./redact.ts";
+
+export const Variant = OpenInput.omit({ taskId: true });
+export type Variant = z.infer<typeof Variant>;
 
 export interface EndedExecution {
 	taskId: string;
@@ -220,7 +222,7 @@ export class FileStore {
 				detail: { execution: last.executionId },
 			});
 		}
-		const execution = this.#newExecution(result, input.platform);
+		const execution = this.#newExecution(result, input);
 		await this.#root.writeNew({
 			directory: executionDirectoryOf(placeOf(execution)),
 			text: writeRecord(executionDefinition, execution),
@@ -289,7 +291,8 @@ export class FileStore {
 		return { execution: beaten, status: runtime.status, message };
 	}
 
-	async endLeft(): Promise<EndedExecution[]> {
+	async endLeft(value: Variant): Promise<EndedExecution[]> {
+		const variant = z.parse(Variant, value);
 		const taskIdList = (await this.#root.readWhole()).taskResultList
 			.filter((result) => result.runtime.worker_id === this.#workerId)
 			.map((result) => result.taskId)
@@ -297,12 +300,17 @@ export class FileStore {
 		const endedList: EndedExecution[] = [];
 		for (const taskId of taskIdList) {
 			const lock = await this.#root.lock(taskId);
-			endedList.push(...(await this.#root.held(lock, this.#endLeftOf(taskId))));
+			endedList.push(
+				...(await this.#root.held(lock, this.#endLeftOf(taskId, variant))),
+			);
 		}
 		return endedList;
 	}
 
-	async #endLeftOf(taskId: string): Promise<EndedExecution[]> {
+	async #endLeftOf(
+		taskId: string,
+		variant: Variant,
+	): Promise<EndedExecution[]> {
 		const result = await this.#root.requireResult(taskId);
 		if (result.runtime.worker_id !== this.#workerId) {
 			return [];
@@ -334,7 +342,7 @@ export class FileStore {
 			await this.#move({ result, to: result.status, lease: noLease });
 			return [];
 		}
-		const opened = this.#newExecution(result, PlatformKind.container);
+		const opened = this.#newExecution(result, variant);
 		const ended = await this.#endedOf({
 			execution: opened,
 			error: leftErrorOf({ execution: opened, runtime: result.runtime, now }),
@@ -380,16 +388,15 @@ export class FileStore {
 		return { execution: ended, status, message: [] };
 	}
 
-	#newExecution(
-		result: TaskResult,
-		platform: Execution["platform"],
-	): Execution {
+	#newExecution(result: TaskResult, variant: Variant): Execution {
 		const last = lastOf(result);
 		return {
 			id: newId("execution"),
 			task_id: result.taskId,
 			worker_id: this.#workerId,
-			platform,
+			platform: variant.platform,
+			model: variant.model,
+			revision: variant.revision,
 			started_at: Math.max(Date.now(), last?.execution.ended_at ?? 0),
 			evidence: [],
 			error: null,

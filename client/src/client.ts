@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { credentialWarningOf } from "@kanthord/agent/src/credential.ts";
 import { errorListOf, KanthordError } from "@kanthord/contracts/src/error.ts";
 import { Text } from "@kanthord/contracts/src/text.ts";
 import {
@@ -7,7 +8,10 @@ import {
 	ClientError,
 	ClientErrorCode,
 } from "@kanthord/contracts/src/v1/client.ts";
-import type { PlatformKind } from "@kanthord/contracts/src/v1/platform.ts";
+import {
+	modelTextOf,
+	PlatformKind,
+} from "@kanthord/contracts/src/v1/platform.ts";
 import type { TaskStatus } from "@kanthord/contracts/src/v1/task.ts";
 import { z } from "zod";
 import {
@@ -16,13 +20,15 @@ import {
 	makeClientDirectory,
 } from "./client-config.ts";
 import { ClientLock } from "./client-lock.ts";
-import { gitHostMapOf } from "./git-host.ts";
+import { gitHostMapOf, requireGitHostVariable } from "./git-host.ts";
 import { heldOf, requireGiven } from "./lock.ts";
 import { FileMission } from "./mission.ts";
 import { FileGiver } from "./mission-giver.ts";
+import type { Variant } from "./mission-store.ts";
 import { report, writeLine } from "./output.ts";
 import { ClientPlatformFactory } from "./platform.ts";
 import { FileRepositoryStore } from "./repository.ts";
+import { revisionOf } from "./revision.ts";
 import { CoderWorker, type WorkerResult } from "./worker/coder.ts";
 import { workerIdListOf } from "./worker-id.ts";
 
@@ -35,6 +41,7 @@ interface WorkerSet {
 	workerList: CoderWorker[];
 	missionList: FileMission[];
 	factoryList: ClientPlatformFactory[];
+	variant: Variant;
 }
 
 interface ClientStop {
@@ -186,6 +193,7 @@ const workerSetOf = async (
 	path: ClientPath,
 	config: ClientConfig,
 ): Promise<WorkerSet> => {
+	const revision = await revisionOf();
 	const idList = await workerIdListOf(path.directory, config.worker.length);
 	const identity = { name: config.git.name, email: config.git.email };
 	const factoryList = idList.map(
@@ -202,7 +210,7 @@ const workerSetOf = async (
 	const missionList = idList.map(
 		(workerId) => new FileMission({ root: path.root, workerId }),
 	);
-	const gitHostMap = gitHostMapOf();
+	const gitHostMap = gitHostMapOf(config.git.host);
 	const workerList = config.worker.flatMap((item, position) => {
 		const mission = missionList[position];
 		const factory = factoryList[position];
@@ -215,6 +223,7 @@ const workerSetOf = async (
 						factory,
 						repository,
 						llm: config.llm,
+						revision,
 						directory: path.directory,
 						repositoryConfig: config.repository ?? {},
 						identity,
@@ -224,7 +233,12 @@ const workerSetOf = async (
 					}),
 				];
 	});
-	return { workerList, missionList, factoryList };
+	const variant = {
+		platform: PlatformKind.container,
+		model: modelTextOf(config.llm),
+		revision,
+	};
+	return { workerList, missionList, factoryList, variant };
 };
 
 const endLeft = async (workerSet: WorkerSet): Promise<void> => {
@@ -232,7 +246,7 @@ const endLeft = async (workerSet: WorkerSet): Promise<void> => {
 		await factory.removeLeft();
 	}
 	for (const mission of workerSet.missionList) {
-		(await mission.endLeft()).forEach(writeLine);
+		(await mission.endLeft(workerSet.variant)).forEach(writeLine);
 	}
 };
 
@@ -300,6 +314,18 @@ const exitCodeOf = (clientStop: ClientStop, code: number): number => {
 	return 1;
 };
 
+const warnCredential = async (config: ClientConfig): Promise<void> => {
+	const directory = config.platform.container?.credential;
+	const path = config.llm.credential?.path;
+	const warning =
+		directory === undefined || path === undefined
+			? undefined
+			: await credentialWarningOf({ directory, path });
+	if (warning !== undefined) {
+		process.stderr.write(`${warning}\n`);
+	}
+};
+
 export const runClient = async (
 	configFile: string,
 	clientMode: ClientMode,
@@ -321,6 +347,8 @@ export const runClient = async (
 	if (config.worker.length === 0) {
 		throw new ClientError(ClientErrorCode.workerMissing, { detail: { file } });
 	}
+	requireGitHostVariable(config.git.host);
+	await warnCredential(config);
 	await makeClientDirectory(path.directory);
 	const lock = new ClientLock({
 		directory: path.directory,

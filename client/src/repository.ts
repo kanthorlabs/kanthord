@@ -10,7 +10,7 @@ import {
 	RepositoryErrorCode,
 } from "@kanthord/contracts/src/v1/repository.ts";
 import { z } from "zod";
-import { allowedProtocol, git, requireGit, Signal } from "./git.ts";
+import { git, isBuiltProtocol, requireGit, Signal } from "./git.ts";
 import {
 	type Published,
 	PublishParams,
@@ -68,7 +68,7 @@ const copyParamsOf = (binding: string | undefined): CopyParams => {
 		throw new RepositoryError(RepositoryErrorCode.bindingMissing);
 	}
 	const repository = parseRepository(binding);
-	if (repository.protocol !== allowedProtocol) {
+	if (!isBuiltProtocol(repository.protocol)) {
 		throw new RepositoryError(RepositoryErrorCode.protocolRefused, {
 			detail: { protocol: repository.protocol },
 		});

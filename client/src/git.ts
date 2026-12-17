@@ -6,6 +6,7 @@ import {
 } from "@kanthord/contracts/src/v1/repository.ts";
 import { redactSecret } from "@kanthord/contracts/src/v1/secret.ts";
 import { z } from "zod";
+import { SSH_CONNECT_TIMEOUT_SECOND } from "./constant.ts";
 
 export const Signal = z.instanceof(AbortSignal);
 
@@ -25,12 +26,38 @@ interface GitByteResult {
 const GitByteParams = z.object({ input: z.string(), signal: Signal });
 export type GitByteParams = z.infer<typeof GitByteParams>;
 
-export const allowedProtocol = "file";
+interface ProtocolRow {
+	setting: string;
+	environment: () => NodeJS.ProcessEnv;
+}
+
+const noEnvironment = (): NodeJS.ProcessEnv => ({});
+
+const sshEnvironment = (): NodeJS.ProcessEnv => ({
+	GIT_SSH_COMMAND: `ssh -o BatchMode=yes -o ConnectTimeout=${SSH_CONNECT_TIMEOUT_SECOND}`,
+	...(process.env.SSH_AUTH_SOCK === undefined
+		? {}
+		: { SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK }),
+});
+
+const protocolRowByName: ReadonlyMap<string, ProtocolRow> = new Map([
+	[
+		"file",
+		{ setting: "protocol.file.allow=always", environment: noEnvironment },
+	],
+	[
+		"ssh",
+		{ setting: "protocol.ssh.allow=always", environment: sshEnvironment },
+	],
+]);
+
+export const isBuiltProtocol = (protocol: string): boolean =>
+	protocolRowByName.has(z.parse(Text, protocol));
+
 const gitOptionList = [
 	"-c",
 	"protocol.allow=never",
-	"-c",
-	`protocol.${allowedProtocol}.allow=always`,
+	...[...protocolRowByName.values()].flatMap((row) => ["-c", row.setting]),
 ];
 
 const gitEnvironment = (): NodeJS.ProcessEnv => ({
@@ -39,6 +66,10 @@ const gitEnvironment = (): NodeJS.ProcessEnv => ({
 	GIT_CONFIG_NOSYSTEM: "1",
 	GIT_CONFIG_GLOBAL: "/dev/null",
 	GIT_TERMINAL_PROMPT: "0",
+	...Object.assign(
+		{},
+		...[...protocolRowByName.values()].map((row) => row.environment()),
+	),
 });
 
 const stoppedReason = "the fetch was stopped";

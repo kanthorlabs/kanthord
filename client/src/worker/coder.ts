@@ -2,16 +2,17 @@ import { createWriteStream } from "node:fs";
 import { join } from "node:path";
 import { finished } from "node:stream/promises";
 import { KanthordError } from "@kanthord/contracts/src/error.ts";
-import { GitIdentity } from "@kanthord/contracts/src/v1/agent.ts";
 import {
 	ClientError,
 	ClientErrorCode,
 } from "@kanthord/contracts/src/v1/client.ts";
 import type { Execution } from "@kanthord/contracts/src/v1/execution.ts";
+import { Revision } from "@kanthord/contracts/src/v1/execution.ts";
 import {
 	GitHostError,
 	GitHostErrorCode,
 } from "@kanthord/contracts/src/v1/git-host.ts";
+import { GitIdentity } from "@kanthord/contracts/src/v1/git-identity.ts";
 import { Selector } from "@kanthord/contracts/src/v1/label.ts";
 import {
 	type Heartbeat,
@@ -26,6 +27,7 @@ import {
 } from "@kanthord/contracts/src/v1/output.ts";
 import {
 	Llm,
+	modelTextOf,
 	PlatformFactory,
 	PlatformKind,
 } from "@kanthord/contracts/src/v1/platform.ts";
@@ -39,6 +41,7 @@ import { AttemptEvidence } from "./evidence.ts";
 import { CoderPass, GitHostMap, type Guard } from "./pass.ts";
 import { promptOf, roundPromptOf } from "./prompt.ts";
 import { Pulse } from "./pulse.ts";
+import { workBindingOf } from "./target.ts";
 
 const CoderWorkerParams = z.object({
 	selector: Selector,
@@ -46,6 +49,7 @@ const CoderWorkerParams = z.object({
 	factory: PlatformFactory,
 	repository: RepositoryStore,
 	llm: Llm,
+	revision: Revision,
 	directory: z.string(),
 	repositoryConfig: RepositoryConfigMap,
 	identity: GitIdentity,
@@ -338,6 +342,8 @@ export class CoderWorker {
 			return await this.#params.mission.execution.open({
 				taskId: task.id,
 				platform: kind,
+				model: modelTextOf(this.#params.llm),
+				revision: this.#params.revision,
 			});
 		} catch (error) {
 			return skippedOf(error);
@@ -362,7 +368,7 @@ export class CoderWorker {
 		await this.#params.repository.requireBranch(attempt.branch);
 		attempt.requireGoing();
 		const prepared = await this.#params.repository.prepare(
-			attempt.task.bindings?.repository,
+			workBindingOf(attempt.task),
 			attempt.abort.signal,
 		);
 		attempt.requireGoing();
