@@ -443,7 +443,7 @@ Of the build, in its own issue, after layer 4d is built (rule 9, R111). It is cu
 1. The first pull request, the runner: tests 1 to 5 and 10, the contract commit of `contracts/`, the dependency of R131, the contract commit of `evals/src/contract.ts` with `Arm`, `Evaluation` and `Grade`, `failureOf`, the name of R128, and `evals/src/evaluation.ts`.
 2. The second pull request, the report: tests 6 to 9, the contract commit with `Report`, and `evals/src/report.ts`.
 3. The gate on the Mac and in GitHub Actions. The first pull request reports what test 1 adds to the gate.
-4. The real evaluation of R129, on `homelab`: one task of DeepSWE, the arm F0 with W1, `anthropic/claude-sonnet-5-5:high`, a repetition of 1. The second pull request reports it.
+4. The real evaluation of R129, on `homelab`: one task of DeepSWE, the arm F0 with W1, `anthropic/claude-sonnet-5-5:high`, a repetition of 1. The second pull request reports it. The human set up the login directory on `homelab` on 2026-12-17, and the agent read it: `auth.json` is a regular file with a login of the kind `oauth`, a request from the host worked, and the mount rule of the code of layer 3g accepts the directory read-write at `/credential`. It holds other entries, which R35 warns of and does not refuse. Not tried: a request and a renewal through the mount (T123 of the plan of 4a).
 
 ## Done when
 
