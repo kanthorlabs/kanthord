@@ -10,10 +10,14 @@ export interface Ran {
 export const ProgramParams = z.object({
 	env: z.record(z.string(), z.string().optional()).optional(),
 	cwd: z.string().optional(),
+	outputLimit: z.number().int().positive().optional(),
 });
 export type ProgramParams = z.infer<typeof ProgramParams>;
 
 const missingStatus = 127;
+
+const tailOf = (text: string, limit: number | undefined): string =>
+	limit === undefined ? text : text.slice(-limit);
 
 export const runProgram = (
 	command: string,
@@ -30,10 +34,10 @@ export const runProgram = (
 		child.stdout.setEncoding("utf8");
 		child.stderr.setEncoding("utf8");
 		child.stdout.on("data", (chunk: string) => {
-			ran.stdout += chunk;
+			ran.stdout = tailOf(ran.stdout + chunk, params.outputLimit);
 		});
 		child.stderr.on("data", (chunk: string) => {
-			ran.stderr += chunk;
+			ran.stderr = tailOf(ran.stderr + chunk, params.outputLimit);
 		});
 		child.on("error", (error) => {
 			ran.stderr += error.message;

@@ -22,8 +22,10 @@ import {
 import {
 	admissionOf,
 	ancestorTag,
+	archiveIgnoredEdit,
 	editScenario,
 	failToPass,
+	floodRunText,
 	gradeOf,
 	laterBranch,
 	laterTag,
@@ -38,6 +40,7 @@ import {
 	runScenario,
 	type ScenarioPlace,
 	type ScenarioRun,
+	type SourceEdit,
 	scenarioJsonOf,
 	scenarioOf,
 	sumText,
@@ -88,8 +91,11 @@ const clientFileOf = (sandbox: HeldSandbox): string => {
 	return file;
 };
 
-const scenarioIn = (directory: string): ScenarioPlace => {
-	const place = scenarioOf(directory);
+const scenarioIn = (
+	directory: string,
+	edit: SourceEdit = {},
+): ScenarioPlace => {
+	const place = scenarioOf(directory, edit);
 	startedNameList.push(place.name);
 	return place;
 };
@@ -459,5 +465,17 @@ describe("evals: the admission of a scenario for its author", () => {
 			pass_to_pass: resultMapOf(passToPass, "passed"),
 		});
 		assert.equal(existsSync(join(output, "1")), false);
+	});
+
+	test("edge case: a scenario is admitted when its repository leaves a file out of an archive and its verifier prints more than the runner keeps", async () => {
+		using plain = new PlainDirectory();
+		const place = scenarioIn(plain.path, archiveIgnoredEdit);
+		editScenario(place, { "verifier/run.sh": floodRunText });
+		const { run, directory: output } = await runAdmit(
+			place,
+			join(plain.path, "evals"),
+		);
+		assert.equal(run.status, 0, run.stderr);
+		assert.equal(admissionOf(output).result, "admitted");
 	});
 });

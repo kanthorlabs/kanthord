@@ -29,6 +29,11 @@ export interface Source {
 	answer: string;
 }
 
+export interface SourceEdit {
+	first?: Record<string, string>;
+	answer?: Record<string, string>;
+}
+
 export interface ScenarioPlace {
 	name: string;
 	path: string;
@@ -168,6 +173,23 @@ const runText = [
 	"",
 ].join("\n");
 
+const floodByteCount = 600_000_000;
+
+export const floodRunText = [
+	"if [ -s /change.patch ]; then",
+	`\thead -c ${floodByteCount} /dev/zero`,
+	"fi",
+	runText,
+].join("\n");
+
+export const archiveIgnoredEdit: SourceEdit = {
+	first: {
+		".gitattributes": "docs/ export-ignore\n",
+		"docs/sum.md": "# Sum\n",
+	},
+	answer: { "docs/sum.md": "# Sum\n\n`sumAll` adds each number of a list.\n" },
+};
+
 const verifierContainerText = [
 	"ARG ENVIRONMENT",
 	"FROM $ENVIRONMENT",
@@ -234,7 +256,10 @@ const commitAll = (directory: string, message: string): string => {
 	return git(directory, ["rev-parse", "HEAD"]).trim();
 };
 
-export const makeSource = (directory: string): Source => {
+export const makeSource = (
+	directory: string,
+	edit: SourceEdit = {},
+): Source => {
 	const path = join(directory, "source");
 	mkdirSync(path, { recursive: true });
 	git(path, ["init", "--quiet"]);
@@ -242,12 +267,13 @@ export const makeSource = (directory: string): Source => {
 		"README.md": "# Sum\n",
 		"src/sum.ts": sumText,
 		"test/sum.test.ts": sumTestText,
+		...edit.first,
 	});
 	const first = commitAll(path, "first");
 	git(path, ["tag", "--annotate", ancestorTag, "--message", ancestorTag]);
 	writeTree(path, { "README.md": "# Sum\n\nAdds numbers.\n" });
 	const position = commitAll(path, "position");
-	writeTree(path, { "src/sum-all.ts": sumAllText });
+	writeTree(path, { "src/sum-all.ts": sumAllText, ...edit.answer });
 	const answer = commitAll(path, "answer");
 	git(path, ["tag", laterTag]);
 	git(path, ["branch", laterBranch]);
@@ -289,8 +315,10 @@ export const editScenario = (
 	fileByPath: Record<string, string>,
 ): void => writeTree(place.path, fileByPath);
 
-export const scenarioOf = (directory: string): ScenarioPlace =>
-	writeScenario(directory, makeSource(directory));
+export const scenarioOf = (
+	directory: string,
+	edit: SourceEdit = {},
+): ScenarioPlace => writeScenario(directory, makeSource(directory, edit));
 
 export const startScenario = (
 	place: ScenarioPlace,

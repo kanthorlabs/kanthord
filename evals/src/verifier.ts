@@ -30,6 +30,7 @@ export type StatusByName = ReadonlyMap<string, TestResult>;
 export const VERIFIER_MEMORY = "1g";
 export const VERIFIER_LIMIT_SECOND = 1800;
 const REPORT_LIMIT_BYTE = 100 * 1024 * 1024;
+const OUTPUT_LIMIT_CHARACTER = 64 * 1024;
 const reportFile = "ctrf.json";
 const unstartedStatus = 125;
 const passedStatus = "passed";
@@ -99,25 +100,29 @@ export const runVerifier = async (
 	params: VerifierParams,
 ): Promise<StatusByName> => {
 	await mkdir(params.report, { recursive: true });
-	const ran = await runProgram("podman", [
-		"run",
-		"--rm",
-		"--pull=never",
-		"--network",
-		"none",
-		"--http-proxy=false",
-		"--memory",
-		VERIFIER_MEMORY,
-		"--memory-swap",
-		VERIFIER_MEMORY,
-		"--timeout",
-		String(VERIFIER_LIMIT_SECOND),
-		"--mount",
-		`type=bind,source=${params.patch},target=/change.patch,readonly=true`,
-		"--mount",
-		`type=bind,source=${params.report},target=/report`,
-		params.image,
-	]);
+	const ran = await runProgram(
+		"podman",
+		[
+			"run",
+			"--rm",
+			"--pull=never",
+			"--network",
+			"none",
+			"--http-proxy=false",
+			"--memory",
+			VERIFIER_MEMORY,
+			"--memory-swap",
+			VERIFIER_MEMORY,
+			"--timeout",
+			String(VERIFIER_LIMIT_SECOND),
+			"--mount",
+			`type=bind,source=${params.patch},target=/change.patch,readonly=true`,
+			"--mount",
+			`type=bind,source=${params.report},target=/report`,
+			params.image,
+		],
+		{ outputLimit: OUTPUT_LIMIT_CHARACTER },
+	);
 	if (ran.status === unstartedStatus) {
 		throw new GradeError(GradeErrorCode.verifierUnavailable, {
 			detail: { reason: lastLineOf(ran.stderr) },

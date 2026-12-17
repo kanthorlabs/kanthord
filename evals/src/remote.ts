@@ -1,4 +1,4 @@
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ScenarioError, ScenarioErrorCode } from "./contract.ts";
@@ -27,6 +27,9 @@ const mainRef = `refs/heads/${mainBranch}`;
 const branchPrefix = "refs/heads";
 const peeledSuffix = "^{}";
 const archiveFile = "position.tar";
+const attributeDirectory = "info";
+const attributeFile = "attributes";
+const wholeArchiveAttribute = "* -export-ignore -export-subst\n";
 
 const lineListOf = (text: string): string[] =>
 	text.split("\n").filter((line) => line !== "");
@@ -135,7 +138,10 @@ export const tipOf = async (remote: string, ref: string): Promise<string> =>
 
 export const exportPosition = async (params: ExportParams): Promise<void> => {
 	const archive = join(params.directory, "..", archiveFile);
+	const attribute = join(params.remote, attributeDirectory);
 	await mkdir(params.directory, { recursive: true });
+	await mkdir(attribute, { recursive: true });
+	await writeFile(join(attribute, attributeFile), wholeArchiveAttribute);
 	await git([
 		"-C",
 		params.remote,
