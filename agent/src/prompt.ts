@@ -62,7 +62,7 @@ const settledReason = "stop";
 const abortedReason = "aborted";
 const errorReason = "error";
 const settledEvent = "agent_settled";
-const messageEndEvent = "message_end";
+const agentEndEvent = "agent_end";
 const messageOption = {
 	streamingBehavior: "steer",
 	expandPromptTemplates: false,
@@ -182,10 +182,7 @@ const openSession = async (input: SessionInput): Promise<AgentSession> => {
 			},
 		});
 	}
-	const setting = SettingsManager.inMemory({
-		compaction: { enabled: false },
-		retry: { enabled: false },
-	});
+	const setting = SettingsManager.inMemory();
 	const resourceLoader = new DefaultResourceLoader({
 		cwd: directory,
 		agentDir: state,
@@ -265,12 +262,17 @@ const settle = async (session: AgentSession, prompt: string): Promise<void> => {
 
 const failedMessageOf = (
 	event: AgentSessionEvent,
-): SessionMessage | undefined =>
-	event.type === messageEndEvent &&
-	"stopReason" in event.message &&
-	event.message.stopReason === errorReason
-		? event.message
+): SessionMessage | undefined => {
+	if (event.type !== agentEndEvent || event.willRetry) {
+		return undefined;
+	}
+	const last = event.messages.at(-1);
+	return last !== undefined &&
+		"stopReason" in last &&
+		last.stopReason === errorReason
+		? last
 		: undefined;
+};
 
 const failureOfEvent = (event: AgentSessionEvent): AgentError | undefined => {
 	const failedMessage = failedMessageOf(event);
@@ -287,6 +289,7 @@ const endOnFailure = (event: AgentSessionEvent): void => {
 	const failure = failureOfEvent(event);
 	if (failure !== undefined) {
 		promptState.ending.reject(failure);
+		void promptState.session?.abort();
 	}
 };
 
