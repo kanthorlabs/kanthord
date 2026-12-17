@@ -56,6 +56,8 @@ type AssistantEvent = MessageUpdate["assistantMessageEvent"];
 
 type SessionMessage = AgentSession["messages"][number];
 
+type RuntimeModel = NonNullable<ReturnType<ModelRuntime["getModel"]>>;
+
 const containerFile = "/run/.containerenv";
 const offlineVariable = "PI_OFFLINE";
 const toolList = ["read", "bash", "edit", "write", "codemode"];
@@ -164,6 +166,16 @@ const requireThinking = (session: AgentSession, input: SessionInput): void => {
 	});
 };
 
+const requirePrice = (model: RuntimeModel, input: SessionInput): void => {
+	const isPriced = model.cost.input > 0 || model.cost.output > 0;
+	if (input.costLimitUsd === undefined || isPriced) {
+		return;
+	}
+	throw new AgentError(ErrorCode.modelUnpriced, {
+		detail: { model: modelTextOf(input) },
+	});
+};
+
 const openSession = async (input: SessionInput): Promise<AgentSession> => {
 	const directory = resolve(input.directory);
 	const state = await mkdtemp(join(tmpdir(), stateDirectoryPrefix));
@@ -186,6 +198,7 @@ const openSession = async (input: SessionInput): Promise<AgentSession> => {
 			},
 		});
 	}
+	requirePrice(model, input);
 	const setting = SettingsManager.inMemory();
 	const resourceLoader = new DefaultResourceLoader({
 		cwd: directory,

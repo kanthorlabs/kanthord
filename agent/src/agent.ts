@@ -144,6 +144,9 @@ const sessionArgumentListOf = (
 	...(input.llm.base_url === undefined
 		? []
 		: ["--base-url", input.llm.base_url]),
+	...(input.llm.cost_limit_usd === undefined
+		? []
+		: ["--cost-limit-usd", String(input.llm.cost_limit_usd)]),
 	"--",
 	input.prompt,
 ];

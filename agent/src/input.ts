@@ -36,6 +36,11 @@ const sessionOption = {
 	credential: { type: "string" },
 } satisfies ParseArgsOptionsConfig;
 
+const sessionEntryOption = {
+	...sessionOption,
+	"cost-limit-usd": { type: "string" },
+} satisfies ParseArgsOptionsConfig;
+
 const runOption = {
 	name: { type: "string" },
 	mount: { type: "string", multiple: true },
@@ -56,6 +61,7 @@ export const SessionInput = z.strictObject({
 	directory: OptionText,
 	session: OptionText,
 	message: z.boolean().default(false),
+	costLimitUsd: z.number().positive().optional(),
 	prompt: OptionText,
 });
 
@@ -162,9 +168,10 @@ export const stopInputOf = (argumentList: string[]): StopInput => {
 export const sessionInputOf = (argumentList: string[]): SessionInput => {
 	const { values: option, positionals: positionalList } = parseOption(
 		z.parse(TextList, argumentList),
-		sessionOption,
+		sessionEntryOption,
 	);
 	requireOnePositional(positionalList);
+	const costLimit = option["cost-limit-usd"];
 	return inputOf(SessionInput, {
 		...modelLevelOf(option.model),
 		credential: option.credential,
@@ -172,6 +179,7 @@ export const sessionInputOf = (argumentList: string[]): SessionInput => {
 		directory: option.directory,
 		session: option.session,
 		message: option.message,
+		costLimitUsd: costLimit === undefined ? undefined : Number(costLimit),
 		prompt: positionalList[0],
 	});
 };
