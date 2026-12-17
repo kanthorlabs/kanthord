@@ -82,6 +82,7 @@ if [ -e "$work" ] || [ -L "$work" ]; then printf '${presentReason}'; exit ${unus
 if [ ! -d "$path" ]; then printf '${notADirectoryReason}'; exit ${unusableExitCode}; fi
 ln -s "$path" "$work" || exit 1
 head=$(git -C "$work" rev-parse --verify --quiet 'HEAD^{commit}')
+if [ "$(git -C "$work" rev-parse --is-inside-work-tree --show-prefix 2>/dev/null)" != true ]; then head=; fi
 if [ -n "$commit" ] && [ "$head" != "$commit" ]; then printf '%s' "$head"; exit ${headExitCode}; fi
 if [ $# -eq 2 ]; then git -C "$work" config ${identityNameKey} "$1" && exec git -C "$work" config ${identityEmailKey} "$2"; fi`;
 const linkScriptName = "link";
