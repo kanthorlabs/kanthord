@@ -16,7 +16,7 @@ import {
 	type WaitParams,
 } from "./agent.ts";
 import { takeLock } from "./lock.ts";
-import type { Sandbox, Step } from "./sandbox.ts";
+import type { Sandbox, Step, ToolStep } from "./sandbox.ts";
 
 export interface TaskDraft {
 	id: string;
@@ -103,19 +103,19 @@ export const finishedOutput = [
 	"",
 ].join("\n");
 
-export const bashStepOf = (command: string): Step => ({
+export const bashStepOf = (command: string): ToolStep => ({
 	tool: "bash",
 	input: { command },
 });
 
-export const commitStep: Step = bashStepOf(commitCommand);
+export const commitStep: ToolStep = bashStepOf(commitCommand);
 
-export const helloStep: Step = {
+export const helloStep: ToolStep = {
 	tool: "write",
 	input: { path: "/work/hello.txt", content: "hello\n" },
 };
 
-export const outputStep: Step = {
+export const outputStep: ToolStep = {
 	tool: "write",
 	input: { path: outputPath, content: finishedOutput },
 };
