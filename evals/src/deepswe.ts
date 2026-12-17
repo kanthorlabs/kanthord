@@ -1,5 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { Commit } from "@kanthord/contracts/src/v1/agent.ts";
 import { parse } from "smol-toml";
 import { z } from "zod";
 import {
@@ -29,7 +30,7 @@ export const taskFile = "task.toml";
 const taskDirectory = "tasks";
 
 export const DeepsweOption = z.strictObject({
-	commit: z.string().min(1).default(DEEPSWE_COMMIT),
+	commit: Commit.default(DEEPSWE_COMMIT),
 	root: z.string().min(1).default(deepsweRoot),
 	"image-file": z.string().min(1).default(deepsweImageFile),
 });
