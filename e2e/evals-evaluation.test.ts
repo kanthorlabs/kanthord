@@ -463,6 +463,28 @@ describe("evals: an evaluation of a scenario set", () => {
 			errorLineOf(resumed),
 			`error.evaluation.run.unknown {"path":"${unknown}"}`,
 		);
+		const usageList = [
+			["--size", "2"],
+			["--cost-limit", "10"],
+			["--concurrency", "2"],
+		];
+		for (const optionList of usageList) {
+			const refused = await endOf(
+				startEvaluation({
+					file: fixture.file,
+					client: fixture.client,
+					directory: fixture.directory,
+					optionList,
+				}),
+			);
+			assert.equal(refused.status, 2, optionList.join(" "));
+		}
+		const directed = await resumeEvaluation({
+			run: unknown,
+			client: fixture.client,
+			optionList: ["--directory", fixture.directory],
+		});
+		assert.equal(directed.status, 2, directed.stderr);
 	});
 
 	test("edge case: the limit of money stops an evaluation between two executions, with no left out grade, and a resume with a higher limit finishes it", async () => {
@@ -501,7 +523,7 @@ describe("evals: an evaluation of a scenario set", () => {
 		const resumed = await resumeEvaluation({
 			run: directory,
 			client: fixture.client,
-			optionList: ["--cost-limit", "10"],
+			optionList: ["--cost-limit", "10", "--concurrency", "2"],
 		});
 		assert.equal(resumed.status, 0, resumed.stderr);
 		assert.equal(
@@ -511,7 +533,17 @@ describe("evals: an evaluation of a scenario set", () => {
 		const stored = JSON.parse(
 			readFileSync(join(directory, "evaluation.json"), "utf8"),
 		);
-		assert.equal(stored.cost_limit_usd, 10);
+		assert.deepEqual([stored.cost_limit_usd, stored.concurrency], [10, 2]);
+		const sized = await resumeEvaluation({
+			run: directory,
+			client: fixture.client,
+			optionList: ["--size", "2"],
+		});
+		assert.equal(sized.status, 1);
+		assert.equal(
+			errorLineOf(sized),
+			'error.evaluation.file.invalid {"path":"set.size","reason":"unknown_key"}',
+		);
 	});
 
 	test("edge case: a signal to the runner stops its client run, leaves that execution out with the error of a stopped client, and starts no second execution", async () => {
@@ -695,6 +727,13 @@ describe("evals: an evaluation of a scenario set", () => {
 			run.stderr,
 		);
 		const directory = runDirectoryIn(fixture.directory);
+		const [oneList = [], twoList = []] = [1, 2].map((number) =>
+			resumeKeyList.map((arm) =>
+				sonnetSlotOf({ run: directory, scenario: stopped, arm, number }),
+			),
+		);
+		const [aOne = "", bOne = "", cOne = "", sentenceSlot = ""] = oneList;
+		const [aTwo = "", bTwo = "", cTwo = "", dTwo = ""] = twoList;
 		for (const key of resumeKeyList) {
 			assert.equal(
 				gradeIn(
@@ -707,55 +746,19 @@ describe("evals: an evaluation of a scenario set", () => {
 				).result,
 				"passed",
 			);
-			assert.equal(
-				existsSync(
-					join(
-						sonnetSlotOf({
-							run: directory,
-							scenario: stopped,
-							arm: key,
-							number: 1,
-						}),
-						"grade.json",
-					),
-				),
-				false,
-			);
 		}
+		assert.deepEqual(
+			oneList.map((slot) => existsSync(join(slot, "grade.json"))),
+			[false, false, false, false],
+		);
 		assert.equal(existsSync(join(directory, refused)), false);
 		const countedAdmission = join(directory, counted, "admission.json");
 		const admittedAt = statSync(countedAdmission).mtimeMs;
-		rmSync(
-			join(
-				sonnetSlotOf({
-					run: directory,
-					scenario: stopped,
-					arm: "key-a",
-					number: 1,
-				}),
-				"root",
-				"task",
-			),
-			{
-				recursive: true,
-			},
-		);
-		const ambiguousRemote = join(
-			sonnetSlotOf({
-				run: directory,
-				scenario: stopped,
-				arm: "key-c",
-				number: 1,
-			}),
-			"remote.git",
-		);
-		remoteGit(ambiguousRemote, ["branch", "other", "main"]);
-		const sentenceSlot = sonnetSlotOf({
-			run: directory,
-			scenario: stopped,
-			arm: "key-d",
-			number: 1,
+		rmSync(join(aOne, "root", "task"), {
+			recursive: true,
 		});
+		const ambiguousRemote = join(cOne, "remote.git");
+		remoteGit(ambiguousRemote, ["branch", "other", "main"]);
 		const sentenceRemote = join(sentenceSlot, "remote.git");
 		for (const branch of branchListIn(sentenceRemote)) {
 			remoteGit(sentenceRemote, ["branch", "--delete", "--force", branch]);
@@ -782,84 +785,28 @@ describe("evals: an evaluation of a scenario set", () => {
 		});
 		assert.equal(resumed.status, 0, resumed.stderr);
 		assert.equal(statSync(countedAdmission).mtimeMs, admittedAt);
-		const abandoned = gradeIn(
-			sonnetSlotOf({
-				run: directory,
-				scenario: stopped,
-				arm: "key-a",
-				number: 1,
-			}),
-		);
+		const abandoned = gradeIn(aOne);
 		assert.deepEqual(
 			[abandoned.result, abandoned.error, abandoned.task_id],
 			["left_out", "error.evaluation.execution.abandoned", undefined],
 		);
-		const ambiguous = gradeIn(
-			sonnetSlotOf({
-				run: directory,
-				scenario: stopped,
-				arm: "key-c",
-				number: 1,
-			}),
-		);
+		const ambiguous = gradeIn(cOne);
 		assert.deepEqual(
 			[ambiguous.result, ambiguous.error],
 			["left_out", "error.grade.branch.ambiguous"],
 		);
-		assert.ok(
-			existsSync(
-				join(
-					sonnetSlotOf({
-						run: directory,
-						scenario: stopped,
-						arm: "key-c",
-						number: 1,
-					}),
-					"change.bundle",
-				),
-			),
-		);
+		assert.ok(existsSync(join(cOne, "change.bundle")));
 		assert.deepEqual(
 			[
-				gradeIn(
-					sonnetSlotOf({
-						run: directory,
-						scenario: stopped,
-						arm: "key-a",
-						number: 2,
-					}),
-				).result,
-				gradeIn(
-					sonnetSlotOf({
-						run: directory,
-						scenario: stopped,
-						arm: "key-b",
-						number: 1,
-					}),
-				).result,
-				gradeIn(
-					sonnetSlotOf({
-						run: directory,
-						scenario: stopped,
-						arm: "key-c",
-						number: 2,
-					}),
-				).result,
+				gradeIn(aTwo).result,
+				gradeIn(bOne).result,
+				gradeIn(cTwo).result,
 				gradeIn(sentenceSlot).result,
 			],
 			["passed", "passed", "passed", "unpublished"],
 		);
 		assert.deepEqual(
-			["key-b", "key-d"].map((key) =>
-				existsSync(
-					sonnetSlotOf({
-						run: directory,
-						scenario: stopped,
-						arm: key,
-						number: 2,
-					}),
-				),
-			),
+			[bTwo, dTwo].map((slot) => existsSync(slot)),
 			[false, false],
 		);
 		const admission = JSON.parse(
