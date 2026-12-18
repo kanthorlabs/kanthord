@@ -83,6 +83,7 @@ export const buildWorkImage = async (
 		name: `${name}-plain`,
 		lineList: [
 			`FROM ${testImage}`,
+			`LABEL kanthord.e2e=${name}`,
 			`COPY seed ${imageDirectory}`,
 			`RUN cp -a ${imageDirectory} ${otherImageDirectory} && git -C ${otherImageDirectory} -c user.name=other -c user.email=other@example.invalid commit --quiet --allow-empty --message other && touch ${fileImageDirectory} && mkdir ${insideImageDirectory}`,
 		],
