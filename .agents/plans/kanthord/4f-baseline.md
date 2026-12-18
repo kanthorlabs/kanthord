@@ -1,6 +1,6 @@
 # Slice 4f: baseline
 
-Status: planned, in issue #190. Ruled by the human on 2026-12-17, in a walk of one decision at a time, as R141 to R156: E136 as R141, E137 as R142, E138 as R143, E139 as R144, E140 as R145, E149 as R146, E141 as R147, E142 as R148, E143 as R149, E144 as R150, E145 as R151, E146 as R152, E147 as R153, E148 as R154, E151 as R155 and E150 as R156. One item came up after the walk, from the trials T170 and T171, and the human ruled it on 2026-12-17, as R157: see "Ruled after the walk". No decision of the walk is open. The plan of 4g (issue #205) changes this plan before its build: R164 changes the verification of a record, and R165 adds a slice before step 1. See "What the plan of 4g adds". Not built: the build starts after layer 4e is built (R141). Read against `main` at `117af9d`: layer 4a is built, and layers 4b to 4e are planned and not built. The session uses the ranges E136 to E155, T170 to T179, R141 to R160 and F170 to F179.
+Status: planned, in issue #190. Ruled by the human on 2026-12-17, in a walk of one decision at a time, as R141 to R156: E136 as R141, E137 as R142, E138 as R143, E139 as R144, E140 as R145, E149 as R146, E141 as R147, E142 as R148, E143 as R149, E144 as R150, E145 as R151, E146 as R152, E147 as R153, E148 as R154, E151 as R155 and E150 as R156. One item came up after the walk, from the trials T170 and T171, and the human ruled it on 2026-12-17, as R157: see "Ruled after the walk". No decision of the walk is open. The plan of 4g (issue #205) changes this plan before its build: R164 changes the verification of a record, and R165 adds a slice before step 1. See "What the plan of 4g adds". In its build, issue #218, after layer 4e is built (R141): pull request 1, the writer, is open. See "What the build changed". Read against `main` at `117af9d`: layer 4a is built, and layers 4b to 4e are planned and not built. The session uses the ranges E136 to E155, T170 to T179, R141 to R160 and F170 to F179.
 
 `4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R132, and R141 to R157 of this plan. A ruling of slice 3 is named as "R70 of slice 3".
 
@@ -495,6 +495,24 @@ Of the build, in its own issue, after layer 4e is built (rule 9, R141). It is th
 5. `write.ts` on the whole subset. Then evaluation A, its report file, and `calibrate.ts`. **Stop only when the word is `low`** (R152).
 6. Evaluations B, C and D, each with its report file.
 7. Pull request 3, the baseline: the four report files, the output of `calibrate.ts` for Opus and for Sonnet, the output of `gate.ts` with `gate.json`, the summary of the writer, the range of the gain between C and D with the price of each larger size, and the rows of the plans. **The human rules: stay at this size, or grow** (R149), and an anchor that is `outside` (R153).
+
+## What the build changed
+
+Step 0 read this plan against `main` at `537e2d9` on 2026-12-18: no change of layers 4b to 4e, of R165 (#215) or of the fixes #208 and #213 breaks a ruling. `Evaluation` holds `cost_limit_usd` and `concurrency`, a `record` format holds `digest`, `VariantReport` holds `cost` and the range of its pass rate, `ScenarioReport` holds `digest` and `record`, and `--size`, `--cost-limit`, `--concurrency`, `--against` and `--anchor-run` work as "What reaches back into 4e" says. Each point below is two-way, at level 3 or 4, and inside the rulings.
+
+Pull request 1, the writer:
+
+- **`Writing`, `WritingRecord` and the error codes of a format revision live in `evals/src/format-contract.ts`,** because `evals/src/contract.ts` is near its limit of 500 lines. `WritingRecord` also refuses a writing after a `frozen` one.
+- **`write.ts` takes `--directory`,** with `.dev/format` as the default, and `--commit`, `--root` and `--image-file`, as `evaluation.ts` does.
+- **`agent run` gets `--env` for each name of `llm.variables` and `--base-url` from `llm.base_url` of the client file,** beside `--credential` and `--network`. The E2E test reaches the fake model provider by them, as the worker does. The credential file is `platform.container.credential` with the name of `llm.credential.path` below `/credential`.
+- **The details of the error codes:** `error.format.writing.failed` has `code`, the last error code of the standard error of `agent run`, and `exit_code`; `error.format.record.invalid` has `reason`, the code of the contract or `requirement_changed`; `error.format.command.failed` has `place`, always `reference`, and `exit_code`, because a command at the position may fail; `error.format.draft.missing` has the reason `missing`, `not_regular`, `too_large`, `not_utf8` or `empty`.
+- **An empty criterion is refused** as `error.format.draft.missing` with the reason `empty`. The draft is sanitized first (plan ruling 48): a byte order mark, a carriage return before a line feed and the whitespace at both ends of the criterion and of each command go, and a blank line of the verification goes.
+- **A reference change that does not apply ends the writer with an error, and is no refused writing:** no writing can repair it.
+- **The writer removes the images of a task when its writing ends,** the layer of the agent, the tag of the environment image and the pinned image, as the runner does.
+- **A task with refused writings of an earlier run gets three more writings,** numbered after them in `writing/<n>/`.
+- **The summary is one JSON line on the standard output:** `name`, `model`, and `task`, a list of `scenario`, `digest`, `writing` and `cost`.
+- **`measurementOf` and `revisionOf` come from `client/src/` by a relative import:** `evals/` depends on `@kanthord/contracts` only, and the two functions are the ones of the worker.
+- **Test 4 writes its frozen record by hand** and starts no fake model provider: the check of the digests comes before any other work.
 
 ## Done when
 
