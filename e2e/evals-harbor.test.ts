@@ -559,7 +559,7 @@ describe("evals: a task of DeepSWE", () => {
 		]);
 	});
 
-	test("edge case: a verifier that writes no reward or a reward that disagrees gives no grade and removes nothing, and a change that does not apply fails", async () => {
+	test("edge case: a verifier that writes no reward or a reward that disagrees gives the grade left_out with its error, and the clean-up runs, and a change that does not apply fails", async () => {
 		const caseList = [
 			{
 				name: noRewardFile,
@@ -576,12 +576,23 @@ describe("evals: a task of DeepSWE", () => {
 			await using sandbox = await sandboxOf([item.step, ...referenceScript]);
 			const task = await madeTaskOf(sandbox.directory);
 			const { run, directory } = await executeTask(sandbox, task);
-			assert.equal(run.status, 1, `${item.name}: ${run.stderr}`);
-			assert.ok(errorLineOf(run).startsWith(item.code), run.stderr);
-			assert.equal(existsSync(join(directory, "1", "grade.json")), false);
-			assert.ok(existsSync(join(directory, "1", "remote.git")), item.name);
-			assert.ok(
+			assert.equal(run.status, 0, `${item.name}: ${run.stderr}`);
+			const grade = gradeOf(directory);
+			assert.deepEqual(
+				[grade.result, (grade as unknown as Record<string, string>).error],
+				["left_out", item.code],
+				item.name,
+			);
+			assert.equal(grade.fail_to_pass, undefined, item.name);
+			assert.ok(existsSync(join(directory, "1", "change.bundle")), item.name);
+			assert.equal(
+				existsSync(join(directory, "1", "remote.git")),
+				false,
+				item.name,
+			);
+			assert.equal(
 				existsSync(join(directory, "1", "client", "repository")),
+				false,
 				item.name,
 			);
 		}
