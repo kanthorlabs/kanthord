@@ -1,4 +1,5 @@
 import {
+	cpSync,
 	existsSync,
 	mkdirSync,
 	readdirSync,
@@ -19,6 +20,8 @@ import {
 	Wait,
 } from "./agent.ts";
 import { configOf, doneStep, outputStep } from "./client.ts";
+import { git } from "./client-run.ts";
+import { type HarborTask, writeImageFile } from "./harbor.ts";
 import type { HeldSandbox, Step } from "./sandbox.ts";
 import {
 	editScenario,
@@ -32,6 +35,19 @@ export interface EvaluationRunParams {
 	file: string;
 	client: string;
 	directory: string;
+	optionList?: string[];
+}
+
+export interface ResumeParams {
+	run: string;
+	client: string;
+	optionList: string[];
+}
+
+export interface DeepsweSet {
+	root: string;
+	commit: string;
+	imageFile: string;
 }
 
 export interface EvaluationRun {
@@ -148,19 +164,54 @@ export const runDirectoryIn = (directory: string): string => {
 	return join(directory, nameList[0] ?? "");
 };
 
+export const startEvaluation = (params: EvaluationRunParams): AgentProcess =>
+	start(evaluationCommand, [
+		params.file,
+		"--client",
+		params.client,
+		"--directory",
+		params.directory,
+		...(params.optionList ?? []),
+	]);
+
 export const runEvaluation = async (
 	params: EvaluationRunParams,
 ): Promise<EvaluationRun> => {
-	const run = await endOf(
+	const run = await endOf(startEvaluation(params));
+	return { run, directory: runDirectoryIn(params.directory) };
+};
+
+export const resumeEvaluation = (params: ResumeParams): Promise<Run> =>
+	endOf(
 		start(evaluationCommand, [
-			params.file,
+			"--resume",
+			params.run,
 			"--client",
 			params.client,
-			"--directory",
-			params.directory,
+			...params.optionList,
 		]),
 	);
-	return { run, directory: runDirectoryIn(params.directory) };
+
+export const makeDeepsweSet = (
+	directory: string,
+	taskList: HarborTask[],
+): DeepsweSet => {
+	const root = join(directory, "deepswe-set");
+	const work = join(root, "work");
+	for (const task of taskList) {
+		cpSync(task.path, join(work, "tasks", task.id), { recursive: true });
+	}
+	git(["-C", work, "init", "--quiet"]);
+	git(["-C", work, "add", "-A"]);
+	git(["-C", work, "commit", "--quiet", "--message", "tasks"]);
+	const commit = git(["-C", work, "rev-parse", "HEAD"]).trim();
+	renameSync(work, join(root, commit));
+	const imageFile = join(directory, "deepswe-image.json");
+	writeImageFile(imageFile, {
+		commit,
+		image: Object.fromEntries(taskList.map((task) => [task.id, task.digest])),
+	});
+	return { root, commit, imageFile };
 };
 
 export const slotDirectoryOf = (run: string, place: SlotPlace): string =>
@@ -288,12 +339,3 @@ export const releaseHold = async (params: HoldParams): Promise<number[]> => {
 	}
 	return containerCountList;
 };
-
-export const startEvaluation = (params: EvaluationRunParams): AgentProcess =>
-	start(evaluationCommand, [
-		params.file,
-		"--client",
-		params.client,
-		"--directory",
-		params.directory,
-	]);
