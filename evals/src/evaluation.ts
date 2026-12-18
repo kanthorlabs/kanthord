@@ -36,7 +36,7 @@ const Option = z
 		file: z.array(z.string().min(1)).max(1),
 		option: z.strictObject({
 			client: z.string().min(1),
-			directory: z.string().min(1).default(defaultDirectory),
+			directory: z.string().min(1).optional(),
 			root: z.string().min(1).default(deepsweRoot),
 			"image-file": z.string().min(1).default(deepsweImageFile),
 			resume: z.string().min(1).optional(),
@@ -48,6 +48,10 @@ const Option = z
 	.refine(
 		(value) =>
 			(value.option.resume === undefined) === (value.file.length === 1),
+	)
+	.refine(
+		(value) =>
+			value.option.resume === undefined || value.option.directory === undefined,
 	)
 	.refine(
 		(value) =>
@@ -144,7 +148,7 @@ const evaluate = async (option: Option): Promise<number> => {
 	});
 	const stored = await storedOf(evaluation, set);
 	const directory = join(
-		resolve(option.option.directory),
+		resolve(option.option.directory ?? defaultDirectory),
 		runNameOf(new Date()),
 	);
 	await writeStored(directory, stored);

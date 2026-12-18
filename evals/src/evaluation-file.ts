@@ -204,12 +204,11 @@ export const requireSameRecord = (
 	next: Evaluation,
 ): void => {
 	const input = z.parse(z.custom<Evaluation>(), stored);
+	const nextArmList = z.parse(z.custom<Evaluation>(), next).arm;
 	for (const arm of input.arm) {
 		const before =
 			arm.format.kind === ArmFormatKind.record ? arm.format.digest : {};
-		const after = z
-			.parse(z.custom<Evaluation>(), next)
-			.arm.find((item) => item.name === arm.name)?.format;
+		const after = nextArmList.find((item) => item.name === arm.name)?.format;
 		const now = after?.kind === ArmFormatKind.record ? after.digest : {};
 		const scenario = Object.keys(before ?? {}).find(
 			(name) => now?.[name] !== before?.[name],
