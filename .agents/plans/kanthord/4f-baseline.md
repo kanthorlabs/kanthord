@@ -1,6 +1,6 @@
 # Slice 4f: baseline
 
-Status: planned, in issue #190. Ruled by the human on 2026-12-17, in a walk of one decision at a time, as R141 to R156: E136 as R141, E137 as R142, E138 as R143, E139 as R144, E140 as R145, E149 as R146, E141 as R147, E142 as R148, E143 as R149, E144 as R150, E145 as R151, E146 as R152, E147 as R153, E148 as R154, E151 as R155 and E150 as R156. One item came up after the walk, from the trials T170 and T171, and the human ruled it on 2026-12-17, as R157: see "Ruled after the walk". No decision of the walk is open. Not built: the build starts after layer 4e is built (R141). Read against `main` at `117af9d`: layer 4a is built, and layers 4b to 4e are planned and not built. The session uses the ranges E136 to E155, T170 to T179, R141 to R160 and F170 to F179.
+Status: planned, in issue #190. Ruled by the human on 2026-12-17, in a walk of one decision at a time, as R141 to R156: E136 as R141, E137 as R142, E138 as R143, E139 as R144, E140 as R145, E149 as R146, E141 as R147, E142 as R148, E143 as R149, E144 as R150, E145 as R151, E146 as R152, E147 as R153, E148 as R154, E151 as R155 and E150 as R156. One item came up after the walk, from the trials T170 and T171, and the human ruled it on 2026-12-17, as R157: see "Ruled after the walk". No decision of the walk is open. The plan of 4g (issue #205) changes this plan before its build: R164 changes the verification of a record, and R165 adds a slice before step 1. See "What the plan of 4g adds". Not built: the build starts after layer 4e is built (R141). Read against `main` at `117af9d`: layer 4a is built, and layers 4b to 4e are planned and not built. The session uses the ranges E136 to E155, T170 to T179, R141 to R160 and F170 to F179.
 
 `4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R132, and R141 to R157 of this plan. A ruling of slice 3 is named as "R70 of slice 3".
 
@@ -117,13 +117,13 @@ For one task:
    - Neither file holds the task id.
    - Code composes the record with the function that writes a `task.md` of R73: the name of R128 and the label `worker: coder` (R105) from code, the requirement of F0 from the reader of 4d, the criterion and the commands from the draft. The contract refuses a criterion with a level 2 heading, a command of two lines and a command that comes twice.
    - The record is read back, and its requirement is the requirement of F0, word for word (R145).
-   - Each command exits with 0 at the position: the runner starts a fresh container of the environment image for each command, with `sh -c` in `/app`, `--network none`, the memory and the CPUs of the task (R102), and a limit of 300 seconds.
+   - The record is aligned (R164): each command exits with 0 with the reference change applied, and at least one command exits with another code at the position. The runner starts a fresh container of the environment image for each command and each of the two runs, with `sh -c` in `/app`, `--network none`, the memory and the CPUs of the task (R102), and a limit of 300 seconds. The writer never sees the reference change (R143). Before R164 this read: "Each command exits with 0 at the position".
 6. **Frozen.** The runner writes `task.md` and `writing.json`. A writing that is refused keeps its files, and the task is written again. After three refused writings the writer ends with `error.format.record.unwritten`, and the task goes back to the human (`AGENTS.md` rule 2): no task leaves a set by hand (R93).
 
 - **T172** ran the mechanism of step 3 with the fake model provider: `agent run` of `main` read a repository at `/app` of the image, wrote its file into the directory of the host, and each `turn_end` line holds a usage with a cost.
 - **The container of a writing has 1 GiB and no limit of CPUs,** the default of `agent run`. So the model may fail to try a heavy command. The check of step 5 runs each command with the memory of the task.
 - **The writer reads the repository only in one sense:** a write into `/app` works inside the container, and nothing of it reaches the image (T172).
-- **The prompt of the writer is part of the revision.** Another wording is another format revision, as the fixed sentence of F0 is (R105). It asks for the criterion of R145: what must not change, the habits of the repository, what is out of scope.
+- **The prompt of the writer is part of the revision.** Another wording is another format revision, as the fixed sentence of F0 is (R105). It asks for the criterion of R145: what must not change, the habits of the repository, what is out of scope. It asks for at least one command that tests the behaviour that the statement asks for and that fails at the position, with the test inside the command: `python3 -c`, `node -e`, or a `printf` that writes a test file followed by the test command on the same line, with `\t` and no literal tab (R164, F180).
 
 ## The directory of a format revision (R147)
 
@@ -374,7 +374,8 @@ New error codes, proposed:
 | `error.format.verification.invalid` | The draft holds no command, or more than five. | `count` |
 | `error.format.record.task_id` | The criterion or a command holds the task id. | none |
 | `error.format.record.invalid` | The contract refuses the composed record, or its requirement is not the one of F0. | the code of the contract |
-| `error.format.command.failed` | A command of the verification did not exit with 0 at the position, or passed its limit of time. | `place`, `exit_code` |
+| `error.format.command.failed` | A command of the verification did not exit with 0 with the reference change, or passed its limit of time (R164). Before R164: "at the position". | `place`, `exit_code` |
+| `error.format.verification.unaligned` | Each command exits with 0 at the position, so the verification cannot tell a right change from no change (R164). | none |
 | `error.format.record.unwritten` | Three writings of one task were refused. The writer ends. | `scenario`, the last error code |
 | `error.format.record.changed` | A frozen `task.md` has another digest than its `writing.json`. | `scenario` |
 | `error.evaluation.format.changed` | A resume found a record with another digest than the stored copy (R147). In 4e. | `arm`, `scenario` |
@@ -401,6 +402,17 @@ Layer 4e is not built. Each row is recorded in the plan of 4e in the pull reques
 | R152 | The range of the pass rate of each variant. | The report |
 | F170 | The runner writes each task record with `writeRecord`, and never copies a name into a file as plain text. | The name of a task of DeepSWE (R128) |
 
+## What the plan of 4g adds
+
+Ruled in the plan of 4g, issue #205, before the build of this layer.
+
+| Ruling | What | Where in 4f |
+| ------ | ---- | ----------- |
+| R164 | The verification of a record is aligned: each command passes with the reference change, and at least one fails at the position. A test is inside its command. | "The writer of F1", step 5 and the prompt; the error codes; tests 1 and 2 |
+| R165 | The unpublished change of an `unpublished` execution is graded for diagnosis, as `unpublished_change`, by a slice of its own. | Step 3 of the build, before step 1 |
+| R167 | Each execution of a `record` arm gets a cell, and the report holds the agreement. | Pull request 3 of 4e. The baseline report files hold them. |
+| R169 | The weaker models run their before on the commit of the baseline, at the start of 4g. | Not in 4f |
+
 ## Ruled after the walk (R157)
 
 One item came up after the walk, from the trials. The human ruled it on 2026-12-17, as recommended.
@@ -426,8 +438,8 @@ Tests 1 to 4 are E2E tests in a new file, `e2e/evals-writer.test.ts`, with the f
 
 | # | Case | Asserts |
 | - | ---- | ------- |
-| 1 | The happy case: the writer freezes the record of one task | `write.ts` exits with 0. The fixture gives its task an id whose name of R128 holds digits only, and the fake writes a criterion and two commands, one with ` #` and `: `. `task.md` is read back with that name, the label `worker: coder`, the requirement of F0 word for word, the criterion and both commands as the fake wrote them. `writing.json` holds the digest of `task.md`, the model, and one writing `frozen` whose cost is the sum of the usage of the fake. The prompt that the fake received holds the statement and the name, and not the task id. A second run of the command starts no container and changes no file (R143, R145, R147, F170, F171). |
-| 2 | Edge case: a writing that is refused is written again | In one test, on five tasks, the first writing of each one breaks one rule: a tool call that names DeepSWE; a criterion with a level 2 heading; the task id in the criterion; a command that exits with 1 at the position; no command. Each task is frozen by its second writing, and its `writing.json` holds the first writing as `refused` with its error code and its cost (R143, R145). |
+| 1 | The happy case: the writer freezes the record of one task | `write.ts` exits with 0. The fixture gives its task an id whose name of R128 holds digits only, and the fake writes a criterion and two commands, one with ` #` and `: `, and one that writes a test by `printf` and fails at the position and passes with the reference change (R164). `task.md` is read back with that name, the label `worker: coder`, the requirement of F0 word for word, the criterion and both commands as the fake wrote them. `writing.json` holds the digest of `task.md`, the model, and one writing `frozen` whose cost is the sum of the usage of the fake. The prompt that the fake received holds the statement and the name, and not the task id. A second run of the command starts no container and changes no file (R143, R145, R147, F170, F171). |
+| 2 | Edge case: a writing that is refused is written again | In one test, on six tasks, the first writing of each one breaks one rule: a tool call that names DeepSWE; a criterion with a level 2 heading; the task id in the criterion; a command that exits with 1 with the reference change; a verification whose commands all exit with 0 at the position, `error.format.verification.unaligned`; no command. Before R164: "on five tasks", and "a command that exits with 1 at the position". Each task is frozen by its second writing, and its `writing.json` holds the first writing as `refused` with its error code and its cost (R143, R145). |
 | 3 | Edge case: three refused writings end the writer | The fake writes no draft. `write.ts` exits with 1 and `error.format.record.unwritten`. The task has no `task.md`, its `writing.json` holds three refused writings, and the record of another task of the set stays (R93). |
 | 4 | Edge case: a frozen record that changed | One byte of a frozen `task.md` changes. `write.ts` exits with 1 and `error.format.record.changed`, and writes nothing (R147). |
 | 5 | The happy case of the gate: four report files that pass | `gate.ts` exits with 0, prints three lines, and `gate.json` passes `Gate` with `passed` true: C and D hold the same counts, 1 of 100 executions is left out, and Opus on F1 passes 60 of 100. Two runs give the same file (R153). |
@@ -478,10 +490,11 @@ Of the build, in its own issue, after layer 4e is built (rule 9, R141). It is th
 0. Read this plan against `main` again. A change of 4b to 4e that breaks a ruling of this plan goes back to the human.
 1. Pull request 1, the writer: tests 1 to 4, the contract commit with `Writing` and `WritingRecord`, and `evals/src/write.ts`. Outside the gate: one real record, of the first task of the draw, by Opus, on the evaluation machine. The pull request reports its digest, its writings, its cost and its duration.
 2. Pull request 2, the two commands that decide: tests 5 to 9, the contract commit with `Published`, `Check` and `Gate`, `evals/src/published.ts` with its file, `evals/src/calibrate.ts` and `evals/src/gate.ts`.
-3. Step 1, with T173. The agent reports in the issue. **Stop:** the human rules the size, the money and `concurrency`.
-4. `write.ts` on the whole subset. Then evaluation A, its report file, and `calibrate.ts`. **Stop only when the word is `low`** (R152).
-5. Evaluations B, C and D, each with its report file.
-6. Pull request 3, the baseline: the four report files, the output of `calibrate.ts` for Opus and for Sonnet, the output of `gate.ts` with `gate.json`, the summary of the writer, the range of the gain between C and D with the price of each larger size, and the rows of the plans. **The human rules: stay at this size, or grow** (R149), and an anchor that is `outside` (R153).
+3. Before step 1: the slice of R165 is merged, so the baseline grades the unpublished change of each `unpublished` execution.
+4. Step 1, with T173. The agent reports in the issue. **Stop:** the human rules the size, the money and `concurrency`.
+5. `write.ts` on the whole subset. Then evaluation A, its report file, and `calibrate.ts`. **Stop only when the word is `low`** (R152).
+6. Evaluations B, C and D, each with its report file.
+7. Pull request 3, the baseline: the four report files, the output of `calibrate.ts` for Opus and for Sonnet, the output of `gate.ts` with `gate.json`, the summary of the writer, the range of the gain between C and D with the price of each larger size, and the rows of the plans. **The human rules: stay at this size, or grow** (R149), and an anchor that is `outside` (R153).
 
 ## Done when
 
@@ -496,7 +509,7 @@ Of the build, in its own issue, after layer 4e is built (rule 9, R141). It is th
 - **The limit of time cuts Sonnet.** About 1 of 4 published trials of Sonnet 4.6 at `high` ran over 3600 seconds (T171, R27).
 - **The anchor reads records that the anchor wrote** (R144). If a model works better on its own words, each ratio moves. Not measured.
 - **A writer that finds the solution by another address leaves no signal** (R143, R127).
-- **A verification of revision 1 passes at the position too** (R145). It cannot tell a right change from no change.
+- **The reference change selects the records** (R164). So the verification of the evaluation is better than one that an orchestrator writes with no reference change. Before R164 this read: "A verification of revision 1 passes at the position too (R145). It cannot tell a right change from no change."
 - **A right change can break an old test on purpose.** An agent that does not change that test ends `unpublished`, and the report shows it by its error code (R132, R145).
 - **The check of a command runs with no network, and the worker runs it with the network** (R8). A command that passes the check only because the network is away is not seen.
 - **The container of a writing has 1 GiB** (R143). The real record of pull request 1 shows whether that is enough, and a shortfall goes back to the human.
