@@ -677,7 +677,7 @@ describe("evals: an evaluation of a scenario set", () => {
 		}
 	});
 
-	test("edge case: a resume grades what a stopped evaluation left, leaves out an abandoned or an ambiguous execution and runs its slot again, passes by a counted scenario, and runs no execution of a scenario that its admission now refuses", async () => {
+	test("edge case: a resume grades what a stopped evaluation left, leaves out an abandoned or an ambiguous execution and runs its slot again, passes by a counted scenario, and runs no execution of a scenario that its admission now refuses and removes its images", async () => {
 		const holdList: Step[] = [
 			bashStepOf(holdCommandOf(holdMarker)),
 			...executionStepList,
@@ -814,6 +814,10 @@ describe("evals: an evaluation of a scenario set", () => {
 		);
 		assert.equal(admission.result, "refused");
 		assert.equal(existsSync(join(directory, refused, "key-a")), false);
+		for (const image of scenarioImageListOf([refused])) {
+			const held = await podman(["image", "exists", image]);
+			assert.equal(held.status, 1, image);
+		}
 	});
 
 	test("edge case: a resume grows a set of DeepSWE and runs its new tasks only, refuses a smaller size, and refuses a record that changed", async (t) => {
