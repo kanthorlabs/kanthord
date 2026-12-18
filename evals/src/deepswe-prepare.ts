@@ -110,6 +110,7 @@ export const prepareDeepswe = async (
 			memory_limit_megabyte: toml.environment.memory_mb,
 			cpu_limit: toml.environment.cpus,
 		},
+		fixedName: task.name,
 		output,
 		admission,
 	};

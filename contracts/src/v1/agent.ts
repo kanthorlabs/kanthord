@@ -48,6 +48,7 @@ export const ErrorCode = {
 	thinkingUnsupported: "error.agent.thinking.unsupported",
 	runUnsupported: "error.agent.run.unsupported",
 	promptFailed: "error.agent.prompt.failed",
+	providerFailed: "error.agent.provider.failed",
 	promptStopped: "error.agent.prompt.stopped",
 	messageMalformed: "error.agent.message.malformed",
 	messageTooLarge: "error.agent.message.too_large",

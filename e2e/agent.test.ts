@@ -351,7 +351,7 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 	test("edge case: a failed agent run exits with the error code of its failure", async () => {
 		await using sandbox = await sandboxOf([{ status: 400 }]);
 		const caseList = [
-			{ params: {}, code: "error.agent.prompt.failed", isOpened: true },
+			{ params: {}, code: "error.agent.provider.failed", isOpened: true },
 			{
 				params: { model: "anthropic/kanthord-unknown-model:off" },
 				code: "error.agent.model.unknown",

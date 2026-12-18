@@ -1,6 +1,7 @@
 import { access, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { isContextOverflow } from "@earendil-works/pi-ai";
 import {
 	type AgentSession,
 	type AgentSessionEvent,
@@ -247,15 +248,23 @@ const failureOf = (
 	if (reason === settledReason) {
 		return undefined;
 	}
-	return new AgentError(ErrorCode.promptFailed, {
-		detail: {
-			reason: reason ?? "",
-			message:
-				last !== undefined && "errorMessage" in last
-					? (last.errorMessage ?? "")
-					: "",
+	const isProvider =
+		reason === errorReason &&
+		last !== undefined &&
+		last.role === "assistant" &&
+		!isContextOverflow(last);
+	return new AgentError(
+		isProvider ? ErrorCode.providerFailed : ErrorCode.promptFailed,
+		{
+			detail: {
+				reason: reason ?? "",
+				message:
+					last !== undefined && "errorMessage" in last
+						? (last.errorMessage ?? "")
+						: "",
+			},
 		},
-	});
+	);
 };
 
 const failedMessageOf = (

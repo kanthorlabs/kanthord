@@ -7,8 +7,11 @@ import {
 	lowerLetter,
 } from "@kanthord/contracts/src/text.ts";
 import { Commit } from "@kanthord/contracts/src/v1/agent.ts";
+import { WorkerKind } from "@kanthord/contracts/src/v1/client.ts";
 import { Epoch } from "@kanthord/contracts/src/v1/execution.ts";
 import { idOf } from "@kanthord/contracts/src/v1/id.ts";
+import { AbsolutePath } from "@kanthord/contracts/src/v1/path.ts";
+import { ModelText } from "@kanthord/contracts/src/v1/platform.ts";
 import { asLine, trimmed } from "@kanthord/contracts/src/v1/reason.ts";
 import { RepositoryBinding } from "@kanthord/contracts/src/v1/repository.ts";
 import {
@@ -23,6 +26,8 @@ export class ScenarioError extends KanthordError {}
 export class GradeError extends KanthordError {}
 
 export class DeepsweError extends KanthordError {}
+
+export class EvaluationError extends KanthordError {}
 
 export const ScenarioErrorCode = {
 	recordInvalid: "error.scenario.record.invalid",
@@ -55,7 +60,22 @@ export const DeepsweErrorCode = {
 	imageUnlisted: "error.deepswe.image.unlisted",
 	imageStale: "error.deepswe.image.stale",
 	imageUnavailable: "error.deepswe.image.unavailable",
+	nameDuplicated: "error.deepswe.name.duplicated",
 } as const;
+
+export const EvaluationErrorCode = {
+	fileInvalid: "error.evaluation.file.invalid",
+	setEmpty: "error.evaluation.set.empty",
+	formatMissing: "error.evaluation.format.missing",
+	formatChanged: "error.evaluation.format.changed",
+	executionLeftOut: "error.evaluation.execution.left_out",
+	executionAbandoned: "error.evaluation.execution.abandoned",
+	runUnknown: "error.evaluation.run.unknown",
+	limitCost: "error.evaluation.limit.cost",
+	sizeSmaller: "error.evaluation.size.smaller",
+} as const;
+export type EvaluationErrorCode =
+	(typeof EvaluationErrorCode)[keyof typeof EvaluationErrorCode];
 export type DeepsweErrorCode =
 	(typeof DeepsweErrorCode)[keyof typeof DeepsweErrorCode];
 
@@ -198,6 +218,7 @@ export const GradeResult = {
 	passed: "passed",
 	failed: "failed",
 	unpublished: "unpublished",
+	leftOut: "left_out",
 } as const;
 export type GradeResult = (typeof GradeResult)[keyof typeof GradeResult];
 
@@ -209,9 +230,37 @@ const runKeyList = [
 	"ended_at",
 ] as const;
 
+const errorCodePrefix = "error.";
+const errorCodeLengthLimit = 100;
+const errorCodePartAlphabet = `${lowerLetter}${digit}_`;
+
+const isErrorCodeText = (text: string): boolean =>
+	text.length <= errorCodeLengthLimit &&
+	text.startsWith(errorCodePrefix) &&
+	text
+		.slice(errorCodePrefix.length)
+		.split(".")
+		.every((part) => part !== "" && isEvery(part, errorCodePartAlphabet));
+
+export const ErrorCodeText = z
+	.string()
+	.refine(isErrorCodeText, "malformed_error_code");
+
+const isRunResult = (result: unknown): boolean =>
+	result === GradeResult.passed || result === GradeResult.failed;
+
 const hasRunWithResult = (grade: Record<string, unknown>): boolean => {
-	const isRun = grade.result !== GradeResult.unpublished;
+	const isRun = isRunResult(grade.result);
 	return runKeyList.every((key) => (grade[key] !== undefined) === isRun);
+};
+
+const hasErrorWithLeftOut = (grade: Record<string, unknown>): boolean =>
+	(grade.error !== undefined) === (grade.result === GradeResult.leftOut);
+
+const hasIdWithResult = (grade: Record<string, unknown>): boolean => {
+	const hasTask = grade.task_id !== undefined;
+	const isBoth = hasTask === (grade.execution_id !== undefined);
+	return isBoth && (hasTask || grade.result === GradeResult.leftOut);
 };
 
 export const Grade = z
@@ -219,16 +268,19 @@ export const Grade = z
 		version: z.literal(1),
 		scenario: ScenarioName,
 		digest: Digest,
-		task_id: idOf("task"),
-		execution_id: idOf("execution"),
+		task_id: idOf("task").optional(),
+		execution_id: idOf("execution").optional(),
 		result: z.enum(GradeResult),
+		error: ErrorCodeText.optional(),
 		commit: Commit.optional(),
 		fail_to_pass: z.record(TestName, TestResult).optional(),
 		pass_to_pass: z.record(TestName, TestResult).optional(),
 		started_at: Epoch.optional(),
 		ended_at: Epoch.optional(),
 	})
-	.refine(hasRunWithResult, { message: "without_run" });
+	.refine(hasRunWithResult, { message: "without_run" })
+	.refine(hasErrorWithLeftOut, { message: "error_without_left_out" })
+	.refine(hasIdWithResult, { message: "id_without_execution" });
 export type Grade = z.infer<typeof Grade>;
 
 export const AdmissionPatch = {
@@ -299,3 +351,98 @@ export const DeepsweImageFile = z.strictObject({
 	image: z.record(ScenarioName, Digest),
 });
 export type DeepsweImageFile = z.infer<typeof DeepsweImageFile>;
+
+export const ArmFormatKind = {
+	source: "source",
+	record: "record",
+} as const;
+export type ArmFormatKind = (typeof ArmFormatKind)[keyof typeof ArmFormatKind];
+
+export const SetKind = {
+	deepswe: "deepswe",
+	directory: "directory",
+} as const;
+export type SetKind = (typeof SetKind)[keyof typeof SetKind];
+
+export const reservedArmName = "position";
+export const MODEL_DIRECTORY_LENGTH_LIMIT = 200;
+export const DEFAULT_COST_LIMIT_USD = 999;
+const modelDirectoryAlphabet = `${lowerLetter}${digit}.-`;
+const modelDirectoryFill = "-";
+
+export const modelDirectoryOf = (model: string): string =>
+	[...z.parse(z.string(), model)]
+		.map((character) =>
+			modelDirectoryAlphabet.includes(character)
+				? character
+				: modelDirectoryFill,
+		)
+		.join("");
+
+export const Arm = z.strictObject({
+	name: ScenarioName,
+	format: z.discriminatedUnion("kind", [
+		z.strictObject({ kind: z.literal(ArmFormatKind.source) }),
+		z.strictObject({
+			kind: z.literal(ArmFormatKind.record),
+			path: AbsolutePath,
+			digest: z.record(ScenarioName, Digest).optional(),
+		}),
+	]),
+	workflow: z.enum(WorkerKind),
+});
+export type Arm = z.infer<typeof Arm>;
+
+interface EvaluationShape {
+	arm: Arm[];
+	model: string[];
+}
+
+const hasNoShared = (list: string[]): boolean =>
+	new Set(list).size === list.length;
+
+const hasNoSharedArm = (value: EvaluationShape): boolean =>
+	hasNoShared(value.arm.map((arm) => arm.name));
+
+const hasNoReservedArm = (value: EvaluationShape): boolean =>
+	value.arm.every((arm) => arm.name !== reservedArmName);
+
+const hasNoSharedModelDirectory = (value: EvaluationShape): boolean =>
+	hasNoShared(value.model.map(modelDirectoryOf));
+
+const hasShortModelDirectory = (value: EvaluationShape): boolean =>
+	value.model.every(
+		(model) => modelDirectoryOf(model).length <= MODEL_DIRECTORY_LENGTH_LIMIT,
+	);
+
+export const Evaluation = z
+	.strictObject({
+		version: z.literal(1),
+		set: z.discriminatedUnion("kind", [
+			z.strictObject({
+				kind: z.literal(SetKind.deepswe),
+				size: z.int().min(1),
+				commit: Commit.optional(),
+			}),
+			z.strictObject({
+				kind: z.literal(SetKind.directory),
+				path: AbsolutePath,
+			}),
+		]),
+		arm: z.array(Arm).min(1),
+		model: z.array(ModelText).min(1),
+		repetition: z.int().min(1),
+		cost_limit_usd: z.number().positive().default(DEFAULT_COST_LIMIT_USD),
+		concurrency: z.int().min(1).default(1),
+	})
+	.refine(hasNoSharedArm, { message: "duplicated_arm", path: ["arm"] })
+	.refine(hasNoReservedArm, { message: "reserved_arm", path: ["arm"] })
+	.refine(hasNoSharedModelDirectory, {
+		message: "duplicated_model",
+		path: ["model"],
+	})
+	.refine(hasShortModelDirectory, {
+		message: "model_too_long",
+		path: ["model"],
+	});
+export type Evaluation = z.infer<typeof Evaluation>;

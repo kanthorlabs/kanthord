@@ -11,6 +11,7 @@ export const ProgramParams = z.object({
 	env: z.record(z.string(), z.string().optional()).optional(),
 	cwd: z.string().optional(),
 	outputLimit: z.number().int().positive().optional(),
+	signal: z.instanceof(AbortSignal).optional(),
 });
 export type ProgramParams = z.infer<typeof ProgramParams>;
 
@@ -29,6 +30,7 @@ export const runProgram = (
 			stdio: ["ignore", "pipe", "pipe"],
 			env: params.env ?? process.env,
 			cwd: params.cwd,
+			signal: params.signal,
 		});
 		const ran: Ran = { status: null, stdout: "", stderr: "" };
 		child.stdout.setEncoding("utf8");
@@ -40,6 +42,9 @@ export const runProgram = (
 			ran.stderr = tailOf(ran.stderr + chunk, params.outputLimit);
 		});
 		child.on("error", (error) => {
+			if (params.signal?.aborted === true) {
+				return;
+			}
 			ran.stderr += error.message;
 			ran.status = missingStatus;
 		});

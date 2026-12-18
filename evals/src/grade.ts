@@ -1,5 +1,6 @@
 import { readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { z } from "zod";
 import { Grade, GradeError, GradeErrorCode, GradeResult } from "./contract.ts";
 import type { Started } from "./execution.ts";
 import { git } from "./git.ts";
@@ -19,6 +20,18 @@ interface Base {
 	digest: string;
 	task_id: string;
 	execution_id: string;
+}
+
+interface CleanParams {
+	prepared: Prepared;
+	directory: string;
+}
+
+export interface LeftOutParams {
+	prepared: Prepared;
+	started: Started | undefined;
+	directory: string;
+	error: string;
 }
 
 interface VerifyStep {
@@ -92,11 +105,11 @@ const verify = async (
 };
 
 const cleanUp = async (
-	branch: string | undefined,
-	params: GradeParams,
+	branchList: string[],
+	params: CleanParams,
 ): Promise<void> => {
 	const remote = remoteOf(params.directory);
-	if (branch !== undefined) {
+	if (branchList.length > 0) {
 		await git([
 			"-C",
 			remote,
@@ -104,7 +117,7 @@ const cleanUp = async (
 			"create",
 			"--quiet",
 			join(params.directory, bundleFile),
-			branch,
+			...branchList,
 			`^${params.prepared.position}`,
 		]);
 	}
@@ -115,14 +128,45 @@ const cleanUp = async (
 	});
 };
 
+const writeGrade = async (directory: string, value: Grade): Promise<Grade> => {
+	await writeFile(
+		join(directory, gradeFile),
+		`${JSON.stringify(value, null, "\t")}\n`,
+	);
+	return value;
+};
+
+const leftOutCodeList: string[] = [
+	GradeErrorCode.rewardMissing,
+	GradeErrorCode.rewardMismatch,
+];
+
+const leftOutCodeOf = (error: unknown): string => {
+	if (error instanceof GradeError && leftOutCodeList.includes(error.code)) {
+		return error.code;
+	}
+	throw error;
+};
+
+export const gradeLeftOut = async (params: LeftOutParams): Promise<Grade> => {
+	const input = z.parse(z.custom<LeftOutParams>(), params);
+	const value = Grade.parse({
+		version: 1,
+		scenario: input.prepared.name,
+		digest: input.prepared.digest,
+		task_id: input.started?.taskId,
+		execution_id: input.started?.executionId,
+		result: GradeResult.leftOut,
+		error: input.error,
+	});
+	await writeGrade(input.directory, value);
+	await cleanUp([], input);
+	return value;
+};
+
 export const grade = async (params: GradeParams): Promise<Grade> => {
 	const prepared = params.prepared;
 	const branchList = await branchListOf(remoteOf(params.directory));
-	if (branchList.length > 1) {
-		throw new GradeError(GradeErrorCode.branchAmbiguous, {
-			detail: { branch: branchList },
-		});
-	}
 	const base: Base = {
 		version: 1,
 		scenario: prepared.name,
@@ -130,15 +174,28 @@ export const grade = async (params: GradeParams): Promise<Grade> => {
 		task_id: params.started.taskId,
 		execution_id: params.started.executionId,
 	};
+	if (branchList.length > 1) {
+		const value = Grade.parse({
+			...base,
+			result: GradeResult.leftOut,
+			error: GradeErrorCode.branchAmbiguous,
+		});
+		await writeGrade(params.directory, value);
+		await cleanUp(branchList, params);
+		return value;
+	}
 	const branch = branchList[0];
 	const value =
 		branch === undefined
 			? Grade.parse({ ...base, result: GradeResult.unpublished })
-			: await verify({ base, branch }, params);
-	await writeFile(
-		join(params.directory, gradeFile),
-		`${JSON.stringify(value, null, "\t")}\n`,
-	);
-	await cleanUp(branch, params);
+			: await verify({ base, branch }, params).catch((error: unknown) =>
+					Grade.parse({
+						...base,
+						result: GradeResult.leftOut,
+						error: leftOutCodeOf(error),
+					}),
+				);
+	await writeGrade(params.directory, value);
+	await cleanUp(branchList, params);
 	return value;
 };

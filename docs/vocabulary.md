@@ -128,7 +128,10 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | environment image | The image of a scenario with the programs that its work needs, and no agent, no test and no checkout of its repository. Code puts the agent on top (R78 of slice 4). | base image |
 | verifier | The image and the container of a scenario that apply a change at its position, put back and run the hidden tests, and write `ctrf.json`. It decides nothing: one function of the runner decides (R74 of slice 4). | grader |
 | admission | The check of a scenario before its executions, in each evaluation: six runs of its verifier, three with no change and three with the reference change. The file `admission.json` (R80 of slice 4). | validation |
-| grade | The result of the hidden verification of one execution: `passed`, `failed` or `unpublished`, with the result of each test by its name. The file `grade.json` next to the root of the execution (R79 of slice 4). | score, reward, verdict |
+| grade | The result of the hidden verification of one execution: `passed`, `failed` or `unpublished`, with the result of each test by its name, or `left_out` with one error code for an execution that does not count. The file `grade.json` next to the root of the execution (R79 and R121 of slice 4). | score, reward, verdict |
+| variant | One arm with one model, in one evaluation (R113 of slice 4). | configuration |
+| slot | One of the `repetition` executions of one scenario for one variant. A left out execution runs its slot again (R120 of slice 4). | attempt, try |
+| left out | An execution that counts neither as passed nor as not passed, because neither the model nor the workflow caused its end. A closed list of error codes decides it (R119 of slice 4). | skipped, ignored |
 | limit of cost | The cost in USD at which a worker stops an execution: `llm.cost_limit_usd` of `client.json`. The execution ends with `error.execution.limit.cost`, and its task becomes `blocked` (R52 of slice 4). | budget, cap |
 | external platform | A system that we do not control, for example a model provider or GitHub. | third party |
 | quiz | The questions that an agent asks the human about a merged pull request. | review |

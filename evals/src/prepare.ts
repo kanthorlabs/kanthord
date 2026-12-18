@@ -51,6 +51,7 @@ export interface Prepared {
 	source: RemoteSource;
 	verifier: VerifierSetting;
 	container: ContainerSetting | undefined;
+	fixedName: string | undefined;
 	output: string;
 	admission: Admission;
 }
@@ -109,6 +110,7 @@ const prepareScenario = async (params: PrepareParams): Promise<Prepared> => {
 		source: { source: scenario.source, ref: scenario.position },
 		verifier: defaultVerifierSetting,
 		container: undefined,
+		fixedName: undefined,
 		output,
 		admission,
 	};
