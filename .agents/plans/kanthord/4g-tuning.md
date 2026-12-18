@@ -80,7 +80,7 @@ Decided by the agent, level 3, and listed for the pull request of this plan:
 - **The closed list of the diff check** is made at run time from the fetched tasks: each task id, the name of each upstream repository, and each path that a reference change touches. It is never committed.
 - **A weaker model with no before run** ends `keep.ts` with an error code, and is not passed by.
 - **The cost condition reads the middle value** of the cost of the passed executions of Sonnet, before and after, as the report gives it.
-- **The bundle of a unpublished change is `unpublished-change.bundle`** in the client directory of the execution.
+- **The bundle of an unpublished change is `unpublished-change.bundle`** in the client directory of the execution.
 
 ## Terms of this plan
 
