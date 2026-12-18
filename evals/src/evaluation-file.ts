@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { basename, join } from "node:path";
 import { z } from "zod";
 import {
 	type Arm,
@@ -198,6 +198,3 @@ export const runNameOf = (date: Date): string => {
 	const text = date.toISOString();
 	return `${text.slice(0, 19).replaceAll("-", "").replaceAll(":", "")}Z`;
 };
-
-export const resolveRun = (directory: string, name: string): string =>
-	resolve(directory, name);
