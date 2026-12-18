@@ -178,3 +178,13 @@ export const execute = async (params: ExecutionParams): Promise<Started> => {
 	}
 	return ended.started;
 };
+
+export const stopClientIn = async (directory: string): Promise<void> => {
+	const config = join(z.parse(z.string(), directory), "client.json");
+	await runProgram(process.execPath, [
+		clientCommand,
+		"stop",
+		"--config",
+		config,
+	]);
+};

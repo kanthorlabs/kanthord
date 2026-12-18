@@ -1,5 +1,5 @@
 import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { ClientErrorCode } from "@kanthord/contracts/src/v1/client.ts";
 import { readRecord } from "@kanthord/contracts/src/v1/record.ts";
 import { z } from "zod";
@@ -9,7 +9,7 @@ import {
 	type Evaluation,
 	EvaluationError,
 	EvaluationErrorCode,
-	type Grade,
+	Grade,
 	GradeResult,
 	modelDirectoryOf,
 	ScenarioError,
@@ -63,6 +63,13 @@ interface SettleParams {
 interface PoolParams {
 	run: RunParams;
 	state: PoolState;
+	queue: SlotJob[];
+}
+
+interface FoundParams {
+	prepared: Prepared;
+	state: PoolState;
+	run: RunParams;
 }
 
 interface PoolState {
@@ -72,6 +79,7 @@ interface PoolState {
 }
 
 const recordFile = "task.md";
+const gradeFile = "grade.json";
 const leftOutInRowLimit = 2;
 
 const childListOf = async (path: string): Promise<string[]> =>
@@ -156,24 +164,116 @@ const runSlot = async (params: SlotParams): Promise<Grade> => {
 const variantKeyOf = (job: SlotJob): string =>
 	`${job.arm.name}/${modelDirectoryOf(job.model)}`;
 
+const variantDirectoryOf = (output: string, job: SlotJob): string =>
+	join(output, job.arm.name, modelDirectoryOf(job.model));
+
 const slotDirectoryOf = (prepared: Prepared, params: PlaceParams): string => {
 	const key = variantKeyOf(params.job);
 	const number = (params.state.numberByVariant.get(key) ?? 0) + 1;
 	params.state.numberByVariant.set(key, number);
-	return join(
-		prepared.output,
-		params.job.arm.name,
-		modelDirectoryOf(params.job.model),
-		String(number),
-	);
+	return join(variantDirectoryOf(prepared.output, params.job), String(number));
 };
+
+const variantListOf = (evaluation: Evaluation): SlotJob[] =>
+	evaluation.arm.flatMap((arm) =>
+		evaluation.model.map((model) => ({ arm, model })),
+	);
 
 const jobListOf = (evaluation: Evaluation): SlotJob[] =>
 	Array.from({ length: evaluation.repetition }, () =>
-		evaluation.arm.flatMap((arm) =>
-			evaluation.model.map((model) => ({ arm, model })),
-		),
+		variantListOf(evaluation),
 	).flat();
+
+const numberListIn = async (directory: string): Promise<number[]> =>
+	(await readdir(directory).catch(() => []))
+		.filter((name) => String(Number.parseInt(name, 10)) === name)
+		.map(Number)
+		.filter((number) => number > 0)
+		.sort((left, right) => left - right);
+
+export const gradeFileIn = async (
+	directory: string,
+): Promise<Grade | undefined> => {
+	const text = await readFile(
+		join(z.parse(z.string(), directory), gradeFile),
+		"utf8",
+	).catch(() => undefined);
+	return text === undefined ? undefined : Grade.parse(JSON.parse(text));
+};
+
+const isCounted = (found: Grade | undefined): boolean =>
+	found !== undefined && found.result !== GradeResult.leftOut;
+
+const countedOf = async (directory: string): Promise<number> => {
+	let counted = 0;
+	for (const number of await numberListIn(directory)) {
+		counted += isCounted(await gradeFileIn(join(directory, String(number))))
+			? 1
+			: 0;
+	}
+	return counted;
+};
+
+const isScenarioCounted = async (
+	output: string,
+	evaluation: Evaluation,
+): Promise<boolean> => {
+	for (const job of variantListOf(evaluation)) {
+		const counted = await countedOf(variantDirectoryOf(output, job));
+		if (counted < evaluation.repetition) {
+			return false;
+		}
+	}
+	return true;
+};
+
+const startedIn = async (directory: string): Promise<Started | undefined> => {
+	const executionList = await executionListOf(directory);
+	const execution =
+		executionList.find((item) => item.ended_at !== undefined) ??
+		executionList[0];
+	return execution === undefined
+		? undefined
+		: { taskId: execution.task_id, executionId: execution.id };
+};
+
+const gradeFound = async (
+	job: SlotJob,
+	params: FoundParams,
+): Promise<number> => {
+	const directory = variantDirectoryOf(params.prepared.output, job);
+	const numberList = await numberListIn(directory);
+	for (const number of numberList) {
+		const slot = join(directory, String(number));
+		const isGraded = (await gradeFileIn(slot)) !== undefined;
+		if (isGraded) {
+			continue;
+		}
+		const graded = await gradeSlot(slot, {
+			prepared: params.prepared,
+			started: await startedIn(slot),
+		});
+		settle(params.state, { job, grade: graded, queue: [] });
+		if (params.state.stop !== undefined) {
+			throw params.state.stop;
+		}
+	}
+	params.state.numberByVariant.set(variantKeyOf(job), numberList.at(-1) ?? 0);
+	return countedOf(directory);
+};
+
+const openQueueOf = async (params: FoundParams): Promise<SlotJob[]> => {
+	const countedByKey = new Map<string, number>();
+	for (const job of variantListOf(params.run.evaluation)) {
+		countedByKey.set(variantKeyOf(job), await gradeFound(job, params));
+	}
+	return jobListOf(params.run.evaluation).filter((job) => {
+		const key = variantKeyOf(job);
+		const counted = countedByKey.get(key) ?? 0;
+		countedByKey.set(key, counted - 1);
+		return counted <= 0;
+	});
+};
 
 const settle = (state: PoolState, params: SettleParams): void => {
 	if (params.grade.result !== GradeResult.leftOut) {
@@ -207,8 +307,7 @@ const runPool = async (
 	prepared: Prepared,
 	params: PoolParams,
 ): Promise<void> => {
-	const { run, state } = params;
-	const queue = jobListOf(run.evaluation);
+	const { run, state, queue } = params;
 	const runningSet = new Set<Promise<void>>();
 	while (queue.length > 0 || runningSet.size > 0) {
 		const isFull =
@@ -269,12 +368,17 @@ export const runEvaluation = async (params: RunParams): Promise<void> => {
 		numberByVariant: new Map(),
 	};
 	for (const path of run.pathList) {
+		const output = join(run.directory, basename(path));
+		if (await isScenarioCounted(output, run.evaluation)) {
+			continue;
+		}
 		const prepared = await preparedOf(path, run);
 		if (prepared === undefined) {
 			continue;
 		}
 		state.numberByVariant = new Map();
-		await runPool(prepared, { run, state });
+		const queue = await openQueueOf({ prepared, state, run });
+		await runPool(prepared, { run, state, queue });
 		if (state.stop !== undefined) {
 			throw state.stop;
 		}
