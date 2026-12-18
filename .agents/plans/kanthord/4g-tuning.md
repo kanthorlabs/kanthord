@@ -1,8 +1,8 @@
 # Slice 4g: tuning
 
-Status: planned, in issue #205. Ruled by the human on 2026-12-18, in a walk of one decision at a time, as R161 to R172: E156 as R161, E161 as R162, E166 as R163, E167 as R164, E168 as R165, E169 as R166, E170 as R167, E157 as R168, E158 and E164 as R169, E159 and E160 as R170, E162 and E163 as R171, and E165 as R172. No decision of the walk is open. After the merge of the plan, E171 as R173, in issue #210. Not built: the build starts after layer 4f is built and its gate passed (R153). Read against `main` at `d29c364`, and at `0ef753e` after pull request #204 merged: layers 4a to 4d are built, layer 4e is in its build (#203), and layer 4f is planned and not built. The session uses the ranges E156 to E175, T180 to T189, R161 to R180 and F180 to F189.
+Status: planned, in issue #205. Ruled by the human on 2026-12-18, in a walk of one decision at a time, as R161 to R172: E156 as R161, E161 as R162, E166 as R163, E167 as R164, E168 as R165, E169 as R166, E170 as R167, E157 as R168, E158 and E164 as R169, E159 and E160 as R170, E162 and E163 as R171, and E165 as R172. No decision of the walk is open. After the merge of the plan, E171 as R173, recorded in issue #210. Not built: the build starts after layer 4f is built and its gate passed (R153). Read against `main` at `d29c364`, and at `0ef753e` after pull request #204 merged: layers 4a to 4d are built, layer 4e is in its build (#203), and layer 4f is planned and not built. The session uses the ranges E156 to E175, T180 to T189, R161 to R180 and F180 to F189.
 
-`4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R157, and R161 to R172 of this plan. A ruling of slice 3 is named as "R70 of slice 3".
+`4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R157, and R161 to R173 of this plan. A ruling of slice 3 is named as "R70 of slice 3".
 
 ## Result
 
@@ -55,7 +55,7 @@ At `d29c364`.
 - **A grade with no branch on the remote is `unpublished`** with no run (`grade` of `evals/src/grade.ts`).
 - **One verification evidence for one command in one round** (`checkVerification` of `contracts/src/v1/directory-execution.ts`).
 - **`CorrectionMeasurement`** holds `output` and `state` (`contracts/src/v1/execution.ts`).
-- **pi-ai 1.8.0** lists the three weaker models, each with `max`, in USD for a million tokens: `claude-haiku-5-5` input 0.1 and output 0.5, 0.5 and 2.5 above 100,000 input tokens; `openai/gpt-6-luna` 0.1 and 0.5, 0.2 and 0.75 above 272,000; `deepseek/deepseek-v4.1-flash` 0.051 and 0.48; `deepseek/deepseek-v4.1-flash-1017` 0.02 and 0.2, where OpenRouter charged 0.10 and 0.40 on 2026-12-18 (R173). Sonnet 5.5 is 2 and 10.
+- **pi-ai 1.8.0** lists the three weaker models, each with `max`, in USD for a million tokens: `claude-haiku-5-5` input 0.1 and output 0.5, 0.5 and 2.5 above 100,000 input tokens; `openai/gpt-6-luna` 0.1 and 0.5, 0.2 and 0.75 above 272,000; `deepseek/deepseek-v4.1-flash-1017` 0.02 and 0.2, and 0.001 for a cache read, where OpenRouter charged 0.10, 0.40 and 0.002 on 2026-12-18 (R173). `deepseek/deepseek-v4.1-flash`, which R162 named before R173, is 0.051 and 0.48. Sonnet 5.5 is 2 and 10.
 
 ## Decisions
 
@@ -155,9 +155,9 @@ A slice of its own, with its issue and its E2E test first, merged before step 1 
 
 - **One evaluation file** holds the three models, the arm of the before or of the kept change, and the size of the baseline.
 - **The key of OpenRouter** is level 1: the human puts it into the `auth.json` of R6 (R30) before step 0 of the build, which stops when it is not there.
-- **T181:** pi 1.8.0 finds the three models and accepts `max` for each. It refuses `max` for `deepseek-v4-flash`, whose top is `xhigh`.
+- **T181:** pi 1.8.0 finds the three models of R162 and accepts `max` for each, and T186 does the same for `deepseek-v4.1-flash-1017`. It refuses `max` for `deepseek-v4-flash`, whose top is `xhigh`.
 - **T182, T183 and T186:** each of the three ran one small prompt on `homelab` with exit 0.
-- **The cost of DeepSeek is understated** (R173): pi 1.8.0 prices `deepseek-v4.1-flash-1017` at 0.02 and 0.2 USD for a million tokens, and OpenRouter charged 0.10 and 0.40 on 2026-12-18. The measurement and `cost_limit_usd` read the price of pi (R155), so the cost of a DeepSeek run reads 2 to 5 times low. The condition of cost of `keep.ts` reads Sonnet only.
+- **The cost of DeepSeek is understated** (R173): pi 1.8.0 prices `deepseek-v4.1-flash-1017` at 0.02 for input, 0.2 for output and 0.001 for a cache read, in USD for a million tokens, and OpenRouter charged 0.10, 0.40 and 0.002 on 2026-12-18. The measurement and `cost_limit_usd` read the price of pi (R155), so the cost of a DeepSeek run reads 2 to 5 times low. The condition of cost of `keep.ts` reads Sonnet only.
 
 ## A round (R169, R170, R171)
 
@@ -338,7 +338,7 @@ The round of R166, in `e2e/worker-verification-correction.test.ts`, with the fak
 | `evals/report/` | The report file of each kept round (R146). |
 | `docs/vocabulary.md` | The terms of this plan, in the pull request that first builds each. |
 | `.agents/plans/kanthord.md` | The row of slice 4. The pull request of this plan. |
-| `.agents/plans/kanthord/4-evaluation.md` | R161 to R172, and each sentence that they change. The pull request of this plan. |
+| `.agents/plans/kanthord/4-evaluation.md` | R161 to R172, and each sentence that they change. The pull request of this plan. R173 and the sentence of R162 that it changes: pull request #211. |
 | `.agents/plans/kanthord/4f-baseline.md` | R164 and R165. The pull request of this plan. |
 
 Everything else of `evals/src/` is level 3. `checks/e2e-first.json` gains no entry: each test is an E2E test. Level 1: the key of OpenRouter in the credential directory of R6.
