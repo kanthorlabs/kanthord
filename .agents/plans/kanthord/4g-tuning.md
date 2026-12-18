@@ -1,6 +1,6 @@
 # Slice 4g: tuning
 
-Status: planned, in issue #205. Ruled by the human on 2026-12-18, in a walk of one decision at a time, as R161 to R172: E156 as R161, E161 as R162, E166 as R163, E167 as R164, E168 as R165, E169 as R166, E170 as R167, E157 as R168, E158 and E164 as R169, E159 and E160 as R170, E162 and E163 as R171, and E165 as R172. No decision of the walk is open. Not built: the build starts after layer 4f is built and its gate passed (R153). Read against `main` at `d29c364`, and at `0ef753e` after pull request #204 merged: layers 4a to 4d are built, layer 4e is in its build (#203), and layer 4f is planned and not built. The session uses the ranges E156 to E175, T180 to T189, R161 to R180 and F180 to F189.
+Status: planned, in issue #205. Ruled by the human on 2026-12-18, in a walk of one decision at a time, as R161 to R172: E156 as R161, E161 as R162, E166 as R163, E167 as R164, E168 as R165, E169 as R166, E170 as R167, E157 as R168, E158 and E164 as R169, E159 and E160 as R170, E162 and E163 as R171, and E165 as R172. No decision of the walk is open. After the merge of the plan, E171 as R173, in issue #210. Not built: the build starts after layer 4f is built and its gate passed (R153). Read against `main` at `d29c364`, and at `0ef753e` after pull request #204 merged: layers 4a to 4d are built, layer 4e is in its build (#203), and layer 4f is planned and not built. The session uses the ranges E156 to E175, T180 to T189, R161 to R180 and F180 to F189.
 
 `4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R157, and R161 to R172 of this plan. A ruling of slice 3 is named as "R70 of slice 3".
 
@@ -55,7 +55,7 @@ At `d29c364`.
 - **A grade with no branch on the remote is `unpublished`** with no run (`grade` of `evals/src/grade.ts`).
 - **One verification evidence for one command in one round** (`checkVerification` of `contracts/src/v1/directory-execution.ts`).
 - **`CorrectionMeasurement`** holds `output` and `state` (`contracts/src/v1/execution.ts`).
-- **pi-ai 1.8.0** lists the three weaker models, each with `max`, in USD for a million tokens: `claude-haiku-5-5` input 0.1 and output 0.5, 0.5 and 2.5 above 100,000 input tokens; `openai/gpt-6-luna` 0.1 and 0.5, 0.2 and 0.75 above 272,000; `deepseek/deepseek-v4.1-flash` 0.051 and 0.48. Sonnet 5.5 is 2 and 10.
+- **pi-ai 1.8.0** lists the three weaker models, each with `max`, in USD for a million tokens: `claude-haiku-5-5` input 0.1 and output 0.5, 0.5 and 2.5 above 100,000 input tokens; `openai/gpt-6-luna` 0.1 and 0.5, 0.2 and 0.75 above 272,000; `deepseek/deepseek-v4.1-flash` 0.051 and 0.48; `deepseek/deepseek-v4.1-flash-1017` 0.02 and 0.2, where OpenRouter charged 0.10 and 0.40 on 2026-12-18 (R173). Sonnet 5.5 is 2 and 10.
 
 ## Decisions
 
@@ -73,6 +73,7 @@ At `d29c364`.
 | E159, E160 | The name of an arm, and the before of a round. | **Ruled as R170, as recommended:** `f<a>-r<b>-w<c>`; the before is the last kept state; a refused round is closed with no merge. | Two-way. |
 | E162, E163 | The money of a round, and when 4g stops. | **Ruled as R171, as recommended:** the size of the baseline; one budget for 4g, ruled after the baseline; four stops. | One-way: a recurring cost. |
 | E165 | What proves 4g, and its cut. | **Ruled as R172, as recommended:** what comes before the baseline; pull request 1 with `keep.ts` and `cause.ts`; one pull request for each round. | Two-way. |
+| E171 | Which snapshot of DeepSeek V4.1 Flash. Raised by the human after the merge of the plan. | **Ruled as R173, by the human:** `openrouter/deepseek/deepseek-v4.1-flash-1017:max`. The human first asked for `-1214`, which pi does not list (T185). | Two-way. |
 
 Decided by the agent, level 3, and listed for the pull request of this plan:
 
@@ -150,12 +151,13 @@ A slice of its own, with its issue and its E2E test first, merged before step 1 
 | --------- | ---- |
 | `anthropic/claude-haiku-5-5:max` | Once on the framework of the baseline, then after each kept change |
 | `openrouter/openai/gpt-6-luna:max` | The same |
-| `openrouter/deepseek/deepseek-v4.1-flash:max` | The same |
+| `openrouter/deepseek/deepseek-v4.1-flash-1017:max` | The same (R173) |
 
 - **One evaluation file** holds the three models, the arm of the before or of the kept change, and the size of the baseline.
 - **The key of OpenRouter** is level 1: the human puts it into the `auth.json` of R6 (R30) before step 0 of the build, which stops when it is not there.
 - **T181:** pi 1.8.0 finds the three models and accepts `max` for each. It refuses `max` for `deepseek-v4-flash`, whose top is `xhigh`.
-- **T182** tried Haiku by the subscription and got `429 rate_limit_error`, and so did Sonnet as a control: the limit of the account, and no answer about Haiku. Step 0 of the build runs it again.
+- **T182, T183 and T186:** each of the three ran one small prompt on `homelab` with exit 0.
+- **The cost of DeepSeek is understated** (R173): pi 1.8.0 prices `deepseek-v4.1-flash-1017` at 0.02 and 0.2 USD for a million tokens, and OpenRouter charged 0.10 and 0.40 on 2026-12-18. The measurement and `cost_limit_usd` read the price of pi (R155), so the cost of a DeepSeek run reads 2 to 5 times low. The condition of cost of `keep.ts` reads Sonnet only.
 
 ## A round (R169, R170, R171)
 
@@ -349,9 +351,11 @@ The scripts and their output are in `.dev/trial-slice-4g/`.
 | - | ----- | ------ |
 | T180 | **Ran on 2026-12-18** (`t180-inline.ts`). A passing and a failing one-line test for Go, Python, Node and Rust, through `writeRecord`, `readRecord` and `podman run --network none … sh -c "exec 2>&1\n<command>"`, in the environment image of a DeepSWE task under emulation on the Mac, and Rust also in `rust:1-slim-bookworm` on `arm64`. | Each command came back byte for byte. Each passing test exited with 0 and each failing one with another code: Go 1, Python 1, Node 1, Rust 101. `/bin/sh` is `dash` in both images. Go took 76 to 97 seconds under emulation. `rustc` crashed in the DeepSWE image under emulation (`qemu: uncaught target signal 11`), and ran in the native image: an artefact of emulation, and the build runs on `amd64` (R103). |
 | T181 | **Ran on 2026-12-18** (`t181-level.ts`), on the Mac, with no network. pi 1.8.0 `ModelRuntime` and `createAgentSession` for each reference. | Sonnet at `high`, and the three weaker models at `max`, are found and accepted. `deepseek-v4-flash` offers `off`, `high` and `xhigh`, and refuses `max`. |
-| T182 | **Ran on 2026-12-18** on `homelab`: `agent run` with `anthropic/claude-haiku-5-5:max` and the login directory of R6, one small prompt; then Sonnet at `high` as a control. | Both ended with `429 rate_limit_error`, "This request would exceed your account's rate limit". Not decided: whether the subscription serves Haiku 5.5. Step 0 of the build runs it again. |
-| T183 | **Not run:** one small prompt with gpt-6-luna and DeepSeek V4.1 Flash at `max` by OpenRouter. | Needs the key of OpenRouter (level 1). Step 0 of the build. |
+| T182 | **Ran on 2026-12-18** on `homelab`: `agent run` with `anthropic/claude-haiku-5-5:max` and the login directory of R6, one small prompt that writes a file. | The first run, with Sonnet at `high` as a control, ended with `429 rate_limit_error` for both: the limit of the account. Run again after the merge of the plan: exit 0, 5 seconds, 2 turns, 0.000693 USD, and the file is there. |
+| T183 | **Ran on 2026-12-18** on `homelab`, after the human added the key of OpenRouter: the same prompt with `openrouter/openai/gpt-6-luna:max` and `openrouter/deepseek/deepseek-v4.1-flash:max`. | gpt-6-luna: exit 0, 18 seconds, 2 turns, 0.000287 USD. DeepSeek: exit 0, 4 seconds, 2 turns, 0.000416 USD. Both wrote the file. `auth.json` holds the entries `anthropic` and `openrouter`; no value was read. |
 | T184 | **Not run:** the cost and the duration of the weaker models at `max` on the tasks of the baseline. | Step 2 of the build measures it, and the budget of R171 follows. |
+| T185 | **Ran on 2026-12-18** (`t185-model.ts`), on the Mac and on `homelab`: `openrouter/deepseek/deepseek-v4.1-flash-1214`. | OpenRouter lists it, from 2026-12-14. pi 1.8.0 and pi 1.10.0, the latest release, do not, also with `allowModelNetwork`. `agent run` on `homelab` ends with `error.agent.model.unknown` before any request. |
+| T186 | **Ran on 2026-12-18** on `homelab`: the prompt of T182 with `openrouter/deepseek/deepseek-v4.1-flash-1017:max`, and `t181-level.ts` on the Mac. | pi 1.8.0 lists it with `off`, `low`, `high` and `max`. Exit 0, 6 seconds, 2 turns, 0.000317 USD by the price of pi, and the file is there. |
 
 ## Steps
 
@@ -370,7 +374,7 @@ Before the baseline, each in its own issue:
 
 Of the build of 4g, in its own issue, after the gate of the baseline passed (R153, rule 9):
 
-0. Read this plan against `main` again. Run T182 and T183 again. **Stop when the key of OpenRouter is not there** (level 1).
+0. Read this plan against `main` again. Run T182, T183 and T186 again with the agent of `main`. **Stop when the key of OpenRouter is not there** (level 1).
 1. Pull request 1, the tools: tests 3 to 6, the contract commit with `Cause`, `evals/src/keep.ts` and `evals/src/cause.ts`.
 2. The before runs of the three weaker models on `f1-r1-w1`, on the commit of the baseline. Their report files join the pull request of the first round. **Stop:** the human rules the budget of 4g from the measured costs (R171).
 3. Round 1: the causes of the before, the change, the evaluation of Sonnet, `keep.ts`, the pull request. When the change is R166: tests 7 and 8 first, with its contract commit.
@@ -396,4 +400,4 @@ Of the build of 4g, in its own issue, after the gate of the baseline passed (R15
 - **Each number of money is a guess** until step 2 (T184).
 - **gpt-6-luna has no published trial of DeepSWE,** so no calibration exists for it.
 - **The cost of the harness session that writes the causes** is not in the budget of R171.
-- **Not verified:** whether the subscription serves Haiku 5.5 (T182), and the two models of OpenRouter (T183).
+- **The cost of DeepSeek reads 2 to 5 times low** (R173): the price of pi 1.8.0 for `deepseek-v4.1-flash-1017` is below the price of OpenRouter. The budget of R171 counts it by the price of pi.
