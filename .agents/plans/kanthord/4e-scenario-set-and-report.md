@@ -536,6 +536,20 @@ Step 0 read this plan against `main` at `d29c364` on 2026-12-18: no change of la
 - **The resume, the second pull request.** `--size`, `--cost-limit` and `--concurrency` come with `--resume` only, and with no `--resume` they end as a usage error. `--directory` comes with no `--resume` only, because a resume writes into the run it names, and with `--resume` it ends as a usage error. `--size` on a `directory` set ends with `error.evaluation.file.invalid` and the path `set.size`, because the stored copy is parsed again with the new values. The detail of `error.evaluation.size.smaller` is the `size` that was asked for. A resume grades each directory that an earlier runner left in the order of the variants and of their numbers, and those grades count in the left out executions in a row, from zero. A scenario counts as done when each variant holds `repetition` grades that are not `left_out`.
 - **Test 4 makes its stopped run with R74:** four executions of one scenario wait at a hold, the test removes the verifier image, and the runner ends with `error.grade.verifier.unavailable` and four directories with no grade. Then the test changes three of them: it removes the task records of one, adds a branch to the remote of one, and in one removes the branch and writes a sentence as the error.
 - **Tests 4 and 13 live in `e2e/evals-evaluation.test.ts`,** which now holds 927 lines of its limit of 1,000.
+- **The report, the third pull request.** `Report` lives in `evals/src/report-contract.ts`, because `evals/src/contract.ts` is near its limit of 500 lines. It holds the fields of this plan, of R146, R147, R150 and R152, and of R167, which the human asked for in a comment on #203. One error code is new: `error.report.file.invalid`, with `path`, for an input of `--against` or `--anchor-run` that is a file and does not pass `Report`. A path that does not exist ends with `error.evaluation.run.unknown`.
+- **What a report counts,** decided at level 3:
+  - A scenario that its admission refused is in no number of a variant, its cost included. Its row of a `deepswe` set says `refused`, with counts of 0.
+  - The cost of a variant sums each execution of its admitted scenarios, counted or left out (R150).
+  - The middle `token` is the sum of the four counts of `measurement.llm`.
+  - A correction counts over the counted executions, `output` and `state` apart.
+  - Every number is rounded to 6 digits, so the same input gives the same file.
+- **The comparisons,** decided at level 3:
+  - A ratio row is there for each variant but the anchor itself. A gain row is there for each two arms of one model in the order of the file, and with `--against` for each variant that both sides hold. An agreement row is there for each two variants with cells, and with `--against` for each variant of the other side with cells against each one of the run.
+  - A row with no shared scenario is left out.
+  - Two variants of one arm compare on a task only when the digest of its record is the same on both sides (R147). Two different arms compare by the digest of the scenario only.
+  - The word of a task row is there only with `--against`, when the other side holds the same variant on that task.
+- **The cells before R165 and R166:** a verification passed when each verification evidence of the last round exits with 0. A failed verification has no hidden result yet, so it counts as `unverified`, and `strict` and `missed` stay at 0. A verification that passed with an `unpublished` grade also counts as `unverified`. The majority cell of a task is the cell of more than half of its counted executions. R165 and R166 replace these two rules.
+- **Left to 4f:** the name of a format revision, the writer model and the cost of the writing (R147). The writer of 4f stores them, and the report of 4e holds the digest of each record only.
 
 ## Known limits
 
