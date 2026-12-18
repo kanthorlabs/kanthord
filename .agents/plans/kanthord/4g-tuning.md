@@ -33,7 +33,7 @@ In:
 In, before the baseline and outside this layer (R163, R172):
 
 - The aligned record of R164, in the writer of 4f.
-- The held-back change of R165, as a slice of its own before step 1 of the baseline.
+- The unpublished change of R165, as a slice of its own before step 1 of the baseline.
 - The fields of R167, in pull request 3 of 4e, by the comment on #203.
 
 Out:
@@ -65,7 +65,7 @@ At `d29c364`.
 | E161 | Which models run a round, and which run beside it. | **Ruled as R162, in the form of the human:** Sonnet runs each round; Haiku 5.5, gpt-6-luna and DeepSeek V4.1 Flash run at `max` on the same tasks after a kept change. Refused: Haiku in each round; the weaker models out of sample only. | Two-way. Level 1: the key of OpenRouter. |
 | E166 | The two gaps, and the order of the work. | **Ruled as R163, as recommended:** gap 1 is measured and fixed before the baseline, the rounds work on gap 2, then the weaker models, then the human rules. Refused, by the human: groups by grade only. | Two-way. |
 | E167 | How gap 1 is fixed. | **Ruled as R164, as recommended, option A:** an aligned record, with the test inside its command. Refused: a directory of verification files in a task record; tests that the agent writes. | Two-way. It changes the plan of 4f. |
-| E168 | The work that an `unpublished` execution held back. | **Ruled as R165, as recommended, option A:** the worker keeps its bundle, and the runner grades it as `held_back`. Refused: a second branch; no diagnosis. | One-way: a key of `grade.json`. Level 2. |
+| E168 | The work that an `unpublished` execution did not publish. | **Ruled as R165, as recommended, option A:** the worker keeps its bundle, and the runner grades it as `unpublished_change`, with the result `passed`, `failed` or `error`. The human renamed the key from `held_back`, which read close to held-out tasks. Refused: a second branch; no diagnosis. | One-way: a key of `grade.json`. Level 2. |
 | E169 | A correction on a failed verification. | **Ruled as R166, as recommended:** at most 2 times, counted, with `check` in the evidence; built as the first round only when the baseline shows `missed` first. | One-way: two stored formats in `contracts/`. Level 2. |
 | E170 | The measures of determinism. | **Ruled as R167, as recommended:** five cells, `agreement` of a variant and of two variants, no threshold. | One-way: fields of `Report`, a publication. Level 2. |
 | E157 | The form of a cause. | **Ruled as R168, as recommended:** code gives gap 1 the cause `task`; a harness session gives each gap 2 execution one of four causes, in `cause.json`, never committed. | Two-way. |
@@ -80,7 +80,7 @@ Decided by the agent, level 3, and listed for the pull request of this plan:
 - **The closed list of the diff check** is made at run time from the fetched tasks: each task id, the name of each upstream repository, and each path that a reference change touches. It is never committed.
 - **A weaker model with no before run** ends `keep.ts` with an error code, and is not passed by.
 - **The cost condition reads the middle value** of the cost of the passed executions of Sonnet, before and after, as the report gives it.
-- **The bundle of a held-back change is `held-back.bundle`** in the client directory of the execution.
+- **The bundle of a unpublished change is `unpublished-change.bundle`** in the client directory of the execution.
 
 ## Terms of this plan
 
@@ -89,7 +89,7 @@ Decided by the agent, level 3, and listed for the pull request of this plan:
 | gap | Gap 1: the goal and the verification of a task are not aligned. Gap 2: an execution misses its verification (R163). |
 | cell | Where one execution lands by its two results: `aligned`, `weak`, `strict`, `missed` or `unverified` (R167). |
 | aligned record | A task record whose commands each pass with the reference change, and at least one fails at the position (R164). |
-| held-back change | The commits of an execution that the worker did not publish (R165). |
+| unpublished change | The commits of an execution that the worker did not publish (R165). |
 | weaker model | Haiku 5.5, gpt-6-luna or DeepSeek V4.1 Flash, at `max`, on the tasks of a round (R162). |
 | agreement | The share of tasks whose executions land in one cell, for one variant or between two (R167). |
 | round | One change, the evaluation of Sonnet that judges it, and the output of `keep.ts` (R169, R172). |
@@ -103,13 +103,14 @@ They enter `docs/vocabulary.md` in the pull request that first builds them.
 | ---- | ------------------------ | ------------------- | --- | --------- |
 | `aligned` | passed | `passed` | none | none |
 | `weak` | passed | `failed` | 1 | the writer, a new format revision |
-| `strict` | failed | passed by `held_back` | 1 | the writer, a new format revision |
-| `missed` | failed | failed by `held_back` | 2 | a round |
+| `strict` | failed | passed by `unpublished_change` | 1 | the writer, a new format revision |
+| `missed` | failed | failed by `unpublished_change` | 2 | a round |
 | `unverified` | did not run | none | 2 | a round |
 
 - **The verification of the task passed** when each command exited with 0 at its last check (R166).
 - **`unverified`** covers a limit, an output file that stayed invalid, a state that stayed unclean, a verdict other than `finished`, and no commit.
 - **A `left_out` execution gets no cell,** and a variant of F0 has no verification and gets none (R105).
+- **An `unpublished_change` with the result `error` gets no cell.** The verifier failed on the diagnosis, so neither gap is known. The report counts it by its error code (R132).
 - **`weak` and `strict` never reach a round** (R168). They show that the record and the goal differ, and the fix is a new format revision, for example `f1-r2`.
 
 ## The aligned record (R164)
@@ -124,13 +125,13 @@ The writer of 4f checks each draft before it freezes the record:
 - **A literal tab is refused by the contract** (F180). The prompt of the writer asks for `\t`.
 - **When too many tasks end with three refused writings,** the next step is a directory of verification files in a task record: a contract change, and a ruling of its own (R164).
 
-## The held-back change (R165)
+## The unpublished change (R165)
 
 A slice of its own, with its issue and its E2E test first, merged before step 1 of the baseline.
 
-- **The worker:** when it does not publish and `HEAD` of the working directory is not the position, it writes the bundle of the commits after the position into the client directory of the execution, as `held-back.bundle`. It is no evidence, and it is never pushed. Work that is not committed is not in it.
-- **A stop at a limit** removes the container (plan ruling 52). The build says whether the worker can bundle before the removal; when it cannot, such an execution has no `held_back`, and the report counts it as `unverified`.
-- **The runner:** when the grade is `unpublished` and the bundle is there, it fetches the bundle into the repository copy, makes the patch as for a published change, runs the verifier, and writes `held_back` into `grade.json`. The `result` stays `unpublished`.
+- **The worker:** when it does not publish and `HEAD` of the working directory is not the position, it writes the bundle of the commits after the position into the client directory of the execution, as `unpublished-change.bundle`. It is no evidence, and it is never pushed. Work that is not committed is not in it.
+- **A stop at a limit** removes the container (plan ruling 52). The build says whether the worker can bundle before the removal; when it cannot, such an execution has no `unpublished_change`, and the report counts it as `unverified`.
+- **The runner:** when the grade is `unpublished` and the bundle is there, it fetches the bundle into the repository copy, makes the patch as for a published change, runs the verifier, and writes `unpublished_change` into `grade.json`. The `result` stays `unpublished`. A verifier that fails gives `unpublished_change` the result `error` with its error code, and not the grade `left_out` of R121: the execution counted, only the diagnosis failed.
 - **Nothing that counts changes:** the pass rate, the ratio and the gain read `result` only (R122).
 - **It is the first piece of a checkpoint** (plan rulings 58 and 60): what an execution left, kept by the worker.
 
@@ -192,17 +193,57 @@ Each one is proposed. The human reviews the names and the forms here, and again 
 `evals/src/contract.ts`, in the slice of R165:
 
 ```ts
-export const HeldBack = z.strictObject({
-	result: z.literal(["passed", "failed"]),
-	commit: Commit,
-	fail_to_pass: z.record(TestName, TestResult),
-	pass_to_pass: z.record(TestName, TestResult),
-	started_at: Epoch,
-	ended_at: Epoch,
-});
+export const UnpublishedChangeResult = {
+	passed: "passed",
+	failed: "failed",
+	error: "error",
+} as const;
+
+export const UnpublishedChange = z
+	.strictObject({
+		result: z.enum(UnpublishedChangeResult),
+		commit: Commit,
+		fail_to_pass: z.record(TestName, TestResult).optional(),
+		pass_to_pass: z.record(TestName, TestResult).optional(),
+		error: ErrorCodeText.optional(),
+		started_at: Epoch,
+		ended_at: Epoch,
+	})
+	.refine(hasTestListWithRun, { message: "without_run" })
+	.refine(hasErrorWithError, { message: "without_error" });
 ```
 
-`Grade` gains `held_back: HeldBack.optional()`, accepted only with the result `unpublished`.
+- `Grade` gains `unpublished_change: UnpublishedChange.optional()`, accepted only with the result `unpublished`.
+- `hasTestListWithRun`: both lists are there when `result` is `passed` or `failed`, and neither is there when it is `error`.
+- `hasErrorWithError`: `error` is there when, and only when, `result` is `error`.
+- `error` takes the codes of a grade of today: `error.grade.verifier.unavailable`, `error.grade.reward.missing` and `error.grade.reward.mismatch`.
+
+| `unpublished_change.result` | `commit` | Test lists | `error` | Cell (R167) |
+| --------------------------- | -------- | ---------- | ------- | ----------- |
+| `passed` | yes | both | no | `strict` |
+| `failed` | yes | both | no | `missed` |
+| `error` | yes | none | yes | none: the report counts it apart, by error code (R132) |
+| no `unpublished_change` | — | — | — | `unverified` |
+
+An example, with made-up names:
+
+```json
+{
+	"version": 1,
+	"scenario": "3f9a1c0b7d2e",
+	"digest": "sha256:9c1f…",
+	"task_id": "task_01M9QK7Z3V8YH2D5R6T4W1XNPA",
+	"execution_id": "execution_01M9QKA6G3NP2K8W5X1C4HTLMW",
+	"result": "unpublished",
+	"unpublished_change": {
+		"result": "error",
+		"commit": "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+		"error": "error.grade.reward.missing",
+		"started_at": 1766032000000,
+		"ended_at": 1766032012000
+	}
+}
+```
 
 `contracts/src/v1/execution.ts` and `contracts/src/v1/evidence.ts`, in the round of R166:
 
@@ -246,7 +287,7 @@ New error codes, proposed:
 | Ruling | What | Where |
 | ------ | ---- | ----- |
 | R164 | The aligned record, the prompt of the writer, `error.format.verification.unaligned`, tests 1 and 2 | The plan of 4f, edited in this pull request |
-| R165 | The slice of the held-back change, before step 1 | The plan of 4f, step 3 of the build |
+| R165 | The slice of the unpublished change, before step 1 | The plan of 4f, step 3 of the build |
 | R167 | The cells and the agreement | Pull request 3 of 4e, by the comment on issue #203. The plan of 4e is not edited: its build reads it. |
 
 ## What the DbC run showed
@@ -257,18 +298,18 @@ The `dbc` skill ran on what this layer builds on: `writeRecord` and `readRecord`
 | - | ------- | -------- | --------------- | ------------------- |
 | F180 | A literal tab in a command of the verification is refused, by the record file and by the row in memory alike. | gap | two-way | "The aligned record": the prompt of the writer asks for `\t`. |
 
-What held: a one-line test for Go, Python, Node and Rust comes back byte for byte, also with ` #`, `: `, `%%`, `\n` as text, a backtick, `${}`, a first character that YAML reads as an indicator, the words `true` and `null`, a number, `~`, and 60,000 characters; a real line break, a carriage return, U+2028 and U+0085 are refused; the output of a command through `sh -c` is the same after the round trip; the four models parse with their levels and get four model directories; an `unpublished` grade refuses a commit, a list of tests and the key `held_back`, so R165 needs a contract change; a second run of one command in one round is refused, so R166 needs one too; `correction` refuses the count `verification`; the column `model` of an execution record takes each weaker model.
+What held: a one-line test for Go, Python, Node and Rust comes back byte for byte, also with ` #`, `: `, `%%`, `\n` as text, a backtick, `${}`, a first character that YAML reads as an indicator, the words `true` and `null`, a number, `~`, and 60,000 characters; a real line break, a carriage return, U+2028 and U+0085 are refused; the output of a command through `sh -c` is the same after the round trip; the four models parse with their levels and get four model directories; an `unpublished` grade refuses a commit, a list of tests and an unknown key (the probe used `held_back`, the first name of the key), so R165 needs a contract change; a second run of one command in one round is refused, so R166 needs one too; `correction` refuses the count `verification`; the column `model` of an execution record takes each weaker model.
 
 Not probed: a change of two files, because nothing of this plan writes two files that a reader reads between; the commands of 4g, which do not exist yet.
 
 ## Tests, written first
 
-The slice of R165, in `e2e/evals-held-back.test.ts`, with the fake model provider and real Git:
+The slice of R165, in `e2e/evals-unpublished-change.test.ts`, with the fake model provider and real Git:
 
 | # | Case | Asserts |
 | - | ---- | ------- |
-| 1 | The happy case: a held-back change is graded | The fake commits a change that passes the hidden tests and fails the verification of the task. The grade is `unpublished`, its `held_back` is `passed` with the commit of the agent, the remote holds no branch, and the pass rate of the report does not change. |
-| 2 | Edge case: what holds nothing back | In one test: the agent commits nothing, so no bundle and no `held_back`; the agent commits a change that fails the hidden tests, so `held_back` is `failed`; a published execution has no `held_back`. |
+| 1 | The happy case: an unpublished change is graded | The fake commits a change that passes the hidden tests and fails the verification of the task. The grade is `unpublished`, its `unpublished_change` is `passed` with the commit of the agent, the remote holds no branch, and the pass rate of the report does not change. |
+| 2 | Edge case: what holds nothing back, and a verifier that fails | In one test: the agent commits nothing, so no bundle and no `unpublished_change`; the agent commits a change that fails the hidden tests, so `unpublished_change` is `failed`; a published execution has no `unpublished_change`; a verifier that writes no reward gives `unpublished_change` the result `error` with `error.grade.reward.missing` and the commit, the grade stays `unpublished` and counted, and the execution gets no cell. |
 
 Pull request 1 of 4g, in `e2e/evals-keep.test.ts`, with no container, on report files and a Git repository that the test writes:
 
@@ -290,7 +331,7 @@ The round of R166, in `e2e/worker-verification-correction.test.ts`, with the fak
 
 | File | Change |
 | ---- | ------ |
-| `evals/src/contract.ts` | `HeldBack` and `held_back` of `Grade` (R165). `Cause` and its error codes (R168). The error codes of `keep.ts`. |
+| `evals/src/contract.ts` | `UnpublishedChange` and `unpublished_change` of `Grade` (R165). `Cause` and its error codes (R168). The error codes of `keep.ts`. |
 | `contracts/src/v1/execution.ts`, `contracts/src/v1/evidence.ts`, `contracts/src/v1/directory-execution.ts` | `correction.verification`, `check`, the duplicate key (R166), in its round. |
 | `evals/report/` | The report file of each kept round (R146). |
 | `docs/vocabulary.md` | The terms of this plan, in the pull request that first builds each. |

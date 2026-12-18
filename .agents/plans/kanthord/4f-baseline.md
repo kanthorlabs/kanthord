@@ -409,7 +409,7 @@ Ruled in the plan of 4g, issue #205, before the build of this layer.
 | Ruling | What | Where in 4f |
 | ------ | ---- | ----------- |
 | R164 | The verification of a record is aligned: each command passes with the reference change, and at least one fails at the position. A test is inside its command. | "The writer of F1", step 5 and the prompt; the error codes; tests 1 and 2 |
-| R165 | The held-back change of an `unpublished` execution is graded for diagnosis, as `held_back`, by a slice of its own. | Step 3 of the build, before step 1 |
+| R165 | The unpublished change of an `unpublished` execution is graded for diagnosis, as `unpublished_change`, by a slice of its own. | Step 3 of the build, before step 1 |
 | R167 | Each execution of a `record` arm gets a cell, and the report holds the agreement. | Pull request 3 of 4e. The baseline report files hold them. |
 | R169 | The weaker models run their before on the commit of the baseline, at the start of 4g. | Not in 4f |
 
@@ -490,7 +490,7 @@ Of the build, in its own issue, after layer 4e is built (rule 9, R141). It is th
 0. Read this plan against `main` again. A change of 4b to 4e that breaks a ruling of this plan goes back to the human.
 1. Pull request 1, the writer: tests 1 to 4, the contract commit with `Writing` and `WritingRecord`, and `evals/src/write.ts`. Outside the gate: one real record, of the first task of the draw, by Opus, on the evaluation machine. The pull request reports its digest, its writings, its cost and its duration.
 2. Pull request 2, the two commands that decide: tests 5 to 9, the contract commit with `Published`, `Check` and `Gate`, `evals/src/published.ts` with its file, `evals/src/calibrate.ts` and `evals/src/gate.ts`.
-3. Before step 1: the slice of R165 is merged, so the baseline grades the held-back change of each `unpublished` execution.
+3. Before step 1: the slice of R165 is merged, so the baseline grades the unpublished change of each `unpublished` execution.
 4. Step 1, with T173. The agent reports in the issue. **Stop:** the human rules the size, the money and `concurrency`.
 5. `write.ts` on the whole subset. Then evaluation A, its report file, and `calibrate.ts`. **Stop only when the word is `low`** (R152).
 6. Evaluations B, C and D, each with its report file.
