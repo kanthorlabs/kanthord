@@ -1,12 +1,19 @@
-import { readdir, rm, writeFile } from "node:fs/promises";
+import { readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { Grade, GradeError, GradeErrorCode, GradeResult } from "./contract.ts";
+import {
+	Grade,
+	GradeError,
+	GradeErrorCode,
+	GradeResult,
+	UnpublishedChange,
+	UnpublishedChangeResult,
+} from "./contract.ts";
 import type { Started } from "./execution.ts";
 import { git } from "./git.ts";
 import type { Prepared } from "./prepare.ts";
 import { branchListOf, tipOf } from "./remote.ts";
-import { decideRewarded, runVerifier } from "./verifier.ts";
+import { type Decided, decideRewarded, runVerifier } from "./verifier.ts";
 
 export interface GradeParams {
 	prepared: Prepared;
@@ -42,6 +49,9 @@ interface VerifyStep {
 const gradeFile = "grade.json";
 const patchFile = "change.patch";
 const bundleFile = "change.bundle";
+const unpublishedBundleFile = "unpublished-change.bundle";
+const bundleHeadRef = "refs/kanthord/head";
+const unpublishedRef = "refs/kanthord/unpublished-change";
 
 const copySuffix = ".git";
 
@@ -62,14 +72,7 @@ const copyOf = async (directory: string): Promise<string> => {
 	return join(copyDirectoryOf(directory), nameList[0] ?? "");
 };
 
-const verify = async (
-	step: VerifyStep,
-	params: GradeParams,
-): Promise<Grade> => {
-	const remote = remoteOf(params.directory);
-	const prepared = params.prepared;
-	const commit = await tipOf(remote, step.branch);
-	const patch = join(params.directory, patchFile);
+const writePatch = async (commit: string, params: GradeParams) => {
 	await git([
 		"-C",
 		await copyOf(params.directory),
@@ -77,22 +80,35 @@ const verify = async (
 		"--binary",
 		"--no-ext-diff",
 		"--no-textconv",
-		`--output=${patch}`,
-		prepared.position,
+		`--output=${join(params.directory, patchFile)}`,
+		params.prepared.position,
 		commit,
 	]);
-	const startedAt = Date.now();
+};
+
+const decidedOf = async (params: GradeParams): Promise<Decided> => {
+	const prepared = params.prepared;
 	const report = await runVerifier({
 		image: prepared.image.verifier,
-		patch,
+		patch: join(params.directory, patchFile),
 		report: join(params.directory, "report"),
 		setting: prepared.verifier,
 	});
-	const endedAt = Date.now();
-	const decided = decideRewarded(prepared.testList, {
+	return decideRewarded(prepared.testList, {
 		report,
 		isRewarded: prepared.verifier.isRewarded,
 	});
+};
+
+const verify = async (
+	step: VerifyStep,
+	params: GradeParams,
+): Promise<Grade> => {
+	const commit = await tipOf(remoteOf(params.directory), step.branch);
+	await writePatch(commit, params);
+	const startedAt = Date.now();
+	const decided = await decidedOf(params);
+	const endedAt = Date.now();
 	return Grade.parse({
 		...step.base,
 		result: decided.isPassed ? GradeResult.passed : GradeResult.failed,
@@ -101,6 +117,97 @@ const verify = async (
 		pass_to_pass: decided.pass_to_pass,
 		started_at: startedAt,
 		ended_at: endedAt,
+	});
+};
+
+const unpublishedBundleOf = (params: GradeParams): string =>
+	join(
+		params.directory,
+		"client",
+		"execution",
+		params.started.executionId,
+		unpublishedBundleFile,
+	);
+
+const changeErrorCodeList: string[] = [
+	GradeErrorCode.verifierUnavailable,
+	GradeErrorCode.rewardMissing,
+	GradeErrorCode.rewardMismatch,
+];
+
+const changeErrorCodeOf = (error: unknown): string => {
+	if (error instanceof GradeError && changeErrorCodeList.includes(error.code)) {
+		return error.code;
+	}
+	throw error;
+};
+
+const fetchUnpublished = async (params: GradeParams): Promise<string> => {
+	const copy = await copyOf(params.directory);
+	await git([
+		"-C",
+		copy,
+		"fetch",
+		"--quiet",
+		"--no-tags",
+		unpublishedBundleOf(params),
+		`+${bundleHeadRef}:${unpublishedRef}`,
+	]);
+	return (
+		await git([
+			"-C",
+			copy,
+			"rev-parse",
+			"--verify",
+			`${unpublishedRef}^{commit}`,
+		])
+	).trim();
+};
+
+const unpublishedChangeOf = async (
+	params: GradeParams,
+): Promise<UnpublishedChange> => {
+	const commit = await fetchUnpublished(params);
+	await writePatch(commit, params);
+	const startedAt = Date.now();
+	return decidedOf(params).then(
+		(decided) =>
+			UnpublishedChange.parse({
+				result: decided.isPassed
+					? UnpublishedChangeResult.passed
+					: UnpublishedChangeResult.failed,
+				commit,
+				fail_to_pass: decided.fail_to_pass,
+				pass_to_pass: decided.pass_to_pass,
+				started_at: startedAt,
+				ended_at: Date.now(),
+			}),
+		(error: unknown) =>
+			UnpublishedChange.parse({
+				result: UnpublishedChangeResult.error,
+				commit,
+				error: changeErrorCodeOf(error),
+				started_at: startedAt,
+				ended_at: Date.now(),
+			}),
+	);
+};
+
+const gradeUnpublished = async (
+	base: Base,
+	params: GradeParams,
+): Promise<Grade> => {
+	const isKept = await stat(unpublishedBundleOf(params)).then(
+		(found) => found.isFile(),
+		() => false,
+	);
+	if (!isKept) {
+		return Grade.parse({ ...base, result: GradeResult.unpublished });
+	}
+	return Grade.parse({
+		...base,
+		result: GradeResult.unpublished,
+		unpublished_change: await unpublishedChangeOf(params),
 	});
 };
 
@@ -187,7 +294,7 @@ export const grade = async (params: GradeParams): Promise<Grade> => {
 	const branch = branchList[0];
 	const value =
 		branch === undefined
-			? Grade.parse({ ...base, result: GradeResult.unpublished })
+			? await gradeUnpublished(base, params)
 			: await verify({ base, branch }, params).catch((error: unknown) =>
 					Grade.parse({
 						...base,

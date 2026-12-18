@@ -59,6 +59,7 @@ export interface RecordParams {
 	nameList: string[];
 	requirement: string;
 	worker: string;
+	verification?: string[];
 }
 
 export interface SlotPlace {
@@ -68,11 +69,23 @@ export interface SlotPlace {
 	number: number;
 }
 
+export interface UnpublishedChangeFile {
+	result: string;
+	commit: string;
+	fail_to_pass?: Record<string, string>;
+	pass_to_pass?: Record<string, string>;
+	error?: string;
+	started_at: number;
+	ended_at: number;
+}
+
 export interface GradeFile {
 	result: string;
 	error?: string;
+	commit?: string;
 	task_id?: string;
 	execution_id?: string;
+	unpublished_change?: UnpublishedChangeFile;
 }
 
 export const evaluationCommand = join(
@@ -126,7 +139,12 @@ const recordTextOf = (params: RecordParams): string =>
 		"name: Add the sum of a list",
 		"label:",
 		`  worker: ${params.worker}`,
-		"verification: []",
+		...((params.verification ?? []).length === 0
+			? ["verification: []"]
+			: [
+					"verification:",
+					...(params.verification ?? []).map((command) => `  - '${command}'`),
+				]),
 		"---",
 		"",
 		"## Requirement",

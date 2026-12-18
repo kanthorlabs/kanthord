@@ -31,6 +31,10 @@ import {
 	Llm,
 	Platform,
 } from "@kanthord/contracts/src/v1/platform.ts";
+import {
+	RepositoryError,
+	RepositoryErrorCode,
+} from "@kanthord/contracts/src/v1/repository.ts";
 import { z } from "zod";
 import { OUTPUT_CHECK_LIMIT, STATE_CHECK_LIMIT_GIT } from "../constant.ts";
 import { type PreparedRepository, RepositoryStore } from "../repository.ts";
@@ -93,6 +97,7 @@ export type TurnParams = z.infer<typeof TurnParams>;
 const verificationDirectory = "verification";
 const prEvidenceName = "Pull request";
 const bundleFile = "bundle";
+const unpublishedBundleFile = "unpublished-change.bundle";
 const joinedOutputLine = "exec 2>&1";
 const outputScope = "error.output.";
 const stateKind = StateKind.git;
@@ -110,6 +115,16 @@ const isOutputError = (error: unknown): boolean =>
 	(error instanceof OutputFileError ||
 		(error instanceof AggregateError && error.errors.length > 0)) &&
 	errorListOf(error).every(isSentBack);
+
+const unkeptOf = (error: unknown): undefined => {
+	const isBundleFailed =
+		error instanceof RepositoryError &&
+		error.code === RepositoryErrorCode.bundleFailed;
+	if (!isBundleFailed) {
+		throw error;
+	}
+	return undefined;
+};
 
 const settleOf = (output: CoderOutput): Settle => ({ output, errorList: [] });
 
@@ -218,6 +233,7 @@ export class CoderPass {
 			clean.commit !== attempt.commit &&
 			clean.commit !== attempt.pushed;
 		if (!isPublished) {
+			await this.#keepUnpublished(attempt, step);
 			return;
 		}
 		await this.viewPr(attempt);
@@ -274,6 +290,25 @@ export class CoderPass {
 				name: prEvidenceName,
 				link: pr.link,
 			});
+		}
+	}
+
+	async #keepUnpublished(attempt: Attempt, step: PublishStep): Promise<void> {
+		const clean = step.state.clean;
+		const isCommitted =
+			clean !== undefined &&
+			clean.commit !== attempt.commit &&
+			clean.commit !== attempt.pushed;
+		if (!isCommitted) {
+			return;
+		}
+		attempt.requireGoing();
+		const bundle = await bundleOf(step.platform, {
+			clean,
+			position: attempt.commit,
+		}).catch(unkeptOf);
+		if (bundle !== undefined) {
+			await writeFile(join(attempt.place.root, unpublishedBundleFile), bundle);
 		}
 	}
 

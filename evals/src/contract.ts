@@ -263,6 +263,49 @@ const hasIdWithResult = (grade: Record<string, unknown>): boolean => {
 	return isBoth && (hasTask || grade.result === GradeResult.leftOut);
 };
 
+export const UnpublishedChangeResult = {
+	passed: "passed",
+	failed: "failed",
+	error: "error",
+} as const;
+export type UnpublishedChangeResult =
+	(typeof UnpublishedChangeResult)[keyof typeof UnpublishedChangeResult];
+
+const isTestListResult = (result: unknown): boolean =>
+	result === UnpublishedChangeResult.passed ||
+	result === UnpublishedChangeResult.failed;
+
+const hasTestListWithRun = (change: Record<string, unknown>): boolean => {
+	const isRun = isTestListResult(change.result);
+	return ["fail_to_pass", "pass_to_pass"].every(
+		(key) => (change[key] !== undefined) === isRun,
+	);
+};
+
+const hasErrorWithError = (change: Record<string, unknown>): boolean =>
+	(change.error !== undefined) ===
+	(change.result === UnpublishedChangeResult.error);
+
+export const UnpublishedChange = z
+	.strictObject({
+		result: z.enum(UnpublishedChangeResult),
+		commit: Commit,
+		fail_to_pass: z.record(TestName, TestResult).optional(),
+		pass_to_pass: z.record(TestName, TestResult).optional(),
+		error: ErrorCodeText.optional(),
+		started_at: Epoch,
+		ended_at: Epoch,
+	})
+	.refine(hasTestListWithRun, { message: "without_run" })
+	.refine(hasErrorWithError, { message: "without_error" });
+export type UnpublishedChange = z.infer<typeof UnpublishedChange>;
+
+const hasUnpublishedChangeWithUnpublished = (
+	grade: Record<string, unknown>,
+): boolean =>
+	grade.unpublished_change === undefined ||
+	grade.result === GradeResult.unpublished;
+
 export const Grade = z
 	.strictObject({
 		version: z.literal(1),
@@ -277,10 +320,14 @@ export const Grade = z
 		pass_to_pass: z.record(TestName, TestResult).optional(),
 		started_at: Epoch.optional(),
 		ended_at: Epoch.optional(),
+		unpublished_change: UnpublishedChange.optional(),
 	})
 	.refine(hasRunWithResult, { message: "without_run" })
 	.refine(hasErrorWithLeftOut, { message: "error_without_left_out" })
-	.refine(hasIdWithResult, { message: "id_without_execution" });
+	.refine(hasIdWithResult, { message: "id_without_execution" })
+	.refine(hasUnpublishedChangeWithUnpublished, {
+		message: "unpublished_change_without_unpublished",
+	});
 export type Grade = z.infer<typeof Grade>;
 
 export const AdmissionPatch = {

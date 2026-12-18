@@ -16,6 +16,7 @@ import {
 	Grade,
 	GradeResult,
 	modelDirectoryOf,
+	UnpublishedChangeResult,
 } from "./contract.ts";
 import { errorCodeOf } from "./left-out.ts";
 import { Cell } from "./report-contract.ts";
@@ -192,23 +193,33 @@ const exitCodeListOf = async (place: SlotPlace): Promise<number[]> => {
 const isCounted = (result: GradeResult): boolean =>
 	result !== GradeResult.leftOut;
 
+const isDiagnosed = (grade: Grade): boolean =>
+	grade.unpublished_change?.result !== UnpublishedChangeResult.error;
+
+const hiddenOf = (grade: Grade, isVerified: boolean): string | undefined =>
+	isVerified ? grade.result : grade.unpublished_change?.result;
+
 const cellOf = async (place: SlotPlace): Promise<Cell | undefined> => {
+	const grade = place.grade;
 	const isCell =
-		isCounted(place.grade.result) && (await hasTaskVerification(place));
+		isCounted(grade.result) &&
+		isDiagnosed(grade) &&
+		(await hasTaskVerification(place));
 	if (!isCell) {
 		return undefined;
 	}
 	const exitCodeList = await exitCodeListOf(place);
-	const isVerified =
-		exitCodeList.length > 0 && exitCodeList.every((code) => code === 0);
-	if (!isVerified) {
+	if (exitCodeList.length === 0) {
 		return Cell.unverified;
 	}
-	const cellByResult: Record<string, Cell> = {
-		[GradeResult.passed]: Cell.aligned,
-		[GradeResult.failed]: Cell.weak,
-	};
-	return cellByResult[place.grade.result] ?? Cell.unverified;
+	const isVerified = exitCodeList.every((code) => code === 0);
+	const cellByHidden: Record<string, Cell> = isVerified
+		? { [GradeResult.passed]: Cell.aligned, [GradeResult.failed]: Cell.weak }
+		: {
+				[UnpublishedChangeResult.passed]: Cell.strict,
+				[UnpublishedChangeResult.failed]: Cell.missed,
+			};
+	return cellByHidden[hiddenOf(grade, isVerified) ?? ""] ?? Cell.unverified;
 };
 
 const limitOf = (code: string | undefined): ExecutionFact["limit"] => {
@@ -228,7 +239,8 @@ const testCountOf = (grade: Grade, result: string): number =>
 const codeOf = (grade: Grade, execution: Execution | undefined) =>
 	grade.result === GradeResult.leftOut
 		? grade.error
-		: errorCodeOf(execution?.error ?? null);
+		: (errorCodeOf(execution?.error ?? null) ??
+			grade.unpublished_change?.error);
 
 const factOf = async (place: SlotPlace): Promise<ExecutionFact> => {
 	const grade = place.grade;

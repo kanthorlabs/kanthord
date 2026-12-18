@@ -64,6 +64,7 @@ export interface GradeFile {
 	pass_to_pass?: Record<string, string>;
 	started_at?: number;
 	ended_at?: number;
+	unpublished_change?: Record<string, unknown>;
 }
 
 export interface AdmissionFile {

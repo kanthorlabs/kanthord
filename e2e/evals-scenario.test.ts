@@ -208,30 +208,21 @@ describe("evals: a scenario and its hidden verification", () => {
 		);
 	});
 
-	test("edge case: an execution that publishes nothing is unpublished, with no run of the verifier, both when the script commits nothing and when the verification of the task fails", async () => {
-		const caseList: ExecutionCase[] = [
-			{ script: [outputStep, doneStep] },
-			{
-				script: [...referenceStepList, outputStep, doneStep],
-				edit: { "task.md": taskTextOf(["test -f nothing.txt"]) },
-			},
-		];
-		await using stack = new AsyncDisposableStack();
-		const executionList = await Promise.all(caseList.map(executeScenario));
-		for (const execution of executionList) {
-			stack.use(execution.sandbox);
-		}
-		for (const execution of executionList) {
-			assert.equal(execution.run.status, 0, execution.run.stderr);
-			const grade = gradeOf(execution.directory);
-			assert.equal(grade.result, "unpublished");
-			assert.equal(grade.commit, undefined);
-			assert.equal(grade.fail_to_pass, undefined);
-			const one = join(execution.directory, "1");
-			assert.equal(existsSync(join(one, "report")), false);
-			assert.equal(existsSync(join(one, "change.bundle")), false);
-			assert.equal(existsSync(join(one, "remote.git")), false);
-		}
+	test("edge case: an execution that commits nothing is unpublished, with no run of the verifier", async () => {
+		const execution = await executeScenario({
+			script: [outputStep, doneStep],
+		});
+		await using _sandbox = execution.sandbox;
+		assert.equal(execution.run.status, 0, execution.run.stderr);
+		const grade = gradeOf(execution.directory);
+		assert.equal(grade.result, "unpublished");
+		assert.equal(grade.commit, undefined);
+		assert.equal(grade.fail_to_pass, undefined);
+		assert.equal(grade.unpublished_change, undefined);
+		const one = join(execution.directory, "1");
+		assert.equal(existsSync(join(one, "report")), false);
+		assert.equal(existsSync(join(one, "change.bundle")), false);
+		assert.equal(existsSync(join(one, "remote.git")), false);
 	});
 
 	test("edge case: a script that changes a hidden test gets the hidden test put back, and fails", async () => {

@@ -135,6 +135,7 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | gain | The pass rate of one variant minus the pass rate of another, on the scenarios that both hold, with its range and one word: `better`, `worse` or `not_decided` (R123 of slice 4). | improvement, delta, lift |
 | signal | A mark on an execution in which a tool call names DeepSWE. It changes no grade (R127 of slice 4). | flag, alert |
 | cell | The place of one counted execution of an arm with a verification, by its verification and its grade: `aligned`, `weak`, `strict`, `missed` or `unverified` (R167 of slice 4). | quadrant, bucket |
+| unpublished change | The commits that an execution made and the worker did not publish, because a command of the verification failed. The worker keeps them as `unpublished-change.bundle`, and the runner grades them for diagnosis only, as `unpublished_change` of an `unpublished` grade (R165 of slice 4). | held back, held-back change |
 | report | `report.json` of a run directory, and the text that `evals/src/report.ts` prints from it. It holds the published fields of `Report` only (R107, R146 of slice 4). | summary, scorecard |
 | limit of cost | The cost in USD at which a worker stops an execution: `llm.cost_limit_usd` of `client.json`. The execution ends with `error.execution.limit.cost`, and its task becomes `blocked` (R52 of slice 4). | budget, cap |
 | external platform | A system that we do not control, for example a model provider or GitHub. | third party |

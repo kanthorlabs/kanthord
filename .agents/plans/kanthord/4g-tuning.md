@@ -135,6 +135,7 @@ A slice of its own, with its issue and its E2E test first, merged before step 1 
 - **The runner:** when the grade is `unpublished` and the bundle is there, it fetches the bundle into the repository copy, makes the patch as for a published change, runs the verifier, and writes `unpublished_change` into `grade.json`. The `result` stays `unpublished`. A verifier that fails gives `unpublished_change` the result `error` with its error code, and not the grade `left_out` of R121: the execution counted, only the diagnosis failed.
 - **Nothing that counts changes:** the pass rate, the ratio and the gain read `result` only (R122).
 - **It is the first piece of a checkpoint** (plan rulings 58 and 60): what an execution left, kept by the worker.
+- **Built in issue #215.** The worker bundles only where the verification ran and failed: that is where the state check leaves its clean commit. An execution that ends at a limit, with a stop, with an output file that stayed invalid, with a state that stayed unclean or with a verdict other than `finished` runs no verification, keeps no bundle and is `unverified`. A bundle that fails is no error of the execution: it gets no `unpublished_change`. The runner reuses `change.patch` and `report/` of the slot, which a published change would use. The reason of an `unpublished` execution whose record names no error code is the error code of its `unpublished_change`.
 
 ## The correction on a failed verification (R166)
 
@@ -369,7 +370,7 @@ Of the planning, before any code:
 
 Before the baseline, each in its own issue:
 
-- The slice of R165, tests 1 and 2.
+- The slice of R165, tests 1 and 2. Built in issue #215.
 - The build of 4f, with R164.
 
 Of the build of 4g, in its own issue, after the gate of the baseline passed (R153, rule 9):
