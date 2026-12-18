@@ -28,6 +28,11 @@ export interface Started {
 	executionId: string;
 }
 
+interface Ended {
+	status: number | null;
+	started: Started | undefined;
+}
+
 interface TaskParams {
 	root: string;
 	task: ScenarioTask;
@@ -130,9 +135,7 @@ const jsonOrNull = (text: string | undefined): unknown => {
 	}
 };
 
-export const runExecution = async (
-	params: ExecutionParams,
-): Promise<Started | undefined> => {
+const endOf = async (params: ExecutionParams): Promise<Ended> => {
 	const prepared = params.prepared;
 	const remote = join(params.directory, "remote.git");
 	await mkdir(params.directory, { recursive: true });
@@ -159,13 +162,19 @@ export const runExecution = async (
 		},
 	);
 	process.stderr.write(ran.stderr);
-	return startedOf(ran.stdout);
+	return { status: ran.status, started: startedOf(ran.stdout) };
 };
 
+export const runExecution = async (
+	params: ExecutionParams,
+): Promise<Started | undefined> => (await endOf(params)).started;
+
 export const execute = async (params: ExecutionParams): Promise<Started> => {
-	const started = await runExecution(params);
-	if (started === undefined) {
-		throw new Error("client run ended with no execution");
+	const ended = await endOf(params);
+	if (ended.status !== 0 || ended.started === undefined) {
+		throw new Error(
+			`client run ended with the status ${ended.status} and no execution`,
+		);
 	}
-	return started;
+	return ended.started;
 };
