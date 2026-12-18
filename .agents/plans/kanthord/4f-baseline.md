@@ -490,7 +490,7 @@ Of the build, in its own issue, after layer 4e is built (rule 9, R141). It is th
 0. Read this plan against `main` again. A change of 4b to 4e that breaks a ruling of this plan goes back to the human.
 1. Pull request 1, the writer: tests 1 to 4, the contract commit with `Writing` and `WritingRecord`, and `evals/src/write.ts`. Outside the gate: one real record, of the first task of the draw, by Opus, on the evaluation machine. The pull request reports its digest, its writings, its cost and its duration.
 2. Pull request 2, the two commands that decide: tests 5 to 9, the contract commit with `Published`, `Check` and `Gate`, `evals/src/published.ts` with its file, `evals/src/calibrate.ts` and `evals/src/gate.ts`.
-3. Before step 1: the slice of R165 is merged, so the baseline grades the unpublished change of each `unpublished` execution.
+3. Before step 1: the slice of R165 is merged, so the baseline grades the unpublished change of each `unpublished` execution. Built in issue #215.
 4. Step 1, with T173. The agent reports in the issue. **Stop:** the human rules the size, the money and `concurrency`.
 5. `write.ts` on the whole subset. Then evaluation A, its report file, and `calibrate.ts`. **Stop only when the word is `low`** (R152).
 6. Evaluations B, C and D, each with its report file.
