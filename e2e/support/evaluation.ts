@@ -258,6 +258,20 @@ const release = (heldList: string[], releasedSet: Set<string>): void => {
 	}
 };
 
+export interface HoldWaitParams {
+	directory: string;
+	source: AgentProcess;
+	expected: number;
+}
+
+export const waitForHold = (params: HoldWaitParams): Promise<string[]> =>
+	waitForHeld({
+		directory: params.directory,
+		releasedSet: new Set(),
+		expected: params.expected,
+		wait: new Wait({ source: params.source }),
+	});
+
 export const releaseHold = async (params: HoldParams): Promise<number[]> => {
 	const wait = new Wait({ source: params.source });
 	const releasedSet = new Set<string>();

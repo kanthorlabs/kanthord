@@ -12,6 +12,7 @@ import {
 import { bashStepOf, recordListOf } from "./support/client.ts";
 import { userTextListOf } from "./support/client-run.ts";
 import {
+	agentContainerCountOf,
 	clientFileOf,
 	errorLineOf,
 	executionStepList,
@@ -31,6 +32,7 @@ import {
 	slotDirectoryOf,
 	sonnet,
 	startEvaluation,
+	waitForHold,
 	writeJson,
 } from "./support/evaluation.ts";
 import {
@@ -393,6 +395,46 @@ describe("evals: an evaluation of a scenario set", () => {
 			existsSync(slotDirectoryOf(directory, { ...place, number: 3 })),
 			false,
 		);
+	});
+
+	test("edge case: a signal to the runner stops its client run, leaves that execution out with the error of a stopped client, and starts no second execution", async () => {
+		const fixture = await fixtureOf({
+			script: [bashStepOf(holdCommandOf(holdMarker)), ...executionStepList],
+			count: 1,
+		});
+		await using _sandbox = fixture.sandbox;
+		const source = startEvaluation({
+			file: writeJson(fixture.file, evaluationOf(fixture, {})),
+			client: fixture.client,
+			directory: fixture.directory,
+		});
+		await waitForHold({ directory: fixture.directory, source, expected: 1 });
+		source.child.kill("SIGTERM");
+		const run = await endOf(source);
+		assert.equal(run.status, 1, run.stderr);
+		assert.ok(
+			errorLineOf(run).startsWith(
+				'error.evaluation.execution.left_out {"error":"error.execution.client.stopped"}',
+			),
+			run.stderr,
+		);
+		const place = {
+			scenario: fixture.nameList[0] ?? "",
+			arm: "f0",
+			model: sonnet,
+		};
+		const directory = runDirectoryIn(fixture.directory);
+		const grade = gradeIn(slotDirectoryOf(directory, { ...place, number: 1 }));
+		assert.deepEqual(
+			[grade.result, grade.error],
+			["left_out", "error.execution.client.stopped"],
+		);
+		assert.match(grade.execution_id ?? "", /^execution_/);
+		assert.equal(
+			existsSync(slotDirectoryOf(directory, { ...place, number: 2 })),
+			false,
+		);
+		assert.equal(await agentContainerCountOf(fixture.sandbox.network), 0);
 	});
 
 	test("edge case: several executions of one scenario run at once, never more than the concurrency, and the next scenario waits for the last grade", async () => {
