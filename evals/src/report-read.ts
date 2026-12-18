@@ -119,8 +119,8 @@ const lineListOf = (text: string): unknown[] =>
 		}
 	});
 
-const hasSignal = async (path: string): Promise<boolean> => {
-	const text = (await textOrUndefined(path)) ?? "";
+export const hasSignal = async (path: string): Promise<boolean> => {
+	const text = (await textOrUndefined(z.parse(z.string(), path))) ?? "";
 	return lineListOf(text).some((line) => {
 		const parsed = ToolStartLine.safeParse(line);
 		const argument = parsed.success
