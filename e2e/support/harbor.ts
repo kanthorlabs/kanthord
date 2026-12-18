@@ -209,12 +209,17 @@ const buildFixtureImage = async ({
 		edit.architecture === undefined
 			? [
 					`FROM ${testImage}`,
+					`LABEL kanthord.e2e=${name}`,
 					"ENTRYPOINT []",
 					"RUN rm -rf /kanthord && mv /usr/local/bin/node /usr/bin/node",
 					"COPY app /app",
 					...(edit.imageLine ?? []),
 				]
-			: ["FROM scratch", "COPY app/README.md /README.md"];
+			: [
+					"FROM scratch",
+					`LABEL kanthord.e2e=${name}`,
+					"COPY app/README.md /README.md",
+				];
 	writeFileSync(file, `${lineList.join("\n")}\n`);
 	const platform =
 		edit.architecture === undefined

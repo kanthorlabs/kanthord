@@ -27,6 +27,7 @@ import {
 	failToPass,
 	floodRunText,
 	gradeOf,
+	keepEnvironmentImage,
 	laterBranch,
 	laterTag,
 	noGitEnvironmentText,
@@ -165,6 +166,7 @@ const brokenReferencePatch = [
 
 describe("evals: a scenario and its hidden verification", () => {
 	before(buildImage);
+	before(keepEnvironmentImage);
 	after(removeScenarioImage);
 	keepFailedSandbox();
 
@@ -442,6 +444,7 @@ describe("evals: a scenario and its hidden verification", () => {
 
 describe("evals: the admission of a scenario for its author", () => {
 	before(buildImage);
+	before(keepEnvironmentImage);
 	after(removeScenarioImage);
 
 	test("happy case: admit.ts admits the scenario with six runs of its verifier, and starts no execution", async () => {

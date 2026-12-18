@@ -14,6 +14,7 @@ import { pathToFileURL } from "node:url";
 import {
 	type AgentProcess,
 	endOf,
+	podman,
 	type Run,
 	repository,
 	start,
@@ -212,6 +213,39 @@ export const environmentText = [
 
 export const noGitEnvironmentText = `FROM ${baseImage}\n`;
 
+export const keptEnvironmentImage = "kanthord-e2e-environment";
+
+const labelLineOf = (name: string): string => `LABEL kanthord.e2e=${name}`;
+
+const labelledOf = (text: string, name: string): string => {
+	const lineList = text.split("\n");
+	const fromPosition = lineList.findIndex((line) => line.startsWith("FROM "));
+	lineList.splice(fromPosition + 1, 0, labelLineOf(name));
+	return lineList.join("\n");
+};
+
+const isContainerFile = (path: string): boolean =>
+	path.endsWith("Containerfile");
+
+export const keepEnvironmentImage = async (): Promise<void> => {
+	const context = mkdtempSync(join(tmpdir(), "kanthord-environment-"));
+	const file = join(context, "Containerfile");
+	writeFileSync(file, environmentText);
+	const built = await podman([
+		"build",
+		"--quiet",
+		"--tag",
+		keptEnvironmentImage,
+		"--file",
+		file,
+		context,
+	]);
+	rmSync(context, { recursive: true, force: true });
+	if (built.status !== 0) {
+		throw new Error(`the kept environment image failed: ${built.stderr}`);
+	}
+};
+
 export const taskTextOf = (verification: string[]): string =>
 	[
 		"---",
@@ -299,8 +333,8 @@ export const writeScenario = (
 	writeTree(path, {
 		"scenario.json": `${JSON.stringify(scenarioJsonOf(source), null, "\t")}\n`,
 		"task.md": taskTextOf(["node --test"]),
-		"environment/Containerfile": environmentText,
-		"verifier/Containerfile": verifierContainerText,
+		"environment/Containerfile": `${environmentText}${labelLineOf(name)}\n`,
+		"verifier/Containerfile": labelledOf(verifierContainerText, name),
 		"verifier/hidden/test/sum-all.test.ts": sumAllTestText,
 		"verifier/hidden/test/sum.test.ts": sumTestText,
 		"verifier/reporter.mjs": reporterText,
@@ -313,7 +347,16 @@ export const writeScenario = (
 export const editScenario = (
 	place: ScenarioPlace,
 	fileByPath: Record<string, string>,
-): void => writeTree(place.path, fileByPath);
+): void =>
+	writeTree(
+		place.path,
+		Object.fromEntries(
+			Object.entries(fileByPath).map(([path, text]) => [
+				path,
+				isContainerFile(path) ? labelledOf(text, place.name) : text,
+			]),
+		),
+	);
 
 export const scenarioOf = (
 	directory: string,
