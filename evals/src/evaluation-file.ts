@@ -198,3 +198,25 @@ export const runNameOf = (date: Date): string => {
 	const text = date.toISOString();
 	return `${text.slice(0, 19).replaceAll("-", "").replaceAll(":", "")}Z`;
 };
+
+export const requireSameRecord = (
+	stored: Evaluation,
+	next: Evaluation,
+): void => {
+	const input = z.parse(z.custom<Evaluation>(), stored);
+	const nextArmList = z.parse(z.custom<Evaluation>(), next).arm;
+	for (const arm of input.arm) {
+		const before =
+			arm.format.kind === ArmFormatKind.record ? arm.format.digest : {};
+		const after = nextArmList.find((item) => item.name === arm.name)?.format;
+		const now = after?.kind === ArmFormatKind.record ? after.digest : {};
+		const scenario = Object.keys(before ?? {}).find(
+			(name) => now?.[name] !== before?.[name],
+		);
+		if (scenario !== undefined) {
+			throw new EvaluationError(EvaluationErrorCode.formatChanged, {
+				detail: { arm: arm.name, scenario },
+			});
+		}
+	}
+};
