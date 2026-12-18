@@ -152,7 +152,7 @@ A slice of its own, with its issue and its E2E test first, merged before step 1 
 | `openrouter/deepseek/deepseek-v4.1-flash:max` | The same |
 
 - **One evaluation file** holds the three models, the arm of the before or of the kept change, and the size of the baseline.
-- **The key of OpenRouter** is level 1: the human puts it into the `auth.json` of R6 (R30) before step 2 of the build.
+- **The key of OpenRouter** is level 1: the human puts it into the `auth.json` of R6 (R30) before step 0 of the build, which stops when it is not there.
 - **T181:** pi 1.8.0 finds the three models and accepts `max` for each. It refuses `max` for `deepseek-v4-flash`, whose top is `xhigh`.
 - **T182** tried Haiku by the subscription and got `429 rate_limit_error`, and so did Sonnet as a control: the limit of the account, and no answer about Haiku. Step 0 of the build runs it again.
 

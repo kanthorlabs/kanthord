@@ -18,7 +18,7 @@ Ruled as R10. The human asked for it on 2026-12-12.
 - **The anchor** is one model at one thinking level: Opus 5.5. Its pass rate is 100%.
 - **The ratio** of a model is its pass rate divided by the pass rate of the anchor, with everything else the same: the scenario set, the task format, the workflow and the revision of the agent.
 - **The band** is a ratio from 80% to 120%.
-- **The lower edge is hard.** A less capable model, DeepSeek V4 Flash or Luna, stays at 80% or above.
+- **The lower edge is hard.** A less capable model, DeepSeek V4.1 Flash or gpt-6-luna, stays at 80% or above. Before R162 this read: "DeepSeek V4 Flash or Luna".
 - **The upper edge is soft.** A frontier model, Fable or Astra, is expected at 120% or below. A frontier model can be far better, so a ratio above 120% is no failure. It is a finding: the scenarios that only the frontier model passes show what the task format leaves unsaid.
 - **The anchor must leave room.** When the anchor passes 90%, no model reaches 120%, and the upper edge says nothing. So the scenario set is chosen so that the anchor passes between 40% and 80%.
 - **A ratio has an interval,** by a bootstrap over the scenarios. A ratio whose interval crosses an edge is not decided. The answer is more scenarios, and not a claim.
@@ -218,16 +218,18 @@ One round:
 2. One change answers the most frequent cause.
 3. The tuning set runs again with Sonnet (R162). Before R162 this read: "with the same models".
 4. `evals/src/keep.ts` keeps the change when the range of the gain of Sonnet lies above zero, no weaker model is "worse", the cost of a passed execution rises by at most 25 of 100, and the diff names nothing of the subset (R22, R123, R169). Before R169 this read: "The change is kept when the range of the gain of the pass rate lies above zero for the least capable model that ran, lies below zero for no model, and the cost of a passed execution stays inside a limit". Before R123 it read: "The change is kept when the pass rate of the least capable model that ran rises by more than the noise, no model falls by more than the noise".
-5. After a kept change the weaker models run on the same tasks, and the human rules keep or tune again, from the cells and the agreement (R161, R167).
+5. After a kept change the weaker models run on the same tasks, and the human rules keep or tune again, from the cells and the agreement (R161, R167). Before R161 this read: "A change that helps a less capable model more than a more capable one is preferred: it narrows the band."
 
 What a round can change:
 
 | Part | Lever |
 | ---- | ----- |
-| Task format | The fix of gap 1, as a new format revision (R164, R168). Requirements as a numbered list of behaviours. The criterion as limits and as what is out of scope. The files and the entry points by name. A verification command that the agent can run. |
+| Task format | Requirements as a numbered list of behaviours. The criterion as limits and as what is out of scope. The files and the entry points by name. A verification command that the agent can run. |
 | Workflow | A correction when the verification fails, with the output of the command (R166). A check of each numbered requirement before the last answer. The thinking level of each model (R9). The limit of time, which is 3600 seconds today against 3 hours in DeepSWE. Before R117 and R118 this cell also held: "Compaction and retry, which are off today." |
 
-The own set is never read in a round. It runs when a change is kept, and only its numbers are read.
+The fix of gap 1 is no round: it is a new format revision through the writer (R164, R168).
+
+The own set is never read in a round. It runs when a change is kept, and only its numbers are read. R161 moves the own set and the band out of 4g: in 4g the weaker models run after a kept change, on the tasks of the round, and the plan of the own set rules when the own set runs.
 
 ## What DeepSWE v1.1 showed
 
@@ -273,7 +275,7 @@ Ruled by the human on 2026-12-08, R6 to R30 on 2026-12-12, R31 to R46 on 2026-12
 | R4 | A limit of cost needs a price. The worker refuses to start an execution with a limit of cost when the models file gives its model no price, with an error code. Such a model reports a cost of 0, so the limit would never stop it (T11). It was a part of E9. |
 | R5 | The authentication file holds a subscription login or an API key. It depends on the model provider that the human uses. The first one is the subscription of Anthropic, which is a login that pi renews. It was a part of E7. |
 | R6 | The login of R5 is mounted as E7 recommended: a directory of its own that holds `auth.json` and nothing else, mounted read-write, with a login of its own. `~/.pi/agent` is never mounted. This changes one sentence of plan ruling 56. It was E7. R30 changes one sentence of E7: the credential of another model provider is in the same file. R35 changes "holds `auth.json` and nothing else": an advice that a warning repeats, and no rule. R33 rules where the directory is named and how it is mounted. |
-| R7 | The order of the models: Sonnet first, DeepSeek V4 Flash and Luna later, and Opus, Fable and Astra only when the evaluation is ready. An execution with Sonnet has no limit of cost for now: the human observes the cost, and sets the limit after the evaluation is ready. It was a part of E9. R14 changes the place of Opus, and R28 widens the limit of cost to each model. |
+| R7 | The order of the models: Sonnet first, DeepSeek V4 Flash and Luna later, and Opus, Fable and Astra only when the evaluation is ready. An execution with Sonnet has no limit of cost for now: the human observes the cost, and sets the limit after the evaluation is ready. It was a part of E9. R14 changes the place of Opus, and R28 widens the limit of cost to each model. R162 names the models of the lower edge: DeepSeek V4.1 Flash and gpt-6-luna. |
 | R8 | No proxy stands between the agent and the model provider: Anthropic does not allow one. The container of an evaluation keeps the network. The band is verified on our own sets, which are not on the internet. It was E12, and it replaces the recommendation of a network that reaches the model provider only. |
 | R9 | The thinking level of the model is built, as a part of `llm`. Its form is ruled in the plan of layer 4a. It changes the contract. It was E13. R31 rules the form. |
 | R10 | The band. The pass rate is the share of first executions that pass the hidden verification. The anchor is Opus 5.5 at one thinking level, and its pass rate is 100%. A less capable model stays at 80% or above. A frontier model is expected at 120% or below, and this edge is soft. It was E10. R162 names the lower edge: DeepSeek V4.1 Flash and gpt-6-luna, with Haiku 5.5 as a third weaker model. |
@@ -289,7 +291,7 @@ Ruled by the human on 2026-12-08, R6 to R30 on 2026-12-12, R31 to R46 on 2026-12
 | R20 | Ten own scenarios in TypeScript first, and then as many as the noise of the baseline asks for. A scenario is smaller than a task of DeepSWE, and Opus passes between 40% and 80% of the set. It was E19. R123 names the noise: the range of the gain between the same evaluation twice. |
 | R21 | The thinking level is `high` for each model of an evaluation. It was E20. The human confirmed it on 2026-12-12, after the review of this plan found that the agent of today thinks at `low` with Opus 5.5 and Sonnet 5.5: the level is `high`, and the setting does not exist yet, so it is built (R9). R162 changes it for the weaker models: they run at `max`. |
 | R22 | A change of a tuning round is kept only when the cost of a passed execution rises by at most 25 of 100. It was E21. R169 adds two conditions: the gain of Sonnet is "better", and no weaker model is "worse". |
-| R23 | The evaluation is ready for Fable and Astra, and for the second run of Opus, when the gate of the baseline passed, one tuning round was kept, and DeepSeek V4 Flash and Luna ran on the own set. It was E22. |
+| R23 | The evaluation is ready for Fable and Astra, and for the second run of Opus, when the gate of the baseline passed, one tuning round was kept, and DeepSeek V4 Flash and Luna ran on the own set. It was E22. R162 names the models of the lower edge: DeepSeek V4.1 Flash and gpt-6-luna. |
 | R24 | The pass rate of Opus in the baseline, on the arm F1 with W1, is the 100% of each tuning round. Opus runs again on the arm that was kept when the evaluation is ready, and that run gives the band. It was E24. |
 | R25 | A scenario runs three times for one variant. An evaluation runs by a command on the machine of a contributor. The summary of an evaluation goes into the pull request of the change that it justifies, and the raw result stays in `.dev/evals/<run>/`. They were E4, E5 and E6. R103 narrows the machine for the DeepSWE subset to `amd64`, and R107 is one exception: a session file of that set is not published. R113 names the count `repetition` of the evaluation file. R146 commits the report file of an evaluation that a decision rests on, as `evals/report/<run>.json`: the raw result still stays in `.dev/evals/<run>/`. |
 | R26 | The own set lives in a private repository, and a report publishes its numbers only. This is an exception to plan ruling 47. Which repository it is: R29. It was E17. |
@@ -532,3 +534,4 @@ They enter `docs/vocabulary.md` in the pull request that first builds them. `sce
 | weaker model | A model that runs on the tasks of a round after a kept change, at `max`: Haiku 5.5, gpt-6-luna and DeepSeek V4.1 Flash (R162). |
 | agreement | The share of tasks whose executions land in one cell, for one variant or between two (R167). |
 | round | One change of the task format or of the workflow, the evaluation of Sonnet that judges it, and the output of `keep.ts` (R169, R172). |
+| before | The last kept state that a round compares with (R170). |
