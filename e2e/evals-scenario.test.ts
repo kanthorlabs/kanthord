@@ -3,7 +3,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { buildImage, podman, type Run } from "./support/agent.ts";
+import { buildImage, endOf, podman, type Run, start } from "./support/agent.ts";
 import {
 	commitStep,
 	configOf,
@@ -13,6 +13,8 @@ import {
 	validate,
 } from "./support/client.ts";
 import { toolResultTextOf } from "./support/client-run.ts";
+import { admitCommand } from "./support/harbor.ts";
+import { layerRaceLine, racedCountOf, racePodmanOf } from "./support/race.ts";
 import type { Step } from "./support/sandbox.ts";
 import {
 	type HeldSandbox,
@@ -38,6 +40,7 @@ import {
 	refStep,
 	remoteGit,
 	runAdmit,
+	runDirectoryOf,
 	runScenario,
 	type ScenarioPlace,
 	type ScenarioRun,
@@ -471,5 +474,36 @@ describe("evals: the admission of a scenario for its author", () => {
 		);
 		assert.equal(run.status, 0, run.stderr);
 		assert.equal(admissionOf(output).result, "admitted");
+	});
+
+	test("edge case: a build that meets a layer that another removal took is run once more, and a build that meets it twice fails with its error", async () => {
+		using plain = new PlainDirectory();
+		const place = scenarioIn(plain.path);
+		const race = racePodmanOf(plain.path);
+		const raced = await endOf(
+			start(
+				admitCommand,
+				[place.path, "--directory", join(plain.path, "evals")],
+				{ env: race.env },
+			),
+		);
+		assert.equal(raced.status, 0, raced.stderr);
+		const output = runDirectoryOf(join(plain.path, "evals"), place.name);
+		assert.equal(admissionOf(output).result, "admitted");
+		const imageCount = racedCountOf(race);
+		assert.ok(imageCount >= 3, String(imageCount));
+		const twice = await endOf(
+			start(
+				admitCommand,
+				[place.path, "--directory", join(plain.path, "always")],
+				{ env: { ...race.env, FAKE_PODMAN_RACE: "always" } },
+			),
+		);
+		assert.equal(twice.status, 1, twice.stderr);
+		assert.equal(
+			errorLineOf(twice),
+			`error.scenario.image.failed ${JSON.stringify({ image: "environment", reason: layerRaceLine })}`,
+		);
+		assert.equal(racedCountOf(race) - imageCount, 2);
 	});
 });
