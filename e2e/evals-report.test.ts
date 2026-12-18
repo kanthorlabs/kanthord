@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { opus, sonnet } from "./support/evaluation.ts";
@@ -712,7 +712,7 @@ describe("evals: the report of an evaluation", () => {
 		}
 	});
 
-	test("edge case: a report file as an input compares as its run directory, a changed record compares in no gain, a report of a directory set is refused as an input, and the cost of a variant holds its left out executions", async () => {
+	test("edge case: a report file as an input compares as its run directory, a changed record compares in no gain and in no word, a report of a directory set and a file that is no report are refused as an input, and the cost of a variant holds its left out executions", async () => {
 		using place = new PlainDirectory();
 		const taskList = ["t1", "t2"];
 		const before = writeRun(
@@ -750,6 +750,13 @@ describe("evals: the report of an evaluation", () => {
 			],
 		);
 		const report = reportIn(after);
+		assert.deepEqual(
+			report.scenario?.map((row) => row.variant.map((item) => item.word)),
+			[
+				["better", "same"],
+				["better", undefined],
+			],
+		);
 		assert.equal(variantIn(report, { arm: "f0", model: sonnet }).cost, 3.875);
 		assertRangeHasRate(report);
 		assertRangeHasRate(reportIn(before));
@@ -798,6 +805,16 @@ describe("evals: the report of an evaluation", () => {
 			errorLineOf(refused.stderr),
 			`error.report.scenario.missing {"path":"${secretFile}"}`,
 		);
+		const notJson = join(place.path, "note.json");
+		writeFileSync(notJson, "not a report");
+		for (const path of [notJson, join(before, "evaluation.json")]) {
+			const invalid = await runReport([after, "--against", path]);
+			assert.equal(invalid.status, 1, path);
+			assert.equal(
+				errorLineOf(invalid.stderr),
+				`error.report.file.invalid {"path":"${path}"}`,
+			);
+		}
 	});
 
 	test("edge case: each counted execution of an arm with a verification gets one cell, and the agreement of a variant and of two variants counts a task with no majority as no agreement", async () => {

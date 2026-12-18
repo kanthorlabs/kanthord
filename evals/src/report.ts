@@ -94,9 +94,17 @@ const runSideOf = async (directory: string) => {
 	return { run, evaluation, scenarioList };
 };
 
+const jsonOf = (text: string): unknown => {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return undefined;
+	}
+};
+
 const reportSideOf = async (path: string): Promise<Side> => {
 	const parsed = Report.safeParse(
-		JSON.parse(await readFile(path, "utf8").catch(() => "null")),
+		jsonOf(await readFile(path, "utf8").catch(() => "")),
 	);
 	if (!parsed.success) {
 		throw new ReportError(ReportErrorCode.fileInvalid, { detail: { path } });

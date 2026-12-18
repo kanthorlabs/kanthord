@@ -40,6 +40,7 @@ import {
 	isCountedFact,
 	type Side,
 	scenarioKeyOf,
+	sharedEntryAt,
 	sideOfRun,
 } from "./report-side.ts";
 
@@ -57,10 +58,10 @@ interface RowParams {
 }
 
 interface WordParams {
-	against: Side | undefined;
+	side: Side;
+	against: Side;
 	variant: VariantName;
 	scenario: ScenarioFact;
-	passed: number;
 }
 
 const resultCountOf = (factList: ExecutionFact[]): ResultCount => ({
@@ -195,16 +196,22 @@ const variantReportOf = (
 };
 
 const wordOf = (params: WordParams): ScenarioWord | undefined => {
-	const entry = params.against?.entryByVariant
-		.get(variantKeyOf(params.variant))
-		?.get(scenarioKeyOf(params.scenario.name, params.scenario.digest));
-	if (entry === undefined) {
+	const shared = sharedEntryAt(
+		scenarioKeyOf(params.scenario.name, params.scenario.digest),
+		{
+			first: params.against,
+			firstVariant: params.variant,
+			second: params.side,
+			secondVariant: params.variant,
+		},
+	);
+	if (shared === undefined) {
 		return undefined;
 	}
-	if (params.passed === entry.passed) {
+	if (shared.second.passed === shared.first.passed) {
 		return "same";
 	}
-	return params.passed > entry.passed ? "better" : "worse";
+	return shared.second.passed > shared.first.passed ? "better" : "worse";
 };
 
 const scenarioVariantOf = (
@@ -212,6 +219,7 @@ const scenarioVariantOf = (
 	params: RowParams,
 ): ScenarioVariantReport[] =>
 	variantListOf(params.build.evaluation).map((variant) => {
+		const against = params.build.against;
 		const factList =
 			scenario.admission === AdmissionResult.admitted
 				? (scenario.executionByVariant.get(variantKeyOf(variant)) ?? [])
@@ -227,14 +235,9 @@ const scenarioVariantOf = (
 			},
 			cell: cellCountOf(factList.filter(isCountedFact)),
 			word:
-				factList.length === 0
+				against === undefined
 					? undefined
-					: wordOf({
-							against: params.build.against,
-							variant,
-							scenario,
-							passed: count.passed,
-						}),
+					: wordOf({ side: params.side, against, variant, scenario }),
 		};
 	});
 

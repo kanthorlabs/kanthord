@@ -208,21 +208,36 @@ const isSameRecord = (name: string, params: SharedParams): boolean => {
 	return !isSameArm || first === second;
 };
 
+const sharedOf = (key: string, params: SharedParams): SharedEntry[] => {
+	const first = params.first.entryByVariant
+		.get(variantKeyOf(params.firstVariant))
+		?.get(key);
+	const second = params.second.entryByVariant
+		.get(variantKeyOf(params.secondVariant))
+		?.get(key);
+	const isShared =
+		first !== undefined &&
+		second !== undefined &&
+		isSameRecord(first.name, params);
+	return isShared ? [{ first, second }] : [];
+};
+
 export const sharedEntryListOf = (params: SharedParams): SharedEntry[] => {
 	const input = z.parse(z.custom<SharedParams>(), params);
 	const firstMap =
 		input.first.entryByVariant.get(variantKeyOf(input.firstVariant)) ??
 		new Map<string, SideEntry>();
-	const secondMap =
-		input.second.entryByVariant.get(variantKeyOf(input.secondVariant)) ??
-		new Map<string, SideEntry>();
-	return [...firstMap].flatMap(([key, first]) => {
-		const second = secondMap.get(key);
-		return second !== undefined && isSameRecord(first.name, input)
-			? [{ first, second }]
-			: [];
-	});
+	return [...firstMap.keys()].flatMap((key) => sharedOf(key, input));
 };
+
+export const sharedEntryAt = (
+	key: string,
+	params: SharedParams,
+): SharedEntry | undefined =>
+	sharedOf(
+		z.parse(z.string(), key),
+		z.parse(z.custom<SharedParams>(), params),
+	)[0];
 
 export const hasVariant = (side: Side, variant: VariantName): boolean =>
 	side.variantList.some(
