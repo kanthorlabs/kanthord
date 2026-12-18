@@ -1,5 +1,6 @@
 import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { z } from "zod";
 import {
 	Admission,
 	AdmissionPatch,
@@ -136,8 +137,7 @@ export const admit = async (params: AdmissionParams): Promise<Admission> => {
 		});
 	}
 	const reasonByTest = reasonByTestOf(runList);
-	const testList = Object.keys(reasonByTest);
-	const isRefused = testList.length > 0;
+	const isRefused = Object.keys(reasonByTest).length > 0;
 	const admission = Admission.parse({
 		version: 1,
 		scenario: params.name,
@@ -152,10 +152,16 @@ export const admit = async (params: AdmissionParams): Promise<Admission> => {
 		join(params.output, admissionFile),
 		`${JSON.stringify(admission, null, "\t")}\n`,
 	);
-	if (isRefused) {
-		throw new ScenarioError(ScenarioErrorCode.admissionRefused, {
-			detail: { test: testList, reason: reasonByTest },
-		});
-	}
 	return admission;
+};
+
+export const requireAdmitted = (admission: Admission): Admission => {
+	const input = z.parse(z.custom<Admission>(), admission);
+	if (input.result !== AdmissionResult.refused) {
+		return input;
+	}
+	const reasonByTest = reasonByTestOf(input.run);
+	throw new ScenarioError(ScenarioErrorCode.admissionRefused, {
+		detail: { test: Object.keys(reasonByTest), reason: reasonByTest },
+	});
 };

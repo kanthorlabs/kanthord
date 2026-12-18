@@ -1,6 +1,6 @@
 import { mkdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { admit } from "./admission.ts";
+import { admit, requireAdmitted } from "./admission.ts";
 import type { Admission, ScenarioTask } from "./contract.ts";
 import { invalidTask, taskFile } from "./deepswe.ts";
 import { prepareDeepswe } from "./deepswe-prepare.ts";
@@ -116,7 +116,9 @@ const prepareScenario = async (params: PrepareParams): Promise<Prepared> => {
 	};
 };
 
-export const prepare = async (params: PrepareParams): Promise<Prepared> => {
+export const prepareRefusable = async (
+	params: PrepareParams,
+): Promise<Prepared> => {
 	const path = resolve(params.scenario);
 	const isScenario = await isFile(join(path, scenarioFile));
 	const isDeepswe = await isFile(join(path, taskFile));
@@ -130,4 +132,10 @@ export const prepare = async (params: PrepareParams): Promise<Prepared> => {
 	return isScenario
 		? prepareScenario(params)
 		: prepareDeepswe({ path, directory: params.directory, pin: params.pin });
+};
+
+export const prepare = async (params: PrepareParams): Promise<Prepared> => {
+	const prepared = await prepareRefusable(params);
+	requireAdmitted(prepared.admission);
+	return prepared;
 };

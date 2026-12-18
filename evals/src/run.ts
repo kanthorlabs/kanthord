@@ -4,6 +4,7 @@ import { ClientErrorCode } from "@kanthord/contracts/src/v1/client.ts";
 import { readRecord } from "@kanthord/contracts/src/v1/record.ts";
 import { z } from "zod";
 import {
+	AdmissionResult,
 	type Arm,
 	ArmFormatKind,
 	type Evaluation,
@@ -12,15 +13,13 @@ import {
 	Grade,
 	GradeResult,
 	modelDirectoryOf,
-	ScenarioError,
-	ScenarioErrorCode,
 	type ScenarioTask,
 } from "./contract.ts";
 import { runExecution, type Started } from "./execution.ts";
 import { grade, gradeLeftOut } from "./grade.ts";
 import { removeImageList } from "./image.ts";
 import { errorCodeOf, executionListOf, leftOutCodeList } from "./left-out.ts";
-import { type DeepswePin, type Prepared, prepare } from "./prepare.ts";
+import { type DeepswePin, type Prepared, prepareRefusable } from "./prepare.ts";
 import { scenarioTaskDefinition } from "./scenario-file.ts";
 
 export interface RunParams {
@@ -335,29 +334,20 @@ const runPool = async (
 	await Promise.all(runningSet);
 };
 
-const refusedOf = (error: unknown): undefined => {
-	const isRefused =
-		error instanceof ScenarioError &&
-		error.code === ScenarioErrorCode.admissionRefused;
-	if (!isRefused) {
-		throw error;
-	}
-	return undefined;
-};
-
 const preparedOf = async (
 	path: string,
 	run: RunParams,
 ): Promise<Prepared | undefined> => {
-	try {
-		return await prepare({
-			scenario: path,
-			directory: run.directory,
-			pin: run.pin,
-		});
-	} catch (error) {
-		return refusedOf(error);
+	const prepared = await prepareRefusable({
+		scenario: path,
+		directory: run.directory,
+		pin: run.pin,
+	});
+	if (prepared.admission.result !== AdmissionResult.refused) {
+		return prepared;
 	}
+	await removeImageList(prepared.removalList);
+	return undefined;
 };
 
 export const runEvaluation = async (params: RunParams): Promise<void> => {
