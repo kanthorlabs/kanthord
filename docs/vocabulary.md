@@ -137,6 +137,9 @@ The terms of KanthorD. Every document, every name in the code and every name in 
 | cell | The place of one counted execution of an arm with a verification, by its verification and its grade: `aligned`, `weak`, `strict`, `missed` or `unverified` (R167 of slice 4). | quadrant, bucket |
 | unpublished change | The commits that an execution made and the worker did not publish, because a command of the verification failed. The worker keeps them as `unpublished-change.bundle`, and the runner grades them for diagnosis only, as `unpublished_change` of an `unpublished` grade (R165 of slice 4). | held back, held-back change |
 | report | `report.json` of a run directory, and the text that `evals/src/report.ts` prints from it. It holds the published fields of `Report` only (R107, R146 of slice 4). | summary, scorecard |
+| writer | The command `evals/src/write.ts` that makes the task records of a task format other than F0, one agent run in the image of each task. It stands in for the orchestrator, which an evaluation does not have (R143 of slice 4). | generator, converter |
+| format revision | One frozen set of task records of a task format, with a name: `f1-r1` is revision 1 of F1. Its records are in `.dev/format/<name>/` and are never published (R147 of slice 4). | version, dataset |
+| writing | One run of the agent of the writer for one task. A writing is `frozen`, and its record is the record of the task, or `refused` with one error code. The list `writing` of `writing.json` (R143 of slice 4). | attempt |
 | limit of cost | The cost in USD at which a worker stops an execution: `llm.cost_limit_usd` of `client.json`. The execution ends with `error.execution.limit.cost`, and its task becomes `blocked` (R52 of slice 4). | budget, cap |
 | external platform | A system that we do not control, for example a model provider or GitHub. | third party |
 | quiz | The questions that an agent asks the human about a merged pull request. | review |
