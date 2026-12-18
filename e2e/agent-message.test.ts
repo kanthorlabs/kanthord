@@ -303,7 +303,7 @@ describe("agent message", { concurrency: agentRunLimit }, () => {
 		await sendInput(agentRun, messageLineOf(firstText));
 		const run = await agentRun.result;
 		assert.equal(run.status, 1, run.stderr);
-		assert.match(errorLineOf(run), /^error\.agent\.prompt\.failed/);
+		assert.match(errorLineOf(run), /^error\.agent\.provider\.failed/);
 		assert.equal(requestListOf(sandbox).length, 2);
 		const queued = startMessageRun(sandbox);
 		const wait = new Wait({ source: queued });
@@ -316,7 +316,7 @@ describe("agent message", { concurrency: agentRunLimit }, () => {
 		closeInput(queued);
 		const queuedRun = await queued.result;
 		assert.equal(queuedRun.status, 1, queuedRun.stderr);
-		assert.match(errorLineOf(queuedRun), /^error\.agent\.prompt\.failed/);
+		assert.match(errorLineOf(queuedRun), /^error\.agent\.provider\.failed/);
 		assert.equal(requestListOf(sandbox).length, 3);
 		await assertNoContainer(sandbox);
 	});
