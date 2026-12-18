@@ -209,9 +209,9 @@ const buildFixtureImage = async ({
 		edit.architecture === undefined
 			? [
 					`FROM ${testImage}`,
-					`LABEL kanthord.e2e=${name}`,
 					"ENTRYPOINT []",
 					"RUN rm -rf /kanthord && mv /usr/local/bin/node /usr/bin/node",
+					`LABEL kanthord.e2e=${name}`,
 					"COPY app /app",
 					...(edit.imageLine ?? []),
 				]
