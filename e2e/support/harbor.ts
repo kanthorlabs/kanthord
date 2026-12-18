@@ -199,18 +199,44 @@ export interface ImageFileParams {
 	image: Record<string, string>;
 }
 
+const keptFixtureImage = "kanthord-e2e-fixture";
+
+const keepFixtureImage = async (context: string): Promise<void> => {
+	const file = join(context, "Containerfile.kept");
+	writeFileSync(
+		file,
+		[
+			`FROM ${testImage}`,
+			"ENTRYPOINT []",
+			"RUN rm -rf /kanthord && mv /usr/local/bin/node /usr/bin/node",
+			"",
+		].join("\n"),
+	);
+	const built = await podman([
+		"build",
+		"--quiet",
+		"--tag",
+		keptFixtureImage,
+		"--file",
+		file,
+		context,
+	]);
+	if (built.status !== 0) {
+		throw new Error(`the kept fixture image failed: ${built.stderr}`);
+	}
+};
+
 const buildFixtureImage = async ({
 	context,
 	name,
 	edit,
 }: FixtureImage): Promise<string> => {
 	const file = join(context, "Containerfile");
+	await keepFixtureImage(context);
 	const lineList =
 		edit.architecture === undefined
 			? [
-					`FROM ${testImage}`,
-					"ENTRYPOINT []",
-					"RUN rm -rf /kanthord && mv /usr/local/bin/node /usr/bin/node",
+					`FROM ${keptFixtureImage}`,
 					`LABEL kanthord.e2e=${name}`,
 					"COPY app /app",
 					...(edit.imageLine ?? []),
