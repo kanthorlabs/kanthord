@@ -1,7 +1,9 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { imageVariable } from "@kanthord/contracts/src/v1/agent.ts";
+import type { WorkerKind } from "@kanthord/contracts/src/v1/client.ts";
 import { newId } from "@kanthord/contracts/src/v1/id.ts";
+import { ModelLevel } from "@kanthord/contracts/src/v1/platform.ts";
 import { writeRecord } from "@kanthord/contracts/src/v1/record.ts";
 import { writeRuntime } from "@kanthord/contracts/src/v1/runtime.ts";
 import { TaskStatus, taskDefinition } from "@kanthord/contracts/src/v1/task.ts";
@@ -15,6 +17,10 @@ export interface ExecutionParams {
 	prepared: Prepared;
 	client: string;
 	directory: string;
+	task?: ScenarioTask;
+	model?: string;
+	workflow?: WorkerKind;
+	signal?: AbortSignal;
 }
 
 export interface Started {
@@ -41,16 +47,30 @@ const rootDirectory = "root";
 
 const ClientValue = z.looseObject({
 	mission: z.looseObject({}),
+	llm: z.looseObject({}),
+	worker: z.array(z.unknown()),
 	platform: z.looseObject({ container: z.looseObject({}).optional() }),
 });
+type ClientValue = z.infer<typeof ClientValue>;
 
 const ExecutionLine = z.looseObject({
 	task_id: z.string(),
 	execution_id: z.string(),
 });
 
-const configTextOf = (text: string, prepared: Prepared): string => {
+const llmOf = (value: ClientValue, model: string | undefined) =>
+	model === undefined
+		? value.llm
+		: { ...value.llm, ...ModelLevel.parse(model) };
+
+const workerOf = (value: ClientValue, workflow: WorkerKind | undefined) =>
+	workflow === undefined
+		? value.worker
+		: [{ kind: workflow, selector: { worker: workflow } }];
+
+const configTextOf = (text: string, params: ExecutionParams): string => {
 	const value = ClientValue.parse(JSON.parse(text));
+	const prepared = params.prepared;
 	const platform =
 		prepared.container === undefined
 			? value.platform
@@ -63,6 +83,8 @@ const configTextOf = (text: string, prepared: Prepared): string => {
 			...value,
 			directory: clientDirectory,
 			mission: { ...value.mission, root: rootDirectory },
+			llm: llmOf(value, params.model),
+			worker: workerOf(value, params.workflow),
 			platform,
 		},
 		null,
@@ -94,13 +116,23 @@ const startedOf = (stdout: string): Started | undefined => {
 		.split("\n")
 		.map((item) => item.trim())
 		.find((item) => item.startsWith("{"));
-	const parsed = ExecutionLine.safeParse(JSON.parse(line ?? "null"));
+	const parsed = ExecutionLine.safeParse(jsonOrNull(line));
 	return parsed.success
 		? { taskId: parsed.data.task_id, executionId: parsed.data.execution_id }
 		: undefined;
 };
 
-export const execute = async (params: ExecutionParams): Promise<Started> => {
+const jsonOrNull = (text: string | undefined): unknown => {
+	try {
+		return JSON.parse(text ?? "null");
+	} catch {
+		return null;
+	}
+};
+
+export const runExecution = async (
+	params: ExecutionParams,
+): Promise<Started | undefined> => {
 	const prepared = params.prepared;
 	const remote = join(params.directory, "remote.git");
 	await mkdir(params.directory, { recursive: true });
@@ -113,22 +145,27 @@ export const execute = async (params: ExecutionParams): Promise<Started> => {
 	await requireAtPosition(remote, prepared.position);
 	await writeTask({
 		root: join(params.directory, rootDirectory),
-		task: prepared.task,
+		task: params.task ?? prepared.task,
 		binding: bindingOf(remote),
 	});
 	const config = join(params.directory, "client.json");
-	await writeFile(config, configTextOf(params.client, prepared));
+	await writeFile(config, configTextOf(params.client, params));
 	const ran = await runProgram(
 		process.execPath,
 		[clientCommand, "run", "--config", config],
-		{ env: { ...process.env, [imageVariable]: prepared.image.agent } },
+		{
+			env: { ...process.env, [imageVariable]: prepared.image.agent },
+			signal: params.signal,
+		},
 	);
 	process.stderr.write(ran.stderr);
-	const started = startedOf(ran.stdout);
-	if (ran.status !== 0 || started === undefined) {
-		throw new Error(
-			`client run ended with the status ${ran.status} and no execution`,
-		);
+	return startedOf(ran.stdout);
+};
+
+export const execute = async (params: ExecutionParams): Promise<Started> => {
+	const started = await runExecution(params);
+	if (started === undefined) {
+		throw new Error("client run ended with no execution");
 	}
 	return started;
 };
