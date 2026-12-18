@@ -38,6 +38,8 @@ export const leftOutCodeList: readonly string[] = [
 
 const rootDirectory = "root";
 const recordFile = "record.md";
+const taskPrefix = "task_";
+const executionPrefix = "execution_";
 
 export const errorCodeOf = (error: string | null): string | undefined => {
 	const text = z.parse(z.string().nullable(), error) ?? "";
@@ -45,13 +47,20 @@ export const errorCodeOf = (error: string | null): string | undefined => {
 	return ErrorCodeText.safeParse(code).success ? code : undefined;
 };
 
-const childListOf = async (path: string): Promise<string[]> =>
-	(await readdir(path).catch(() => [])).map((name) => join(path, name));
+const childListOf = async (path: string, prefix: string): Promise<string[]> =>
+	(await readdir(path).catch(() => []))
+		.filter((name) => name.startsWith(prefix))
+		.map((name) => join(path, name));
 
 const recordPathListOf = async (directory: string): Promise<string[]> => {
-	const taskList = await childListOf(join(directory, rootDirectory, "task"));
+	const taskList = await childListOf(
+		join(directory, rootDirectory, "task"),
+		taskPrefix,
+	);
 	const executionList = await Promise.all(
-		taskList.map((task) => childListOf(join(task, "execution"))),
+		taskList.map((task) =>
+			childListOf(join(task, "execution"), executionPrefix),
+		),
 	);
 	return executionList.flat().map((path) => join(path, recordFile));
 };

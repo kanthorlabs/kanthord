@@ -42,6 +42,9 @@ export const runProgram = (
 			ran.stderr = tailOf(ran.stderr + chunk, params.outputLimit);
 		});
 		child.on("error", (error) => {
+			if (params.signal?.aborted === true) {
+				return;
+			}
 			ran.stderr += error.message;
 			ran.status = missingStatus;
 		});

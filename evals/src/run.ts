@@ -1,5 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { join } from "node:path";
+import { ClientErrorCode } from "@kanthord/contracts/src/v1/client.ts";
 import { readRecord } from "@kanthord/contracts/src/v1/record.ts";
 import { z } from "zod";
 import {
@@ -188,16 +189,10 @@ const settle = (state: PoolState, params: SettleParams): void => {
 	}
 };
 
-const stopOf = async (
-	run: RunParams,
-	state: PoolState,
-): Promise<Error | undefined> => {
-	if (state.stop !== undefined) {
-		return state.stop;
-	}
+const stopOf = async (run: RunParams): Promise<Error | undefined> => {
 	if (run.signal.aborted) {
 		return new EvaluationError(EvaluationErrorCode.executionLeftOut, {
-			detail: { error: "error.execution.client.stopped" },
+			detail: { error: ClientErrorCode.clientStopped },
 		});
 	}
 	const cost = await costOfRun(run.directory);
@@ -222,7 +217,8 @@ const runPool = async (
 			await Promise.race(runningSet);
 			continue;
 		}
-		state.stop = await stopOf(run, state);
+		const found = state.stop ?? (await stopOf(run));
+		state.stop ??= found;
 		if (state.stop !== undefined) {
 			break;
 		}
@@ -285,5 +281,3 @@ export const runEvaluation = async (params: RunParams): Promise<void> => {
 		await removeImageList(prepared.removalList);
 	}
 };
-
-export const scenarioNameOf = (path: string): string => basename(path);
