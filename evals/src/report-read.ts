@@ -196,10 +196,8 @@ const isCounted = (result: GradeResult): boolean =>
 const isDiagnosed = (grade: Grade): boolean =>
 	grade.unpublished_change?.result !== UnpublishedChangeResult.error;
 
-const hiddenOf = (grade: Grade, isVerified: boolean): string =>
-	isVerified
-		? grade.result
-		: (grade.unpublished_change?.result ?? grade.result);
+const hiddenOf = (grade: Grade, isVerified: boolean): string | undefined =>
+	isVerified ? grade.result : grade.unpublished_change?.result;
 
 const cellOf = async (place: SlotPlace): Promise<Cell | undefined> => {
 	const grade = place.grade;
@@ -221,7 +219,7 @@ const cellOf = async (place: SlotPlace): Promise<Cell | undefined> => {
 				[UnpublishedChangeResult.passed]: Cell.strict,
 				[UnpublishedChangeResult.failed]: Cell.missed,
 			};
-	return cellByHidden[hiddenOf(grade, isVerified)] ?? Cell.unverified;
+	return cellByHidden[hiddenOf(grade, isVerified) ?? ""] ?? Cell.unverified;
 };
 
 const limitOf = (code: string | undefined): ExecutionFact["limit"] => {

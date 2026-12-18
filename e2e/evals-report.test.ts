@@ -78,6 +78,14 @@ const unverifiedNone: ExecutionDraft = {
 	...verifiedTask,
 	result: "unpublished",
 };
+const unverifiedAfterPublish: ExecutionDraft = {
+	...verifiedTask,
+	result: "passed",
+	verification: [
+		{ command: verificationCommand, exitCode: 0, round: 0 },
+		{ command: verificationCommand, exitCode: 1, round: 1 },
+	],
+};
 
 const admittedOf = (name: string, variantList: VariantDraft[]) =>
 	({
@@ -191,7 +199,7 @@ const cellByModel: Record<string, Record<string, ExecutionDraft[]>> = {
 	[opus]: {
 		t1: [aligned, aligned, aligned],
 		t2: [aligned, weak, unverifiedNone],
-		t3: [unverifiedNone, unverifiedNone, unverifiedNone],
+		t3: [unverifiedNone, unverifiedAfterPublish, unverifiedNone],
 	},
 };
 
