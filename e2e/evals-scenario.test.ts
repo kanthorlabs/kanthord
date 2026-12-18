@@ -491,7 +491,7 @@ describe("evals: the admission of a scenario for its author", () => {
 		const output = runDirectoryOf(join(plain.path, "evals"), place.name);
 		assert.equal(admissionOf(output).result, "admitted");
 		const imageCount = racedCountOf(race);
-		assert.ok(imageCount >= 3, String(imageCount));
+		assert.equal(imageCount, imageKindList.length);
 		const twice = await endOf(
 			start(
 				admitCommand,
