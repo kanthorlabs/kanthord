@@ -1,0 +1,42 @@
+name: podman
+description: Put the Podman of release.json in the place of the Podman of the runner. It comes from the cache of GitHub Actions, or else from its source.
+
+runs:
+  using: composite
+  steps:
+    - id: release
+      shell: bash
+      run: |
+        version=$(jq --raw-output .version "$GITHUB_ACTION_PATH/release.json")
+        commit=$(jq --raw-output .commit "$GITHUB_ACTION_PATH/release.json")
+        {
+          echo "version=$version"
+          echo "commit=$commit"
+          echo "key=podman-$version-$commit-$ImageOS-$(uname -m)"
+        } >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+      with:
+        path: ~/.cache/kanthord-podman
+        key: ${{ steps.release.outputs.key }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        COMMIT: ${{ steps.release.outputs.commit }}
+      run: |
+        sudo apt-get update --quiet
+        sudo apt-get install --yes --no-install-recommends libapparmor-dev libseccomp-dev libsystemd-dev pkg-config
+        source="$RUNNER_TEMP/podman-source"
+        git init --quiet "$source"
+        git -C "$source" fetch --quiet --depth 1 https://github.com/podman-container-tools/podman.git "$COMMIT"
+        git -C "$source" checkout --quiet FETCH_HEAD
+        make --directory "$source" podman PREFIX=/usr EXTRA_BUILDTAGS=containers_image_openpgp
+        mkdir -p ~/.cache/kanthord-podman
+        cp "$source/bin/podman" ~/.cache/kanthord-podman/podman
+    - shell: bash
+      env:
+        VERSION: ${{ steps.release.outputs.version }}
+      run: |
+        sudo install --mode 0755 ~/.cache/kanthord-podman/podman "$(command -v podman)"
+        podman info --format 'Podman {{.Version.Version}}, Buildah {{.Host.BuildahVersion}}'
+        test "$(podman version --format '{{.Client.Version}}')" = "$VERSION"
