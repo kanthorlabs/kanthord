@@ -9,6 +9,7 @@ import { readRecord, writeRecord } from "@kanthord/contracts/src/v1/record.ts";
 import { trimSection } from "@kanthord/contracts/src/v1/section.ts";
 import { z } from "zod";
 import { measurementOf } from "../../client/src/measurement.ts";
+import { report } from "./command.ts";
 import type { ScenarioTask } from "./contract.ts";
 import {
 	FormatError,
@@ -215,6 +216,7 @@ const refusedCodeOf = (error: unknown): string => {
 	if (!isRefused) {
 		throw error;
 	}
+	report(error);
 	return error.code;
 };
 
