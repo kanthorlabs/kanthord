@@ -71,6 +71,7 @@ const refusedWriting = {
 };
 
 const madeTaskList: HarborTask[] = [];
+const droppedCommand = "test -f nothing.txt";
 const limitCommand =
 	"cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.swap.max /sys/fs/cgroup/cpu.max";
 const taskLimitText = JSON.stringify("536870912\n0\n100000 100000").slice(
@@ -122,7 +123,7 @@ const refusedCaseList: RefusedCase[] = [
 		firstStepList: () =>
 			draftStepListOf({
 				...goodDraft,
-				verification: [alignedCommand, "test -f nothing.txt"],
+				verification: [droppedCommand, `${droppedCommand} # again`],
 			}),
 	},
 	{
@@ -229,7 +230,7 @@ describe("evals: the writer of F1", () => {
 		assert.deepEqual(treeOf(directory), tree);
 	});
 
-	test("edge case: a writing that a tool call signals, a criterion with a level 2 heading, the task id, a command that fails with the reference change, a verification that passes at the position, no command, or an agent run that fails is refused, and the task is written again with the error of the agent on the standard error", async () => {
+	test("edge case: a writing that a tool call signals, a criterion with a level 2 heading, the task id, a verification whose every command fails with the reference change, a verification that passes at the position, no command, or an agent run that fails is refused, and the task is written again with the error of the agent on the standard error", async () => {
 		using place = new PlainDirectory();
 		const taskList = await madeTaskListOf(place.path, refusedCaseList.length);
 		const set = makeWriterSet(place.path, { taskList });
@@ -265,6 +266,34 @@ describe("evals: the writer of F1", () => {
 			);
 			assert.ok((record.writing[0]?.measurement?.llm?.cost ?? 0) > 0, task.id);
 		}
+	});
+
+	test("edge case: a command that fails with the reference change leaves the record, and the writing is frozen with the other commands", async () => {
+		using place = new PlainDirectory();
+		const [task] = await madeTaskListOf(place.path, 1);
+		assert.ok(task !== undefined);
+		const set = makeWriterSet(place.path, { taskList: [task] });
+		await using sandbox = await sandboxOf(
+			draftStepListOf({
+				...goodDraft,
+				verification: [keptCommand, droppedCommand, alignedCommand],
+			}),
+		);
+		const directory = join(place.path, "format");
+		const run = await runWriter({
+			set,
+			client: clientFileOf(sandbox),
+			directory,
+			size: 1,
+		});
+		assert.equal(run.status, 0, run.stderr);
+		assertFrozen(directory, { task, draft: goodDraft });
+		assert.deepEqual(
+			writingRecordOf(directory, task.id).writing.map(
+				(writing) => writing.result,
+			),
+			["frozen"],
+		);
 	});
 
 	test("edge case: three refused writings end the writer with no record for the task, and the record of another task of the set stays", async () => {
