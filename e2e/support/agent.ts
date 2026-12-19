@@ -153,11 +153,6 @@ const connectPauseList = [200, 400, 800, 1600];
 const isUnconnected = (run: Run): boolean =>
 	run.status !== 0 && run.stderr.includes(unconnectedReason);
 
-const layerRaceReason = "layer not known";
-
-const isRaced = (run: Run): boolean =>
-	run.status !== 0 && run.stderr.includes(layerRaceReason);
-
 const podmanOnce = (argumentList: string[]): Promise<Run> =>
 	new Promise((settle) => {
 		execFile(
@@ -179,7 +174,7 @@ export interface WaitParams {
 	source?: AgentProcess;
 }
 
-const connectedPodman = async (argumentList: string[]): Promise<Run> => {
+export const podman = async (argumentList: string[]): Promise<Run> => {
 	let run = await podmanOnce(argumentList);
 	for (const pause of connectPauseList) {
 		if (!isUnconnected(run)) {
@@ -189,11 +184,6 @@ const connectedPodman = async (argumentList: string[]): Promise<Run> => {
 		run = await podmanOnce(argumentList);
 	}
 	return run;
-};
-
-export const podman = async (argumentList: string[]): Promise<Run> => {
-	const run = await connectedPodman(argumentList);
-	return isRaced(run) ? connectedPodman(argumentList) : run;
 };
 
 export class Wait {
@@ -291,15 +281,10 @@ const connectedBuild = async (): Promise<Run> => {
 	return run;
 };
 
-const racedBuild = async (): Promise<Run> => {
-	const run = await connectedBuild();
-	return isRaced(run) ? connectedBuild() : run;
-};
-
 export const buildImage = async (): Promise<Run> => {
 	await takeTurn(imageTurn);
 	try {
-		return requireBuilt(await racedBuild());
+		return requireBuilt(await connectedBuild());
 	} finally {
 		releaseTurn(imageTurn);
 	}

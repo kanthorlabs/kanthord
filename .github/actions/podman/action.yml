@@ -1,0 +1,81 @@
+name: podman
+description: Put the Podman of release.json, with its netavark and its aardvark-dns, in the place of the ones of the runner. They come from the cache of GitHub Actions, or else from the source of Podman and from the releases of the two others.
+
+runs:
+  using: composite
+  steps:
+    - name: Read the releases
+      id: release
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        {
+          echo "podman=$(jq --raw-output .podman.version release.json)"
+          echo "commit=$(jq --raw-output .podman.commit release.json)"
+          echo "netavark=$(jq --raw-output .netavark.version release.json)"
+          echo "netavark-sha256=$(jq --raw-output .netavark.sha256 release.json)"
+          echo "aardvark-dns=$(jq --raw-output .aardvark.version release.json)"
+          echo "aardvark-dns-sha256=$(jq --raw-output .aardvark.sha256 release.json)"
+          echo "key=podman-$(cat release.json action.yml | sha256sum | cut --characters 1-16)-$ImageOS-$(uname --machine)"
+        } >> "$GITHUB_OUTPUT"
+    - name: Take the three programs from the cache of GitHub Actions
+      id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ~/.cache/kanthord-podman
+        key: ${{ steps.release.outputs.key }}
+    - name: Build Podman from the commit of its release
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        COMMIT: ${{ steps.release.outputs.commit }}
+      run: |
+        sudo apt-get update --quiet
+        sudo apt-get install --yes --no-install-recommends libapparmor-dev libseccomp-dev libsystemd-dev pkg-config
+        source="$RUNNER_TEMP/podman-source"
+        git init --quiet "$source"
+        git -C "$source" fetch --quiet --depth 1 https://github.com/podman-container-tools/podman.git "$COMMIT"
+        git -C "$source" checkout --quiet FETCH_HEAD
+        make --directory "$source" podman PREFIX=/usr EXTRA_BUILDTAGS=containers_image_openpgp
+        mkdir -p ~/.cache/kanthord-podman
+        cp "$source/bin/podman" ~/.cache/kanthord-podman/podman
+    - name: Get netavark and aardvark-dns from their releases, and refuse another content
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      env:
+        NETAVARK: ${{ steps.release.outputs.netavark }}
+        NETAVARK_SHA256: ${{ steps.release.outputs.netavark-sha256 }}
+        AARDVARK_DNS: ${{ steps.release.outputs.aardvark-dns }}
+        AARDVARK_DNS_SHA256: ${{ steps.release.outputs.aardvark-dns-sha256 }}
+      run: |
+        curl --fail --silent --show-error --location --remote-name "https://github.com/containers/netavark/releases/download/v$NETAVARK/netavark.gz"
+        curl --fail --silent --show-error --location --remote-name "https://github.com/containers/aardvark-dns/releases/download/v$AARDVARK_DNS/aardvark-dns.gz"
+        printf '%s  %s\n' "$NETAVARK_SHA256" netavark.gz "$AARDVARK_DNS_SHA256" aardvark-dns.gz | sha256sum --check --quiet
+        gunzip netavark.gz aardvark-dns.gz
+        cp netavark aardvark-dns ~/.cache/kanthord-podman/
+    - name: Keep the storage of the user, as the storage.conf of the Podman 5 of the runner names the storage of root and Podman 6 reads it for each user
+      shell: bash
+      run: |
+        mkdir -p ~/.config/containers
+        printf '[storage]\ndriver = "overlay"\n' > ~/.config/containers/storage.conf
+    - name: Take the nftables firewall driver, as the image of the runner names iptables in a file of this name and netavark 2 has no such driver
+      shell: bash
+      run: |
+        mkdir -p ~/.config/containers/containers.conf.d
+        printf '[network]\nfirewall_driver = "nftables"\n' > ~/.config/containers/containers.conf.d/99-fix-firewall.conf
+    - name: Put the three programs in the place of the ones of the runner, and refuse another version
+      shell: bash
+      env:
+        PODMAN: ${{ steps.release.outputs.podman }}
+        NETAVARK: ${{ steps.release.outputs.netavark }}
+        AARDVARK_DNS: ${{ steps.release.outputs.aardvark-dns }}
+      run: |
+        cd ~/.cache/kanthord-podman
+        helper=$(dirname "$(dpkg --listfiles netavark | grep --extended-regexp '/podman/netavark$')")
+        sudo install --mode 0755 podman "$(command -v podman)"
+        sudo install --mode 0755 netavark aardvark-dns "$helper"
+        podman info --format 'Podman {{.Version.Version}}, Buildah {{.Host.BuildahVersion}}, {{.Host.NetworkBackendInfo.Version}}, {{.Host.NetworkBackendInfo.DNS.Version}}, storage {{.Store.GraphRoot}}'
+        test "$(podman version --format '{{.Client.Version}}')" = "$PODMAN"
+        test "$(podman info --format '{{.Host.NetworkBackendInfo.Version}}')" = "netavark $NETAVARK"
+        test "$(podman info --format '{{.Host.NetworkBackendInfo.DNS.Version}}')" = "aardvark-dns $AARDVARK_DNS"

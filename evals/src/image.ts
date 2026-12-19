@@ -75,21 +75,14 @@ export const imageOf = (name: string): ScenarioImage => ({
 export const agentImageName = (): string =>
 	(process.env[imageVariable] ?? "").trim() || defaultImage;
 
-const layerRaceText = "layer not known";
-
-const buildOnce = (image: ImageBuild) =>
-	runProgram("podman", [
+const build = async (image: ImageBuild): Promise<void> => {
+	const ran = await runProgram("podman", [
 		"build",
 		"--quiet",
 		"--tag",
 		image.tag,
 		...image.argumentList,
 	]);
-
-const build = async (image: ImageBuild): Promise<void> => {
-	const first = await buildOnce(image);
-	const isRaced = first.status !== 0 && first.stderr.includes(layerRaceText);
-	const ran = isRaced ? await buildOnce(image) : first;
 	if (ran.status !== 0) {
 		throw new ScenarioError(ScenarioErrorCode.imageFailed, {
 			detail: { image: image.kind, reason: lastLineOf(ran.stderr) },

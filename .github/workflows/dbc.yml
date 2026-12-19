@@ -28,6 +28,7 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: npm ci --prefix .github/dbc/pi --ignore-scripts --no-audit --no-fund
+      - uses: ./.github/actions/podman
       - name: Build the image of the agent
         run: node --run agent -- image
       - name: Get the findings of the last run
