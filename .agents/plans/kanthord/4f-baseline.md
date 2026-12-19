@@ -2,7 +2,7 @@
 
 Status: planned, in issue #190. Ruled by the human on 2026-12-17, in a walk of one decision at a time, as R141 to R156: E136 as R141, E137 as R142, E138 as R143, E139 as R144, E140 as R145, E149 as R146, E141 as R147, E142 as R148, E143 as R149, E144 as R150, E145 as R151, E146 as R152, E147 as R153, E148 as R154, E151 as R155 and E150 as R156. One item came up after the walk, from the trials T170 and T171, and the human ruled it on 2026-12-17, as R157: see "Ruled after the walk". No decision of the walk is open. The plan of 4g (issue #205) changes this plan before its build: R164 changes the verification of a record, and R165 adds a slice before step 1. See "What the plan of 4g adds". In its build, issue #218, after layer 4e is built (R141): pull request 1, the writer, is open. See "What the build changed". Read against `main` at `117af9d`: layer 4a is built, and layers 4b to 4e are planned and not built. The session uses the ranges E136 to E155, T170 to T179, R141 to R160 and F170 to F179.
 
-`4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R132, R141 to R157 of this plan, and R158 and R159 of its build. A ruling of slice 3 is named as "R70 of slice 3".
+`4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R132, R141 to R157 of this plan, and R158, R159 and R174 of its build. A ruling of slice 3 is named as "R70 of slice 3".
 
 ## Result
 
@@ -231,7 +231,7 @@ The evaluation file of C:
 - **When A is low, the baseline stops before B** (R152). The agent reads each execution of A that did not pass, puts it in one of two groups, our harness or the model, and the human rules: repair and run A again, or go on.
 - **For Sonnet, in C, the word is a line of the pull request and no stop.**
 
-**T170 and T171** read the pages of the first 20 tasks of the draw: 2,455 published trials.
+**T170 and T171** read the pages of the first 20 tasks of the draw: 2,455 published trials. They read release v1. The published file reads release v1.1 (R174), where the same 20 tasks give `claude-opus-4-8` 37 of 80 passed and `claude-sonnet-4-6` 27 of 79.
 
 | Published model, at `high` | Counted trials | Passed | Over 3600 seconds | Middle duration | Mean cost | Middle steps |
 | -------------------------- | -------------- | ------ | ----------------- | --------------- | --------- | ------------ |
@@ -527,7 +527,7 @@ Pull request 1, the writer:
 Pull request 2, the commands that decide:
 
 - **`published.ts` reads one JSON file of the site, `/artifacts/v1.1/trials.json`, and no page of a task.** The page of a task is a script of TanStack Start with the trials inside, and the site loads that JSON file for its own pages. It holds each trial with `task_name`, `model`, `reasoning_effort`, `included_in_score` and `passed`. So no regular expression and no parser of a script are needed, and one request reads all 113 tasks.
-- **The published file reads DeepSWE v1.1, and not v1.** The site holds two releases: v1, of May 2026, with exit-code scoring, and v1.1, of June 2026, with node-id test scoring. Our pin `0b9fabbb` grades with `tests/grader.py`, and the files of `effect-sse-httpapi-streaming` in v1.1 are the files of the pin but `task.toml` and the removed `pre_artifacts.sh`, where 5 of 7 files of v1 differ. T170 read the pages of v1. On the first 20 tasks of the draw, v1.1 gives `claude-opus-4-8` 37 of 80 passed, where v1 gave 48 of 80, and `claude-sonnet-4-6` 27 of 79, where v1 gave 20 of 93. On all 113 tasks: 234 of 452 and 135 of 451. The file holds `release: "v1.1"`, a key that the plan did not name.
+- **The published file reads DeepSWE v1.1, and not v1,** ruled by the human as R174. The site holds two releases: v1, of May 2026, with exit-code scoring, and v1.1, of June 2026, with node-id test scoring. Our pin `0b9fabbb` grades with `tests/grader.py`, and the files of `effect-sse-httpapi-streaming` in v1.1 are the files of the pin but `task.toml` and the removed `pre_artifacts.sh`, where 5 of 7 files of v1 differ. T170 read the pages of v1. On the first 20 tasks of the draw, v1.1 gives `claude-opus-4-8` 37 of 80 passed, where v1 gave 48 of 80, and `claude-sonnet-4-6` 27 of 79, where v1 gave 20 of 93. On all 113 tasks: 234 of 452 and 135 of 451. The file holds `release: "v1.1"`, a key that the plan did not name.
 - **Error details of `error.calibration.published.unavailable`:** `scenario` when a task of the pin has no trial in the file of the site, and `address` and `reason` when the file cannot be read: `unreachable`, `status_<code>` or `malformed`. A task with trials of other models only gets a count of 0, and the calibration refuses it with `error.calibration.published.missing`.
 - **`Published`, `Check`, `Gate` and the error codes of the calibration and of the gate live in `evals/src/baseline-contract.ts`,** beside the variants that the gate reads and the map of the nearest model, because `evals/src/contract.ts` is near its limit.
 - **The output of the two commands is one JSON line for each word.** `calibrate.ts` prints `word`, `model`, `scenario`, `pass_rate_high`, `published`, `trial` and `passed`, and `gate.ts` prints `check` with the fields of its `Check`. `gate.ts` takes `--file`, with `evals/report/gate.json` as the default, and `calibrate.ts` takes `--published-file`, for the E2E tests.
