@@ -122,6 +122,10 @@ const argumentListOf = (place: string, params: WritingParams): string[] => [
 	join(place, draftDirectory),
 	"--session",
 	join(place, sessionDirectory),
+	"--memory-limit-megabyte",
+	String(params.check.memoryMegabyte),
+	"--cpu-limit",
+	String(params.check.cpu),
 	...(params.agent.network === undefined
 		? []
 		: ["--network", params.agent.network]),
