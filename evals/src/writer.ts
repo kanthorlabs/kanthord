@@ -166,6 +166,9 @@ const writeUntilFrozen = async (
 			return { ...record, digest: digestOfText(written.text) };
 		}
 		await saveWritingRecord(directory, record);
+		if (written.writing.error === FormatErrorCode.writingUnchecked) {
+			throw written.cause;
+		}
 	}
 	throw new FormatError(FormatErrorCode.recordUnwritten, {
 		detail: {

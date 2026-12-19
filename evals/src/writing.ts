@@ -41,6 +41,13 @@ export interface WritingParams {
 export interface Written {
 	writing: Writing;
 	text: string | undefined;
+	cause: unknown;
+}
+
+interface Checked {
+	text: string | undefined;
+	error: string | undefined;
+	cause: unknown;
 }
 
 interface AgentEnd {
@@ -210,14 +217,18 @@ const frozenTextOf = async (
 	});
 };
 
-const refusedCodeOf = (error: unknown): string => {
+const refusedOf = (error: unknown): Checked => {
 	const isRefused =
 		error instanceof FormatError && refusableCodeSet.has(error.code);
 	if (!isRefused) {
-		throw error;
+		return {
+			text: undefined,
+			error: FormatErrorCode.writingUnchecked,
+			cause: error,
+		};
 	}
 	report(error);
-	return error.code;
+	return { text: undefined, error: error.code, cause: undefined };
 };
 
 export const digestOfText = (text: string): string =>
@@ -235,9 +246,9 @@ export const write = async (
 	await mkdir(join(place, draftDirectory), { recursive: true });
 	await mkdir(join(place, sessionDirectory), { recursive: true });
 	const startedAt = Date.now();
-	const frozen = await frozenTextOf(place, input).then(
-		(text) => ({ text, error: undefined }),
-		(error: unknown) => ({ text: undefined, error: refusedCodeOf(error) }),
+	const frozen: Checked = await frozenTextOf(place, input).then(
+		(text) => ({ text, error: undefined, cause: undefined }),
+		refusedOf,
 	);
 	const measurement: Measurement | undefined = await measurementOf(
 		join(place, eventFile),
@@ -254,5 +265,6 @@ export const write = async (
 			...(measurement === undefined ? {} : { measurement }),
 		},
 		text: frozen.text,
+		cause: frozen.cause,
 	};
 };
