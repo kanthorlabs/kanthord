@@ -3,9 +3,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { buildImage } from "./support/agent.ts";
-import { bashStepOf, configOf, doneStep } from "./support/client.ts";
-import { clientFileOf, errorLineOf, writeJson } from "./support/evaluation.ts";
-import { type HarborTask, statement } from "./support/harbor.ts";
+import { bashStepOf, doneStep } from "./support/client.ts";
+import { clientFileOf, errorLineOf } from "./support/evaluation.ts";
+import {
+	type HarborEdit,
+	type HarborTask,
+	harborTaskOf,
+	statement,
+} from "./support/harbor.ts";
 import { keepFailedSandbox, type Step, sandboxOf } from "./support/sandbox.ts";
 import { PlainDirectory } from "./support/scenario.ts";
 import {
@@ -22,14 +27,17 @@ import {
 	makeWriterTaskList,
 	nameOf,
 	promptListOf,
+	referencePathOf,
 	removeWriterImage,
 	revisionName,
 	runWriter,
+	runWriterWithNoSet,
 	sectionOf,
 	signalStep,
 	taskDirectoryOf,
 	taskTextOf,
 	treeOf,
+	unappliedChange,
 	writerModel,
 	writingRecordOf,
 } from "./support/writer.ts";
@@ -38,6 +46,28 @@ interface RefusedCase {
 	code: string;
 	firstStepList: (task: HarborTask) => Step[];
 }
+
+interface UnwritableCase {
+	name: string;
+	task: HarborTask;
+	reference?: string;
+	error: string;
+}
+
+interface BrokenRecordCase {
+	message: string;
+	digest?: string;
+	writing: Record<string, unknown>[];
+}
+
+const agentErrorCode = "error.agent.provider.failed";
+const frozenWriting = { result: "frozen", started_at: 1, ended_at: 2 };
+const refusedWriting = {
+	result: "refused",
+	error: "error.format.draft.missing",
+	started_at: 1,
+	ended_at: 2,
+};
 
 const madeTaskList: HarborTask[] = [];
 
@@ -48,6 +78,15 @@ const madeTaskListOf = async (
 	const taskList = await makeWriterTaskList(directory, count);
 	madeTaskList.push(...taskList);
 	return taskList;
+};
+
+const madeTaskOf = async (
+	directory: string,
+	edit: HarborEdit,
+): Promise<HarborTask> => {
+	const task = await harborTaskOf(directory, edit);
+	madeTaskList.push(task);
+	return task;
 };
 
 const refusedCaseList: RefusedCase[] = [
@@ -87,6 +126,10 @@ const refusedCaseList: RefusedCase[] = [
 	{
 		code: "error.format.verification.invalid",
 		firstStepList: () => draftStepListOf({ ...goodDraft, verification: [] }),
+	},
+	{
+		code: "error.format.writing.failed",
+		firstStepList: () => [bashStepOf("ls /app"), { status: 400 }],
 	},
 ];
 
@@ -172,7 +215,7 @@ describe("evals: the writer of F1", () => {
 		assert.deepEqual(treeOf(directory), tree);
 	});
 
-	test("edge case: a writing that a tool call signals, a criterion with a level 2 heading, the task id, a command that fails with the reference change, a verification that passes at the position, or no command is refused, and the task is written again", async () => {
+	test("edge case: a writing that a tool call signals, a criterion with a level 2 heading, the task id, a command that fails with the reference change, a verification that passes at the position, no command, or an agent run that fails is refused, and the task is written again with the error of the agent on the standard error", async () => {
 		using place = new PlainDirectory();
 		const taskList = await madeTaskListOf(place.path, refusedCaseList.length);
 		const set = makeWriterSet(place.path, { taskList });
@@ -194,6 +237,7 @@ describe("evals: the writer of F1", () => {
 			size: taskList.length,
 		});
 		assert.equal(run.status, 0, run.stderr);
+		assert.ok(run.stderr.includes(agentErrorCode), run.stderr);
 		for (const [position, task] of taskList.entries()) {
 			assertFrozen(directory, { task: task, draft: goodDraft });
 			const record = writingRecordOf(directory, task.id);
@@ -290,19 +334,7 @@ describe("evals: the writer of F1", () => {
 		);
 		writeFileSync(join(taskDirectory, "task.md"), text.replace("sum", "Sum"));
 		const tree = treeOf(directory);
-		const run = await runWriter({
-			set: {
-				root: join(place.path, "missing"),
-				commit: "1".repeat(40),
-				imageFile: join(place.path, "missing.json"),
-			},
-			client: writeJson(
-				join(place.path, "client.json"),
-				JSON.parse(configOf({ network: "kanthord-none", fake: "none" })),
-			),
-			directory,
-			size: 1,
-		});
+		const run = await runWriterWithNoSet(place.path, directory);
 		assert.equal(run.status, 1);
 		assert.ok(
 			errorLineOf(run).startsWith("error.format.record.changed"),
@@ -314,5 +346,98 @@ describe("evals: the writer of F1", () => {
 			readFileSync(join(taskDirectory, "task.md"), "utf8").includes("Sum"),
 			true,
 		);
+	});
+
+	test("edge case: a task whose image holds a changed file, or whose reference change does not apply, ends the writer before any writing, with no request and no file", async () => {
+		using place = new PlainDirectory();
+		const caseList: UnwritableCase[] = [
+			{
+				name: "changed",
+				task: await madeTaskOf(place.path, {
+					appLine: ["echo change >> README.md"],
+				}),
+				error:
+					'error.format.repository.refused {"scenario":"<id>","code":"error.scenario.image.repository"}',
+			},
+			{
+				name: "unapplied",
+				task: await madeTaskOf(place.path, {}),
+				reference: unappliedChange,
+				error: "the reference change does not apply: error: ",
+			},
+		];
+		await using sandbox = await sandboxOf(draftStepListOf(goodDraft));
+		for (const item of caseList) {
+			const set = makeWriterSet(join(place.path, item.name), {
+				taskList: [item.task],
+			});
+			if (item.reference !== undefined) {
+				writeFileSync(referencePathOf(set, item.task.id), item.reference);
+			}
+			const directory = join(place.path, item.name, "format");
+			const run = await runWriter({
+				set,
+				client: clientFileOf(sandbox),
+				directory,
+				size: 1,
+			});
+			assert.equal(run.status, 1, item.name);
+			assert.ok(
+				run.stderr.includes(item.error.replace("<id>", item.task.id)),
+				`${item.name}: ${run.stderr}`,
+			);
+			assert.equal(existsSync(directory), false, item.name);
+		}
+		assert.equal(promptListOf(sandbox).length, 0);
+	});
+
+	test("edge case: a writing.json with an error beside a frozen writing, a refused writing with no error, a digest with no frozen writing, a frozen writing with no digest, or a writing after a frozen one ends the writer before any work", async () => {
+		using place = new PlainDirectory();
+		const digest = digestOf("");
+		const caseList: BrokenRecordCase[] = [
+			{
+				message: "error_without_refused",
+				digest,
+				writing: [{ ...frozenWriting, error: refusedWriting.error }],
+			},
+			{
+				message: "error_without_refused",
+				writing: [{ ...refusedWriting, error: undefined }],
+			},
+			{ message: "digest_without_frozen", digest, writing: [refusedWriting] },
+			{ message: "digest_without_frozen", writing: [frozenWriting] },
+			{
+				message: "writing_after_frozen",
+				digest,
+				writing: [frozenWriting, refusedWriting],
+			},
+		];
+		for (const [position, item] of caseList.entries()) {
+			const directory = join(place.path, String(position), "format");
+			const id = "fixture-broken";
+			const taskDirectory = taskDirectoryOf(directory, id);
+			mkdirSync(taskDirectory, { recursive: true });
+			writeFileSync(join(taskDirectory, "task.md"), "");
+			writeFileSync(
+				join(taskDirectory, "writing.json"),
+				`${JSON.stringify({
+					version: 1,
+					scenario: id,
+					digest: item.digest,
+					model: writerModel,
+					revision: "unknown",
+					writing: item.writing,
+				})}\n`,
+			);
+			const tree = treeOf(directory);
+			const run = await runWriterWithNoSet(
+				join(place.path, String(position)),
+				directory,
+			);
+			const label = `${position}: ${run.stderr}`;
+			assert.equal(run.status, 1, label);
+			assert.ok(run.stderr.includes(item.message), label);
+			assert.deepEqual(treeOf(directory), tree, label);
+		}
 	});
 });

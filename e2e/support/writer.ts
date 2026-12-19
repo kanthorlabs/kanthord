@@ -1,14 +1,9 @@
 import { createHash } from "node:crypto";
-import {
-	cpSync,
-	mkdirSync,
-	readdirSync,
-	readFileSync,
-	statSync,
-} from "node:fs";
+import { cpSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { endOf, podman, type Run, repository, start } from "./agent.ts";
-import { bashStepOf, doneStep } from "./client.ts";
+import { bashStepOf, configOf, doneStep } from "./client.ts";
+import { writeJson } from "./evaluation.ts";
 import { type HarborTask, harborTaskOf, writeImageFile } from "./harbor.ts";
 import type { HeldSandbox, Step } from "./sandbox.ts";
 import { writeStepOf } from "./scenario.ts";
@@ -91,7 +86,7 @@ const nameConstant = "kanthord-deepswe-task-name";
 const nameLength = 12;
 const digitText = "0123456789";
 const commitLength = 40;
-const draftDirectory = "/work";
+const referenceFile = "solution/solution.patch";
 
 const imageKindList = ["agent"];
 const itemMark = "  - ";
@@ -162,8 +157,18 @@ export const signalStep: Step = bashStepOf(
 	"echo https://deepswe.datacurve.ai/data/tasks",
 );
 
-export const draftPathOf = (file: string): string =>
-	`${draftDirectory}/${file}`;
+export const unappliedChange = [
+	"diff --git a/src/missing.ts b/src/missing.ts",
+	"--- a/src/missing.ts",
+	"+++ b/src/missing.ts",
+	"@@ -1 +1 @@",
+	"-before",
+	"+after",
+	"",
+].join("\n");
+
+export const referencePathOf = (set: WriterSet, id: string): string =>
+	join(set.root, set.commit, "tasks", id, referenceFile);
 
 export const runWriter = (params: WriterRunParams): Promise<Run> =>
 	endOf(
@@ -184,6 +189,24 @@ export const runWriter = (params: WriterRunParams): Promise<Run> =>
 			params.set.imageFile,
 		]),
 	);
+
+export const runWriterWithNoSet = (
+	base: string,
+	directory: string,
+): Promise<Run> =>
+	runWriter({
+		set: {
+			root: join(base, "missing"),
+			commit: "1".repeat(commitLength),
+			imageFile: join(base, "missing.json"),
+		},
+		client: writeJson(
+			join(base, "client.json"),
+			JSON.parse(configOf({ network: "kanthord-none", fake: "none" })),
+		),
+		directory,
+		size: 1,
+	});
 
 export const drawOrderOf = async (
 	set: WriterSet,
@@ -308,8 +331,3 @@ export const promptListOf = (sandbox: HeldSandbox): string[] =>
 			.map((part) => part.text)
 			.join(""),
 	);
-
-export const makeDirectory = (path: string): string => {
-	mkdirSync(path, { recursive: true });
-	return path;
-};
