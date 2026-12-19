@@ -16,11 +16,11 @@ runs:
           echo "netavark-sha256=$(jq --raw-output .netavark.sha256 release.json)"
           echo "aardvark-dns=$(jq --raw-output .aardvark.version release.json)"
           echo "aardvark-dns-sha256=$(jq --raw-output .aardvark.sha256 release.json)"
-          echo "key=podman-$(sha256sum release.json | cut --characters 1-16)-$ImageOS-$(uname --machine)"
+          echo "key=podman-$(cat release.json action.yml | sha256sum | cut --characters 1-16)-$ImageOS-$(uname --machine)"
         } >> "$GITHUB_OUTPUT"
     - name: Take the three programs from the cache of GitHub Actions
       id: cache
-      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ~/.cache/kanthord-podman
         key: ${{ steps.release.outputs.key }}
