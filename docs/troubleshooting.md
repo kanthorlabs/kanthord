@@ -12,7 +12,7 @@ checking if cached image exists from a previous build: getting top layer info: l
 
 A command of `evals/src/` shows it as the reason of `error.scenario.image.failed`. It comes and goes: the same command passes when you run it again, and it fails more often when several commands build and remove images at the same time.
 
-**Why.** It is a fault of Podman, and not of your image. A build looks at each image of the store for a layer that it can use again. Podman 5.7 and older fail the build when another Podman process removes one of these images in between. Podman 6 passes over such an image.
+**Why.** It is a fault of Podman, and not of your image. A build looks at each image of the store for a layer that it can use again. Podman 5.8.1 and older fail the build when another Podman process removes one of these images in between. Podman 5.8.2 and newer, so each Podman 6, pass over such an image.
 
 **How to check.** Run `podman version`. On macOS and on Windows the build runs in the Podman machine, so read the version under `Server`, and not the one under `Client`.
 
