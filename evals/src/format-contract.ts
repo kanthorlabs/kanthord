@@ -20,6 +20,7 @@ export const FormatErrorCode = {
 	recordInvalid: "error.format.record.invalid",
 	commandFailed: "error.format.command.failed",
 	verificationUnaligned: "error.format.verification.unaligned",
+	writingUnchecked: "error.format.writing.unchecked",
 	recordUnwritten: "error.format.record.unwritten",
 	recordChanged: "error.format.record.changed",
 } as const;
