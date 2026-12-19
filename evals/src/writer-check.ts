@@ -35,6 +35,8 @@ const byteOrderMark = "\uFEFF";
 const applyFailedMark = "kanthord-reference-unapplied";
 const patchTarget = "/change.patch";
 const placeReference = "reference";
+const noCommand = "true";
+const unstartedStatus = 125;
 
 const draftMissing = (pathname: string, reason: string): FormatError =>
 	new FormatError(FormatErrorCode.draftMissing, {
@@ -142,12 +144,34 @@ const statusOf = async (
 		],
 		{ outputLimit: OUTPUT_LIMIT_CHARACTER },
 	);
-	if (ran.stderr.includes(applyFailedMark)) {
+	const markAt =
+		run.reference === undefined ? -1 : ran.stderr.lastIndexOf(applyFailedMark);
+	if (markAt !== -1) {
 		throw new Error(
-			`the reference change does not apply: ${lastLineOf(ran.stderr)}`,
+			`the reference change does not apply: ${lastLineOf(ran.stderr.slice(0, markAt))}`,
+		);
+	}
+	if (ran.status === unstartedStatus) {
+		throw new Error(
+			`the container of a command did not start: ${lastLineOf(ran.stderr)}`,
 		);
 	}
 	return ran.status ?? 1;
+};
+
+export const requireReference = async (
+	setting: CheckSetting,
+): Promise<void> => {
+	const input = z.parse(z.custom<CheckSetting>(), setting);
+	const status = await statusOf(input, {
+		command: noCommand,
+		reference: input.reference,
+	});
+	if (status !== 0) {
+		throw new Error(
+			`the check of the reference change ended with the status ${status}`,
+		);
+	}
 };
 
 export const requireAligned = async (

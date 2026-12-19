@@ -180,6 +180,7 @@ const frozenTextOf = async (
 		image: params.agent.image,
 	});
 	if (end.status !== 0) {
+		process.stderr.write(end.stderr);
 		throw new FormatError(FormatErrorCode.writingFailed, {
 			detail: { code: agentCodeOf(end.stderr), exit_code: end.status ?? -1 },
 		});

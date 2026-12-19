@@ -18,6 +18,7 @@ import {
 import { readHistory } from "./history.ts";
 import { buildAgent, removeImageList, requirePulled } from "./image.ts";
 import { drawSubset } from "./subset.ts";
+import { requireReference } from "./writer-check.ts";
 import { WRITER_MODEL } from "./writer-prompt.ts";
 import {
 	type AgentSetting,
@@ -234,6 +235,7 @@ const writeTask = async (
 				cpu: toml.environment.cpus,
 			},
 		};
+		await requireReference(writing.check);
 		return await writeUntilFrozen(directory, { record, writing });
 	} finally {
 		await removeImageList(removalList);
