@@ -1,25 +1,31 @@
 name: podman
-description: Put the Podman of release.json in the place of the Podman of the runner. It comes from the cache of GitHub Actions, or else from its source.
+description: Put the Podman of release.json, with its netavark and its aardvark-dns, in the place of the ones of the runner. They come from the cache of GitHub Actions, or else from the source of Podman and from the releases of the two others.
 
 runs:
   using: composite
   steps:
-    - id: release
+    - name: Read the releases
+      id: release
       shell: bash
+      working-directory: ${{ github.action_path }}
       run: |
-        version=$(jq --raw-output .version "$GITHUB_ACTION_PATH/release.json")
-        commit=$(jq --raw-output .commit "$GITHUB_ACTION_PATH/release.json")
         {
-          echo "version=$version"
-          echo "commit=$commit"
-          echo "key=podman-$version-$commit-$ImageOS-$(uname -m)"
+          echo "podman=$(jq --raw-output .podman.version release.json)"
+          echo "commit=$(jq --raw-output .podman.commit release.json)"
+          echo "netavark=$(jq --raw-output .netavark.version release.json)"
+          echo "netavark-sha256=$(jq --raw-output .netavark.sha256 release.json)"
+          echo "aardvark-dns=$(jq --raw-output .aardvark.version release.json)"
+          echo "aardvark-dns-sha256=$(jq --raw-output .aardvark.sha256 release.json)"
+          echo "key=podman-$(sha256sum release.json | cut --characters 1-16)-$ImageOS-$(uname --machine)"
         } >> "$GITHUB_OUTPUT"
-    - id: cache
+    - name: Take the three programs from the cache of GitHub Actions
+      id: cache
       uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
       with:
         path: ~/.cache/kanthord-podman
         key: ${{ steps.release.outputs.key }}
-    - if: steps.cache.outputs.cache-hit != 'true'
+    - name: Build Podman from the commit of its release
+      if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       env:
         COMMIT: ${{ steps.release.outputs.commit }}
@@ -33,10 +39,38 @@ runs:
         make --directory "$source" podman PREFIX=/usr EXTRA_BUILDTAGS=containers_image_openpgp
         mkdir -p ~/.cache/kanthord-podman
         cp "$source/bin/podman" ~/.cache/kanthord-podman/podman
-    - shell: bash
+    - name: Get netavark and aardvark-dns from their releases, and refuse another content
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ runner.temp }}
       env:
-        VERSION: ${{ steps.release.outputs.version }}
+        NETAVARK: ${{ steps.release.outputs.netavark }}
+        NETAVARK_SHA256: ${{ steps.release.outputs.netavark-sha256 }}
+        AARDVARK_DNS: ${{ steps.release.outputs.aardvark-dns }}
+        AARDVARK_DNS_SHA256: ${{ steps.release.outputs.aardvark-dns-sha256 }}
       run: |
-        sudo install --mode 0755 ~/.cache/kanthord-podman/podman "$(command -v podman)"
-        podman info --format 'Podman {{.Version.Version}}, Buildah {{.Host.BuildahVersion}}'
-        test "$(podman version --format '{{.Client.Version}}')" = "$VERSION"
+        curl --fail --silent --show-error --location --remote-name "https://github.com/containers/netavark/releases/download/v$NETAVARK/netavark.gz"
+        curl --fail --silent --show-error --location --remote-name "https://github.com/containers/aardvark-dns/releases/download/v$AARDVARK_DNS/aardvark-dns.gz"
+        printf '%s  %s\n' "$NETAVARK_SHA256" netavark.gz "$AARDVARK_DNS_SHA256" aardvark-dns.gz | sha256sum --check --quiet
+        gunzip netavark.gz aardvark-dns.gz
+        cp netavark aardvark-dns ~/.cache/kanthord-podman/
+    - name: Keep the storage of the user, as the storage.conf of the Podman 5 of the runner names the storage of root and Podman 6 reads it for each user
+      shell: bash
+      run: |
+        mkdir -p ~/.config/containers
+        printf '[storage]\ndriver = "overlay"\n' > ~/.config/containers/storage.conf
+    - name: Put the three programs in the place of the ones of the runner, and refuse another version
+      shell: bash
+      env:
+        PODMAN: ${{ steps.release.outputs.podman }}
+        NETAVARK: ${{ steps.release.outputs.netavark }}
+        AARDVARK_DNS: ${{ steps.release.outputs.aardvark-dns }}
+      run: |
+        cd ~/.cache/kanthord-podman
+        helper=$(dirname "$(dpkg --listfiles netavark | grep --extended-regexp '/podman/netavark$')")
+        sudo install --mode 0755 podman "$(command -v podman)"
+        sudo install --mode 0755 netavark aardvark-dns "$helper"
+        podman info --format 'Podman {{.Version.Version}}, Buildah {{.Host.BuildahVersion}}, {{.Host.NetworkBackendInfo.Version}}, {{.Host.NetworkBackendInfo.DNS.Version}}, storage {{.Store.GraphRoot}}'
+        test "$(podman version --format '{{.Client.Version}}')" = "$PODMAN"
+        test "$(podman info --format '{{.Host.NetworkBackendInfo.Version}}')" = "netavark $NETAVARK"
+        test "$(podman info --format '{{.Host.NetworkBackendInfo.DNS.Version}}')" = "aardvark-dns $AARDVARK_DNS"

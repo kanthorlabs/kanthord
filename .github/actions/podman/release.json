@@ -1,4 +1,14 @@
 {
-	"version": "6.2.1",
-	"commit": "3471162efb28760529d852706c493c29245def6d"
+	"podman": {
+		"version": "6.2.1",
+		"commit": "3471162efb28760529d852706c493c29245def6d"
+	},
+	"netavark": {
+		"version": "2.1.0",
+		"sha256": "39fb540daf7578a793510b27b592b10f17b5d9aa3b07bc5c3f40881f12d590bd"
+	},
+	"aardvark": {
+		"version": "2.1.0",
+		"sha256": "a7bc5252ee0e083f3f46d5bb9dc5f0abdbaa31a70a5a19012412dc8055ac2976"
+	}
 }
