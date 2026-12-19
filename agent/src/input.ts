@@ -49,6 +49,8 @@ const runOption = {
 	mount: { type: "string", multiple: true },
 	env: { type: "string", multiple: true },
 	network: { type: "string" },
+	"memory-limit-megabyte": { type: "string" },
+	"cpu-limit": { type: "string" },
 	...sessionOption,
 } satisfies ParseArgsOptionsConfig;
 
@@ -116,6 +118,9 @@ const credentialPlaceOf = (file: string | undefined): CredentialPlace =>
 				path: posix.join(MountTarget.credential, basename(resolve(file))),
 			};
 
+const numberOf = (text: string | undefined): number | undefined =>
+	text === undefined ? undefined : Number(text);
+
 const modelLevelOf = (text: string | undefined) => {
 	const level = ModelLevel.safeParse(text);
 	return level.success ? level.data : { model: text, thinking: undefined };
@@ -143,6 +148,8 @@ export const runOptionOf = (argumentList: string[]): RunOption => {
 		session: option.session,
 		mounts: option.mount ?? [],
 		network: option.network,
+		memoryLimitMegabyte: numberOf(option["memory-limit-megabyte"]),
+		cpuLimit: numberOf(option["cpu-limit"]),
 		credential: credential.directory,
 	});
 	const input = inputOf(RunInput, {
