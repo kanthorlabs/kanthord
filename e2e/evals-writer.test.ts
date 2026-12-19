@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { buildImage } from "./support/agent.ts";
+import { buildImage, type Run } from "./support/agent.ts";
 import { bashStepOf, doneStep } from "./support/client.ts";
 import { clientFileOf, errorLineOf } from "./support/evaluation.ts";
 import {
@@ -12,10 +12,11 @@ import {
 	statement,
 } from "./support/harbor.ts";
 import { keepFailedSandbox, type Step, sandboxOf } from "./support/sandbox.ts";
-import { PlainDirectory } from "./support/scenario.ts";
+import { PlainDirectory, writeStepOf } from "./support/scenario.ts";
 import { requestListOf, toolResultOf } from "./support/transcript.ts";
 import {
 	alignedCommand,
+	byteOrderMark,
 	type Draft,
 	digestOf,
 	draftStepListOf,
@@ -26,6 +27,7 @@ import {
 	keptCommand,
 	makeWriterSet,
 	makeWriterTaskList,
+	markedDraftStepList,
 	nameOf,
 	promptListOf,
 	referencePathOf,
@@ -44,8 +46,8 @@ import {
 } from "./support/writer.ts";
 
 interface RefusedCase {
-	code: string;
-	firstStepList: (task: HarborTask) => Step[];
+	errorList: string[];
+	refusedStepList: (task: HarborTask) => Step[];
 }
 
 interface UnwritableCase {
@@ -62,6 +64,7 @@ interface BrokenRecordCase {
 }
 
 const agentErrorCode = "error.agent.provider.failed";
+const missingDraft = "error.format.draft.missing";
 const frozenWriting = { result: "frozen", started_at: 1, ended_at: 2 };
 const refusedWriting = {
 	result: "refused",
@@ -78,6 +81,25 @@ const taskLimitText = JSON.stringify("536870912\n0\n100000 100000").slice(
 	1,
 	-1,
 );
+const sixCommandList = [1, 2, 3, 4, 5, 6].map(
+	(number) => `test -f README.md # ${number}`,
+);
+const largeFileCommand =
+	"head -c 65536 /dev/zero | tr '\\000' a > /work/criterion.md";
+const otherEncodingCommand = "printf '\\377\\376' > /work/verification.txt";
+const linkCommand = "ln -s /etc/hostname /work/criterion.md";
+
+const codeOf = (line: string): string => line.split(" ")[0] ?? "";
+
+const draftErrorOf = (pathname: string, reason: string): string =>
+	`${missingDraft} ${JSON.stringify({ pathname, reason })}`;
+
+const assertErrorLine = (run: Run, errorList: string[]) => {
+	const lineList = run.stderr.split("\n");
+	for (const error of errorList) {
+		assert.ok(lineList.includes(error), `${error}: ${run.stderr}`);
+	}
+};
 
 const madeTaskListOf = async (
 	directory: string,
@@ -99,45 +121,57 @@ const madeTaskOf = async (
 
 const refusedCaseList: RefusedCase[] = [
 	{
-		code: "error.format.writing.signalled",
-		firstStepList: () => [signalStep, ...draftStepListOf(goodDraft)],
+		errorList: ["error.format.writing.signalled"],
+		refusedStepList: () => [signalStep, ...draftStepListOf(goodDraft)],
 	},
 	{
-		code: "error.format.record.invalid",
-		firstStepList: () =>
+		errorList: [
+			'error.format.record.invalid {"reason":"error.task.criterion.heading_in_text"}',
+		],
+		refusedStepList: () =>
 			draftStepListOf({
 				...goodDraft,
 				criterion: `${goodDraft.criterion}\n\n## Scope\n\nOnly \`src/\`.`,
 			}),
 	},
 	{
-		code: "error.format.record.task_id",
-		firstStepList: (task) =>
+		errorList: ["error.format.record.task_id"],
+		refusedStepList: (task) =>
 			draftStepListOf({
 				...goodDraft,
 				criterion: `${goodDraft.criterion} It is the task ${task.id}.`,
 			}),
 	},
 	{
-		code: "error.format.command.failed",
-		firstStepList: () =>
+		errorList: [
+			'error.format.command.failed {"place":"reference","exit_code":1}',
+		],
+		refusedStepList: () =>
 			draftStepListOf({
 				...goodDraft,
 				verification: [droppedCommand, `${droppedCommand} # again`],
 			}),
 	},
 	{
-		code: "error.format.verification.unaligned",
-		firstStepList: () =>
+		errorList: ["error.format.verification.unaligned"],
+		refusedStepList: () =>
 			draftStepListOf({ ...goodDraft, verification: [keptCommand] }),
 	},
 	{
-		code: "error.format.verification.invalid",
-		firstStepList: () => draftStepListOf({ ...goodDraft, verification: [] }),
+		errorList: [
+			'error.format.verification.invalid {"count":0}',
+			'error.format.verification.invalid {"count":6}',
+		],
+		refusedStepList: () => [
+			...draftStepListOf({ ...goodDraft, verification: [] }),
+			...draftStepListOf({ ...goodDraft, verification: sixCommandList }),
+		],
 	},
 	{
-		code: "error.format.writing.failed",
-		firstStepList: () => [bashStepOf("ls /app"), { status: 400 }],
+		errorList: [
+			`error.format.writing.failed {"code":"${agentErrorCode}","exit_code":1}`,
+		],
+		refusedStepList: () => [bashStepOf("ls /app"), { status: 400 }],
 	},
 ];
 
@@ -230,7 +264,7 @@ describe("evals: the writer of F1", () => {
 		assert.deepEqual(treeOf(directory), tree);
 	});
 
-	test("edge case: a writing that a tool call signals, a criterion with a level 2 heading, the task id, a verification whose every command fails with the reference change, a verification that passes at the position, no command, or an agent run that fails is refused, and the task is written again with the error of the agent on the standard error", async () => {
+	test("edge case: a writing that a tool call signals, a criterion with a level 2 heading, the task id, a verification whose every command fails with the reference change, a verification that passes at the position, no command or six commands, or an agent run that fails is refused with its error and its detail on the standard error, beside the error of the agent, and the task is written again", async () => {
 		using place = new PlainDirectory();
 		const taskList = await madeTaskListOf(place.path, refusedCaseList.length);
 		const set = makeWriterSet(place.path, { taskList });
@@ -239,7 +273,7 @@ describe("evals: the writer of F1", () => {
 			const refusedCase = refusedCaseList[position];
 			assert.ok(refusedCase !== undefined);
 			script[nameOf(set.commit, task.id)] = [
-				...refusedCase.firstStepList(task),
+				...refusedCase.refusedStepList(task),
 				...draftStepListOf(goodDraft),
 			];
 		}
@@ -252,19 +286,24 @@ describe("evals: the writer of F1", () => {
 			size: taskList.length,
 		});
 		assert.equal(run.status, 0, run.stderr);
-		assert.ok(run.stderr.includes(agentErrorCode), run.stderr);
+		assert.ok(
+			run.stderr.split("\n").some((line) => line.startsWith(agentErrorCode)),
+			run.stderr,
+		);
 		for (const [position, task] of taskList.entries()) {
+			const errorList = refusedCaseList[position]?.errorList ?? [];
 			assertFrozen(directory, { task: task, draft: goodDraft });
 			const record = writingRecordOf(directory, task.id);
 			assert.deepEqual(
 				record.writing.map((writing) => [writing.result, writing.error]),
 				[
-					["refused", refusedCaseList[position]?.code],
+					...errorList.map((error) => ["refused", codeOf(error)]),
 					["frozen", undefined],
 				],
 				task.id,
 			);
 			assert.ok((record.writing[0]?.measurement?.llm?.cost ?? 0) > 0, task.id);
+			assertErrorLine(run, errorList);
 		}
 	});
 
@@ -296,20 +335,30 @@ describe("evals: the writer of F1", () => {
 		);
 	});
 
-	test("edge case: three refused writings end the writer with no record for the task, and the record of another task of the set stays", async () => {
+	test("edge case: a draft with a file that is too large or no UTF-8 is refused and written again, also from a draft with a byte order mark, carriage returns and blank lines, and three refused writings, of a draft with a file that is missing, that is no regular file and that is empty, end the writer with no record for the task, while the record of the other task of the set stays", async () => {
 		using place = new PlainDirectory();
 		const taskList = await madeTaskListOf(place.path, 2);
 		const set = makeWriterSet(place.path, { taskList });
 		const [frozenId = "", unwrittenId = ""] = await drawOrderOf(set, 2);
-		const noDraftList: Step[] = [
+		const markedDraftList: Step[] = [
+			bashStepOf(largeFileCommand),
+			doneStep,
+			...draftStepListOf(goodDraft).slice(0, 1),
+			bashStepOf(otherEncodingCommand),
+			doneStep,
+			...markedDraftStepList,
+		];
+		const brokenDraftList: Step[] = [
 			bashStepOf("ls /app"),
 			doneStep,
+			bashStepOf(linkCommand),
 			doneStep,
+			writeStepOf("criterion.md", " \n"),
 			doneStep,
 		];
 		await using sandbox = await sandboxOf({
-			[nameOf(set.commit, frozenId)]: draftStepListOf(goodDraft),
-			[nameOf(set.commit, unwrittenId)]: noDraftList,
+			[nameOf(set.commit, frozenId)]: markedDraftList,
+			[nameOf(set.commit, unwrittenId)]: brokenDraftList,
 		});
 		const directory = join(place.path, "format");
 		const run = await runWriter({
@@ -319,13 +368,42 @@ describe("evals: the writer of F1", () => {
 			size: 2,
 		});
 		assert.equal(run.status, 1);
-		assert.ok(
-			errorLineOf(run).startsWith("error.format.record.unwritten"),
-			run.stderr,
-		);
+		assertErrorLine(run, [
+			draftErrorOf("criterion.md", "too_large"),
+			draftErrorOf("verification.txt", "not_utf8"),
+			draftErrorOf("criterion.md", "missing"),
+			draftErrorOf("criterion.md", "not_regular"),
+			draftErrorOf("criterion.md", "empty"),
+			`error.format.record.unwritten ${JSON.stringify({ scenario: unwrittenId, error: missingDraft })}`,
+		]);
 		const frozen = taskList.find((task) => task.id === frozenId);
 		assert.ok(frozen !== undefined);
 		assertFrozen(directory, { task: frozen, draft: goodDraft });
+		assert.deepEqual(
+			writingRecordOf(directory, frozenId).writing.map((writing) => [
+				writing.result,
+				writing.error,
+			]),
+			[
+				["refused", missingDraft],
+				["refused", missingDraft],
+				["frozen", undefined],
+			],
+		);
+		const markedDraft = readFileSync(
+			join(
+				taskDirectoryOf(directory, frozenId),
+				"writing",
+				"3",
+				"draft",
+				"verification.txt",
+			),
+			"utf8",
+		);
+		assert.ok(
+			markedDraft.startsWith(byteOrderMark) && markedDraft.includes("\r\n\r\n"),
+			JSON.stringify(markedDraft),
+		);
 		assert.equal(
 			existsSync(join(taskDirectoryOf(directory, unwrittenId), "task.md")),
 			false,
@@ -334,7 +412,7 @@ describe("evals: the writer of F1", () => {
 		assert.equal(record.digest, undefined);
 		assert.deepEqual(
 			record.writing.map((writing) => [writing.result, writing.error]),
-			Array(3).fill(["refused", "error.format.draft.missing"]),
+			Array(3).fill(["refused", missingDraft]),
 		);
 	});
 

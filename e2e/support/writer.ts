@@ -153,6 +153,20 @@ export const draftStepListOf = (draft: Draft): Step[] => [
 	doneStep,
 ];
 
+export const byteOrderMark = "\uFEFF";
+
+export const markedDraftStepList: Step[] = [
+	writeStepOf(
+		"criterion.md",
+		`${byteOrderMark}\r\n  ${goodDraft.criterion}  \r\n\r\n`,
+	),
+	writeStepOf(
+		"verification.txt",
+		`${byteOrderMark}${goodDraft.verification.map((command) => `  ${command}  \r\n\r\n`).join("")}`,
+	),
+	doneStep,
+];
+
 export const signalStep: Step = bashStepOf(
 	"echo https://deepswe.datacurve.ai/data/tasks",
 );
