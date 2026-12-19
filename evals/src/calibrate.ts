@@ -21,8 +21,12 @@ import { sideOfReport } from "./report-side.ts";
 const usage =
 	"Usage: node evals/src/calibrate.ts <report file> --arm <name> --model <model> [--published-file <file>]";
 
-const nearestOf = (model: string): PublishedModel | undefined =>
-	nearestModelByModel[model.split(":")[0] ?? ""];
+const nearestOf = (model: string): PublishedModel | undefined => {
+	const name = model.split(":")[0] ?? "";
+	return Object.hasOwn(nearestModelByModel, name)
+		? nearestModelByModel[name]
+		: undefined;
+};
 
 const Option = z.object({
 	report: z.tuple([z.string().min(1)]),

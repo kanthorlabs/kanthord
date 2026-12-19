@@ -44,6 +44,12 @@ const TrialRow = z.looseObject({
 });
 type TrialRow = z.infer<typeof TrialRow>;
 
+interface Answer {
+	status: number;
+	isDone: boolean;
+	text: string;
+}
+
 const rowKey = "rows";
 const TrialFile = z.looseObject({ [rowKey]: z.array(TrialRow) });
 
@@ -67,9 +73,14 @@ const optionOf = (): Option | undefined => {
 const unavailable = (detail: Record<string, string>): CalibrationError =>
 	new CalibrationError(CalibrationErrorCode.publishedUnavailable, { detail });
 
-const answerOf = async (address: string): Promise<Response> => {
+const answerOf = async (address: string): Promise<Answer> => {
 	try {
-		return await fetch(address);
+		const answer = await fetch(address);
+		return {
+			status: answer.status,
+			isDone: answer.ok,
+			text: await answer.text(),
+		};
 	} catch {
 		throw unavailable({ address, reason: "unreachable" });
 	}
@@ -86,10 +97,10 @@ const jsonOf = (text: string): unknown => {
 const trialListOf = async (site: string): Promise<TrialRow[]> => {
 	const address = new URL(trialPath, site).href;
 	const answer = await answerOf(address);
-	if (!answer.ok) {
+	if (!answer.isDone) {
 		throw unavailable({ address, reason: `status_${answer.status}` });
 	}
-	const parsed = TrialFile.safeParse(jsonOf(await answer.text()));
+	const parsed = TrialFile.safeParse(jsonOf(answer.text));
 	if (!parsed.success) {
 		throw unavailable({ address, reason: "malformed" });
 	}

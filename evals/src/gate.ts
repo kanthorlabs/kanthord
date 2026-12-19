@@ -9,6 +9,7 @@ import {
 	CheckWord,
 	Gate,
 	RECORD_ARM,
+	SOURCE_ARM,
 } from "./baseline-contract.ts";
 import { requireVariant } from "./baseline-variant.ts";
 import { ExitCode, refuseUsage, report } from "./command.ts";
@@ -29,6 +30,7 @@ const defaultGateFile = resolve(
 const leftOutLimit = 0.02;
 const anchorLow = 0.4;
 const anchorHigh = 0.8;
+const opusSource = { arm: SOURCE_ARM, model: BASELINE_OPUS };
 const opusRecord = { arm: RECORD_ARM, model: BASELINE_OPUS };
 const sonnetRecord = { arm: RECORD_ARM, model: BASELINE_SONNET };
 
@@ -69,6 +71,9 @@ const optionOf = (): Option | undefined => {
 };
 
 const sameOf = (params: SameParams): Check => {
+	if (params.c.report.run === params.d.report.run) {
+		return { word: CheckWord.failed };
+	}
 	const pairList = sharedEntryListOf({
 		first: sideOfReport(params.c.report, params.c.path),
 		firstVariant: sonnetRecord,
@@ -134,6 +139,7 @@ const gateOf = async (option: Option): Promise<Gate> => {
 		ReportPlace,
 		ReportPlace,
 	];
+	requireVariant(a.report, opusSource);
 	requireVariant(b.report, opusRecord);
 	requireVariant(c.report, sonnetRecord);
 	requireVariant(d.report, sonnetRecord);
