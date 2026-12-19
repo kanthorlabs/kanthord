@@ -377,6 +377,7 @@ New error codes, proposed:
 | `error.format.record.invalid` | The contract refuses the composed record, or its requirement is not the one of F0. | the code of the contract |
 | `error.format.command.failed` | No command of the verification exits with 0 with the reference change, or each one passed its limit of time (R164, R159). Before R159: "A command of the verification did not exit with 0 with the reference change". Before R164: "at the position". | `place`, `exit_code` |
 | `error.format.verification.unaligned` | Each command that is left exits with 0 at the position, so the verification cannot tell a right change from no change (R164). | none |
+| `error.format.writing.unchecked` | The check of a writing ended the writer with an error that is no verdict on the draft, for example a container of a command that Podman did not start (R160). The writing is recorded as refused, and the writer ends with that error. | none |
 | `error.format.record.unwritten` | Three writings of one task were refused. The writer ends. | `scenario`, the last error code |
 | `error.format.record.changed` | A frozen `task.md` has another digest than its `writing.json`. | `scenario` |
 | `error.evaluation.format.changed` | A resume found a record with another digest than the stored copy (R147). In 4e. | `arm`, `scenario` |
@@ -387,7 +388,7 @@ New error codes, proposed:
 | `error.calibration.published.unavailable` | `published.ts` could not read the page of a task of the pin. The file does not change. | `scenario` |
 | `error.gate.variant.missing` | A report file does not hold the variant that a check reads. | `run`, `arm`, `model` |
 
-The codes from `error.format.writing.failed` to `error.format.command.failed` are the error of a refused writing, in `writing.json`. No detail of them is published.
+The codes from `error.format.writing.failed` to `error.format.writing.unchecked` are the error of a refused writing, in `writing.json`. No detail of them is published.
 
 ## What reaches back into 4e
 
@@ -521,6 +522,7 @@ Pull request 1, the writer:
 - **Test 4 writes its frozen record by hand** and starts no fake model provider: the check of the digests comes before any other work.
 - **Three cases beyond tests 1 to 4,** from the review of pull request #219. Test 2 has a seventh task, whose first `agent run` fails: `error.format.writing.failed`. A fifth test: an image with a changed file ends the writer with `error.format.repository.refused`, and a reference change that does not apply ends it too, both with no request and no file. A sixth test, with no container: a `writing.json` that breaks a rule of `Writing` or of `WritingRecord` ends the writer before any work.
 - **The cases of the second review of pull request #219,** on the tasks that tests 2 and 3 already make. Tests 2 and 3 read the line of each refused writing on the standard error. The sixth task of test 2 has a second refused writing, a verification of six commands. The three refused writings of test 3 are a draft with no file, a draft whose criterion is a symbolic link, and a draft whose criterion is empty. The other task of test 3 is frozen by its third writing: its first draft holds a criterion of 65,536 bytes, its second a verification that is no UTF-8, and its third holds a byte order mark, carriage returns, blank lines and whitespace at both ends, and is frozen as the draft with none of them.
+- **A writing whose check ends the writer is recorded first** (R160): `refused`, with `error.format.writing.unchecked` and its measurement, and then the writer ends with the error of the check. Before R160 such a writing was in no `writing.json`, and the next run deleted its files. A new test: a draft with the command `exit 125` ends the writer with 1, and `writing.json` holds that writing with its cost. The line of the standard error is the error of the check, and the writer prints no line for the code.
 
 ## Done when
 
