@@ -275,6 +275,40 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 		await assertNoContainer(sandbox);
 	});
 
+	test("edge case: --memory-limit-megabyte and --cpu-limit set the memory and the CPUs of the container, with no swap", async () => {
+		await using sandbox = await sandboxOf([
+			{
+				tool: "bash",
+				input: {
+					command:
+						"cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.swap.max /sys/fs/cgroup/cpu.max",
+				},
+			},
+			{ text: finalText },
+		]);
+		const run = await agent(
+			runArgumentList(sandbox, {
+				runOptionList: [
+					"--memory-limit-megabyte",
+					"1536",
+					"--cpu-limit",
+					"1.5",
+				],
+			}),
+		);
+		assert.equal(run.status, 0, run.stderr);
+		const limit = JSON.stringify(
+			toolResultOf(requestListOf(sandbox).at(-1), "toolu_1") ?? null,
+		);
+		assert.ok(
+			limit.includes(
+				JSON.stringify("1610612736\n0\n150000 100000").slice(1, -1),
+			),
+			limit,
+		);
+		await assertNoContainer(sandbox);
+	});
+
 	test("edge case: the working directory is not trusted, and only its own context file loads", async () => {
 		await using sandbox = await sandboxOf([
 			{ tool: "bash", input: { command: "echo probe" } },
@@ -464,6 +498,21 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 					"Do the task.",
 				],
 			),
+			...[
+				["--memory-limit-megabyte", "5"],
+				["--memory-limit-megabyte", "512.5"],
+				["--memory-limit-megabyte", "many"],
+				["--cpu-limit", "0"],
+				["--cpu-limit", "-1"],
+				["--cpu-limit", "two"],
+			].map((limitList) => [
+				"run",
+				"--model",
+				fakeModel,
+				...limitList,
+				...optionList,
+				"Do the task.",
+			]),
 			["stop"],
 			["stop", "one", "two"],
 			["image", "extra"],

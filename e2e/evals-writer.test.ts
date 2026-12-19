@@ -13,6 +13,7 @@ import {
 } from "./support/harbor.ts";
 import { keepFailedSandbox, type Step, sandboxOf } from "./support/sandbox.ts";
 import { PlainDirectory } from "./support/scenario.ts";
+import { requestListOf, toolResultOf } from "./support/transcript.ts";
 import {
 	alignedCommand,
 	type Draft,
@@ -70,6 +71,12 @@ const refusedWriting = {
 };
 
 const madeTaskList: HarborTask[] = [];
+const limitCommand =
+	"cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.swap.max /sys/fs/cgroup/cpu.max";
+const taskLimitText = JSON.stringify("536870912\n0\n100000 100000").slice(
+	1,
+	-1,
+);
 
 const madeTaskListOf = async (
 	directory: string,
@@ -153,7 +160,7 @@ describe("evals: the writer of F1", () => {
 	after(() => removeWriterImage(madeTaskList.splice(0)));
 	keepFailedSandbox();
 
-	test("happy case: the writer freezes the record of one task with the name and the label from code, the requirement of F0, and the criterion and the aligned commands of the model, and a second run starts no container and changes no file", async () => {
+	test("happy case: the writer freezes the record of one task with the name and the label from code, the requirement of F0, and the criterion and the aligned commands of the model, with the memory and the CPUs of the task, and a second run starts no container and changes no file", async () => {
 		using place = new PlainDirectory();
 		const [task] = await madeTaskListOf(place.path, 1);
 		assert.ok(task !== undefined);
@@ -163,7 +170,10 @@ describe("evals: the writer of F1", () => {
 		});
 		const name = nameOf(set.commit, task.id);
 		assert.match(name, /^[0-9]{12}$/);
-		await using sandbox = await sandboxOf(draftStepListOf(goodDraft));
+		await using sandbox = await sandboxOf([
+			bashStepOf(limitCommand),
+			...draftStepListOf(goodDraft),
+		]);
 		const directory = join(place.path, "format");
 		const params = { set, client: clientFileOf(sandbox), directory, size: 1 };
 		const first = await runWriter(params);
@@ -191,7 +201,11 @@ describe("evals: the writer of F1", () => {
 			Number(cost.toFixed(6)),
 		);
 		const promptList = promptListOf(sandbox);
-		assert.equal(promptList.length, 3);
+		assert.equal(promptList.length, 4);
+		const limit = JSON.stringify(
+			toolResultOf(requestListOf(sandbox).at(-1), "toolu_1") ?? null,
+		);
+		assert.ok(limit.includes(taskLimitText), limit);
 		for (const prompt of promptList) {
 			assert.ok(prompt.includes(statement), prompt);
 			assert.ok(prompt.includes(name), prompt);
@@ -211,7 +225,7 @@ describe("evals: the writer of F1", () => {
 		const tree = treeOf(directory);
 		const second = await runWriter(params);
 		assert.equal(second.status, 0, second.stderr);
-		assert.equal(promptListOf(sandbox).length, 3);
+		assert.equal(promptListOf(sandbox).length, 4);
 		assert.deepEqual(treeOf(directory), tree);
 	});
 
