@@ -88,6 +88,7 @@ const largeFileCommand =
 	"head -c 65536 /dev/zero | tr '\\000' a > /work/criterion.md";
 const otherEncodingCommand = "printf '\\377\\376' > /work/verification.txt";
 const linkCommand = "ln -s /etc/hostname /work/criterion.md";
+const unstartedCommand = "exit 125";
 
 const codeOf = (line: string): string => line.split(" ")[0] ?? "";
 
@@ -332,6 +333,49 @@ describe("evals: the writer of F1", () => {
 				(writing) => writing.result,
 			),
 			["frozen"],
+		);
+	});
+
+	test("edge case: a writing whose check ends the writer, with a container of a command that did not start, is recorded as refused with its cost and keeps its files, and the writer ends with the error of the check", async () => {
+		using place = new PlainDirectory();
+		const [task] = await madeTaskListOf(place.path, 1);
+		assert.ok(task !== undefined);
+		const set = makeWriterSet(place.path, { taskList: [task] });
+		await using sandbox = await sandboxOf(
+			draftStepListOf({
+				...goodDraft,
+				verification: [unstartedCommand, alignedCommand],
+			}),
+		);
+		const directory = join(place.path, "format");
+		const run = await runWriter({
+			set,
+			client: clientFileOf(sandbox),
+			directory,
+			size: 1,
+		});
+		assert.equal(run.status, 1, run.stderr);
+		assert.ok(
+			run.stderr.includes("the container of a command did not start"),
+			run.stderr,
+		);
+		const record = writingRecordOf(directory, task.id);
+		assert.equal(record.digest, undefined);
+		assert.deepEqual(
+			record.writing.map((writing) => [writing.result, writing.error]),
+			[["refused", "error.format.writing.unchecked"]],
+		);
+		const taskDirectory = taskDirectoryOf(directory, task.id);
+		const event = join(taskDirectory, "writing", "1", "event.jsonl");
+		assert.equal(
+			record.writing[0]?.measurement?.llm?.cost,
+			Number(eventCostOf(event).toFixed(6)),
+		);
+		assert.ok(eventCostOf(event) > 0, event);
+		assert.equal(existsSync(join(taskDirectory, "task.md")), false);
+		assert.equal(
+			existsSync(join(taskDirectory, "writing", "1", "draft", "criterion.md")),
+			true,
 		);
 	});
 
