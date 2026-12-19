@@ -2,7 +2,7 @@
 
 Status: planned, in issue #190. Ruled by the human on 2026-12-17, in a walk of one decision at a time, as R141 to R156: E136 as R141, E137 as R142, E138 as R143, E139 as R144, E140 as R145, E149 as R146, E141 as R147, E142 as R148, E143 as R149, E144 as R150, E145 as R151, E146 as R152, E147 as R153, E148 as R154, E151 as R155 and E150 as R156. One item came up after the walk, from the trials T170 and T171, and the human ruled it on 2026-12-17, as R157: see "Ruled after the walk". No decision of the walk is open. The plan of 4g (issue #205) changes this plan before its build: R164 changes the verification of a record, and R165 adds a slice before step 1. See "What the plan of 4g adds". In its build, issue #218, after layer 4e is built (R141): pull request 1, the writer, is open. See "What the build changed". Read against `main` at `117af9d`: layer 4a is built, and layers 4b to 4e are planned and not built. The session uses the ranges E136 to E155, T170 to T179, R141 to R160 and F170 to F179.
 
-`4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R132, R141 to R157 of this plan, and R158 and R159 of its build. A ruling of slice 3 is named as "R70 of slice 3".
+`4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R132, R141 to R157 of this plan, and R158, R159 and R174 of its build. A ruling of slice 3 is named as "R70 of slice 3".
 
 ## Result
 
@@ -231,7 +231,7 @@ The evaluation file of C:
 - **When A is low, the baseline stops before B** (R152). The agent reads each execution of A that did not pass, puts it in one of two groups, our harness or the model, and the human rules: repair and run A again, or go on.
 - **For Sonnet, in C, the word is a line of the pull request and no stop.**
 
-**T170 and T171** read the pages of the first 20 tasks of the draw: 2,455 published trials.
+**T170 and T171** read the pages of the first 20 tasks of the draw: 2,455 published trials. They read release v1. The published file reads release v1.1 (R174), where the same 20 tasks give `claude-opus-4-8` 37 of 80 passed and `claude-sonnet-4-6` 27 of 79.
 
 | Published model, at `high` | Counted trials | Passed | Over 3600 seconds | Middle duration | Mean cost | Middle steps |
 | -------------------------- | -------------- | ------ | ----------------- | --------------- | --------- | ------------ |
@@ -524,6 +524,21 @@ Pull request 1, the writer:
 - **The cases of the second review of pull request #219,** on the tasks that tests 2 and 3 already make. Tests 2 and 3 read the line of each refused writing on the standard error. The sixth task of test 2 has a second refused writing, a verification of six commands. The three refused writings of test 3 are a draft with no file, a draft whose criterion is a symbolic link, and a draft whose criterion is empty. The other task of test 3 is frozen by its third writing: its first draft holds a criterion of 65,536 bytes, its second a verification that is no UTF-8, and its third holds a byte order mark, carriage returns, blank lines and whitespace at both ends, and is frozen as the draft with none of them.
 - **A writing whose check ends the writer is recorded first** (R160): `refused`, with `error.format.writing.unchecked` and its measurement, and then the writer ends with the error of the check. Before R160 such a writing was in no `writing.json`, and the next run deleted its files. A new test: a draft with the command `exit 125` ends the writer with 1, and `writing.json` holds that writing with its cost. The line of the standard error is the error of the check, and the writer prints no line for the code.
 
+Pull request 2, the commands that decide:
+
+- **`published.ts` reads one JSON file of the site, `/artifacts/v1.1/trials.json`, and no page of a task.** The page of a task is a script of TanStack Start with the trials inside, and the site loads that JSON file for its own pages. It holds each trial with `task_name`, `model`, `reasoning_effort`, `included_in_score` and `passed`. So no regular expression and no parser of a script are needed, and one request reads all 113 tasks.
+- **The published file reads DeepSWE v1.1, and not v1,** ruled by the human as R174. The site holds two releases: v1, of May 2026, with exit-code scoring, and v1.1, of June 2026, with node-id test scoring. Our pin `0b9fabbb` grades with `tests/grader.py`, and the files of `effect-sse-httpapi-streaming` in v1.1 are the files of the pin but `task.toml` and the removed `pre_artifacts.sh`, where 5 of 7 files of v1 differ. T170 read the pages of v1. On the first 20 tasks of the draw, v1.1 gives `claude-opus-4-8` 37 of 80 passed, where v1 gave 48 of 80, and `claude-sonnet-4-6` 27 of 79, where v1 gave 20 of 93. On all 113 tasks: 234 of 452 and 135 of 451. The file holds `release: "v1.1"`, a key that the plan did not name.
+- **Error details of `error.calibration.published.unavailable`:** `scenario` when a task of the pin has no trial in the file of the site, and `address` and `reason` when the file cannot be read: `unreachable`, `status_<code>` or `malformed`. An answer that is cut before its end is `unreachable`. A task with trials of other models only gets a count of 0, and the calibration refuses it with `error.calibration.published.missing`.
+- **`Published`, `Check`, `Gate` and the error codes of the calibration and of the gate live in `evals/src/baseline-contract.ts`,** beside the variants that the gate reads and the map of the nearest model, because `evals/src/contract.ts` is near its limit.
+- **The output of the two commands is one JSON line for each word.** `calibrate.ts` prints `word`, `model`, `scenario`, `pass_rate_high`, `published`, `trial` and `passed`, and `gate.ts` prints `check` with the fields of its `Check`. `gate.ts` takes `--file`, with `evals/report/gate.json` as the default, and `calibrate.ts` takes `--published-file`, for the E2E tests.
+- **The calibration reads `pass_rate_high` of the variant in the report,** and the gate reads `pass_rate` of `f1-r1-w1` with Opus in B. A variant with no counted execution is refused with `error.gate.variant.missing`, by both commands.
+- **Check 1 with no shared task, and check 2 with no execution, are `failed`.**
+- **Check 1 is `failed` when C and D are one run,** with no number. A report compared with itself always holds zero, so `gate.ts <A> <B> <C> <C>` passed the gate. Found in the review of pull request #223.
+- **The gate reads `f0-w1` with Opus in A,** as it reads the variants of B, C and D. A report in the place of A that does not hold it ends with `error.gate.variant.missing`. Before, `gate.ts <B> <B> <C> <D>` passed, and check 2 never counted the executions of A. Found in the review of pull request #223.
+- **A report of a `directory` set in C or D ends the gate with `error.report.scenario.missing`:** check 1 needs the rows of the tasks.
+- **The fake site of test 9 is a server inside the test,** in `e2e/support/baseline.ts`, and no program of `e2e/fake/`: nothing else starts it.
+- **`readReportFile` moved from `report.ts` to `evals/src/report-file.ts`,** so the three commands read a report file the same way.
+
 ## Done when
 
 - `node --run check` passes locally and in GitHub Actions.
@@ -551,6 +566,6 @@ Pull request 1, the writer:
 - **Check 3 of the gate reads one number, and not its range** (R153).
 - **The cost is what pi computes from its list of prices** (R155). Nothing compares it with the bill of the provider.
 - **The published trials are of older models** (R157): the calibration is a check of the order of size.
-- **The page of a task is no interface that DeepSWE promises.** T170 read the trials from the script of the page, with regular expressions, as a trial. Plan ruling 45 refuses a regular expression in `published.ts` but for a marked exception, and the form of the page can change. The build of pull request 2 settles how the script reads a page, and the committed file keeps the numbers of the day it was made.
+- **The trial file of the site is no interface that DeepSWE promises.** `published.ts` reads `/artifacts/v1.1/trials.json`, the JSON file that the site itself loads, and its form can change. The committed file keeps the numbers of the day it was made. Before the build of pull request 2 this read: "The page of a task is no interface that DeepSWE promises. T170 read the trials from the script of the page, with regular expressions, as a trial. Plan ruling 45 refuses a regular expression in `published.ts` but for a marked exception, and the form of the page can change. The build of pull request 2 settles how the script reads a page".
 - **The draw of T170 is a trial form.** The build of 4d holds the real one, and its first 20 tasks can differ in a tie.
 - **Not verified:** the count of requests at once that the subscription allows (R151); the real duration of an admission for each task of the subset.

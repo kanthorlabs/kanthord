@@ -1,0 +1,1138 @@
+{
+	"version": 1,
+	"commit": "0b9fabbb63b9104d678fe965e1632f2dd9eaa2ea",
+	"release": "v1.1",
+	"level": "high",
+	"scenario": {
+		"abs-module-cache-flags": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"abs-stepped-slices": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"actionlint-action-pinning-lint": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"adaptix-name-mapping-aliases": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"aiomonitor-task-snapshots-diff": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"anko-default-function-arguments": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"anko-typed-variable-bindings": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"arcane-drift-detection-baselines": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"arktype-json-schema-refs-dependencies": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"awilix-async-container-initialization": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 2
+			}
+		},
+		"bandit-incremental-cache-control": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"bandit-interprocedural-taint-checks": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"bandit-structured-nosec-directives": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"boa-hierarchical-evaluation-cancellation": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"cattrs-partial-structuring-recovery": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 3
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"clack-async-autocomplete-options": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"claude-code-by-agents-recursive-delegation": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 1
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"cliffy-config-file-parsing": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"csstree-shorthand-expansion-compression": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 1
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"dasel-html-document-format": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"dateutil-rfc5545-timezone-interop": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"drizzle-orm-window-function-builders": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"dynamodb-toolbox-conditional-attribute-requirements": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"dynamodb-toolbox-lazy-recursive-schemas": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 3
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"effect-sse-httpapi-streaming": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 1
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"eicrud-keyset-pagination-cursor": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"etree-xml-diff-patch": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"expr-try-catch-errors": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"fastapi-deprecation-response-headers": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 1
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"fastapi-implicit-head-options": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"fd-deterministic-multi-key-sorting": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 1
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"geo-shapeindex-serialization": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"go-critic-doc-link-checker": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 1
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"go-genai-streamed-function-args": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 3
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"go-git-worktree-merge-conflicts": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 1
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"goreleaser-retry-publish-auditing": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"gql-incremental-graphql-delivery": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 1
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"happy-dom-abort-pending-body-reads": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 4
+			}
+		},
+		"happy-dom-deterministic-intersectionobserver": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"helm-array-merge-strategies": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 3
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"helm-unified-manifest-stream": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"httpx-deterministic-cookie-store": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"httpx-multipart-response-parsing": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 1
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 2
+			}
+		},
+		"httpx-streaming-json-iteration": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"igel-persist-feature-schema": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"ink-grid-box-layout": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"ipython-session-bundle-replay": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 3
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"katex-multicolumn-array-spans": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"kcp-go-multiplexed-kcp-streams": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"kea-atomic-signal-selectors": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 3,
+				"passed": 0
+			}
+		},
+		"kgateway-consistent-hash-policy": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"kombu-single-active-consumer-priority": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 3
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"kombu-virtual-queue-dead-lettering": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"koota-composite-trait-aspects": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"koota-deferred-mutation-buffer": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"koota-entity-snapshot-rollback": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 4
+			}
+		},
+		"koota-pair-relation-tracking": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"koota-query-predicates": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 1
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"kysely-window-grouping-helpers": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"langchain-request-coalescing": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"mashumaro-flattened-dataclass-fields": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"meriyah-explicit-resource-declarations": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"mnamer-daemon-watch-lifecycle": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 1
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"mobly-grouped-test-barriers": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"narwhals-rolling-window-suite": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 4
+			}
+		},
+		"numba-stencil-boundary-modes": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"obsidian-linter-auto-table-of-contents": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"obsidian-linter-link-format-conversion": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 1
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"obsidian-linter-scoped-ignore-markers": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"ofetch-per-origin-circuit-breaker": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 3
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"onedump-dump-encryption-pipeline": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 3
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 2
+			}
+		},
+		"opa-rego-rule-profiling": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"opa-template-string-reconstruction": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 3
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"optique-conditional-option-dependencies": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"oxvg-structural-selector-preservation": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"participle-grammar-conflict-analysis": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 1
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 2
+			}
+		},
+		"pebble-durability-wait-apis": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"pest-character-class-coalescing": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 1
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"prometheus-transactional-reload-status": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"prometheus-typed-label-sorting": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 1
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"psd-tools-blend-range-api": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 3
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"pwntools-tube-multiplexing": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"python-statemachine-state-data-scoping": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 2
+			}
+		},
+		"query-persist-restored-query-state": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 3
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 2
+			}
+		},
+		"quill-shared-toolbar-focus": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 1
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"returns-validated-error-accumulation": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 2
+			}
+		},
+		"scc-bounded-memory-spilling": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 3
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"scriggo-method-declarations": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"skrub-duration-encoding": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 2
+			}
+		},
+		"sql-formatter-bigquery-pipe-formatting": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"sqlfmt-create-table-ddl-formatting": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 2
+			}
+		},
+		"sqlite-utils-safe-import-checkpoints": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"superjson-error-stack-serialization": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"task-task-graph-export": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 3
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"tengo-callable-instance-isolation": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 1
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"tengo-destructuring-bindings": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"termenv-preserve-ansi-resets": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"testem-bail-on-test-failure": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"testem-per-launcher-reports": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 4
+			}
+		},
+		"textual-kitty-key-phases": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 3
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"textual-richlog-follow-state": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 3
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"tomlkit-toml-table-converters": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"true-myth-iterable-collection-combinators": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 3
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 4
+			}
+		},
+		"ts-pattern-match-each": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"updo-policy-alerting": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"valibot-recursive-schema-composition": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 0
+			}
+		},
+		"vitest-duration-sharding": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"vulture-persistent-analysis-cache": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 0
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 2
+			}
+		},
+		"wasmi-trap-coredumps": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 3
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 4
+			}
+		},
+		"wazero-multi-module-snapshots": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 1
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"yaegi-go-embed-directives": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 2
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 1
+			}
+		},
+		"yjs-map-conflict-detection": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 4
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 3
+			}
+		},
+		"ytt-jsonpath-query-api": {
+			"claude-opus-4-8": {
+				"trial": 4,
+				"passed": 3
+			},
+			"claude-sonnet-4-6": {
+				"trial": 4,
+				"passed": 2
+			}
+		}
+	}
+}
