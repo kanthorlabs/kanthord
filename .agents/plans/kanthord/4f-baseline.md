@@ -2,7 +2,7 @@
 
 Status: planned, in issue #190. Ruled by the human on 2026-12-17, in a walk of one decision at a time, as R141 to R156: E136 as R141, E137 as R142, E138 as R143, E139 as R144, E140 as R145, E149 as R146, E141 as R147, E142 as R148, E143 as R149, E144 as R150, E145 as R151, E146 as R152, E147 as R153, E148 as R154, E151 as R155 and E150 as R156. One item came up after the walk, from the trials T170 and T171, and the human ruled it on 2026-12-17, as R157: see "Ruled after the walk". No decision of the walk is open. The plan of 4g (issue #205) changes this plan before its build: R164 changes the verification of a record, and R165 adds a slice before step 1. See "What the plan of 4g adds". In its build, issue #218, after layer 4e is built (R141): pull request 1, the writer, is open. See "What the build changed". Read against `main` at `117af9d`: layer 4a is built, and layers 4b to 4e are planned and not built. The session uses the ranges E136 to E155, T170 to T179, R141 to R160 and F170 to F179.
 
-`4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R132, and R141 to R157 of this plan. A ruling of slice 3 is named as "R70 of slice 3".
+`4-evaluation.md` holds the rulings of slice 4 that this plan names: R1 to R132, R141 to R157 of this plan, and R158 of its build. A ruling of slice 3 is named as "R70 of slice 3".
 
 ## Result
 
@@ -101,10 +101,11 @@ For one task:
 
 1. **The image.** The runner pulls the image by its digest (R95), and runs the check of the repository of the image (R98): each ref is the position or an ancestor of it, no object is unreachable, the state is clean. A task that fails it gets no record, and the writer ends with `error.format.repository.refused`.
 2. **The agent on top.** The runner builds the layer of R78 on the environment image, as for an execution.
-3. **The writing.** The runner starts `agent run`, as it is, with no new option (R143):
+3. **The writing.** The runner starts `agent run`, with the memory and the CPUs of the task (R143, R158). Before R158 this read: "as it is, with no new option".
    - `KANTHORD_AGENT_IMAGE` names the image of step 2.
    - `--model anthropic/claude-opus-5-5:high`, a constant of `evals/src/` (R144).
    - `--credential` and `--network` come from the client file.
+   - `--memory-limit-megabyte` and `--cpu-limit` are `memory_mb` and `cpus` of `[environment]` (R158).
    - `--directory` is an empty directory of the host, `draft/`, and `--session` is `session/`.
    - The prompt is a fixed text of `evals/src/`, then the hashed name of R128, then the statement with its headings moved (R104). It never holds the task id.
    - The standard output goes to `event.jsonl`.
@@ -121,7 +122,7 @@ For one task:
 6. **Frozen.** The runner writes `task.md` and `writing.json`. A writing that is refused keeps its files, and the task is written again. After three refused writings the writer ends with `error.format.record.unwritten`, and the task goes back to the human (`AGENTS.md` rule 2): no task leaves a set by hand (R93).
 
 - **T172** ran the mechanism of step 3 with the fake model provider: `agent run` of `main` read a repository at `/app` of the image, wrote its file into the directory of the host, and each `turn_end` line holds a usage with a cost.
-- **The container of a writing has 1 GiB and no limit of CPUs,** the default of `agent run`. So the model may fail to try a heavy command. The check of step 5 runs each command with the memory of the task.
+- **The container of a writing has the memory and the CPUs of the task** (R158), as the check of step 5 has. Before R158 this read: "The container of a writing has 1 GiB and no limit of CPUs, the default of `agent run`. So the model may fail to try a heavy command."
 - **The writer reads the repository only in one sense:** a write into `/app` works inside the container, and nothing of it reaches the image (T172).
 - **The prompt of the writer is part of the revision.** Another wording is another format revision, as the fixed sentence of F0 is (R105). It asks for the criterion of R145: what must not change, the habits of the repository, what is out of scope. It asks for at least one command that tests the behaviour that the statement asks for and that fails at the position, with the test inside the command: `python3 -c`, `node -e`, or a `printf` that writes a test file followed by the test command on the same line, with `\t` and no literal tab (R164, F180).
 
@@ -514,6 +515,7 @@ Pull request 1, the writer:
 - **A task with refused writings of an earlier run gets three more writings,** numbered after them in `writing/<n>/`.
 - **The summary is one JSON line on the standard output:** `name`, `model`, and `task`, a list of `scenario`, `digest`, `writing` and `cost`.
 - **`measurementOf` and `revisionOf` come from `client/src/` by a relative import:** `evals/` depends on `@kanthord/contracts` only, and the two functions are the ones of the worker.
+- **The real record of pull request 1 met the OOM killer at 1 GiB,** and the human ruled R158: `agent run` gains `--memory-limit-megabyte` and `--cpu-limit`, and a writing gets the memory and the CPUs of its task. Test 1 reads the limits of the container of its writing, and a new case of `e2e/agent.test.ts` reads the limits that the two options set and refuses a value that breaks their schema. The record of the first real run is removed, and `f1-r1` is written again.
 - **Test 4 writes its frozen record by hand** and starts no fake model provider: the check of the digests comes before any other work.
 - **Three cases beyond tests 1 to 4,** from the review of pull request #219. Test 2 has a seventh task, whose first `agent run` fails: `error.format.writing.failed`. A fifth test: an image with a changed file ends the writer with `error.format.repository.refused`, and a reference change that does not apply ends it too, both with no request and no file. A sixth test, with no container: a `writing.json` that breaks a rule of `Writing` or of `WritingRecord` ends the writer before any work.
 
@@ -533,7 +535,7 @@ Pull request 1, the writer:
 - **The reference change selects the records** (R164). So the verification of the evaluation is better than one that an orchestrator writes with no reference change. Before R164 this read: "A verification of revision 1 passes at the position too (R145). It cannot tell a right change from no change."
 - **A right change can break an old test on purpose.** An agent that does not change that test ends `unpublished`, and the report shows it by its error code (R132, R145).
 - **The check of a command runs with no network, and the worker runs it with the network** (R8). A command that passes the check only because the network is away is not seen.
-- **The container of a writing has 1 GiB** (R143). The real record of pull request 1 shows whether that is enough, and a shortfall goes back to the human.
+- **A writing takes the memory of one task** (R158): 8192 MB on the `amd64` machine, which holds one such container at a time. Before R158 this read: "The container of a writing has 1 GiB (R143). The real record of pull request 1 shows whether that is enough, and a shortfall goes back to the human."
 - **A task whose image fails the check of its repository gets no record,** and an evaluation with a `record` arm then ends before its first execution (the plan of 4e). It goes back to the human.
 - **The records are on two disks and in no repository** (R147). When both are lost, the writer makes new records, which is a new revision.
 - **Nothing shows how much the number of Opus moves between two runs** (R148). F0 and F1 of Opus run in two evaluations on other days.
@@ -546,4 +548,4 @@ Pull request 1, the writer:
 - **The published trials are of older models** (R157): the calibration is a check of the order of size.
 - **The page of a task is no interface that DeepSWE promises.** T170 read the trials from the script of the page, with regular expressions, as a trial. Plan ruling 45 refuses a regular expression in `published.ts` but for a marked exception, and the form of the page can change. The build of pull request 2 settles how the script reads a page, and the committed file keeps the numbers of the day it was made.
 - **The draw of T170 is a trial form.** The build of 4d holds the real one, and its first 20 tasks can differ in a tie.
-- **Not verified:** the count of requests at once that the subscription allows (R151); whether 1 GiB holds a writing; the real duration of an admission for each task of the subset.
+- **Not verified:** the count of requests at once that the subscription allows (R151); the real duration of an admission for each task of the subset.
