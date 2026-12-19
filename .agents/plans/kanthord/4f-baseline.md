@@ -105,7 +105,7 @@ For one task:
    - `KANTHORD_AGENT_IMAGE` names the image of step 2.
    - `--model anthropic/claude-opus-5-5:high`, a constant of `evals/src/` (R144).
    - `--credential` and `--network` come from the client file.
-   - `--memory-limit-megabyte` and `--cpu-limit` are `memory_mb` and `cpus` of `[environment]` (R158).
+   - `--mem` and `--cpu` are `memory_mb` and `cpus` of `[environment]` (R158).
    - `--directory` is an empty directory of the host, `draft/`, and `--session` is `session/`.
    - The prompt is a fixed text of `evals/src/`, then the hashed name of R128, then the statement with its headings moved (R104). It never holds the task id.
    - The standard output goes to `event.jsonl`.
@@ -515,7 +515,7 @@ Pull request 1, the writer:
 - **A task with refused writings of an earlier run gets three more writings,** numbered after them in `writing/<n>/`.
 - **The summary is one JSON line on the standard output:** `name`, `model`, and `task`, a list of `scenario`, `digest`, `writing` and `cost`.
 - **`measurementOf` and `revisionOf` come from `client/src/` by a relative import:** `evals/` depends on `@kanthord/contracts` only, and the two functions are the ones of the worker.
-- **The real record of pull request 1 met the OOM killer at 1 GiB,** and the human ruled R158: `agent run` gains `--memory-limit-megabyte` and `--cpu-limit`, and a writing gets the memory and the CPUs of its task. Test 1 reads the limits of the container of its writing, and a new case of `e2e/agent.test.ts` reads the limits that the two options set and refuses a value that breaks their schema. The record of the first real run is removed, and `f1-r1` is written again.
+- **The real record of pull request 1 met the OOM killer at 1 GiB,** and the human ruled R158: `agent run` gains `--mem` and `--cpu`, named by the human in the review, and a writing gets the memory and the CPUs of its task. Test 1 reads the limits of the container of its writing, and a new case of `e2e/agent.test.ts` reads the limits that the two options set and refuses a value that breaks their schema. The record of the first real run is removed, and `f1-r1` is written again.
 - **Test 4 writes its frozen record by hand** and starts no fake model provider: the check of the digests comes before any other work.
 - **Three cases beyond tests 1 to 4,** from the review of pull request #219. Test 2 has a seventh task, whose first `agent run` fails: `error.format.writing.failed`. A fifth test: an image with a changed file ends the writer with `error.format.repository.refused`, and a reference change that does not apply ends it too, both with no request and no file. A sixth test, with no container: a `writing.json` that breaks a rule of `Writing` or of `WritingRecord` ends the writer before any work.
 

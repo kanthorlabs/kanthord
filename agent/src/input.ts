@@ -49,8 +49,8 @@ const runOption = {
 	mount: { type: "string", multiple: true },
 	env: { type: "string", multiple: true },
 	network: { type: "string" },
-	"memory-limit-megabyte": { type: "string" },
-	"cpu-limit": { type: "string" },
+	mem: { type: "string" },
+	cpu: { type: "string" },
 	...sessionOption,
 } satisfies ParseArgsOptionsConfig;
 
@@ -148,8 +148,8 @@ export const runOptionOf = (argumentList: string[]): RunOption => {
 		session: option.session,
 		mounts: option.mount ?? [],
 		network: option.network,
-		memoryLimitMegabyte: numberOf(option["memory-limit-megabyte"]),
-		cpuLimit: numberOf(option["cpu-limit"]),
+		memoryLimitMegabyte: numberOf(option.mem),
+		cpuLimit: numberOf(option.cpu),
 		credential: credential.directory,
 	});
 	const input = inputOf(RunInput, {

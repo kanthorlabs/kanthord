@@ -275,7 +275,7 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 		await assertNoContainer(sandbox);
 	});
 
-	test("edge case: --memory-limit-megabyte and --cpu-limit set the memory and the CPUs of the container, with no swap", async () => {
+	test("edge case: --mem and --cpu set the memory and the CPUs of the container, with no swap", async () => {
 		await using sandbox = await sandboxOf([
 			{
 				tool: "bash",
@@ -288,12 +288,7 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 		]);
 		const run = await agent(
 			runArgumentList(sandbox, {
-				runOptionList: [
-					"--memory-limit-megabyte",
-					"1536",
-					"--cpu-limit",
-					"1.5",
-				],
+				runOptionList: ["--mem", "1536", "--cpu", "1.5"],
 			}),
 		);
 		assert.equal(run.status, 0, run.stderr);
@@ -499,12 +494,12 @@ describe("agent", { concurrency: agentRunLimit }, () => {
 				],
 			),
 			...[
-				["--memory-limit-megabyte", "5"],
-				["--memory-limit-megabyte", "512.5"],
-				["--memory-limit-megabyte", "many"],
-				["--cpu-limit", "0"],
-				["--cpu-limit", "-1"],
-				["--cpu-limit", "two"],
+				["--mem", "5"],
+				["--mem", "512.5"],
+				["--mem", "many"],
+				["--cpu", "0"],
+				["--cpu", "-1"],
+				["--cpu", "two"],
 			].map((limitList) => [
 				"run",
 				"--model",
