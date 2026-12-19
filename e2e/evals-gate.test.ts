@@ -9,6 +9,7 @@ import {
 	type CheckLine,
 	calibrationLineOf,
 	checkLineListOf,
+	closedAddressOf,
 	digestOf,
 	FakeSite,
 	opus,
@@ -50,6 +51,12 @@ interface GateCase {
 	status: number;
 	word: Record<string, string>;
 	value?: Record<string, number>;
+}
+
+interface GateErrorCase {
+	name: string;
+	draft: BaselineDraft;
+	error: string;
 }
 
 interface CalibrationCase {
@@ -94,6 +101,11 @@ const opusRecordList = (passed: number): TaskCount[] =>
 		);
 		return { ...task, passed: taskPassed, failed: executionCount - taskPassed };
 	});
+
+const otherRecord = (task: TaskCount): TaskCount => ({
+	...task,
+	record: digestOf("e"),
+});
 
 const changedTask = (task: TaskCount, position: number): TaskCount =>
 	position === 1
@@ -229,7 +241,7 @@ describe("evals: the gate and the calibration of the baseline", () => {
 		assert.equal(readFileSync(gateFile, "utf8"), firstText);
 	});
 
-	test("edge case: a gain of the same evaluation, two of 100 left out, an anchor outside on a deepswe set or on a directory set, a changed record, and a report with no variant of the check each give their word", async () => {
+	test("edge case: a gain of the same evaluation, two of 100 left out, an anchor outside on a deepswe set or on a directory set, a changed record, no shared task, one report as C and as D, and a report that is not the evaluation of its place each give their word or their error", async () => {
 		const good = goodDraft();
 		const caseList: GateCase[] = [
 			{
@@ -299,6 +311,21 @@ describe("evals: the gate and the calibration of the baseline", () => {
 				word: { same: "passed", left_out: "passed", anchor: "inside" },
 				value: { same: 0 },
 			},
+			{
+				name: "no shared task between C and D",
+				draft: {
+					...good,
+					d: [
+						{
+							arm: recordArm,
+							model: sonnet,
+							taskList: halfList().map(otherRecord),
+						},
+					],
+				},
+				status: 1,
+				word: { same: "failed", left_out: "passed", anchor: "inside" },
+			},
 		];
 		for (const item of caseList) {
 			using place = new PlainDirectory();
@@ -317,22 +344,67 @@ describe("evals: the gate and the calibration of the baseline", () => {
 			assertValue(lineList, item);
 		}
 
+		const errorCaseList: GateErrorCase[] = [
+			{
+				name: "D with no variant of f1-r1-w1",
+				draft: {
+					...good,
+					d: [{ arm: sourceArm, model: sonnet, taskList: halfList() }],
+				},
+				error: `error.gate.variant.missing {"run":"${runNameOf(4)}","arm":"${recordArm}","model":"${sonnet}"}`,
+			},
+			{
+				name: "A with no variant of f0-w1",
+				draft: { ...good, a: good.b },
+				error: `error.gate.variant.missing {"run":"${runNameOf(1)}","arm":"${sourceArm}","model":"${opus}"}`,
+			},
+		];
+		for (const item of errorCaseList) {
+			using place = new PlainDirectory();
+			const fileList = writeBaseline(place.path, item.draft);
+			const gateFile = join(place.path, "gate.json");
+			const run = await runGate([...fileList, "--file", gateFile]);
+			assert.equal(run.status, 1, item.name);
+			assert.equal(errorLineOf(run), item.error, item.name);
+			assert.equal(existsSync(gateFile), false, item.name);
+		}
+
 		using place = new PlainDirectory();
-		const fileList = writeBaseline(place.path, {
-			...good,
-			d: [{ arm: sourceArm, model: sonnet, taskList: halfList() }],
-		});
+		const [a, b, c, d] = writeBaseline(place.path, good) as [
+			string,
+			string,
+			string,
+			string,
+		];
 		const gateFile = join(place.path, "gate.json");
-		const missing = await runGate([...fileList, "--file", gateFile]);
-		assert.equal(missing.status, 1);
+		const twice = await runGate([a, b, c, c, "--file", gateFile]);
+		assert.equal(twice.status, 1, twice.stderr);
+		assert.deepEqual(checkLineListOf(twice)[0], {
+			check: "same",
+			word: "failed",
+		});
+		assert.equal(Gate.parse(readJson(gateFile)).passed, false);
+
+		const plainFile = join(place.path, "plain.json");
+		const plain = writeReport(place.path, {
+			run: runNameOf(5),
+			kind: "directory",
+			variantList: good.c,
+		});
+		const rowless = await runGate([a, b, plain, d, "--file", plainFile]);
+		assert.equal(rowless.status, 1);
 		assert.equal(
-			errorLineOf(missing),
-			`error.gate.variant.missing {"run":"${runNameOf(4)}","arm":"${recordArm}","model":"${sonnet}"}`,
+			errorLineOf(rowless),
+			`error.report.scenario.missing {"path":"${plain}"}`,
 		);
-		assert.equal(existsSync(gateFile), false);
+		assert.equal(existsSync(plainFile), false);
+
+		const short = await runGate([a, b, c, "--file", plainFile]);
+		assert.equal(short.status, 2);
+		assert.equal(existsSync(plainFile), false);
 	});
 
-	test("edge case: the calibration is low under the published pass rate and not low inside it, a refused task counts on neither side, and a task with no published trial ends with an error", async () => {
+	test("edge case: the calibration is low under the published pass rate and not low inside it, a refused task counts on neither side, a task with no published trial ends with an error, and a model with no nearest model is refused", async () => {
 		using place = new PlainDirectory();
 		const publishedFile = writeJson(
 			join(place.path, "published.json"),
@@ -432,6 +504,21 @@ describe("evals: the gate and the calibration of the baseline", () => {
 				item.name,
 			);
 		}
+
+		const file = join(place.path, `${runNameOf(1)}.json`);
+		for (const model of ["constructor", "anthropic/claude-haiku-5-5:high"]) {
+			const run = await runCalibrate([
+				file,
+				"--arm",
+				sourceArm,
+				"--model",
+				model,
+				"--published-file",
+				publishedFile,
+			]);
+			assert.equal(run.status, 2, model);
+			assert.equal(run.stdout, "", model);
+		}
 	});
 
 	test("edge case: the committed published file passes its contract, holds each task of the image file, and is read by the calibration", async () => {
@@ -468,7 +555,7 @@ describe("evals: the gate and the calibration of the baseline", () => {
 		assert.ok(line.trial > 0);
 	});
 
-	test("edge case: the published file counts the trials of the two models at high that DeepSWE counts, and a task or a site that is not there leaves the file as it was", async () => {
+	test("edge case: the published file counts the trials of the two models at high that DeepSWE counts, and a task, a file or a site that is not there, or an answer that is cut, leaves the file as it was", async () => {
 		using place = new PlainDirectory();
 		await using site = new FakeSite();
 		const address = await site.listen();
@@ -552,6 +639,33 @@ describe("evals: the gate and the calibration of the baseline", () => {
 		assert.equal(
 			errorLineOf(absent),
 			`error.calibration.published.unavailable {"address":"${address}${trialPath}","reason":"status_404"}`,
+		);
+		assert.equal(readFileSync(file, "utf8"), firstText);
+
+		site.cut(trialPath);
+		const cut = await runPublished([...optionList, "--image-file", twoTask]);
+		assert.equal(cut.status, 1);
+		assert.equal(
+			errorLineOf(cut),
+			`error.calibration.published.unavailable {"address":"${address}${trialPath}","reason":"unreachable"}`,
+		);
+		assert.equal(readFileSync(file, "utf8"), firstText);
+
+		const closed = await closedAddressOf();
+		const gone = await runPublished([
+			"--commit",
+			pinCommit,
+			"--site",
+			closed,
+			"--file",
+			file,
+			"--image-file",
+			twoTask,
+		]);
+		assert.equal(gone.status, 1);
+		assert.equal(
+			errorLineOf(gone),
+			`error.calibration.published.unavailable {"address":"${closed}${trialPath}","reason":"unreachable"}`,
 		);
 		assert.equal(readFileSync(file, "utf8"), firstText);
 	});

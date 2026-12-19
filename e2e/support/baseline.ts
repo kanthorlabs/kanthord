@@ -64,6 +64,7 @@ export interface TrialRow {
 export interface SitePage {
 	path: string;
 	body: string;
+	isCut: boolean;
 }
 
 export interface CalibrationLine {
@@ -96,6 +97,7 @@ const calibrateCommand = join(sourceDirectory, "calibrate.ts");
 const publishedCommand = join(sourceDirectory, "published.ts");
 const scenarioDigest = `sha256:${"a".repeat(64)}`;
 const recordDigest = `sha256:${"b".repeat(64)}`;
+const cutLength = 1024;
 
 export const runNameOf = (position: number): string =>
 	`20261219T10${String(position).padStart(2, "0")}00Z`;
@@ -264,6 +266,11 @@ export class FakeSite implements AsyncDisposable {
 			const page = this.pageList.find((item) => item.path === request.url);
 			response.statusCode = page === undefined ? 404 : 200;
 			response.setHeader("content-type", "application/json");
+			if (page?.isCut === true) {
+				response.setHeader("content-length", cutLength);
+				response.write(page.body, () => response.destroy());
+				return;
+			}
 			response.end(page?.body ?? "not found");
 		});
 	}
@@ -280,6 +287,15 @@ export class FakeSite implements AsyncDisposable {
 		this.pageList.splice(0, this.pageList.length, {
 			path,
 			body: typeof value === "string" ? value : JSON.stringify(value),
+			isCut: false,
+		});
+	}
+
+	cut(path: string): void {
+		this.pageList.splice(0, this.pageList.length, {
+			path,
+			body: "{",
+			isCut: true,
 		});
 	}
 
@@ -287,3 +303,8 @@ export class FakeSite implements AsyncDisposable {
 		await new Promise<void>((settle) => this.server.close(() => settle()));
 	}
 }
+
+export const closedAddressOf = async (): Promise<string> => {
+	await using site = new FakeSite();
+	return await site.listen();
+};
