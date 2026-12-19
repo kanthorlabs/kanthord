@@ -174,26 +174,31 @@ export const requireReference = async (
 	}
 };
 
-export const requireAligned = async (
+export const alignedOf = async (
 	setting: CheckSetting,
 	verification: string[],
-): Promise<void> => {
+): Promise<string[]> => {
 	const input = z.parse(z.custom<CheckSetting>(), setting);
+	const keptList: string[] = [];
+	let lastStatus = 0;
 	for (const command of z.parse(z.array(z.string()), verification)) {
-		const status = await statusOf(input, {
+		lastStatus = await statusOf(input, {
 			command,
 			reference: input.reference,
 		});
-		if (status !== 0) {
-			throw new FormatError(FormatErrorCode.commandFailed, {
-				detail: { place: placeReference, exit_code: status },
-			});
+		if (lastStatus === 0) {
+			keptList.push(command);
 		}
 	}
-	for (const command of verification) {
+	if (keptList.length === 0) {
+		throw new FormatError(FormatErrorCode.commandFailed, {
+			detail: { place: placeReference, exit_code: lastStatus },
+		});
+	}
+	for (const command of keptList) {
 		const status = await statusOf(input, { command, reference: undefined });
 		if (status !== 0) {
-			return;
+			return keptList;
 		}
 	}
 	throw new FormatError(FormatErrorCode.verificationUnaligned);

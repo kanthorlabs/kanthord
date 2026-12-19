@@ -28,6 +28,7 @@ const fixedText = [
 	`2. ${draftDirectory}/${VERIFICATION_FILE}: from one to ${COMMAND_COUNT_LIMIT} shell commands, one command on each line, with no blank line and no comment line. After a coding agent made its change, a worker runs each command with \`sh -c\` in ${app}, in a fresh container of the same image, with no network and for ${COMMAND_LIMIT_SECOND} seconds at most. A command passes when it exits with 0.`,
 	"   - Each command passes when the statement is met.",
 	"   - At least one command tests the behaviour that the statement asks for, and so fails on the repository as it is now.",
+	"   - A command tests only a behaviour that the statement names, through the names that the statement gives. It is no type check, no lint, no build and no run of a test suite of the repository: a correct change can do more than the statement says, and such a command can fail for it.",
 	"   - The test is inside its command: `python3 -c`, `node -e`, or a `printf` that writes a test file, followed by the test command on the same line.",
 	"   - A tab is written as `\\t`, and never as a literal tab.",
 	"",

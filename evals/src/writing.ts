@@ -18,11 +18,7 @@ import {
 } from "./format-contract.ts";
 import { hasSignal } from "./report-read.ts";
 import { scenarioTaskDefinition } from "./scenario-file.ts";
-import {
-	type CheckSetting,
-	readDraft,
-	requireAligned,
-} from "./writer-check.ts";
+import { alignedOf, type CheckSetting, readDraft } from "./writer-check.ts";
 import { WRITER_MODEL, writerPromptOf } from "./writer-prompt.ts";
 
 export interface AgentSetting {
@@ -199,15 +195,18 @@ const frozenTextOf = async (
 	if (isNamed) {
 		throw new FormatError(FormatErrorCode.recordTaskId);
 	}
-	const text = composedOf({
+	const task = {
 		name: params.name,
 		label: { worker: "coder" },
 		verification: draft.verification,
 		requirement: params.statement,
 		criterion: draft.criterion,
+	};
+	composedOf(task);
+	return composedOf({
+		...task,
+		verification: await alignedOf(params.check, draft.verification),
 	});
-	await requireAligned(params.check, draft.verification);
-	return text;
 };
 
 const refusedCodeOf = (error: unknown): string => {
