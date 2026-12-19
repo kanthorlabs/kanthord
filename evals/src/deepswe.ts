@@ -26,6 +26,11 @@ export const deepsweImageFile = resolve(
 	"deepswe-image.json",
 );
 
+export const deepswePublishedFile = resolve(
+	import.meta.dirname,
+	"deepswe-published.json",
+);
+
 export const taskFile = "task.toml";
 const taskDirectory = "tasks";
 

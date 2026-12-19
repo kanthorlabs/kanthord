@@ -1,4 +1,4 @@
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { stat, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
@@ -7,12 +7,8 @@ import { EvaluationError, EvaluationErrorCode } from "./contract.ts";
 import { readEvaluation } from "./evaluation-file.ts";
 import { buildReport } from "./report-build.ts";
 import type { AnchorParams } from "./report-compare.ts";
-import {
-	Report,
-	ReportError,
-	ReportErrorCode,
-	RunName,
-} from "./report-contract.ts";
+import { ReportError, ReportErrorCode, RunName } from "./report-contract.ts";
+import { readReportFile } from "./report-file.ts";
 import { readRun } from "./report-read.ts";
 import {
 	hasVariant,
@@ -94,23 +90,8 @@ const runSideOf = async (directory: string) => {
 	return { run, evaluation, scenarioList };
 };
 
-const jsonOf = (text: string): unknown => {
-	try {
-		return JSON.parse(text);
-	} catch {
-		return undefined;
-	}
-};
-
-const reportSideOf = async (path: string): Promise<Side> => {
-	const parsed = Report.safeParse(
-		jsonOf(await readFile(path, "utf8").catch(() => "")),
-	);
-	if (!parsed.success) {
-		throw new ReportError(ReportErrorCode.fileInvalid, { detail: { path } });
-	}
-	return sideOfReport(parsed.data, path);
-};
+const reportSideOf = async (path: string): Promise<Side> =>
+	sideOfReport(await readReportFile(path), path);
 
 const sideAt = async (text: string): Promise<RunSide> => {
 	const path = resolve(text);
