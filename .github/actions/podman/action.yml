@@ -59,6 +59,11 @@ runs:
       run: |
         mkdir -p ~/.config/containers
         printf '[storage]\ndriver = "overlay"\n' > ~/.config/containers/storage.conf
+    - name: Take the nftables firewall driver, as the image of the runner names iptables in a file of this name and netavark 2 has no such driver
+      shell: bash
+      run: |
+        mkdir -p ~/.config/containers/containers.conf.d
+        printf '[network]\nfirewall_driver = "nftables"\n' > ~/.config/containers/containers.conf.d/99-fix-firewall.conf
     - name: Put the three programs in the place of the ones of the runner, and refuse another version
       shell: bash
       env:
