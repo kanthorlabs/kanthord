@@ -46,14 +46,19 @@ Layer 0 builds these checks:
 - Before you propose a new mechanism, search the documents and the code for one that already covers it, and extend that one.
 - Prefer to forbid a case over building a mechanism that handles it.
 
-## 4. Running an approved plan
+## 4. Work is a task
 
-- Run all steps in order. Do not ask for confirmation between steps. Verify and commit each step.
-- Stop only for one of these, with a recommendation first:
+This section is for the agent that works with the owner. An agent that was given a task does that task and skips this section.
+
+- Every feature and every fix is a task in the format of [task](docs/reference/entities/task.md). Use the `kanthord` skill to plan, run and finish it. Never write that code yourself, and never repair the code of a task by hand.
+- The documents in `docs/`, this file and the skills are not tasks. Write them together with the owner.
+- A layer is a project. The owner approves its tasks before the first one runs, and merges the pull request of each one before the next one starts.
+- Fix every problem you find right away. One that cannot or should not be fixed now goes into [.agents/todo.md](.agents/todo.md). Read that list before you plan a layer.
+- While tasks run, stop only for one of these, with a recommendation first:
   1. A one-way decision that the plan does not cover.
   2. A check or a target that the work cannot meet.
   3. A missing login or access.
-- While one step is stopped, continue with any step that does not depend on it.
+  4. A `blocked` task. Review it with the owner.
 - Never continue past a stop on a guess.
 
 ## 5. Working with the owner
@@ -86,7 +91,7 @@ Two-way decisions, test evidence and everything else.
 - **Unit tests** are few, only for what neither of the others can reach.
 - **One happy case** per capability comes first and covers as much of the normal path as it can.
 - **An edge case is added when it appears.** Before you fix a bug, write a test that reproduces it and see it fail. Start its title with `edge:`.
-- Two things are tested completely from the start, because everything depends on them: every pair of command and state in `docs/reference/cli.md`, and the store operations, including two writers that race. Each is one test that loops over its cases.
+- Two things are tested completely from the start, because everything depends on them: every pair of task command and [status](docs/reference/entities/task.md#status), and the store operations, including two writers that race. Each is one test that loops over its cases.
 - Assert the observed result and the error code. Do not assert message text.
 - Do not test each field of a schema. One test shows that invalid input is refused.
 
@@ -109,7 +114,7 @@ Two-way decisions, test evidence and everything else.
 
 ## 8. Contracts and data
 
-- `docs/reference/` is a contract: the CLI and the record formats. Change the document first, in its own commit, then the code.
+- `docs/reference/` is a contract: the config and the record formats. Change the document first, in its own commit, then the code.
 - Tests fail when the program and a contract differ.
 - Use snake_case for every name outside the code: record fields, state values, error codes, config keys and JSON output. A record type in the code uses the same field names, so nothing is renamed on the way.
 - An error code is `error.<scope>.<subject>.<reason>`: exactly three parts after `error`, for example `error.execution.limit.time`. Values go in `detail`, never in the code.
@@ -120,7 +125,7 @@ Two-way decisions, test evidence and everything else.
 
 ## 9. Git
 
-- One branch and one pull request for each layer: `<type>/<name>`, for example `feat/skeleton`. Never commit to `main` directly.
+- One branch and one pull request for each task: `kanthord/<project>/<task>`. Other work uses `<type>/<name>`, for example `docs/config`. Never commit to `main` directly, unless the owner asks for it.
 - Before new work, run `git status --short`. When there are changes you did not make, find out what they are and ask. Never stash or discard them on your own.
 - Stage exact paths. Never use `git add -A`.
 - A commit subject is `<type>(<scope>): <subject>` in the present tense. The scope is optional. The types are `feat`, `fix`, `docs`, `style`, `refactor`, `test` and `chore`.
