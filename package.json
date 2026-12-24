@@ -1,0 +1,8 @@
+{
+	"name": "kanthord",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"check": "node checks/home-path.ts && node --test 'e2e/**/*.test.ts'"
+	}
+}

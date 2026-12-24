@@ -32,6 +32,7 @@ Layer 0 builds these checks:
 | `file-size` | A file over 500 lines, or a test file over 1,000 |
 | `blocking` | A blocking call in the program |
 | `boundaries` | An import that breaks section 7 |
+| `home-path` | A home path with a user name, such as `/Users/<name>` or `/home/<name>`, in any file that git does not ignore. Write `$HOME`. |
 | `commit` | A commit message that breaks section 9 |
 | `types` | A type error in strict mode |
 
