@@ -1,0 +1,209 @@
+# Task
+
+One unit of work. What makes a good one is in [a good task](../../explanation/good-task.md).
+
+A task is a folder:
+
+```
+project/<id>/task/<id>/
+  record.md        what to do
+  state.json       where it is now
+  execution/       what each claim produced
+```
+
+| Part | Changes |
+|---|---|
+| [`record.md`](#recordmd) | With [`update` and `limit`](#what-can-change) |
+| [`state.json`](#statejson) | On every command, claim and phase |
+| [`execution/`](#execution) | One new record for each claim |
+
+## `record.md`
+
+In the file you write, leave an optional property out and never write `null`. In the stored file every property is present: `task create` sets `id` and `project_id` and fills in the defaults.
+
+```markdown
+---
+# ── Information: what this task is ──────────────
+version: 1
+id: task_01a2a0a9-8db5-7000-8000-000000000002
+project_id: project_01a2a0a9-8db5-7000-8000-000000000001
+name: password-reset-endpoint
+kind: coding
+labels: { os: linux }
+
+# ── Scheduling: what must finish first ──────────
+dependencies: [password-reset-table]
+
+# ── Bindings: project resources it uses ─────────
+bindings:
+  repository:
+    name: api
+    ref_target: main
+  llm:
+    name: luna
+
+# ── Configuration: how it runs ──────────────────
+limits_time: 60m
+limits_retry: 3
+
+# ── Coding: only for `kind: coding` ─────────────
+coding:
+  type: feat
+
+# ── Verification: one command per Criterion ─────
+verification:
+  fresh-link: node --test e2e/reset-fresh.test.ts
+  used-link: node --test e2e/reset-used.test.ts
+---
+
+# Add the password reset endpoint
+
+## Requirement
+
+What exists now, what to build, and what must not change.
+
+## Criterion
+
+- **fresh-link**: A fresh link changes the password.
+- **used-link**: A used link is refused with 410.
+```
+
+| Property | Type | In your file | Meaning | Used by |
+|---|---|---|---|---|
+| <a id="version"></a>`version` | `1` | required | The version of the task's format: `record.md`, `state.json` and every [execution](execution.md). A change to any of them raises it. | Reading |
+| <a id="id"></a>`id` | `task_<uuidv7>` | set by KanthorD | The identity of the task | Every record of the task |
+| <a id="project_id"></a>`project_id` | `project_<uuidv7>` | set by KanthorD | The [project](project.md#id) it belongs to, from `--project` | Bindings, dependencies |
+| <a id="name"></a>`name` | key | required | Unique in the project | Dependencies, commands |
+| <a id="kind"></a>`kind` | `coding` | required | The kind of work | Phases, output, `dispose` |
+| <a id="labels"></a>`labels` | map of text to text | optional, `{}` | Where the task can run. The worker must have each one in its [labels](../config.md#worker.labels), with the same value. | Claiming |
+| <a id="dependencies"></a>`dependencies` | list of [task names](#name) | optional, `[]` | Tasks of the same project that must be `completed` first | Claiming |
+| <a id="bindings.repository.name"></a>`bindings.repository.name` | key | required for `coding` | A [repository binding](project.md#state.bindings.repository.name) of the project | Prepare, submit, review |
+| <a id="bindings.repository.ref_target"></a>`bindings.repository.ref_target` | branch name | optional, [ref_base](project.md#state.bindings.repository.ref_base) of the binding | The branch the work starts from and merges into | Prepare, submit, review |
+| <a id="bindings.llm.name"></a>`bindings.llm.name` | key | required for `coding` | An [LLM binding](project.md#state.bindings.llm.name) of the project | Claiming, execute |
+| <a id="limits_time"></a>`limits_time` | minutes or hours, `60m` or `2h` | optional, `60m` | The time for one round of work | Every phase |
+| <a id="limits_retry"></a>`limits_retry` | number, 0 or more | optional, `3` | How often the work goes back to the agent after the first try, because verification, a platform check or a merge failed | Execute, review |
+| <a id="coding.type"></a>`coding.type` | `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore` | required for `coding` | The type of the change | Commit and pull request title |
+| <a id="verification"></a>`verification` | map of [Criterion](#criterion) key to command | required, 1 or more | One command for each Criterion | Prepare, execute |
+| <a id="title"></a>`title` | text, the H1 | required | What the task does, in one line | Commit and pull request title |
+| <a id="requirement"></a>`requirement` | Markdown | required | What exists now, what to build, and what must not change | The prompt |
+| <a id="criterion"></a>`criterion` | list, each `**key**: text` | required, 1 or more | What is true when the task is done | The prompt, [verification](#verification) |
+
+- **A key** has lowercase letters, digits and hyphens, for example `used-link`.
+- **A command** is one line. It runs in a shell at the root of the repository and passes when it exits with 0.
+- **A task names every binding it uses.** There is no project default.
+- **An unknown property is refused.**
+
+### What can change
+
+`task create` refuses a dependency that does not exist, is `discarded`, creates a cycle, or uses the same repository with another [ref_target](#bindings.repository.ref_target). The work of such a dependency would not be in the branch the task starts from.
+
+| Part | Can it change |
+|---|---|
+| Configuration: `limits_time`, `limits_retry` | Yes |
+| The properties of the kind: `coding` | Yes |
+| `verification` | Yes |
+| Title, Requirement, Criterion | Yes |
+| Everything else | No. Delete the task and create it again. |
+
+- **`task update`** replaces these parts while the task is `pending`, `paused` or `blocked`.
+- **`task limit`** raises or lowers a limit by an amount, for example `--time +30m` or `--retry -1`. It also works while the task runs, and the worker uses the new limit within a minute. A limit below what is already used ends the work with the [error](execution.md#error) `error.execution.limit.time` or `error.execution.limit.retry`.
+
+### Checks
+
+- **`task create` and `task update`** refuse a task unless every Criterion has one command and every command has one Criterion, under the same key.
+- **Prepare** checks that every command fails before the work, and **execute** that it passes after it.
+- **Prepare and execute** check that every [regression](project.md#state.bindings.repository.regression) command of the repository passes, before and after the work.
+
+## `state.json`
+
+Every property is present. One that has no value yet is `null`. A missing property means the file is invalid.
+
+A task that was just created:
+
+```json
+{
+  "status": "pending",
+  "worker_id": null,
+  "execution_id": null,
+  "used_time": 0,
+  "used_retry": 0,
+  "available_at": 1798000000000,
+  "updated_at": 1798000000000
+}
+```
+
+| Property | Type | `null` when | Meaning |
+|---|---|---|---|
+| <a id="state.status"></a>`state.status` | one of the [statuses](#status) | never | Where the task is |
+| <a id="state.worker_id"></a>`state.worker_id` | key | no worker has claimed it, or after `unblock --fresh` | The [name](../config.md#worker.name) of the worker that owns the task |
+| <a id="state.execution_id"></a>`state.execution_id` | `execution_<uuidv7>` | it has no execution yet | The latest [execution](execution.md#id). A write from an older one is refused. |
+| <a id="state.used_time"></a>`state.used_time` | milliseconds | never, starts at 0 | Time that something ran in this round: setup, the agent or a command. Waiting for a review does not count. Against [limits_time](#limits_time). |
+| <a id="state.used_retry"></a>`state.used_retry` | number | never, starts at 0 | How often the work went back to the agent in this round, against [limits_retry](#limits_retry) |
+| <a id="state.available_at"></a>`state.available_at` | milliseconds since 1970 | never, starts at the creation time | The task cannot be claimed before this time |
+| <a id="state.updated_at"></a>`state.updated_at` | milliseconds since 1970 | never | When this file last changed |
+
+### Status
+
+| Status | Meaning |
+|---|---|
+| `pending` | It cannot run yet |
+| `available` | A worker can take it |
+| `executing` | A worker is doing the work |
+| `reviewing` | The work is published and waits for a decision. It uses no parallel slot. |
+| `paused` | You hold the task |
+| `blocked` | It cannot continue without you |
+| `completed` | Verified and finalized. Terminal. |
+| `discarded` | Given up. Terminal. |
+
+The result of a `completed` or `blocked` task is in its latest [execution](execution.md#statejson), named by [execution_id](#state.execution_id).
+
+A `pending` task becomes `available` when all of these hold:
+
+1. Its [project](project.md#state.status) is `started`.
+2. Every [dependency](#dependencies) is `completed`.
+3. [available_at](#state.available_at) has passed.
+
+`project start` moves every task that is ready. After that, a worker that looks for work moves the next ones. `project stop` moves every `available` task back to `pending`.
+
+### What each change writes
+
+Every row also sets `updated_at`. A property that is not named keeps its value.
+
+| Change | `status` | Other properties |
+|---|---|---|
+| `create` | `pending` | The start values. `--worker` sets `worker_id`, and `--available-at` sets `available_at`. |
+| It is ready | `available` | none |
+| `project stop` | `pending`, when it was `available` | none |
+| `claim` | `executing`, or `reviewing` when it was | `worker_id`, a new `execution_id`, `available_at` 5 minutes ahead |
+| Every minute while a worker holds it | same | `available_at` 5 minutes ahead, and `used_time` while something runs |
+| A failed verification goes back to the agent | same | `used_retry` + 1 |
+| `submit` passes | `reviewing` | none |
+| `review` finds feedback from a reviewer | `executing` | `used_time: 0`, `used_retry: 0` |
+| `review` finds a failed platform check or a merge conflict | `executing` | `used_retry` + 1 |
+| The work is merged, by KanthorD or by a person | `completed` | none |
+| It cannot continue | `blocked` | none |
+| `block` | `blocked` | A new `execution_id` when the task was not running, see [block](execution.md#block) |
+| `pause` | `paused` | none |
+| `resume` | `pending` | `available_at` now |
+| `unblock` | `pending` | `used_time: 0`, `used_retry: 0`, `available_at` now |
+| `unblock --fresh` | `pending` | As `unblock`, and `worker_id: null` |
+| `discard` | `discarded` | none |
+| `update --worker`, `--available-at` | same | `worker_id`, `available_at` |
+
+**A round** starts with the first claim, with feedback from a reviewer and with `unblock`. Only these set the used limits back to 0.
+
+**A claim starts fresh when `worker_id` is `null`.** The worker then ignores work it still has from before. When `worker_id` is its own, it resumes that work if it can.
+
+A task that continues finds its pull request by its branch. When the pull request is still open and verification passes, `submit` moves it to `reviewing` again.
+
+#### Discard and delete with dependents
+
+The dependents of a task are the tasks that name it in [dependencies](#dependencies), their dependents, and so on.
+
+- **Without `--force`,** `discard` is refused while the task has an unfinished dependent, and `delete` while it has any dependent. The refusal lists all of them.
+- **With `--force`,** the command does the same to every task in that list. It starts with the tasks that nothing depends on and ends with the named task, so an interrupted command leaves a valid graph and can run again.
+- **`delete` is refused, also with `--force`,** while one of the tasks is `executing` or `reviewing`.
+
+## `execution/`
+
+One record for each claim, with its outcome, its error and the result of each verification command. See [execution](execution.md).
