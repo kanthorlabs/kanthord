@@ -11,7 +11,7 @@ The default is `$XDG_CONFIG_HOME/kanthord/config.json`. `--config <file>` names 
 ```json
 {
   "version": 1,
-  "store": "file:///home/me/.local/share/kanthord",
+  "store": "file:///srv/kanthord",
   "worker": {
     "name": "homelab",
     "labels": { "os": "linux" },
