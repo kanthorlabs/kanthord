@@ -47,8 +47,9 @@ const skillFile = values.skill ?? join(here, "../SKILL.md");
 const role =
 	values.model === "anthropic/claude-haiku-5-5:high" ? "primary" : "secondary";
 const resultFile = join(here, `${role}.jsonl`);
-const hash = (file: string) =>
-	createHash("sha256").update(readFileSync(file)).digest("hex").slice(0, 12);
+const hashText = (text: string | Buffer) =>
+	createHash("sha256").update(text).digest("hex").slice(0, 12);
+const hash = (file: string) => hashText(readFileSync(file));
 const startedAt = new Date().toISOString();
 const temp = mkdtempSync("/private/tmp/planning-eval-");
 const answerDirectory = join(
@@ -181,17 +182,17 @@ const evaluate = async (item: Case, arm: Arm, round: number): Promise<Run> => {
 	};
 };
 
-const attempt = async (item: Case, arm: Arm, round: number) => {
-	for (const last of [false, true]) {
-		try {
-			return await evaluate(item, arm, round);
-		} catch (error) {
-			console.error(`${item.name} ${arm} ${round}: ${error}`);
-			if (last) return null;
-		}
+const tryEvaluate = async (item: Case, arm: Arm, round: number) => {
+	try {
+		return await evaluate(item, arm, round);
+	} catch (error) {
+		console.error(`${item.name} ${arm} ${round}: ${error}`);
+		return null;
 	}
-	return null;
 };
+
+const attempt = async (item: Case, arm: Arm, round: number) =>
+	(await tryEvaluate(item, arm, round)) ?? tryEvaluate(item, arm, round);
 
 const chosen = caseList.filter((c) => !values.case || c.name === values.case);
 const armList = (["with", "without"] as Arm[]).filter(
@@ -239,7 +240,7 @@ const result = {
 	at: startedAt,
 	note: values.note,
 	skill: hash(skillFile),
-	cases: hash(join(here, "cases.ts")),
+	cases: hashText(JSON.stringify(caseList)),
 	role,
 	model: values.model,
 	judge: values.judge,

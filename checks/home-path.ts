@@ -1,15 +1,7 @@
-import { execFileSync } from "node:child_process";
-import { lstatSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { fileList } from "./file-list.ts";
 
 const homePath = /(?<![\w.~-])\/(?:Users|home)\/[\w.-]+/;
-
-const fileList = execFileSync(
-	"git",
-	["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-	{ encoding: "utf8" },
-)
-	.split("\0")
-	.filter((file) => lstatSync(file, { throwIfNoEntry: false })?.isFile());
 
 const placeList = fileList.flatMap((file) =>
 	readFileSync(file, "utf8")

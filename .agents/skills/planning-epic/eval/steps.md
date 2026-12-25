@@ -8,7 +8,7 @@ We read our own planning session of 71 turns. Five workers (Sonnet high) each re
 
 ## 2. Turn each mistake into a case
 
-A case in [cases.ts](cases.ts) is one request with a few files, where the mistake is easy to make, and two or three behaviors that a good answer shows. Three kinds:
+A case of the list in [cases.ts](cases.ts) is one request with a few files, where the mistake is easy to make, and two or three behaviors that a good answer shows. Three kinds:
 
 | Kind | Purpose |
 |---|---|

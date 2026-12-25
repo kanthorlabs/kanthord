@@ -1,8 +1,31 @@
 {
 	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"vcs": {
+		"enabled": true,
+		"clientKind": "git",
+		"useIgnoreFile": true
+	},
 	"files": {
 		"includes": ["**", "!**/.dev", "!**/*.md", "!**/*.jsonl"]
 	},
+	"plugins": [
+		{
+			"path": "./checks/branches.ts",
+			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
+		},
+		{
+			"path": "./checks/parameters.ts",
+			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
+		},
+		{
+			"path": "./checks/nesting.ts",
+			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
+		},
+		{
+			"path": "./checks/comments.ts",
+			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
+		}
+	],
 	"linter": {
 		"rules": {
 			"complexity": {
