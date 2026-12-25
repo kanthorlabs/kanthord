@@ -34,6 +34,7 @@ Layer 0 builds these checks:
 | `boundaries` | An import that breaks section 7 |
 | `home-path` | A home path with a user name, such as `/Users/<name>` or `/home/<name>`, in any file that git does not ignore. Write `$HOME`. |
 | `commit` | A commit message that breaks section 9 |
+| `skill-measure` | A skill with an `eval/` folder whose text changed after its last measurement |
 | `types` | A type error in strict mode |
 
 ## 3. Decisions
@@ -64,7 +65,7 @@ This section is for the agent that works with the owner. An agent that was given
 ## 5. Working with the owner
 
 - Put the conclusion or the recommendation first, then the reason, then the alternatives.
-- In a planning session, use the `grilling` skill. Outside one, raise one open item at a time.
+- To plan, use the `planning` skill, and the `grilling` skill for each round of questions. Outside a planning session, raise one open item at a time.
 - When a document already answers the question, say so and point to it.
 - To explain a problem, use the `explain` skill: a short numbered timeline, with and without the fix.
 - When the owner makes a decision, write it into the document that owns the subject, then search the other documents for sentences that it makes wrong. The document holds the rule, and git holds the history.
@@ -134,6 +135,7 @@ Two-way decisions, test evidence and everything else.
 
 ## 10. Layers
 
+- [.agents/plan](.agents/plan/README.md) has the layers, their order and their goals.
 - Build the smallest version that works end to end, then add one layer on top of it.
 - Never start a layer before the one below it is verified.
 - Build only what the current layer needs.

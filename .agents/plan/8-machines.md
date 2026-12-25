@@ -1,0 +1,38 @@
+# Machines
+
+## Objective
+
+A second machine shares the work.
+
+## Key Results
+
+- Two machines work on one project at the same time and never run the same task twice.
+- One command installs KanthorD on a machine that never had it.
+- The sandbox on Linux passes the same escape tests as on macOS.
+- The command reference is written by a script, and a check fails when it differs from the program.
+
+## Supportive goals
+
+| Key | Goal | Without it |
+|---|---|---|
+| `s3` | Use an S3 store with the same rules as files | Machines can't see the same tasks |
+| `linux` | Run the sandbox on Linux | The second machine isn't safe |
+| `install` | Install and update KanthorD with one command | Each machine is set up by hand |
+| `match` | Labels and logins decide which machine takes a task | A machine takes work it can't do |
+| `command-docs` | Write the command help into the documents | The documents and the program differ |
+
+## Skill changes
+
+Nothing is left to replace. Only the plan remains.
+
+## One-way decisions
+
+Not planned yet.
+
+## Two-way decisions
+
+Not planned yet.
+
+## Tasks
+
+Not planned yet.
