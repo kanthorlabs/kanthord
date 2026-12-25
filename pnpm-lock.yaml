@@ -184,6 +184,10 @@ settings:
 importers:
 
   .:
+    dependencies:
+      commander:
+        specifier: 15.1.0
+        version: 15.1.0
     devDependencies:
       '@biomejs/biome':
         specifier: 2.6.10
@@ -397,6 +401,10 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  commander@15.1.0:
+    resolution: {integrity: sha512-cgnQ88TRrWcC7pVq46RzJVRMktu3W2RcbnoidnfBsl1bmDCBwJS/udcIZpKoCrbAYYaCqsz1yZCVIgbIaU3ddQ==}
+    engines: {node: '>=22.12.0'}
+
   typescript@7.0.2:
     resolution: {integrity: sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==}
     engines: {node: '>=16.20.0'}
@@ -517,6 +525,8 @@ snapshots:
 
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
+
+  commander@15.1.0: {}
 
   typescript@7.0.2:
     optionalDependencies:
