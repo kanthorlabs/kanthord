@@ -48,6 +48,7 @@ No step is replaced. Every later task is verified by all the checks.
 | Hooks are turned on once in each clone with `git config core.hooksPath .githooks` | An install script cannot do it: the sandbox of the agent refuses the change, and the install would fail | A how-to document, after `git-hooks` |
 | The temporary runner in `.agents/skills/kanthord/scripts/` is skipped by the code rules, but not by `types`, `format`, `suppressions` and `home-path` | It runs these very tasks and epic 4 deletes it | Section 2 of `AGENTS.md` |
 | A test file without a test is refused | `node --test` ends with 0 for it | `test-rules` |
+| A closed set of values is one constant, not an `enum` | Node does not run an `enum`, and `erasableSyntaxOnly` refuses it | Section 8 of `AGENTS.md` |
 
 ## Two-way decisions
 
@@ -63,7 +64,8 @@ No step is replaced. Every later task is verified by all the checks.
 | Each task has its own test file | A command that selects a test by its name passes when no name matches |
 | `blocking`, `boundaries` and `inputs` apply only to `src/`. Every other rule applies to every code file. | Checks and tests are short scripts |
 | `boundaries` also limits `node:fs` to `src/store/` and `src/config/` | A program cannot tell a record from another file |
-| `names` allows `bindings`, `dependencies`, `labels`, `limits` and `results` | They are words of record fields, such as `key_results` |
+| `names` is the rule of `kanthord-2026-12`: which names it reads, how it splits them, and which words are plural | It ran there from the first day. It does not read a key of a plain object, so the keys of the evaluation cases stay. |
+| `names` allows `bindings`, `dependencies`, `labels`, `limits` and `results`, and not the words that `kanthord-2026-12` allowed | They are words of our record fields, such as `key_results` |
 | The hook refuses a commit while a tracked file has unstaged changes | The commit would differ from what was checked |
 | Hooks and tests remove the `GIT_` variables | In an earlier version a test that a hook started changed the real repository |
 | All tests share one limit of 60 seconds, and a `timeout` of a single test is refused | No test hangs the run, and no test raises its own limit |
@@ -290,7 +292,12 @@ Do not run the evaluations: they cost money. Do not change a `.jsonl` file.
 
 **Build:** two Biome plugins for every code file, with the same exception for the temporary runner as `branches`. Every message starts with the name of the check.
 
-- `names` refuses a name of a variable, a parameter, a function, a type or a property that holds a plural word. A collection is named for what it is: `taskList`, `keySet`, `stateByName`. A word that ends in `ss`, `us` or `is` is singular. The plural words of our record fields are allowed: `bindings`, `dependencies`, `labels`, `limits`, `results`. The list is one constant in the check. A name that our code does not choose, such as a property of Node or of a package, is not refused.
+- `names` refuses a name that holds a plural word. A collection is named for what it is: `taskList`, `keySet`, `stateByName`. Each list below is one constant in the check.
+  - **Names it reads:** a name that our code declares: a variable, a parameter, a function, a class, a type, a type parameter, and a member of a type or of a class, also a private one. A key of an object literal is read only when the object is passed to a method named `object`, `strictObject`, `looseObject`, `interface`, `extend` or `safeExtend`, which are the schemas of `zod`. The check looks only at the name of the method. `zod` comes with `code-functions`, so a test case declares `z` itself.
+  - **Names it does not read:** a use of a name, a key of any other object literal, such as `options` in a call of `parseArgs`, and `values` in `import { values } from …`. A variable that takes such a name is read: `const { values } = …` is refused, and `const { values: valueByName } = …` is accepted.
+  - **Words:** a name splits at every character that is not a letter or a digit, and before an uppercase letter that follows a lowercase letter or a digit, or that is followed by a lowercase letter after an uppercase one: `filesIn` is `files` and `in`, `HTTPServer` is `http` and `server`. A word of one character is dropped. Words are compared in lowercase.
+  - **Plural:** a word that ends in `s`, unless it ends in `ss`, `us` or `is`, or is one of `alias`, `as`, `atlas`, `canvas`, `fs`, `has`, `https`, `js`, `lens`, `ms`, `news`, `os`, `series`, `species`, `ts`. Also `children`, `criteria`, `feet`, `indices`, `matrices`, `media`, `men`, `mice`, `people`, `teeth`, `vertices` and `women`.
+  - **Allowed:** the plural words of our record fields: `bindings`, `dependencies`, `labels`, `limits`, `results`.
 - `regex` refuses a regular expression, as a literal and through `RegExp`. Outside a `*.test.ts` file, one is allowed when the line above it is the comment `// allow-regex: <reason>` with a reason. `comments` accepts exactly this comment.
 
 **Repair in this story,** without changing behavior: every name and every regular expression in `src/`, `checks/`, `e2e/` and the two `eval/` folders that breaks a new rule. `checks/home-path.ts` keeps its expression and gets the comment.
@@ -299,11 +306,11 @@ Do not run the evaluations: they cost money. Do not change a `.jsonl` file.
 
 **Not in this story:** whether a name is a good name.
 
-**You may decide:** how a name is split into words. List such decisions in your last message.
+**You may decide:** the text of the messages. List such decisions in your last message.
 
 #### Criterion
 
-- **names**: A plural name is refused, and a singular name, a collection name and an allowed field name are accepted. → `node --test e2e/names.test.ts`
+- **names**: A plural name is refused, also an irregular one and a key of a schema. A singular name, a collection name, an allowed field name and a key of a plain object are accepted. → `node --test e2e/names.test.ts`
 - **regex**: A literal and a `RegExp` call are refused, and code without one is accepted. → `node --test e2e/regex.test.ts`
 - **regex-marker**: An expression with the comment is accepted outside a test and refused inside one, and a comment without a reason is refused. → `node --test e2e/regex-marker.test.ts`
 
