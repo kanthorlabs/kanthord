@@ -1,0 +1,161 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { listPluginRefusal } from "./support/refusal.ts";
+import { runStaticCheck } from "./support/repository.ts";
+
+const listBoundary = (textByFile: Record<string, string>) => {
+	const result = runStaticCheck(textByFile);
+	assert.equal(result.status, 1, result.output);
+	return listPluginRefusal(result.output).filter((refusal) =>
+		refusal.endsWith(" boundaries"),
+	);
+};
+
+const placeEach = (file: string, lineList: string[]) =>
+	lineList.map((_, index) => `${file}:${index + 1} boundaries`).sort();
+
+const listForm = (name: string) => [
+	`import "${name}";`,
+	`import type * as first from "${name}";`,
+	`export * from "${name}";`,
+	`export type * from "${name}";`,
+	`export const second = import("${name}");`,
+	`export const third = require("${name}");`,
+	`export type Fourth = typeof import("${name}");`,
+	`export const fifth = process.getBuiltinModule("${name}");`,
+];
+
+const pi = "@earendil-works/pi-coding-agent";
+
+const importPi = [
+	`import type { ExtensionAPI } from "${pi}";`,
+	`import { VERSION } from "${pi}";`,
+	"",
+	"export type Api = ExtensionAPI;",
+	"export const version = VERSION;",
+	"",
+].join("\n");
+
+const importProcess = [
+	'import { execFile } from "node:child_process";',
+	"",
+	"export const run = execFile;",
+	"",
+].join("\n");
+
+const importFile = [
+	'import { constants } from "node:fs";',
+	'import { readFile } from "node:fs/promises";',
+	"",
+	"export const toolList = [constants, readFile];",
+	'export const later = import("node:fs/promises");',
+	"",
+].join("\n");
+
+test("accepts each import of the table inside its folders", () => {
+	const result = runStaticCheck({
+		"src/harness/pi.ts": importPi,
+		"src/harness/deep/pi.ts": importPi,
+		"src/git/run.ts": importProcess,
+		"src/platform/run.ts": importProcess,
+		"src/sandbox/run.ts": importProcess,
+		"src/store/file.ts": importFile,
+		"src/config/file.ts": importFile,
+		"src/other.ts": [
+			'import { join } from "node:path";',
+			'import { z } from "zod";',
+			"",
+			"export const toolList = [join, z];",
+			"",
+		].join("\n"),
+		"checks/outside.ts": `${importPi}export * from "node:child_process";\n`,
+	});
+	assert.equal(result.status, 0, result.output);
+});
+
+test("edge: refuses no form of an import inside its folders", () => {
+	const textByFile = {
+		"src/harness/pi.ts": `${listForm(pi).join("\n")}\n`,
+		"src/git/run.ts": `${listForm("node:child_process").join("\n")}\n`,
+		"src/store/file.ts": `${listForm("node:fs").join("\n")}\n`,
+		"src/config/file.ts": `${listForm("fs/promises").join("\n")}\n`,
+	};
+	const result = runStaticCheck(textByFile);
+	assert.deepEqual(
+		listPluginRefusal(result.output).filter((refusal) =>
+			refusal.endsWith(" boundaries"),
+		),
+		[],
+		result.output,
+	);
+});
+
+test("edge: refuses every form of an import of pi outside src/harness/", () => {
+	const lineList = listForm(pi);
+	assert.deepEqual(
+		listBoundary({ "src/store/pi.ts": `${lineList.join("\n")}\n` }),
+		placeEach("src/store/pi.ts", lineList),
+	);
+});
+
+test("edge: refuses every form of node:child_process outside its folders", () => {
+	const lineList = listForm("node:child_process");
+	assert.deepEqual(
+		listBoundary({ "src/harness/run.ts": `${lineList.join("\n")}\n` }),
+		placeEach("src/harness/run.ts", lineList),
+	);
+});
+
+test("edge: refuses every form of node:fs outside its folders", () => {
+	const lineList = listForm("node:fs");
+	assert.deepEqual(
+		listBoundary({ "src/git/file.ts": `${lineList.join("\n")}\n` }),
+		placeEach("src/git/file.ts", lineList),
+	);
+});
+
+test("edge: treats a module with and without node: the same", () => {
+	const lineList = [
+		'export * from "fs";',
+		'export * from "fs/promises";',
+		'export * from "node:fs/promises";',
+		'export * from "child_process";',
+		'export * from "@earendil-works/pi-ai";',
+	];
+	assert.deepEqual(
+		listBoundary({ "src/name.ts": `${lineList.join("\n")}\n` }),
+		placeEach("src/name.ts", lineList),
+	);
+});
+
+test("edge: refuses a file that only has the name of a folder", () => {
+	assert.deepEqual(
+		listBoundary({
+			"src/harness.ts": `export * from "${pi}";\n`,
+			"src/store.ts": 'export * from "node:fs";\n',
+			"src/git-tool/run.ts": 'export * from "node:child_process";\n',
+		}),
+		[
+			"src/git-tool/run.ts:1 boundaries",
+			"src/harness.ts:1 boundaries",
+			"src/store.ts:1 boundaries",
+		],
+	);
+});
+
+test("edge: refuses a name of a module that is not a plain string", () => {
+	const lineList = [
+		'const name = "node:path";',
+		"export const first = import(name);",
+		"export const second = require(name);",
+		"export const third = import(`node:path`);",
+		'export const fourth = require("node:" + "path");',
+		"export const fifth = require();",
+		"export const sixth = process.getBuiltinModule(name);",
+		'export const seventh = import("node:f\\u0073");',
+	];
+	assert.deepEqual(
+		listBoundary({ "src/plain.ts": `${lineList.join("\n")}\n` }),
+		placeEach("src/plain.ts", lineList).slice(1),
+	);
+});

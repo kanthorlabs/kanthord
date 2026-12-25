@@ -37,7 +37,9 @@
 			"path": "./checks/callbacks.ts",
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		},
-		{ "path": "./checks/inputs.ts", "includes": ["src/**"] }
+		{ "path": "./checks/inputs.ts", "includes": ["src/**"] },
+		{ "path": "./checks/blocking.ts", "includes": ["src/**"] },
+		{ "path": "./checks/boundaries.ts", "includes": ["src/**"] }
 	],
 	"linter": {
 		"rules": {
