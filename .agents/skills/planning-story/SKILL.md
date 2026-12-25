@@ -1,6 +1,6 @@
 ---
 name: planning-story
-description: Turn one epic into approved stories that KanthorD can run, each with its tasks. Use it when the user wants to plan an epic or a layer in detail, break it into stories or tasks, write a task, or asks what is missing before the work can start. Not for breaking an idea into epics, which is planning-epic.
+description: Turn one epic into approved stories that KanthorD can run, each with its tasks. Use it when the user wants to plan an epic in detail, break it into stories or tasks, write a task, or asks what is missing before the work can start. Not for breaking an idea into epics, which is planning-epic.
 ---
 
 # Planning stories
