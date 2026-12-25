@@ -32,7 +32,12 @@
 		{
 			"path": "./checks/regex.ts",
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
-		}
+		},
+		{
+			"path": "./checks/callbacks.ts",
+			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
+		},
+		{ "path": "./checks/inputs.ts", "includes": ["src/**"] }
 	],
 	"linter": {
 		"rules": {

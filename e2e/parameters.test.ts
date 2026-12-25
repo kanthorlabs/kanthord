@@ -5,7 +5,7 @@ import { runStaticCheck } from "./support/repository.ts";
 
 test("accepts three parameters with a named type, and more in a function passed to a call", () => {
 	const result = runStaticCheck({
-		"src/sum.ts": [
+		"lib/sum.ts": [
 			"export type Pair = { left: number; right: number };",
 			"",
 			"export const sum = (pair: Pair, extra: number, factor: number) =>",
@@ -24,23 +24,23 @@ test("accepts three parameters with a named type, and more in a function passed 
 test("edge: refuses a fourth parameter in every kind of function and in a function type", () => {
 	const parameterList = "a: number, b: number, c: number, d: number";
 	const result = runStaticCheck({
-		"src/declaration.ts": `export function run(${parameterList}) {}\n`,
-		"src/arrow.ts": `export const run = (${parameterList}) => [a, b, c, d];\n`,
-		"src/method.ts": `export const task = { run(${parameterList}) {} };\n`,
-		"src/constructor.ts": `export class Task {\n\tconstructor(${parameterList}) {}\n}\n`,
-		"src/type.ts": `export type Run = (${parameterList}) => void;\n`,
-		"src/property.ts": `export const task = Object.freeze({ run: (${parameterList}) => [a, b, c, d] });\n`,
+		"lib/declaration.ts": `export function run(${parameterList}) {}\n`,
+		"lib/arrow.ts": `export const run = (${parameterList}) => [a, b, c, d];\n`,
+		"lib/method.ts": `export const task = { run(${parameterList}) {} };\n`,
+		"lib/constructor.ts": `export class Task {\n\tconstructor(${parameterList}) {}\n}\n`,
+		"lib/type.ts": `export type Run = (${parameterList}) => void;\n`,
+		"lib/property.ts": `export const task = Object.freeze({ run: (${parameterList}) => [a, b, c, d] });\n`,
 	});
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
 		listPluginRefusal(result.output),
 		[
-			"src/arrow.ts:1 parameters",
-			"src/constructor.ts:2 parameters",
-			"src/declaration.ts:1 parameters",
-			"src/method.ts:1 parameters",
-			"src/property.ts:1 parameters",
-			"src/type.ts:1 parameters",
+			"lib/arrow.ts:1 parameters",
+			"lib/constructor.ts:2 parameters",
+			"lib/declaration.ts:1 parameters",
+			"lib/method.ts:1 parameters",
+			"lib/property.ts:1 parameters",
+			"lib/type.ts:1 parameters",
 		],
 		result.output,
 	);
@@ -48,28 +48,28 @@ test("edge: refuses a fourth parameter in every kind of function and in a functi
 
 test("edge: refuses an object type that is not directly named", () => {
 	const result = runStaticCheck({
-		"src/parameter.ts":
+		"lib/parameter.ts":
 			"export const read = (task: { id: string }) => task.id;\n",
-		"src/result.ts":
+		"lib/result.ts":
 			'export const read = (): { id: string } => ({ id: "a" });\n',
-		"src/member.ts": "export type Task = {\n\towner: { id: string };\n};\n",
-		"src/list.ts": "export type TaskList = { id: string }[];\n",
-		"src/union.ts": "export type Task = { id: string } | undefined;\n",
-		"src/argument.ts": "export const taskList: Array<{ id: string }> = [];\n",
-		"src/callback.ts":
+		"lib/member.ts": "export type Task = {\n\towner: { id: string };\n};\n",
+		"lib/list.ts": "export type TaskList = { id: string }[];\n",
+		"lib/union.ts": "export type Task = { id: string } | undefined;\n",
+		"lib/argument.ts": "export const taskList: Array<{ id: string }> = [];\n",
+		"lib/callback.ts":
 			'export const idList = ["a"].map((id: string): { id: string } => ({ id }));\n',
 	});
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
 		listPluginRefusal(result.output),
 		[
-			"src/argument.ts:1 parameters",
-			"src/callback.ts:1 parameters",
-			"src/list.ts:1 parameters",
-			"src/member.ts:2 parameters",
-			"src/parameter.ts:1 parameters",
-			"src/result.ts:1 parameters",
-			"src/union.ts:1 parameters",
+			"lib/argument.ts:1 parameters",
+			"lib/callback.ts:1 parameters",
+			"lib/list.ts:1 parameters",
+			"lib/member.ts:2 parameters",
+			"lib/parameter.ts:1 parameters",
+			"lib/result.ts:1 parameters",
+			"lib/union.ts:1 parameters",
 		],
 		result.output,
 	);

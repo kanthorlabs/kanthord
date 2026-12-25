@@ -4,7 +4,7 @@ import { runStaticCheck } from "./support/repository.ts";
 
 test("accepts formatted code that breaks no lint rule", () => {
 	const result = runStaticCheck({
-		"src/count.ts": [
+		"lib/count.ts": [
 			"export const isOne = (count: number) => {",
 			"\treturn count === 1;",
 			"};",

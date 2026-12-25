@@ -5,7 +5,7 @@ import { runStaticCheck } from "./support/repository.ts";
 
 test("accepts code without a regular expression", () => {
 	const result = runStaticCheck({
-		"src/text.ts": [
+		"lib/text.ts": [
 			'export const partList = "a/b/c".split("/");',
 			"export const half = 4 / 2 / 1;",
 			"export const isPattern = (value: unknown) => value instanceof RegExp;",

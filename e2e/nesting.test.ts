@@ -5,7 +5,7 @@ import { runStaticCheck } from "./support/repository.ts";
 
 test("accepts a function that is passed to a call, also to new", () => {
 	const result = runStaticCheck({
-		"src/count.ts": [
+		"lib/count.ts": [
 			"export const double = (list: number[]) => list.map((item) => item * 2);",
 			"",
 			"export const wait = () => new Promise((done) => queueMicrotask(() => done(1)));",
@@ -31,14 +31,14 @@ test("accepts a function that is passed to a call, also to new", () => {
 
 test("edge: refuses a function that is declared inside a function", () => {
 	const result = runStaticCheck({
-		"src/arrow.ts": [
+		"lib/arrow.ts": [
 			"export const run = () => {",
 			"\tconst read = () => 1;",
 			"\treturn read();",
 			"};",
 			"",
 		].join("\n"),
-		"src/declaration.ts": [
+		"lib/declaration.ts": [
 			"export function run() {",
 			"\tfunction read() {",
 			"\t\treturn 1;",
@@ -47,8 +47,8 @@ test("edge: refuses a function that is declared inside a function", () => {
 			"}",
 			"",
 		].join("\n"),
-		"src/returned.ts": "export const run = () => () => 1;\n",
-		"src/method.ts": [
+		"lib/returned.ts": "export const run = () => () => 1;\n",
+		"lib/method.ts": [
 			"export const run = () => ({",
 			"\tread() {",
 			"\t\treturn 1;",
@@ -56,7 +56,7 @@ test("edge: refuses a function that is declared inside a function", () => {
 			"});",
 			"",
 		].join("\n"),
-		"src/class.ts": [
+		"lib/class.ts": [
 			"export const run = () =>",
 			"\tclass {",
 			"\t\tread() {",
@@ -65,9 +65,9 @@ test("edge: refuses a function that is declared inside a function", () => {
 			"\t};",
 			"",
 		].join("\n"),
-		"src/property.ts":
+		"lib/property.ts":
 			"export const list = [1].map((item) => [{ read: () => item }]);\n",
-		"src/callback.ts": [
+		"lib/callback.ts": [
 			"export const list = [1].map((item) => {",
 			"\tconst read = function () {",
 			"\t\treturn item;",
@@ -81,13 +81,13 @@ test("edge: refuses a function that is declared inside a function", () => {
 	assert.deepEqual(
 		listPluginRefusal(result.output),
 		[
-			"src/arrow.ts:2 nesting",
-			"src/callback.ts:2 nesting",
-			"src/class.ts:3 nesting",
-			"src/declaration.ts:2 nesting",
-			"src/method.ts:2 nesting",
-			"src/property.ts:1 nesting",
-			"src/returned.ts:1 nesting",
+			"lib/arrow.ts:2 nesting",
+			"lib/callback.ts:2 nesting",
+			"lib/class.ts:3 nesting",
+			"lib/declaration.ts:2 nesting",
+			"lib/method.ts:2 nesting",
+			"lib/property.ts:1 nesting",
+			"lib/returned.ts:1 nesting",
 		],
 		result.output,
 	);
