@@ -1,4 +1,8 @@
-import { type AnyJsAstNode, ast } from "@biomejs/runtime/plugin";
+import {
+	type AnyJsAstNode,
+	ast,
+	type JsAstNode,
+} from "@biomejs/runtime/plugin";
 import { wrapperKindSet } from "./syntax.ts";
 
 type ModuleReference = {
@@ -7,6 +11,12 @@ type ModuleReference = {
 };
 
 const quoteList = ['"', "'"];
+
+export const wholeClauseList = [
+	"JS_IMPORT_COMBINED_CLAUSE",
+	"JS_IMPORT_DEFAULT_CLAUSE",
+	"JS_IMPORT_NAMESPACE_CLAUSE",
+];
 
 export const referenceQuery = ast(
 	"JS_CALL_EXPRESSION",
@@ -91,4 +101,27 @@ export const readReference = (
 		default:
 			return undefined;
 	}
+};
+
+export const readImported = (specifier: AnyJsAstNode) => {
+	switch (specifier.kind) {
+		case "JS_SHORTHAND_NAMED_IMPORT_SPECIFIER":
+			return specifier.localName?.text;
+		case "JS_NAMED_IMPORT_SPECIFIER":
+			return specifier.name?.text;
+		case "JS_EXPORT_NAMED_FROM_SPECIFIER":
+			return specifier.sourceName?.text;
+		default:
+			return undefined;
+	}
+};
+
+export const readSource = (specifier: JsAstNode) => {
+	const clause = specifier
+		.ancestors()
+		.find((ancestor) => "source" in ancestor && ancestor.source !== undefined);
+	const source = clause && "source" in clause ? clause.source : undefined;
+	return source?.kind === "JS_MODULE_SOURCE"
+		? readPlain(source.valueToken)
+		: undefined;
 };

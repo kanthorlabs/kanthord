@@ -6,7 +6,6 @@ Problems that we found and did not fix right away. Read this list before you pla
 |---|---|---|
 | macOS refuses a sandbox inside a sandbox, so a task cannot verify code that starts KanthorD's own sandbox | No task starts a sandbox yet | When we plan epic 3 |
 | The agent can read the login of pi, because the whole pi process runs in the sandbox | The runner is temporary. The harness can run only `bash` in the sandbox. | When we plan epic 4 |
-| A test file without a test passes `node --test` | Only a person who reads the tests can see it | When we plan epic 5 |
 | The store and the logs are on one machine, without a backup. The evaluation needs them. | There is nothing to lose yet | When the first project is finished |
 | Containers during verification, and testing on Linux | No task needs either yet | Before the first task that does |
 | Who must approve before a merge, and whose feedback reaches the agent | The owner merges every pull request | When we plan epic 6 |
@@ -25,3 +24,4 @@ Problems that we found and did not fix right away. Read this list before you pla
 | `blocking` and `boundaries` read a module where its name is written. A function of `createRequire`, or `require` or `process.getBuiltinModule` under another name, loads any module unseen. | The story lists the forms to refuse, and no code in `src/` has such a form | When we plan epic 1 |
 | `boundaries` reads the last `/src/` of a path as the program, so a folder `src` inside `src/` is judged by the wrong folder | A Biome plugin gets only the absolute path of a file, and `src/` has no such folder | When we plan epic 1 |
 | `inputs` reads the source order, not each path: a `z.parse` in one branch, or a `z.safeParse` whose result is ignored, counts. It does not see a function that a call builds, such as `export const run = wrap((value) => value)`. | The story defines the rule by the first use, and no code in `src/` has such a form | When we plan epic 1 |
+| `test-order` reads one file. A test that an imported file declares, such as a helper in `e2e/support/` or another test file, is not seen. `test-clock` does not see a command that is built from parts, such as `["sl", "eep"].join("")`. | A Biome plugin cannot read another file, and no test has such a form | When we plan epic 5 |

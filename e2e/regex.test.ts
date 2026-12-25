@@ -3,6 +3,9 @@ import { test } from "node:test";
 import { listPluginRefusal } from "./support/refusal.ts";
 import { runStaticCheck } from "./support/repository.ts";
 
+const caseTest =
+	'import { test } from "node:test";\n\ntest("reads", () => {});\n';
+
 test("accepts code without a regular expression", () => {
 	const result = runStaticCheck({
 		"lib/text.ts": [
@@ -24,7 +27,7 @@ test("edge: refuses a literal and every RegExp call", () => {
 		"src/construct.ts": 'export const letter = new RegExp("a");\n',
 		"src/global.ts": 'export const letter = new globalThis.RegExp("a");\n',
 		"src/script.cjs": "module.exports = /a/;\n",
-		"e2e/letter.test.ts": "export const letter = /a/;\n",
+		"e2e/letter.test.ts": `export const letter = /a/;\n${caseTest}`,
 	});
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
