@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { rmSync, utimesSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import {
+	commit,
+	firstSubject,
+	makeRepository,
+	mustRunGit,
+	readSubject,
+	runGit,
+	stageText,
+	writeText,
+} from "./support/hook.ts";
+
+const makeTrackedRepository = () =>
+	makeRepository("exit 0", { "first-note": "one\n", "second-note": "one\n" });
+
+test("refuses a commit while a tracked file has unstaged changes", () => {
+	using directory = makeTrackedRepository();
+	stageText(directory.path, { "first-note": "two\n" });
+	writeText(directory.path, { "second-note": "two\n" });
+	const refused = commit(directory.path, "docs: change the notes");
+	assert.equal(refused.status, 1, refused.stderr);
+	assert.ok(refused.stderr.includes("second-note"), refused.stderr);
+	assert.ok(!refused.stderr.includes("first-note"), refused.stderr);
+	assert.equal(readSubject(directory.path), firstSubject);
+
+	mustRunGit(directory.path, ["add", "second-note"]);
+	const made = commit(directory.path, "docs: change the notes");
+	assert.equal(made.status, 0, made.stderr);
+});
+
+test("edge: refuses a commit while the removal of a tracked file is not staged", () => {
+	using directory = makeTrackedRepository();
+	stageText(directory.path, { "first-note": "two\n" });
+	rmSync(join(directory.path, "second-note"));
+	const result = commit(directory.path, "docs: change a note");
+	assert.equal(result.status, 1, result.stderr);
+	assert.ok(result.stderr.includes("second-note"), result.stderr);
+});
+
+test("edge: makes a commit while an untracked file is in the folder", () => {
+	using directory = makeTrackedRepository();
+	stageText(directory.path, { "first-note": "two\n" });
+	writeText(directory.path, { "other-note": "one\n" });
+	const result = commit(directory.path, "docs: change a note");
+	assert.equal(result.status, 0, result.stderr);
+});
+
+test("edge: makes a commit while a file has a new time and the same text", () => {
+	using directory = makeTrackedRepository();
+	stageText(directory.path, { "first-note": "two\n" });
+	utimesSync(join(directory.path, "second-note"), 0, 0);
+	const result = commit(directory.path, "docs: change a note");
+	assert.equal(result.status, 0, result.stderr);
+});
+
+test("edge: makes a commit that stages every tracked change itself", () => {
+	using directory = makeTrackedRepository();
+	writeText(directory.path, { "first-note": "two\n" });
+	const result = runGit(directory.path, [
+		"commit",
+		"--all",
+		"--message",
+		"docs: change a note",
+	]);
+	assert.equal(result.status, 0, result.stderr);
+});
+
+test("edge: refuses a commit of one path that leaves a staged change out", () => {
+	using directory = makeTrackedRepository();
+	stageText(directory.path, { "first-note": "two\n", "second-note": "two\n" });
+	const result = runGit(directory.path, [
+		"commit",
+		"--message",
+		"docs: change a note",
+		"first-note",
+	]);
+	assert.equal(result.status, 1, result.stderr);
+	assert.ok(result.stderr.includes("second-note"), result.stderr);
+	assert.equal(readSubject(directory.path), firstSubject);
+});
