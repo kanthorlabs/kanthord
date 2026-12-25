@@ -29,7 +29,7 @@ type Run = {
 const { values } = parseArgs({
 	options: {
 		model: { type: "string", default: "anthropic/claude-haiku-5-5:high" },
-		judge: { type: "string", default: "anthropic/claude-haiku-5-5:high" },
+		judge: { type: "string", default: "anthropic/claude-sonnet-5-6:high" },
 		repeat: { type: "string", default: "10" },
 		parallel: { type: "string", default: "14" },
 		case: { type: "string" },
@@ -44,14 +44,16 @@ const { values } = parseArgs({
 
 const here = import.meta.dirname;
 const skillFile = values.skill ?? join(here, "../SKILL.md");
-const resultFile = join(here, "result.jsonl");
+const role =
+	values.model === "anthropic/claude-haiku-5-5:high" ? "primary" : "secondary";
+const resultFile = join(here, `${role}.jsonl`);
 const hash = (file: string) =>
 	createHash("sha256").update(readFileSync(file)).digest("hex").slice(0, 12);
 const startedAt = new Date().toISOString();
 const temp = mkdtempSync("/private/tmp/planning-eval-");
 const answerDirectory = join(
 	here,
-	"../../../../.dev/planning-eval",
+	"../../../../.dev/planning-epic-eval",
 	startedAt.replaceAll(":", "-"),
 );
 mkdirSync(answerDirectory, { recursive: true });
@@ -151,7 +153,7 @@ const evaluate = async (item: Case, arm: Arm, round: number): Promise<Run> => {
 		mkdirSync(dirname(join(work, name)), { recursive: true });
 		writeFileSync(join(work, name), text);
 	}
-	const skill = join(root, "skill/planning");
+	const skill = join(root, "skill/planning-epic");
 	mkdirSync(skill, { recursive: true });
 	copyFileSync(skillFile, join(skill, "SKILL.md"));
 	const reply = await pi(work, values.model, [
@@ -235,6 +237,7 @@ const result = {
 	note: values.note,
 	skill: hash(skillFile),
 	cases: hash(join(here, "cases.ts")),
+	role,
 	model: values.model,
 	judge: values.judge,
 	repeat: roundList.length,
@@ -298,7 +301,10 @@ const earlierList = existsSync(resultFile)
 const before = earlierList.findLast(
 	(r) => r.cases === result.cases && r.model === result.model && r.judge === result.judge,
 );
-if (values.save && !values.case && !values.arm && !values.skill) {
+if (result.missing > 0) {
+	console.error(`Not stored: ${result.missing} of ${total} answers are missing.`);
+}
+if (values.save && !values.case && !values.arm && !values.skill && result.missing === 0) {
 	appendFileSync(resultFile, `${JSON.stringify(result)}\n`);
 }
 
