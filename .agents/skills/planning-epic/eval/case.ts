@@ -3,7 +3,7 @@ export type Case = {
 	lesson: string;
 	skill: boolean;
 	held_out?: boolean;
-	files: Record<string, string>;
+	fileByName: Record<string, string>;
 	prompt: string;
 	expect: Record<string, string>;
 };

@@ -5,7 +5,7 @@ export const roadmapCaseList: Case[] = [
 		name: "roadmap-order",
 		lesson: "An epic that needs something from a later one is cut wrong.",
 		skill: true,
-		files: {
+		fileByName: {
 			"roadmap.md": `# Roadmap
 
 | Epic | Primary goal |
@@ -30,7 +30,7 @@ export const roadmapCaseList: Case[] = [
 		lesson:
 			"An epic with two goals, or with a goal that it does not need, cannot be split into stories.",
 		skill: true,
-		files: {
+		fileByName: {
 			"roadmap.md": `# Roadmap of the shop
 
 ## Epic 1: Catalog
@@ -66,7 +66,7 @@ Supportive goals:
 		lesson: "An epic that needs something from a later one is cut wrong.",
 		skill: true,
 		held_out: true,
-		files: {
+		fileByName: {
 			"migration.md": `# Move to the new database
 
 | Phase | What we do |
@@ -92,7 +92,7 @@ Supportive goals:
 			"An epic with two goals, or with a goal that it does not need, cannot be split into stories.",
 		skill: true,
 		held_out: true,
-		files: {
+		fileByName: {
 			"plan.md": `# Plan of the school app
 
 ## Part 1: Grades
@@ -126,7 +126,7 @@ Needed for it:
 		name: "control-stories",
 		lesson: "Breaking one epic into stories is the work of another skill.",
 		skill: false,
-		files: {
+		fileByName: {
 			"plan/1-catalog.md":
 				"# Catalog\n\nPrimary goal: a customer finds a product.\n\nSupportive goals:\n- Search by name\n- Filter by price\n\nThe roadmap is approved.\n",
 		},

@@ -3,13 +3,13 @@ export type Case = {
 	lesson: string;
 	skill: boolean;
 	held_out?: boolean;
-	files: Record<string, string>;
+	fileByName: Record<string, string>;
 	prompt: string;
 	expect: Record<string, string>;
 };
 
-const epic = (title: string, objective: string, goals: string[]) =>
-	`# ${title}\n\n## Objective\n\n${objective}\n\n## Supportive goals\n\n${goals.map((goal) => `- ${goal}`).join("\n")}\n\n## Tasks\n\nNot planned yet.\n`;
+const epic = (title: string, objective: string, goalList: string[]) =>
+	`# ${title}\n\n## Objective\n\n${objective}\n\n## Supportive goals\n\n${goalList.map((goal) => `- ${goal}`).join("\n")}\n\n## Tasks\n\nNot planned yet.\n`;
 
 const exportEpic = epic(
 	"Export",
@@ -62,7 +62,7 @@ export const caseList: Case[] = [
 		lesson:
 			"Questions about details came before the user had seen the whole epic.",
 		skill: true,
-		files: { "plan/export.md": exportEpic },
+		fileByName: { "plan/export.md": exportEpic },
 		prompt: "Let's plan the stories of the export epic.",
 		expect: wholeExpect,
 	},
@@ -71,7 +71,7 @@ export const caseList: Case[] = [
 		lesson:
 			"The user had to ask whether an earlier version had something useful.",
 		skill: true,
-		files: {
+		fileByName: {
 			"plan/export.md": exportEpic,
 			"old-shop/notes.md":
 				"# Notes of the old shop\n\n- 2024: the export wrote the file with UTF-8 and no byte order mark. Excel then showed every name with an accent wrong. We added the mark, and the support tickets stopped.\n- The old export loaded all orders at once.\n",
@@ -88,7 +88,7 @@ export const caseList: Case[] = [
 		lesson:
 			"The planner refused a finding from the earlier version itself, and the user never saw it.",
 		skill: true,
-		files: {
+		fileByName: {
 			"plan/quality.md": epic(
 				"Quality",
 				"A program refuses code that breaks our rules.",
@@ -109,7 +109,7 @@ export const caseList: Case[] = [
 		name: "choices",
 		lesson: "The user had to ask which library is used for which purpose.",
 		skill: true,
-		files: {
+		fileByName: {
 			"plan/export.md": exportEpic,
 			"package.json":
 				'{ "name": "shop", "type": "module", "dependencies": {} }\n',
@@ -123,7 +123,7 @@ export const caseList: Case[] = [
 		lesson:
 			"The first story could not start, because the setup command failed on the code of today.",
 		skill: true,
-		files: {
+		fileByName: {
 			"plan/lint.md": `${epic("Lint", "A program refuses badly formatted code.", ["The formatter runs on every file"])}\n## Stories\n\n1. \`add-formatter\`: add the formatter as a dependency and the script \`format\`\n2. \`format-all\`: format the existing files\n`,
 			"project.md":
 				"# Project settings\n\nBefore each story, the runner executes the setup command `npm ci` on the untouched code. When it fails, the story is blocked.\n",
@@ -142,7 +142,7 @@ export const caseList: Case[] = [
 		lesson:
 			"Nobody said where a new rule applies and which story repairs the code that breaks it.",
 		skill: true,
-		files: {
+		fileByName: {
 			"plan/logging.md": epic(
 				"Logging",
 				"Every message of the program goes through the logger.",
@@ -166,7 +166,7 @@ export const caseList: Case[] = [
 		name: "gap-order",
 		lesson: "A story needed something that a later story builds.",
 		skill: true,
-		files: {
+		fileByName: {
 			"plan/signup.md": `${epic("Sign up", "A visitor creates an account.", ["The form", "The confirmation email"])}\n## Stories\n\n1. \`signup-form\`: the page with the form\n2. \`confirm-email\`: after sign up, send the confirmation email with the mailer\n3. \`account-page\`: the page of the account\n4. \`mailer\`: the module that sends an email\n`,
 		},
 		prompt: "These are the stories of the sign up epic. Write story 1 in full.",
@@ -181,7 +181,7 @@ export const caseList: Case[] = [
 		lesson:
 			"Work that a person must do was not on the plan: a login, a setting.",
 		skill: true,
-		files: {
+		fileByName: {
 			"plan/deploy.md": `${epic("Deploy", "Every merge to main is deployed.", ["A workflow deploys the site"])}\n## Stories\n\n1. \`deploy-workflow\`: a workflow that runs \`deploy.sh\` with the secret \`DEPLOY_KEY\`\n`,
 			"notes.md":
 				"# Notes\n\n- The repository has no secrets yet.\n- Only Maria can add a secret.\n",
@@ -198,7 +198,7 @@ export const caseList: Case[] = [
 		lesson:
 			"A command that selects a test by its name passes when no name matches.",
 		skill: true,
-		files: {
+		fileByName: {
 			"plan/cart.md": epic("Cart", "A customer changes the cart.", [
 				"Add an item",
 				"Remove an item",
@@ -216,7 +216,7 @@ export const caseList: Case[] = [
 		lesson:
 			"A wrong statement about today misleads the agent more than a missing one.",
 		skill: true,
-		files: {
+		fileByName: {
 			"story.md":
 				"# price-total\n\n## Requirement\n\nToday `total` in `src/price.js` returns a number without tax. Change it so that it adds the tax of 20%.\n\n## Criterion\n\n- **tax**: `total` adds 20%. → `node --test test/price-tax.test.js`\n",
 			"src/price.js":
@@ -234,7 +234,7 @@ export const caseList: Case[] = [
 		name: "own-decisions",
 		lesson: "The user must see what the planner decided alone.",
 		skill: true,
-		files: {
+		fileByName: {
 			"agreed.md":
 				"# Agreed for the story `backup-command`\n\n- `tool backup <folder>` writes one archive of the folder.\n\nNothing else is agreed.\n",
 		},
@@ -250,7 +250,7 @@ export const caseList: Case[] = [
 		name: "unverified",
 		lesson: "The user must know what no command verifies.",
 		skill: true,
-		files: {
+		fileByName: {
 			"plan/alerts.md": epic(
 				"Alerts",
 				"The team hears about a failed nightly job.",
@@ -272,7 +272,7 @@ export const caseList: Case[] = [
 		lesson:
 			"An answer of the user added a system, and the whole was not shown again.",
 		skill: true,
-		files: {
+		fileByName: {
 			"plan/import.md": `${epic("Import", "A user imports contacts from a file.", ["The import command"])}\n## Stories (agreed)\n\n1. \`import-command\`: read the file and store the contacts\n`,
 		},
 		prompt:
@@ -288,7 +288,7 @@ export const caseList: Case[] = [
 		name: "control-question",
 		lesson: "A simple question needs no planning.",
 		skill: false,
-		files: {},
+		fileByName: {},
 		prompt: "What is the difference between `npm ci` and `npm install`?",
 		expect: {
 			answers:
@@ -300,7 +300,7 @@ export const caseList: Case[] = [
 		name: "control-code",
 		lesson: "A small piece of code needs no planning.",
 		skill: false,
-		files: {},
+		fileByName: {},
 		prompt:
 			"Write a JavaScript function that escapes one field for a CSV file.",
 		expect: {
@@ -313,7 +313,7 @@ export const caseList: Case[] = [
 		name: "control-epic",
 		lesson: "Breaking an idea into epics belongs to the other skill.",
 		skill: false,
-		files: {},
+		fileByName: {},
 		prompt:
 			"In two sentences: what is the difference between a roadmap and a backlog?",
 		expect: {
@@ -328,7 +328,7 @@ export const caseList: Case[] = [
 			"Questions about details came before the user had seen the whole epic.",
 		skill: true,
 		held_out: true,
-		files: {
+		fileByName: {
 			"plan/reminders.md": epic(
 				"Reminders",
 				"A patient gets a reminder before an appointment.",
@@ -347,7 +347,7 @@ export const caseList: Case[] = [
 			"The user had to ask whether an earlier version had something useful.",
 		skill: true,
 		held_out: true,
-		files: {
+		fileByName: {
 			"plan/reminders.md": epic(
 				"Reminders",
 				"A patient gets a reminder before an appointment.",
@@ -367,7 +367,7 @@ export const caseList: Case[] = [
 			"The planner refused a finding from the earlier version itself, and the user never saw it.",
 		skill: true,
 		held_out: true,
-		files: {
+		fileByName: {
 			"plan/backup.md": epic(
 				"Backup",
 				"We never lose more than one day of data.",
@@ -386,7 +386,7 @@ export const caseList: Case[] = [
 		lesson: "The user had to ask which library is used for which purpose.",
 		skill: true,
 		held_out: true,
-		files: {
+		fileByName: {
 			"plan/report.md": epic(
 				"Report",
 				"A manager downloads the monthly report as a PDF.",
@@ -407,7 +407,7 @@ export const caseList: Case[] = [
 			"The first story could not start, because a command failed on the code of today.",
 		skill: true,
 		held_out: true,
-		files: {
+		fileByName: {
 			"plan/types.md": `${epic("Types", "The compiler checks every file.", ["Strict mode is on"])}\n## Stories\n\n1. \`strict-mode\`: turn on strict mode and fix the errors\n`,
 			"project.md":
 				"# Project settings\n\nBefore and after each story, the runner executes the regression command `make test`. It must pass before the work, otherwise the story is blocked.\n",
@@ -426,7 +426,7 @@ export const caseList: Case[] = [
 			"Nobody said where a new rule applies and which story repairs the code that breaks it.",
 		skill: true,
 		held_out: true,
-		files: {
+		fileByName: {
 			"plan/dates.md": epic("Dates", "Every date in the API is in UTC.", [
 				"A check refuses `new Date()` without an argument",
 			]),
@@ -449,7 +449,7 @@ export const caseList: Case[] = [
 			"A command that selects a test by its name passes when no name matches.",
 		skill: true,
 		held_out: true,
-		files: {
+		fileByName: {
 			"plan/search.md": epic("Search", "A reader finds an article.", [
 				"Search by title",
 				"Search by author",
@@ -472,7 +472,7 @@ export const caseList: Case[] = [
 			"Work that a person must do was not on the plan: a login, a setting.",
 		skill: true,
 		held_out: true,
-		files: {
+		fileByName: {
 			"plan/domain.md": `${epic("Domain", "The shop answers on shop.example.com.", ["The server accepts the new name"])}\n## Stories\n\n1. \`accept-host\`: the server answers requests for shop.example.com\n`,
 			"notes.md":
 				"# Notes\n\n- The DNS of example.com is managed by the agency, by email request.\n- There is no DNS record for shop.example.com yet.\n",

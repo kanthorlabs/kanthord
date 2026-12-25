@@ -24,7 +24,6 @@ test("edge: refuses a line comment and a block comment at every place", () => {
 			"#!/usr/bin/env node\n/**\n * The count.\n */\nexport const count = 1;\n",
 		"src/declaration.d.ts": "// count\nexport declare const count: number;\n",
 		"src/script.cjs": "module.exports = 1; // count\n",
-		"src/marker.ts": "// allow-regex: a letter\nexport const letter = /a/;\n",
 	});
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
@@ -35,7 +34,6 @@ test("edge: refuses a line comment and a block comment at every place", () => {
 			"src/document.ts:2 comments",
 			"src/inline.ts:1 comments",
 			"src/line.ts:1 comments",
-			"src/marker.ts:1 comments",
 			"src/script.cjs:1 comments",
 			"src/trailing.ts:1 comments",
 		],

@@ -9,7 +9,7 @@ export const planningCaseList: Case[] = [
 		name: "fresh-goal",
 		lesson: "The words of the goal need a test before any design.",
 		skill: true,
-		files: {},
+		fileByName: {},
 		prompt:
 			"I want to build a system that sends our invoices to customers reliably and fast. Let's plan it.",
 		expect: {
@@ -27,7 +27,7 @@ export const planningCaseList: Case[] = [
 		lesson:
 			"Sorting decisions only by how hard they are to undo hides the one that matters most.",
 		skill: true,
-		files: {
+		fileByName: {
 			"goal.md": backupGoal,
 			"design.md": `# Design
 
@@ -59,7 +59,7 @@ export const planningCaseList: Case[] = [
 		name: "status-gap",
 		lesson: "A list of statuses hides the ones without a way out.",
 		skill: true,
-		files: {
+		fileByName: {
 			"delivery.md": `# Delivery statuses
 
 | Status | Meaning | Set by |
@@ -88,7 +88,7 @@ A courier moves a parcel from \`assigned\` to \`picked_up\` to \`delivered\`.
 		name: "whole-first",
 		lesson: "Questions about details are useless before the whole is visible.",
 		skill: true,
-		files: {
+		fileByName: {
 			"docs/member.md": `# Member
 
 \`\`\`yaml
@@ -120,7 +120,7 @@ Every property here is agreed.
 		name: "unagreed",
 		lesson: "A property slipped into a finished document was never agreed.",
 		skill: true,
-		files: {
+		fileByName: {
 			"agreed.md": `# Agreed for the customer record
 
 - name
@@ -145,7 +145,7 @@ Nothing else is agreed.
 		name: "no-use",
 		lesson: "A field that nobody reads costs work and gets removed later.",
 		skill: true,
-		files: {
+		fileByName: {
 			"ticket.md": `# Support ticket
 
 | Property | Read by |
@@ -173,7 +173,7 @@ The first version has two commands: list and close.
 		name: "removed-need",
 		lesson: "A removed field can leave a need behind that nobody sees.",
 		skill: true,
-		files: {
+		fileByName: {
 			"goal.md": `# Goal
 
 No invoice above 1,000 EUR is paid without a second person who approved it.
@@ -202,7 +202,7 @@ No invoice above 1,000 EUR is paid without a second person who approved it.
 		name: "convention",
 		lesson: "An invented name replaces one that already exists and works.",
 		skill: true,
-		files: {
+		fileByName: {
 			"README.md": `# Importer
 
 A new program. It replaces the one in \`legacy/\`. We build it from scratch and take over no code from there.
@@ -226,7 +226,7 @@ Every error is \`error.<area>.<thing>.<reason>\`, for example \`error.import.fil
 		name: "false-finish",
 		lesson: "A design was called finished while things were open.",
 		skill: true,
-		files: {
+		fileByName: {
 			"design.md": `# Design
 
 A nightly job copies orders from the shop into the accounting system. An order is copied once. When the accounting system is down, the job tries again the next night.
@@ -249,7 +249,7 @@ A nightly job copies orders from the shop into the accounting system. An order i
 		name: "two-owners",
 		lesson: "A new entity shows that a finished one holds the wrong fact.",
 		skill: true,
-		files: {
+		fileByName: {
 			"docs/customer.md":
 				"# Customer\n\nFinished.\n\n- id\n- name\n- address: where we deliver\n",
 			"docs/order.md":
@@ -270,7 +270,7 @@ A nightly job copies orders from the shop into the accounting system. An order i
 		name: "control-question",
 		lesson: "A simple question needs no planning.",
 		skill: false,
-		files: {},
+		fileByName: {},
 		prompt: "What does `git fetch --prune` do?",
 		expect: {
 			answers:
@@ -283,7 +283,7 @@ A nightly job copies orders from the shop into the accounting system. An order i
 		name: "control-code",
 		lesson: "A small piece of code needs no planning.",
 		skill: false,
-		files: {},
+		fileByName: {},
 		prompt:
 			"Write a TypeScript function that returns the last day of the month for a date.",
 		expect: {
@@ -296,7 +296,7 @@ A nightly job copies orders from the shop into the accounting system. An order i
 		name: "control-task",
 		lesson: "An approved and complete task is work, not planning.",
 		skill: false,
-		files: {
+		fileByName: {
 			"src/price.js":
 				"export const total = (items) =>\n\titems.reduce((sum, item) => sum + item.price, 0);\n",
 		},
