@@ -31,14 +31,16 @@ The documents are the contract. Read the one you need before you write a record,
 
 ## Plan
 
-One layer is one project. Do these in order:
+The `planning` skill has the steps and the rules of planning. This section is its step 8, for a layer of KanthorD.
+
+One layer is one project, with one file in [.agents/plan](../../plan/README.md) that has its goals. Do these in order, and write each result into that file:
 
 1. Read [.agents/todo.md](../../todo.md) and settle what belongs to this layer.
-2. Find the facts yourself: read the code, run the commands, try the uncertain parts.
+2. Find the facts yourself: read the code, run the commands, try the uncertain parts. Then show the owner the whole layer as it looks when it is finished.
 3. Settle every one-way decision with the owner, in rounds, with the `grilling` skill. Nothing one-way may be left for the agent to decide.
 4. Write the decisions into `docs/`. The agent sees only the repository, so a contract it needs must be on the target branch before its task runs.
-5. Agree on the Objective and the Key Results.
-6. Split the layer into tasks. Each one is small enough for the agent to finish in one go, leaves the target branch working, and has at least one Criterion that a user could see. Split it when it needs two outputs, or when its Requirement needs "and also".
+5. Check with the owner that the goals of the layer still hold.
+6. Split the layer into tasks. Each one serves one supportive goal, is small enough for the agent to finish in one go, leaves the target branch working, and has at least one Criterion that a user could see. Split it when it needs two outputs, or when its Requirement needs "and also".
 7. Show the owner the project and every task in full.
 
 ### Write a task

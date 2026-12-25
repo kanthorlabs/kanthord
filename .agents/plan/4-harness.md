@@ -1,0 +1,44 @@
+# Harness
+
+## Objective
+
+A task goes from `pending` to `completed` in a local repository, without a person.
+
+## Key Results
+
+- One command takes a task in a local repository from `pending` to `completed`.
+- Layer 5 is built without the script, and the script is deleted.
+- The published commit has exactly the files that were verified.
+
+## Supportive goals
+
+| Key | Goal | Without it |
+|---|---|---|
+| `session` | Run a pi session that sees only the task and the repository | The result depends on the machine |
+| `login` | Keep pi's login out of the agent's reach | The agent can read it |
+| `verify` | Verify read-only, and publish only the verified work | Unchecked work gets published |
+| `repair` | Send failures back, within the time and retry limits | One small mistake ends the task, or it never ends |
+| `control` | Pause, block or change limits while a task runs | The owner can't stop a running task |
+| `local` | Submit and merge in a local repository, then clean up | No task reaches `completed` |
+| `scripted-model` | Test all of this with a scripted model | Every test costs money and can change its result |
+
+## Skill changes
+
+The execute part of `task run` becomes a command, and `scripts/` is deleted. Submit and review stay, because this repository is on GitHub.
+
+## Not in this layer
+
+- Pull requests and feedback: layer 6
+- Continuing after a crash: layer 7
+
+## One-way decisions
+
+Not planned yet.
+
+## Two-way decisions
+
+Not planned yet.
+
+## Tasks
+
+Not planned yet.

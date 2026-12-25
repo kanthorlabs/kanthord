@@ -1,0 +1,41 @@
+# GitHub
+
+## Objective
+
+The owner only reviews and merges.
+
+## Key Results
+
+- A task of this repository goes from `available` to merged with one round of the owner's feedback, and nobody does a step by hand.
+- Feedback from a person we don't trust never reaches the agent.
+- Work is verified again whenever the target branch moved before the merge.
+
+## Supportive goals
+
+| Key | Goal | Without it |
+|---|---|---|
+| `pull-request` | Open a pull request with the result and the agent's last message | The owner doesn't know what to review |
+| `follow` | Follow a pull request until it is merged or closed | Someone must watch each one |
+| `feedback` | Bring feedback to the agent, only from people we trust | Someone carries it by hand, or a stranger can instruct the agent |
+| `up-to-date` | Update the work when the target branch moved or a check failed | Work is merged that was never verified together |
+| `finish` | Finish and clean up after the merge | Branches and worktrees pile up |
+
+## Skill changes
+
+`task submit` and `task review` become commands, so `task run` does a whole task.
+
+## Not in this layer
+
+- Other git hosts
+
+## One-way decisions
+
+Not planned yet.
+
+## Two-way decisions
+
+Not planned yet.
+
+## Tasks
+
+Not planned yet.
