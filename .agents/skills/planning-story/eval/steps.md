@@ -62,13 +62,19 @@ node .agents/skills/planning-story/eval/run.ts --model <model of that run> --ans
 
 - Opus and Sonnet agree as judges: no total moved by more than 3 points.
 
+## 7. Remove an old word from the description
+
+- The description said "an epic or a layer". "Layer" is the old word for an epic, and no case uses it.
+- We measured the primary again. No total moved by 5 points, and the skill was read as often as before: in 99% of the answers that need it.
+- We did not measure the secondary again. Its results are on the text before this change.
+
 ## The result
 
-Ten answers for each case and arm, graded by Opus high, on the skill with the hash `523b26c2e135` in [primary.jsonl](primary.jsonl) and [secondary.jsonl](secondary.jsonl).
+Ten answers for each case and arm, graded by Opus high, in [primary.jsonl](primary.jsonl) and [secondary.jsonl](secondary.jsonl). The primary result is on the skill with the hash `c62551c8b155`. The secondary results are on the hash `523b26c2e135`, which differs only by the word of step 7.
 
 | Role | Model that answers | Known: with / without | Held out: with / without |
 |---|---|---|---|
-| Primary | Haiku high | 91% / 59% | 87% / 59% |
+| Primary | Haiku high | 94% / 55% | 86% / 62% |
 | Secondary | Sonnet medium | 100% / 86% | 98% / 69% |
 | Secondary | Sonnet high | 100% / 87% | 100% / 81% |
 | Secondary | Opus medium | 100% / 85% | 98% / 80% |
@@ -84,12 +90,14 @@ Controls: 100% for every model.
 | One run with Sonnet answers and the Haiku judge | $14.06 |
 | Four secondary runs with the Sonnet judge | $82.86 |
 | Grading five runs again with Opus | $21.76 |
-| Total | $127.16 |
+| One primary run after step 7 | $5.22 |
+| Total | $132.38 |
 
 Next time, start with step 5: choose and check the judge first. Then the earlier runs do not have to be graded twice.
 
 ## What is still open
 
-- Haiku with the skill: the order of the stories is found in 45% of the answers, and one held-out case about the start of the first story scores 70%, against 100% without the skill. The four stronger models score 100% on both.
+- Haiku with the skill: the order of the stories is found in 70% of the answers, and one held-out case about the start of the first story scores 60%, against 100% without the skill. The four stronger models score 100% on both.
 - The strong models score 98% to 100% with the skill, so these cases cannot show whether a later change helps them. Only the primary result can still move.
+- The secondary results are on the text before step 7.
 - The first lines of [primary.jsonl](primary.jsonl) and [secondary.jsonl](secondary.jsonl) were graded by Haiku or Sonnet. Compare only lines with the same `cases`, `model` and `judge`.

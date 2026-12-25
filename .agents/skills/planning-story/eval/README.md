@@ -6,7 +6,7 @@ Each case is a mistake that we made while we planned an epic, as a small request
 node .agents/skills/planning-story/eval/run.ts --note "<what changed>"
 ```
 
-A primary run takes about 6 minutes and costs about $3.30. A secondary run costs $12 to $29. It adds one line to [primary.jsonl](primary.jsonl) or [secondary.jsonl](secondary.jsonl) and prints the scores next to the last line with the same cases and models. A result is stored only when no answer is missing.
+A primary run takes about 10 minutes and costs about $5. A secondary run costs $12 to $29. It adds one line to [primary.jsonl](primary.jsonl) or [secondary.jsonl](secondary.jsonl) and prints the scores next to the last line with the same cases and models. A result is stored only when no answer is missing.
 
 ## The models
 
