@@ -2,7 +2,7 @@
 
 ## Objective
 
-We know how reliable KanthorD is, and it reaches 90%.
+A measurement shows that KanthorD finishes 90% of real tasks without human help.
 
 ## Key Results
 

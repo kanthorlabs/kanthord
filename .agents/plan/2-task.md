@@ -2,7 +2,7 @@
 
 ## Objective
 
-A task is complete and correct before anything runs, and its status is always right.
+Every task is complete, correct and in the right status before anything runs.
 
 ## Key Results
 

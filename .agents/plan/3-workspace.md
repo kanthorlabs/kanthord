@@ -2,7 +2,7 @@
 
 ## Objective
 
-A task gets a clean and safe place to work, and a wrong task is found before a model runs.
+A task is checked in a clean and safe place before a model runs.
 
 ## Key Results
 
