@@ -27,6 +27,7 @@
   (subpath (home "/.config/containers"))
   (subpath (home "/.local/share/kanthord"))
   (subpath (home "/.local/share/kanthord-backup"))
+  (subpath (home "/.local/share/kanthord-vault"))
   (subpath (home "/.local/share/containers"))
   (subpath (home "/Library/Keychains"))
   (subpath (home "/.claude"))
