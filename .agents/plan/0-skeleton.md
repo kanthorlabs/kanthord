@@ -37,6 +37,7 @@ No step is replaced. Every later task is verified by all the checks.
 | pnpm 12.30.1, a lock file, no package younger than 7 days, no install script | The earlier version used pnpm with these rules | `toolchain` |
 | `commander` 15.1.0 parses the command line, behind our own layer | `parseArgs` of Node refuses `--retry -1` and has no subcommands and no help | `kanthord-command` |
 | `zod` 4.6.7 validates input | The `inputs` rule needs one validator | `code-functions` |
+| `@earendil-works/pi-coding-agent` 1.10.0 is installed in this epic, before the harness of epic 4 uses it. `pnpm-workspace.yaml` refuses the install script of `protobufjs`, which comes with it. | `boundaries` has a rule for the import of pi, and its test needs an import that `tsc` resolves. A package is installed by the first story whose code or test needs it. 1.10.0 is the version of the pi command on this machine, and 1.11.0 is younger than 7 days. | `code-reach` |
 | Output and exit codes of every command: results on stdout with 0, a refusal or a failure on stderr with 1, wrong usage with 2. An error is `<code>: <message>`, and with `--json` one JSON object `{code, message, detail}`. | Scripts and tests depend on it | `kanthord-command`. The reference is written by a script from the help of the commands, in epic 8. |
 | The codes `error.cli.command.unknown`, `error.cli.option.unknown`, `error.cli.option.repeated` and `error.cli.internal.unexpected` | Stable codes | `kanthord-command` |
 | 22 checks: the 15 of `AGENTS.md`, plus `nesting`, `names`, `regex`, `callbacks`, `inputs`, `ci` and `format` | The earlier version had the first five as conventions, and adding a rule late cost it up to 70 changed files. `format` comes with Biome. | Section 2 of `AGENTS.md` |
@@ -352,7 +353,7 @@ Do not run the evaluations: they cost money. Do not change a `.jsonl` file.
 
 #### Requirement
 
-**Today:** `src/` has the `kanthord` command, which imports `../package.json` and nothing that blocks. Our own Biome plugins are in `checks/` and registered in `biome.json`. Section 7 of `AGENTS.md` has the table of allowed imports.
+**Today:** `src/` has the `kanthord` command, which imports `../package.json` and nothing that blocks. Our own Biome plugins are in `checks/` and registered in `biome.json`. Section 7 of `AGENTS.md` has the table of allowed imports. No package of pi is installed, so `tsc` refuses every import of `@earendil-works/*`.
 
 **Build:** two Biome plugins that apply only to `src/**`. Every message starts with the name of the check.
 
@@ -369,6 +370,8 @@ Do not run the evaluations: they cost money. Do not change a `.jsonl` file.
 - `import()` and `require` with a name that is not a plain string
 
 Both treat a module with and without `node:` the same, and look at static imports, `import type`, re-exports, `import()` and `require`.
+
+Add `@earendil-works/pi-coding-agent` 1.10.0 as an exact dependency, with `pnpm install --no-frozen-lockfile`. The install fails with `ERR_PNPM_IGNORED_BUILDS` until `pnpm-workspace.yaml` has `allowBuilds` with `protobufjs: false`: that package comes with pi and has an install script, which must not run. No file in `src/` imports pi yet. A test case imports it, so `tsc` accepts the case in `src/harness/`.
 
 **Not in this story:** network calls, such as `fetch`, and the rule that every state change goes through one function. Nothing checks them yet.
 
