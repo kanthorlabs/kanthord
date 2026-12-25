@@ -6,7 +6,7 @@ A task is complete and correct before anything runs, and its status is always ri
 
 ## Key Results
 
-- The tasks of layer 3 are created, approved and unblocked with commands only.
+- The tasks of epic 3 are created, approved and unblocked with commands only.
 - Every pair of task command and status is tested.
 - A task file with a wrong fact that a program can find is refused, with the error code that names it.
 
@@ -26,9 +26,9 @@ A task is complete and correct before anything runs, and its status is always ri
 
 `task create`, `project start` and `task unblock` become commands.
 
-## Not in this layer
+## Not in this epic
 
-- Stopping a process that runs, and changing limits while it runs: layer 4
+- Stopping a process that runs, and changing limits while it runs: epic 4
 
 ## One-way decisions
 

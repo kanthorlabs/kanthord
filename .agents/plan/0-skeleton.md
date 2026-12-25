@@ -24,7 +24,7 @@ A program refuses a bad change, so no reader has to find it.
 
 No step is replaced. Every later task is verified by all the checks.
 
-## Not in this layer
+## Not in this epic
 
 - Any command that reads or writes a record
 

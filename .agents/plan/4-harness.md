@@ -7,7 +7,7 @@ A task goes from `pending` to `completed` in a local repository, without a perso
 ## Key Results
 
 - One command takes a task in a local repository from `pending` to `completed`.
-- Layer 5 is built without the script, and the script is deleted.
+- Epic 5 is built without the script, and the script is deleted.
 - The published commit has exactly the files that were verified.
 
 ## Supportive goals
@@ -26,10 +26,10 @@ A task goes from `pending` to `completed` in a local repository, without a perso
 
 The execute part of `task run` becomes a command, and `scripts/` is deleted. Submit and review stay, because this repository is on GitHub.
 
-## Not in this layer
+## Not in this epic
 
-- Pull requests and feedback: layer 6
-- Continuing after a crash: layer 7
+- Pull requests and feedback: epic 6
+- Continuing after a crash: epic 7
 
 ## One-way decisions
 

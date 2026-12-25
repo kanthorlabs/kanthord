@@ -1,6 +1,6 @@
 ---
 name: kanthord
-description: Plan, run and finish work on KanthorD as tasks in KanthorD's own format, which the pi command implements. Use it for every feature, fix or layer of this repository, and when the user says plan a layer, create a task, approve, run a task, submit, merged or blocked.
+description: Plan, run and finish work on KanthorD as tasks in KanthorD's own format, which the pi command implements. Use it for every feature, fix or epic of this repository, and when the user says plan an epic, create a task, approve, run a task, submit, merged or blocked.
 ---
 
 # KanthorD
@@ -31,16 +31,16 @@ The documents are the contract. Read the one you need before you write a record,
 
 ## Plan
 
-The `planning` skill has the steps and the rules of planning. This section is its step 8, for a layer of KanthorD.
+The `planning-epic` skill produces the roadmap and the goals of each epic. The `planning-story` skill plans one epic in detail. This section is that work for an epic of KanthorD.
 
-One layer is one project, with one file in [.agents/plan](../../plan/README.md) that has its goals. Do these in order, and write each result into that file:
+One epic is one project, with one file in [.agents/plan](../../plan/README.md) that has its goals. Do these in order, and write each result into that file:
 
-1. Read [.agents/todo.md](../../todo.md) and settle what belongs to this layer.
-2. Find the facts yourself: read the code, run the commands, try the uncertain parts. Then show the owner the whole layer as it looks when it is finished.
+1. Read [.agents/todo.md](../../todo.md) and settle what belongs to this epic.
+2. Find the facts yourself: read the code, run the commands, try the uncertain parts. Then show the owner the whole epic as it looks when it is finished.
 3. Settle every one-way decision with the owner, in rounds, with the `grilling` skill. Nothing one-way may be left for the agent to decide.
 4. Write the decisions into `docs/`. The agent sees only the repository, so a contract it needs must be on the target branch before its task runs.
-5. Check with the owner that the goals of the layer still hold.
-6. Split the layer into tasks. Each one serves one supportive goal, is small enough for the agent to finish in one go, leaves the target branch working, and has at least one Criterion that a user could see. Split it when it needs two outputs, or when its Requirement needs "and also".
+5. Check with the owner that the goals of the epic still hold.
+6. Split the epic into tasks. Each one serves one supportive goal, is small enough for the agent to finish in one go, leaves the target branch working, and has at least one Criterion that a user could see. Split it when it needs two outputs, or when its Requirement needs "and also".
 7. Show the owner the project and every task in full.
 
 ### Write a task

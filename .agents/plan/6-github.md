@@ -24,7 +24,7 @@ The owner only reviews and merges.
 
 `task submit` and `task review` become commands, so `task run` does a whole task.
 
-## Not in this layer
+## Not in this epic
 
 - Other git hosts
 
