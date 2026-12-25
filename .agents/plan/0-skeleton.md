@@ -18,6 +18,7 @@ A program refuses a bad change, so no reader has to find it.
 | `code-checks` | Code checks: types, size, branches, parameters, comments, suppressions, blocking calls, boundaries | The agent's code gets worse with every task |
 | `test-checks` | Test checks: place, order, fakes, clocks | Tests pass without proving anything |
 | `commit-check` | Commit messages are checked | The history breaks our rules |
+| `skill-check` | A skill with an evaluation is measured after its text changes | A skill gets worse and nobody sees it |
 | `automatic` | The checks run by themselves before a commit | Someone has to remember them |
 
 ## Skill changes
