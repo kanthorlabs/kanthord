@@ -9,7 +9,7 @@ test("accepts an expression below the comment with its reason", () => {
 	const result = runStaticCheck({
 		"src/first-line.ts": marked,
 		"src/script.ts": `#!/usr/bin/env node\n${marked}`,
-		"src/inside.ts": [
+		"lib/inside.ts": [
 			'export const partList = "a b"',
 			"\t// allow-regex: a space",
 			"\t.split(/ /);",
