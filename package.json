@@ -3,6 +3,9 @@
 	"version": "0.1.0",
 	"private": true,
 	"type": "module",
+	"bin": {
+		"kanthord": "src/command.ts"
+	},
 	"packageManager": "pnpm@12.30.1",
 	"engines": {
 		"node": ">=26.15.1"
@@ -10,12 +13,17 @@
 	"scripts": {
 		"check": "node --run check:static && node --run test",
 		"check:static": "node checks/run.ts",
-		"test": "node --test --test-timeout=60000 'e2e/**/*.test.ts'"
+		"test": "node --test --test-timeout=60000 '{e2e,src,checks}/**/*.test.ts'"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.10",
 		"@biomejs/runtime": "2.6.10",
 		"@types/node": "26.6.12",
 		"typescript": "7.0.2"
+	},
+	"dependencies": {
+		"@earendil-works/pi-coding-agent": "1.10.0",
+		"commander": "15.1.0",
+		"zod": "4.6.7"
 	}
 }

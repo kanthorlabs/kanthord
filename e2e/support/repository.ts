@@ -27,6 +27,7 @@ export const runStaticCheck = (textByFile: Record<string, string>) => {
 	for (const path of copiedList) {
 		cpSync(join(root, path), join(directory.path, path), { recursive: true });
 	}
+	writeFileSync(join(directory.path, "checks", "test-place.json"), "[]\n");
 	symlinkSync(
 		join(root, "node_modules"),
 		join(directory.path, "node_modules"),

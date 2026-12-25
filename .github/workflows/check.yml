@@ -1,0 +1,92 @@
+name: check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - name: Enable Corepack
+        run: corepack enable
+      - name: Install the dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run the static checks
+        run: node --run check:static
+
+  title:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - name: Check the title of the pull request
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          printf '%s\n' "$TITLE" > "$RUNNER_TEMP/title"
+          node checks/commit.ts "$RUNNER_TEMP/title"
+
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - name: Enable Corepack
+        run: corepack enable
+      - name: Install the dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run the tests of one shard
+        env:
+          NODE_OPTIONS: --test-shard=${{ matrix.shard }}/2
+        run: node --run test
+
+  check:
+    if: always()
+    needs: [static, title, test]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require that every job passed or was skipped
+        env:
+          RESULT_LIST: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULT_LIST; do
+            case "$result" in
+              success | skipped) ;;
+              *) exit 1 ;;
+            esac
+          done
