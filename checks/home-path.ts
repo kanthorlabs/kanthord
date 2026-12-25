@@ -20,6 +20,8 @@ const placeList = fileList.flatMap((file) =>
 );
 
 for (const place of placeList) {
-	console.error(`${place}: a personal home path. Write $HOME instead.`);
+	console.error(
+		`${place}: home-path: a personal home path. Write $HOME instead.`,
+	);
 }
 process.exitCode = placeList.length === 0 ? 0 : 1;

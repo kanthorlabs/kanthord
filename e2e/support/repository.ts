@@ -1,0 +1,48 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+	cpSync,
+	mkdirSync,
+	mkdtempDisposableSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { stripVTControlCharacters } from "node:util";
+
+const root = resolve(import.meta.dirname, "..", "..");
+
+const copiedList = ["package.json", "tsconfig.json", "biome.json", "checks"];
+
+const environment = Object.fromEntries(
+	Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+);
+
+export const runStaticCheck = (textByFile: Record<string, string>) => {
+	using directory = mkdtempDisposableSync(join(tmpdir(), "repository-"));
+	execFileSync("git", ["init", "--quiet"], {
+		cwd: directory.path,
+		env: environment,
+	});
+	for (const path of copiedList) {
+		cpSync(join(root, path), join(directory.path, path), { recursive: true });
+	}
+	symlinkSync(
+		join(root, "node_modules"),
+		join(directory.path, "node_modules"),
+		"dir",
+	);
+	for (const [file, text] of Object.entries(textByFile)) {
+		mkdirSync(join(directory.path, dirname(file)), { recursive: true });
+		writeFileSync(join(directory.path, file), text);
+	}
+	const result = spawnSync("node", ["--run", "check:static"], {
+		cwd: directory.path,
+		env: environment,
+		encoding: "utf8",
+	});
+	return {
+		status: result.status,
+		output: stripVTControlCharacters(`${result.stdout}${result.stderr}`),
+	};
+};

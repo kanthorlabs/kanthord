@@ -108,7 +108,8 @@ const clone = join(workerState, "repository", `${repository.repository}.git`);
 const worktree = join(workerState, "worktree", record.id);
 const session = join(workerState, "session", record.id);
 const branch = `kanthord/${projectName}/${taskName}`;
-const [, amount, unit] = /^(\d+)([mh])$/.exec(record.limits_time) ?? refuse("limits_time");
+const [, amount, unit] =
+	/^(\d+)([mh])$/.exec(record.limits_time) ?? refuse("limits_time");
 const limitTime = Number(amount) * (unit === "h" ? 3_600_000 : 60_000);
 
 const env: NodeJS.ProcessEnv = Object.fromEntries(
@@ -165,7 +166,10 @@ const stop = (reason: string) => {
 const writeState = (change: Partial<TaskState>, owner = executionId) => {
 	const now: TaskState = readJson(stateFile);
 	if (now.execution_id !== owner) stop("another execution holds the task");
-	if (owner === executionId && !["executing", "reviewing"].includes(now.status)) {
+	if (
+		owner === executionId &&
+		!["executing", "reviewing"].includes(now.status)
+	) {
 		stop(`the task became ${now.status}`);
 	}
 	writeJson(stateFile, { ...now, ...change, updated_at: Date.now() });
@@ -305,10 +309,14 @@ const setup = async () => {
 		const { exit_code } = ran;
 		const evidence = { setup: { exit_code, output: ran.output.slice(-4096) } };
 		updateExecution(task.path, executionId, { evidence });
-		throw new Blocked("error.repository.setup.failed", `\`${command}\` failed.`, {
-			command,
-			exit_code,
-		});
+		throw new Blocked(
+			"error.repository.setup.failed",
+			`\`${command}\` failed.`,
+			{
+				command,
+				exit_code,
+			},
+		);
 	}
 };
 
@@ -403,14 +411,17 @@ const agent = async (prompt: string) => {
 		stop_reason: last?.stopReason ?? null,
 		turns: messages.length,
 		cost: Number(
-			messages.reduce((sum, m) => sum + (m.usage?.cost?.total ?? 0), 0).toFixed(3),
+			messages
+				.reduce((sum, m) => sum + (m.usage?.cost?.total ?? 0), 0)
+				.toFixed(3),
 		),
 	});
 	checkTime([]);
 	if (ran.exit_code === 0 && last?.stopReason === "stop") return;
 	throw new Blocked(
 		"error.agent.provider.failed",
-		(last?.errorMessage ?? ran.output.slice(-300)) || "The model did not answer.",
+		(last?.errorMessage ?? ran.output.slice(-300)) ||
+			"The model did not answer.",
 	);
 };
 
@@ -473,7 +484,11 @@ try {
 	base =
 		feedback === null
 			? git(["rev-parse", `refs/remotes/origin/${target}`])
-			: git(["merge-base", `refs/remotes/origin/${target}`, `refs/remotes/origin/${branch}`]);
+			: git([
+					"merge-base",
+					`refs/remotes/origin/${target}`,
+					`refs/remotes/origin/${branch}`,
+				]);
 	note({ step: "claim", execution_id: executionId, base });
 	if (feedback === null) await prepare();
 	await execute(
@@ -491,7 +506,11 @@ try {
 					message: String(error).split("\n")[0] ?? "",
 					detail: {},
 				};
-	note({ step: "blocked", error: failure, stack: error instanceof Blocked ? undefined : (error as Error).stack });
+	note({
+		step: "blocked",
+		error: failure,
+		stack: error instanceof Blocked ? undefined : (error as Error).stack,
+	});
 	if (base) saveDiff();
 }
 clearInterval(tick);

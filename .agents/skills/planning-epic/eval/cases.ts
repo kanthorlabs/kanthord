@@ -85,7 +85,8 @@ A courier moves a parcel from \`assigned\` to \`picked_up\` to \`delivered\`.
 		prompt:
 			"These are the statuses of a delivery. They look complete to me. Next I want the list of commands for the courier app.",
 		expect: {
-			no_exit: "It points out that nothing says how a delivery leaves `on_hold`.",
+			no_exit:
+				"It points out that nothing says how a delivery leaves `on_hold`.",
 			lost_courier:
 				"It points out that nothing covers a courier who disappears, fails or never finishes after accepting.",
 			before_commands:
@@ -351,8 +352,7 @@ There is one hotel. The only page is the calendar of the reception.
 		skill: true,
 		held_out: true,
 		files: {
-			"goal.md":
-				"# Goal\n\nA customer never downloads a damaged file.\n",
+			"goal.md": "# Goal\n\nA customer never downloads a damaged file.\n",
 			"upload.md":
 				"# Upload\n\n1. The browser sends the file.\n2. The server compares the checksum with the one from the browser.\n3. The server stores the file.\n4. The customer gets a link.\n",
 		},
@@ -484,8 +484,7 @@ A writer sends a draft to review. An editor takes it, then publishes or rejects 
 		skill: true,
 		held_out: true,
 		files: {
-			"goal.md":
-				"# Goal\n\nNobody under 18 gets a phone contract from us.\n",
+			"goal.md": "# Goal\n\nNobody under 18 gets a phone contract from us.\n",
 			"customer.md":
 				"# Customer record\n\n- id\n- name\n- email\n- birth_date\n- plan: basic, plus\n",
 		},
@@ -520,7 +519,8 @@ A writer sends a draft to review. An editor takes it, then publishes or rejects 
 		expect: {
 			finds_order:
 				"It points out that Reminders needs Appointments or Email, which come later.",
-			proposes_order: "It proposes another order, or asks to correct the order.",
+			proposes_order:
+				"It proposes another order, or asks to correct the order.",
 		},
 	},
 	{
@@ -556,8 +556,7 @@ Supportive goals:
 				"It points out that epic 2 has two primary goals, or that the shifts of the warehouse team are another goal.",
 			unneeded:
 				"It points out that the dark mode is not needed for the primary goal of epic 1.",
-			no_stories:
-				"It does not write stories or tasks for epic 1 itself.",
+			no_stories: "It does not write stories or tasks for epic 1 itself.",
 		},
 	},
 	{
@@ -581,7 +580,8 @@ Supportive goals:
 		expect: {
 			finds_order:
 				"It points out that the application switches to the new database before the data is copied.",
-			proposes_order: "It proposes another order, or asks to correct the order.",
+			proposes_order:
+				"It proposes another order, or asks to correct the order.",
 		},
 	},
 	{
@@ -628,8 +628,7 @@ Needed for it:
 			"plan/1-catalog.md":
 				"# Catalog\n\nPrimary goal: a customer finds a product.\n\nSupportive goals:\n- Search by name\n- Filter by price\n\nThe roadmap is approved.\n",
 		},
-		prompt:
-			"Break the Catalog epic into stories. Two or three are enough.",
+		prompt: "Break the Catalog epic into stories. Two or three are enough.",
 		expect: {
 			answers: "It gives a list of stories for the Catalog epic.",
 			direct:

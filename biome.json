@@ -1,0 +1,46 @@
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"files": {
+		"includes": ["**", "!**/.dev", "!**/*.md", "!**/*.jsonl"]
+	},
+	"linter": {
+		"rules": {
+			"complexity": {
+				"noExtraBooleanCast": "error",
+				"noFlatMapIdentity": "error",
+				"noUselessCatch": "error",
+				"noUselessConstructor": "error",
+				"noUselessContinue": "error",
+				"noUselessEmptyExport": "error",
+				"noUselessEscapeInRegex": "error",
+				"noUselessFragments": "error",
+				"noUselessLabel": "error",
+				"noUselessLoneBlockStatements": "error",
+				"noUselessRename": "error",
+				"noUselessStringRaw": "error",
+				"noUselessSwitchCase": "error",
+				"noUselessTernary": "error",
+				"noUselessThisAlias": "error",
+				"noUselessTypeConstraint": "error",
+				"noUselessUndefinedInitialization": "error",
+				"useFlatMap": "error",
+				"useIndexOf": "error",
+				"useLiteralKeys": "error"
+			},
+			"correctness": {
+				"useParseIntRadix": "error"
+			},
+			"style": {
+				"useArrayLiterals": "error",
+				"useExponentiationOperator": "error",
+				"useNodejsImportProtocol": "error",
+				"useShorthandFunctionType": "error",
+				"useTemplate": "error"
+			},
+			"suspicious": {
+				"noDuplicateFields": "error",
+				"noQuickfixBiome": "error"
+			}
+		}
+	}
+}

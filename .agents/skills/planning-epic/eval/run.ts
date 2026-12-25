@@ -197,7 +197,10 @@ const chosen = caseList.filter((c) => !values.case || c.name === values.case);
 const armList = (["with", "without"] as Arm[]).filter(
 	(arm) => !values.arm || arm === values.arm,
 );
-const roundList = Array.from({ length: Number(values.repeat) }, (_, i) => i + 1);
+const roundList = Array.from(
+	{ length: Number(values.repeat) },
+	(_, i) => i + 1,
+);
 const queue = chosen.flatMap((item) =>
 	armList.flatMap((arm) => roundList.map((round) => ({ item, arm, round }))),
 );
@@ -245,7 +248,10 @@ const result = {
 	cost: Number(runList.reduce((sum, run) => sum + run.cost, 0).toFixed(3)),
 	score: {
 		known: { with: scoreOf("with", false), without: scoreOf("without", false) },
-		held_out: { with: scoreOf("with", true), without: scoreOf("without", true) },
+		held_out: {
+			with: scoreOf("with", true),
+			without: scoreOf("without", true),
+		},
 		control,
 	},
 	trigger: share(
@@ -296,15 +302,30 @@ if (judged > 0) {
 }
 
 const earlierList = existsSync(resultFile)
-	? readFileSync(resultFile, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line))
+	? readFileSync(resultFile, "utf8")
+			.trim()
+			.split("\n")
+			.filter(Boolean)
+			.map((line) => JSON.parse(line))
 	: [];
 const before = earlierList.findLast(
-	(r) => r.cases === result.cases && r.model === result.model && r.judge === result.judge,
+	(r) =>
+		r.cases === result.cases &&
+		r.model === result.model &&
+		r.judge === result.judge,
 );
 if (result.missing > 0) {
-	console.error(`Not stored: ${result.missing} of ${total} answers are missing.`);
+	console.error(
+		`Not stored: ${result.missing} of ${total} answers are missing.`,
+	);
 }
-if (values.save && !values.case && !values.arm && !values.skill && result.missing === 0) {
+if (
+	values.save &&
+	!values.case &&
+	!values.arm &&
+	!values.skill &&
+	result.missing === 0
+) {
 	appendFileSync(resultFile, `${JSON.stringify(result)}\n`);
 }
 
