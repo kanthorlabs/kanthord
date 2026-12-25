@@ -15,11 +15,11 @@ A program refuses a bad change, so no reader has to find it.
 | Key | Goal | Without it |
 |---|---|---|
 | `command` | The `kanthord` command runs: `--version`, `--help`, error codes, exit codes | There is no program to check |
-| `code-checks` | Code checks: types, size, branches, parameters, comments, suppressions, blocking calls, boundaries | The agent's code gets worse with every task |
+| `code-checks` | Code checks: types, format, size, branches, parameters, callbacks, inputs, nesting, names, regular expressions, comments, suppressions, blocking calls, boundaries | The agent's code gets worse with every task |
 | `test-checks` | Test checks: place, order, fakes, clocks | Tests pass without proving anything |
 | `commit-check` | Commit messages are checked | The history breaks our rules |
 | `skill-check` | A skill with an evaluation is measured after its text changes | A skill gets worse and nobody sees it |
-| `automatic` | The checks run by themselves before a commit | Someone has to remember them |
+| `automatic` | The checks run by themselves before a commit and for every pull request | Someone has to remember them |
 
 ## Skill changes
 
@@ -31,12 +31,446 @@ No step is replaced. Every later task is verified by all the checks.
 
 ## One-way decisions
 
-Not planned yet.
+| Decision | Reason | Held by |
+|---|---|---|
+| Development tools: `typescript` 7.0.2, `@biomejs/biome` and `@biomejs/runtime` 2.6.10, `@types/node` 26.6.12, exact versions | Node runs TypeScript but cannot check types or give a syntax tree. The earlier version ran these versions. | `toolchain` |
+| pnpm 12.30.1, a lock file, no package younger than 7 days, no install script | The earlier version used pnpm with these rules | `toolchain` |
+| `commander` 15.1.0 parses the command line, behind our own layer | `parseArgs` of Node refuses `--retry -1` and has no subcommands and no help | `kanthord-command` |
+| `zod` 4.6.7 validates input | The `inputs` rule needs one validator | `code-functions` |
+| Output and exit codes of every command: results on stdout with 0, a refusal or a failure on stderr with 1, wrong usage with 2. An error is `<code>: <message>`, and with `--json` one JSON object `{code, message, detail}`. | Scripts and tests depend on it | `kanthord-command`. The reference is written by a script from the help of the commands, in epic 8. |
+| The codes `error.cli.command.unknown`, `error.cli.option.unknown`, `error.cli.option.repeated` and `error.cli.internal.unexpected` | Stable codes | `kanthord-command` |
+| 22 checks: the 15 of `AGENTS.md`, plus `nesting`, `names`, `regex`, `callbacks`, `inputs`, `ci` and `format` | The earlier version had the first five as conventions, and adding a rule late cost it up to 70 changed files. `format` comes with Biome. | Section 2 of `AGENTS.md` |
+| Every rule is on before epic 1, with no list of old violations | A list keeps old debt | Each story repairs the old code |
+| A commit runs the static checks through a git hook. No hook runs the tests, and there is no hook before a push. | The earlier version moved the full run away from the commit when it got slow | `git-hooks` |
+| CI runs the static checks and the tests in 2 shards for every pull request, and a merge needs its job `check` | A squash merge on GitHub starts no hook | `ci`, and the settings below |
+| `main` needs a pull request, a passed `check` and a branch that is up to date. Only squash merges. This holds for the owner too. | Nothing else checks what lands on `main` | The settings of the repository |
+| The settings of the repository are those of `kanthord-2026-12`: squash only, the title of the pull request as the subject, the branch deleted after the merge, actions pinned to commits, read permission, no wiki | The owner approved them there | The settings of the repository |
+| Hooks are turned on once in each clone with `git config core.hooksPath .githooks` | An install script cannot do it: the sandbox of the agent refuses the change, and the install would fail | A how-to document, after `git-hooks` |
+| The temporary runner in `.agents/skills/kanthord/scripts/` is skipped by the code rules, but not by `types`, `format`, `suppressions` and `home-path` | It runs these very tasks and epic 4 deletes it | Section 2 of `AGENTS.md` |
+| A test file without a test is refused | `node --test` ends with 0 for it | `test-rules` |
+| A closed set of values is one constant, not an `enum` | Node does not run an `enum`, and `erasableSyntaxOnly` refuses it | Section 8 of `AGENTS.md` |
 
 ## Two-way decisions
 
-Not planned yet.
+| Decision | Reason |
+|---|---|
+| The first version is `0.1.0`, read from `package.json` | One place for it |
+| `kanthord` without arguments prints the usage on stderr and ends with 2 | It is wrong usage |
+| A merge and a revert subject of git are accepted. `fixup!` and `squash!` are refused. | Otherwise a merge or a revert is refused |
+| `checks/run.ts` runs every static check and reports all failures together | One run shows everything to repair |
+| `file-size` is a script of our own | Biome's rule missed a file of 639 lines in a trial |
+| `types` names `.agents/` in its config | TypeScript skips folders that start with a dot |
+| A check test runs the real check in a temporary repository and asserts the file, the line and the name of the rule | A check that looks at nothing passes every example |
+| Each task has its own test file | A command that selects a test by its name passes when no name matches |
+| `blocking`, `boundaries` and `inputs` apply only to `src/`. Every other rule applies to every code file. | Checks and tests are short scripts |
+| `boundaries` also limits `node:fs` to `src/store/` and `src/config/` | A program cannot tell a record from another file |
+| `names` is the rule of `kanthord-2026-12`: which names it reads, how it splits them, and which words are plural | It ran there from the first day. It does not read a key of a plain object, so the keys of the evaluation cases stay. |
+| `names` allows `bindings`, `dependencies`, `labels`, `limits` and `results`, and not the words that `kanthord-2026-12` allowed | They are words of our record fields, such as `key_results` |
+| The hook refuses a commit while a tracked file has unstaged changes | The commit would differ from what was checked |
+| Hooks and tests remove the `GIT_` variables | In an earlier version a test that a hook started changed the real repository |
+| All tests share one limit of 60 seconds, and a `timeout` of a single test is refused | No test hangs the run, and no test raises its own limit |
+| Node splits the tests into the shards by their number. A shard that runs over 5 minutes fails. | All tests take seconds today |
+| The shard reaches Node through `NODE_OPTIONS` | Node ignores `--test-shard` after the pattern, so `node --run test -- --test-shard=1/2` runs every test |
+| The setup of the project is `pnpm install --frozen-lockfile` | It passes on the code of today |
+| The sandbox of the runner lets pnpm write its lock in `/private/tmp` | Without it the install fails there. With it, the install and both tools ran in the sandbox. |
+| The hash of the cases of an evaluation covers the cases and not the file | Formatting must not change it |
+
+## Not verified by a task
+
+- Whether a test proves its task. The owner and the assistant read the tests in each pull request.
+- An unexpected failure and a closed pipe of the command. No command can cause them yet.
+- The workflow. It runs only on GitHub: the pull request of `ci` proves it.
+- The two repaired evaluation scripts. Running them costs money, so the assistant compares the change by reading it.
+- A commit with `--no-verify`. CI still checks its pull request.
+
+## By hand
+
+| Who | What | When |
+|---|---|---|
+| Owner | `gh auth refresh -h github.com -s workflow` | Before `ci` |
+| Assistant | The settings of the repository and the rule for `main` | After `ci` is merged |
+| Assistant | A new primary run of both skills, because the repairs change the hash of their cases | After `code-functions`, the last story that repairs the `eval/` folders |
+| Owner | `git config core.hooksPath .githooks` in each clone | After `git-hooks` |
+| Both | The how-to for a new clone | After `git-hooks` |
+
+The tasks are started from a session without a sandbox, because macOS refuses a sandbox inside a sandbox.
 
 ## Stories
 
-Not planned yet.
+They run one at a time, in this order. Every story ends with: "Follow `AGENTS.md`, also the rules in its table whose check does not exist yet."
+
+### toolchain
+
+- goal: `code-checks`
+- type: chore
+- dependencies: []
+
+#### Requirement
+
+**Today:** `package.json` has no version and no dependency. `node --run check` runs `node checks/home-path.ts` and then `node --test 'e2e/**/*.test.ts'`. Node runs the TypeScript files without a build step. There is no type check, no formatter and no lockfile in git. Every tracked `.ts` file already passes strict mode.
+
+**Build:**
+
+1. `package.json`: `"version": "0.1.0"`, `"packageManager": "pnpm@12.30.1"`, `"engines": { "node": ">=26.15.1" }`, and exactly these development dependencies: `typescript` 7.0.2, `@biomejs/biome` 2.6.10, `@biomejs/runtime` 2.6.10, `@types/node` 26.6.12. Commit-ready `pnpm-lock.yaml`. `CI=1` is set here, so install with `pnpm install --no-frozen-lockfile`. No install script: `prepare` and the like fail in the sandbox.
+2. `pnpm-workspace.yaml` with `minimumReleaseAge: 10080`.
+3. `tsconfig.json`: `strict`, `noUncheckedIndexedAccess`, `noEmit`, `target` `esnext`, `module` `nodenext`, `skipLibCheck`, `erasableSyntaxOnly`, `verbatimModuleSyntax`, `allowImportingTsExtensions`, `types: ["node"]`. Without an `include`, TypeScript skips folders that start with a dot, so `include` names `**/*.ts` and `.agents/**/*.ts`. Exclude `node_modules` and `.dev`.
+4. `biome.json`: the formatter, and the default recommended lint rules. Exclude `.dev`, `*.md` and `*.jsonl`. No rule is switched off.
+5. `checks/run.ts`: runs every static check at the same time, prints the output of each, and exits with 1 when at least one fails. A failure never hides another. The steps are one list: `tsc`, `biome ci --error-on-warnings .` and `checks/home-path.ts`. Later tasks add to this list.
+6. The scripts `check:static`, which is `node checks/run.ts`; `test`, which is `node --test --test-timeout=60000` with the pattern of today; and `check`, which runs `check:static` and then `test`.
+7. `.gitattributes` with `* text=auto eol=lf`.
+8. Repair with `biome check --write .`: the formatter changes `run.ts` in `.agents/skills/kanthord/scripts/`, and `run.ts` and `cases.ts` in the `eval/` folders of `planning-epic` and `planning-story`. Only their format changes.
+
+**Tests:** a helper in `e2e/support/` makes a temporary git repository with copies of `package.json`, `tsconfig.json`, `biome.json` and `checks/`, a symbolic link to `node_modules`, and the files of the case. It runs `node --run check:static` there. Later tasks use this helper, so a test proves the rule and that `check` runs it. Each refusal asserts the file, the line and the name of the check or of the tool's rule, never only the exit code. Do not run the tests themselves inside that repository.
+
+**Not in this story:** our own rules, git hooks, the `kanthord` command.
+
+**You may decide:** the names inside `checks/run.ts` and the helper. List such decisions in your last message.
+
+#### Criterion
+
+- **types**: A type error is refused, also in a file below `.agents/`, and correct code is accepted. → `node --test e2e/types.test.ts`
+- **format**: Unformatted code and code that breaks a recommended lint rule are refused, and formatted code is accepted. → `node --test e2e/format.test.ts`
+- **every-failure**: One run reports a type error, a format error and a home path together, and ends with 1. → `node --test e2e/check-static.test.ts`
+
+### kanthord-command
+
+- goal: `command`
+- type: feat
+- dependencies: [toolchain]
+
+#### Requirement
+
+**Today:** there is no `src/` folder and no `kanthord` command. `package.json` has the version `0.1.0`.
+
+**Build:** the `kanthord` command.
+
+| Call | Output | Exit code |
+|---|---|---|
+| `kanthord --version` | The version of `package.json` on stdout | 0 |
+| `kanthord --help` | The usage with every option on stdout | 0 |
+| `kanthord` | The usage on stderr | 2 |
+| An unknown command | `error.cli.command.unknown` on stderr | 2 |
+| An unknown option | `error.cli.option.unknown` on stderr | 2 |
+| An unexpected failure | `error.cli.internal.unexpected` on stderr, never a stack trace | 1 |
+
+- An error is one line on stderr, `<code>: <message>`, and nothing goes to stdout. With `--json` it is one JSON object on one line, `{"code","message","detail"}`, also when the command line itself is wrong.
+- Exit codes: 0 done, 1 refused or failed, 2 wrong usage.
+- Add `commander` 15.1.0 as an exact dependency, with `pnpm install --no-frozen-lockfile`. It parses the command line behind one layer of our own: no text and no exit code of `commander` reaches the user. `parseArgs` of Node refuses a value that starts with `-`, such as `--retry -1`, which a later command needs.
+- An option that is given twice is refused with `error.cli.option.repeated` and 2, unless it is declared as repeatable. `--json` is not repeatable.
+- `src/command.ts` is the entry. It starts with `#!/usr/bin/env node`, is executable (mode 755), and is the `bin` entry `kanthord` of `package.json`.
+- Read the version with `import manifest from "../package.json" with { type: "json" }`. Do not read the file with `node:fs`.
+- The error codes are one constant in one file, with the exit code of each. `enum` itself does not run in Node.
+- Set `process.exitCode`. Do not call `process.exit`, which can cut output. A closed pipe on stdout ends the program quietly.
+
+**Tests:** start the file that `bin` in `package.json` names, as a program and not with `node`. Assert stdout, stderr and the exit code. Assert the code of an error, not its message.
+
+**Not in this story:** any command with a noun, `--store` and `--config`. They are unknown for now. No test can cause an unexpected failure or a closed pipe yet, so no Criterion covers them.
+
+**You may decide:** the text of the help and of the messages, and the files inside `src/`. List such decisions in your last message.
+
+#### Criterion
+
+- **version**: `--version` prints the version of `package.json` and ends with 0. → `node --test e2e/command-version.test.ts`
+- **help**: `--help` prints the usage with every option on stdout and ends with 0. A call without arguments prints it on stderr and ends with 2. → `node --test e2e/command-help.test.ts`
+- **wrong-usage**: An unknown command, an unknown option and a repeated option end with 2, print their code on stderr and nothing on stdout. → `node --test e2e/command-error.test.ts`
+- **json**: With `--json`, each of these errors is one JSON object on stderr with `code`, `message` and `detail`. → `node --test e2e/command-json.test.ts`
+
+### commit-message
+
+- goal: `commit-check`
+- type: feat
+- dependencies: [kanthord-command]
+
+#### Requirement
+
+**Today:** section 9 of `AGENTS.md` has the rule for a commit subject, and nothing checks it.
+
+**Build:** `checks/commit.ts`, started as `node checks/commit.ts <file>`, where the file holds a commit message.
+
+- The subject is the first line that is not empty and does not start with `#`.
+- It is `<type>(<scope>): <subject>` or `<type>: <subject>`. The types are `feat`, `fix`, `docs`, `style`, `refactor`, `test` and `chore`. A scope has lowercase letters, digits and hyphens. The subject is not empty and has no space at its start or end.
+- A subject that git writes for a merge or a revert is accepted: one that starts with `Merge ` or with `Revert "`. `fixup! …` and `squash! …` are refused.
+- Accepted: exit code 0, no output. Refused: exit code 1 and one line on stderr that starts with `commit: `. No file or a missing one: exit code 1, also with `commit: `.
+- It is not a step of `checks/run.ts`, because it needs a message.
+
+**Not in this story:** the git hook and the workflow that start it, and the present tense, which no program can decide.
+
+**You may decide:** the text of the messages. List such decisions in your last message.
+
+#### Criterion
+
+- **accepted**: Every type passes, with and without a scope, with a body and comment lines of git, and so do a merge and a revert subject of git. → `node --test e2e/commit-accepted.test.ts`
+- **refused**: An unknown type, a missing subject, a wrong scope, an empty message and a `fixup!` subject are refused. → `node --test e2e/commit-refused.test.ts`
+
+### ci
+
+- goal: `automatic`
+- type: chore
+- dependencies: [commit-message]
+
+#### Requirement
+
+**Today:** `node --run check:static` runs the static checks, `node --run test` the tests, and `node checks/commit.ts <file>` checks a commit message. Nothing runs them for a pull request.
+
+**Build:** `.github/workflows/check.yml`, for every pull request and every push to `main`:
+
+| Job | Does |
+|---|---|
+| `static` | Installs, then `node --run check:static` |
+| `title` | Only for a pull request: writes the title into a file and runs `node checks/commit.ts` on it. A squash merge uses the title as the commit subject. The title reaches the script through an environment variable, never inside the script text. |
+| `test` | A matrix of 2 shards: installs, then `node --run test` with `NODE_OPTIONS: --test-shard=<n>/2` in its environment, and `timeout-minutes: 5`. Node ignores the option after the pattern, so `node --run test -- --test-shard=<n>/2` would run every test in both shards. |
+| `check` | Runs always, needs every other job, and fails unless each of them passed or was skipped |
+
+- `permissions` is `contents: read`. Node is 26.15.1. Install with `corepack enable` and `pnpm install --frozen-lockfile`.
+- Every action is pinned to a commit: `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1` with `persist-credentials: false`, and `actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`.
+
+Build the check `ci`, the script `checks/ci.ts` and a step of `checks/run.ts`: it refuses a file in `.github/workflows/` with an action that is not pinned to a full commit id, or without `permissions`. A repository without workflows is accepted.
+
+**Not in this story:** balancing the shards by their time, and the settings of the repository on GitHub. The workflow itself runs only on GitHub: the pull request of this task proves it.
+
+**You may decide:** the names of the steps. List such decisions in your last message.
+
+#### Criterion
+
+- **ci**: Our workflow is accepted. An action pinned to a tag and a workflow without `permissions` are refused. → `node --test e2e/ci.test.ts`
+
+### code-shape
+
+- goal: `code-checks`
+- type: feat
+- dependencies: [ci]
+
+#### Requirement
+
+**Today:** `node --run check:static` runs `checks/run.ts` with TypeScript, Biome, `checks/home-path.ts` and `checks/ci.ts`. No rule of our own exists for the shape of code. Biome 2.6.10 loads a plugin written in TypeScript: `defineRule`, `ast`, `nodeKinds` and `registerDiagnostic` come from `@biomejs/runtime/plugin`, and `js_ast.d.ts` in that package lists every node. An entry of `plugins` in `biome.json` can be `{ "path": …, "includes": […] }`, and `includes` accepts a `!` pattern.
+
+**Build:** six checks. Every message starts with the name of the check, for example `branches: …`.
+
+| Check | Refuses | With |
+|---|---|---|
+| `branches` | Every `else`. An `if`, `switch`, loop or `try` inside another one of these in the same function. Allowed: an `if` directly inside a loop that is in no other branch. A nested function starts again. `?:`, `&&` and `??` are no branches. | Biome plugin |
+| `parameters` | More than 3 parameters, except in a function that is passed directly to a call. An object type (`TS_OBJECT_TYPE`) anywhere except directly after `type X =`. | Biome plugin |
+| `nesting` | A function declared inside a function, unless it is passed directly to a call. | Biome plugin |
+| `comments` | Every comment. `#!` in the first line is not a comment. | Biome plugin |
+| `suppressions` | `biome-ignore`, `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck` and `eslint-disable` anywhere in a code file, in a string too. A Biome suppression can silence a plugin, so this is a script of its own. | Script in `checks/` |
+| `file-size` | A code file over 500 lines, or a `*.test.ts` file over 1,000. Biome's own rule missed a file of 639 lines, so count the lines in a script. | Script in `checks/` |
+
+- A code file is a `.ts`, `.mts`, `.cts`, `.js`, `.mjs` or `.cjs` file that git does not ignore. Find them as `checks/home-path.ts` does.
+- `.agents/skills/kanthord/scripts/` is skipped by all of them except `suppressions`. No other exception exists.
+- The checks and their tests obey the rules too. Build a forbidden word from parts in a test.
+
+**Repair in this story,** without changing behavior: everything in `src/`, `checks/` and `e2e/` that breaks a new rule, and:
+
+- `.agents/skills/planning-epic/eval/run.ts` and `.agents/skills/planning-story/eval/run.ts`: two nested branches each, in the function `attempt`.
+- `.agents/skills/planning-epic/eval/cases.ts`: over 500 lines. Split it into files next to it. `caseList` keeps the same cases in the same order.
+- In both `run.ts`, `cases` of a result is the hash of the file `cases.ts`. Make it the hash of `JSON.stringify(caseList)`, so format and file layout no longer change it. `caseList` is plain data.
+
+Do not run the evaluations: they cost money. Do not change a `.jsonl` file.
+
+**Not in this story:** blocking calls, imports, rules for tests.
+
+**You may decide:** how many plugin files there are and how the cases are split. List such decisions in your last message.
+
+#### Criterion
+
+- **branches**: An `else` and a nested branch are refused, and an `if` inside a loop is accepted. → `node --test e2e/branches.test.ts`
+- **parameters**: A fourth parameter and an inline object type are refused, and three parameters with a named type are accepted. → `node --test e2e/parameters.test.ts`
+- **nesting**: A function inside a function is refused, and one that is passed to a call is accepted. → `node --test e2e/nesting.test.ts`
+- **comments**: A line comment and a block comment are refused, and a file with `#!` is accepted. → `node --test e2e/comments.test.ts`
+- **suppressions**: Each of the five suppressions is refused, and code without one is accepted. → `node --test e2e/suppressions.test.ts`
+- **file-size**: 501 lines of code and 1,001 lines of a test are refused, and 500 and 1,000 are accepted. → `node --test e2e/file-size.test.ts`
+
+### code-names
+
+- goal: `code-checks`
+- type: feat
+- dependencies: [code-shape]
+
+#### Requirement
+
+**Today:** our own Biome plugins are in `checks/` and registered in `biome.json`. `comments` refuses every comment. `checks/home-path.ts` uses one regular expression.
+
+**Build:** two Biome plugins for every code file, with the same exception for the temporary runner as `branches`. Every message starts with the name of the check.
+
+- `names` refuses a name that holds a plural word. A collection is named for what it is: `taskList`, `keySet`, `stateByName`. Each list below is one constant in the check.
+  - **Names it reads:** a name that our code declares: a variable, a parameter, a function, a class, a type, a type parameter, and a member of a type or of a class, also a private one. A key of an object literal is read only when the object is passed to a method named `object`, `strictObject`, `looseObject`, `interface`, `extend` or `safeExtend`, which are the schemas of `zod`. The check looks only at the name of the method. `zod` comes with `code-functions`, so a test case declares `z` itself.
+  - **Names it does not read:** a use of a name, a key of any other object literal, such as `options` in a call of `parseArgs`, and `values` in `import { values } from …`. A variable that takes such a name is read: `const { values } = …` is refused, and `const { values: valueByName } = …` is accepted.
+  - **Words:** a name splits at every character that is not a letter or a digit, and before an uppercase letter that follows a lowercase letter or a digit, or that is followed by a lowercase letter after an uppercase one: `filesIn` is `files` and `in`, `HTTPServer` is `http` and `server`. A word of one character is dropped. Words are compared in lowercase.
+  - **Plural:** a word that ends in `s`, unless it ends in `ss`, `us` or `is`, or is one of `alias`, `as`, `atlas`, `canvas`, `fs`, `has`, `https`, `js`, `lens`, `ms`, `news`, `os`, `series`, `species`, `ts`. Also `children`, `criteria`, `feet`, `indices`, `matrices`, `media`, `men`, `mice`, `people`, `teeth`, `vertices` and `women`.
+  - **Allowed:** the plural words of our record fields: `bindings`, `dependencies`, `labels`, `limits`, `results`.
+- `regex` refuses a regular expression, as a literal and through `RegExp`. Outside a `*.test.ts` file, one is allowed when the line above it is the comment `// allow-regex: <reason>` with a reason. `comments` accepts exactly this comment.
+
+**Repair in this story,** without changing behavior: every name and every regular expression in `src/`, `checks/`, `e2e/` and the two `eval/` folders that breaks a new rule. `checks/home-path.ts` keeps its expression and gets the comment.
+
+Do not run the evaluations: they cost money. Do not change a `.jsonl` file.
+
+**Not in this story:** whether a name is a good name.
+
+**You may decide:** the text of the messages. List such decisions in your last message.
+
+#### Criterion
+
+- **names**: A plural name is refused, also an irregular one and a key of a schema. A singular name, a collection name, an allowed field name and a key of a plain object are accepted. → `node --test e2e/names.test.ts`
+- **regex**: A literal and a `RegExp` call are refused, and code without one is accepted. → `node --test e2e/regex.test.ts`
+- **regex-marker**: An expression with the comment is accepted outside a test and refused inside one, and a comment without a reason is refused. → `node --test e2e/regex-marker.test.ts`
+
+### code-functions
+
+- goal: `code-checks`
+- type: feat
+- dependencies: [code-names]
+
+#### Requirement
+
+**Today:** `src/` has the `kanthord` command. No rule limits what a function takes or trusts.
+
+**Build:** two Biome plugins. Every message starts with the name of the check.
+
+- `callbacks`, for every code file except the temporary runner: refuses a parameter whose type is a function, and a function type in a property of a type that a parameter uses. A function that is passed directly to a call, such as to `map` or to `test`, is not a parameter of ours and stays allowed.
+- `inputs`, for `src/**`: an exported function and a public method validate each parameter before they use it. The first use of the parameter is the second argument of `z.parse(<schema>, <value>)` or `z.safeParse(<schema>, <value>)`, alone or inside an object or an array, where `z` comes from `zod`. A function that is not exported trusts its parameters.
+
+Add `zod` 4.6.7 as an exact dependency, with `pnpm install --no-frozen-lockfile`.
+
+**Repair in this story,** without changing behavior: everything in `src/`, `checks/`, `e2e/` and the two `eval/` folders that breaks a new rule.
+
+Do not run the evaluations: they cost money. Do not change a `.jsonl` file.
+
+**Not in this story:** validating files and replies, which no code reads yet.
+
+**You may decide:** how the plugins share code. List such decisions in your last message.
+
+#### Criterion
+
+- **callbacks**: A function as a parameter and in a parameter type is refused, and a function passed directly to a call is accepted. → `node --test e2e/callbacks.test.ts`
+- **inputs**: An exported function that uses a parameter before it validates it is refused in `src/`. One that validates first, and one that is not exported, are accepted. → `node --test e2e/inputs.test.ts`
+
+### code-reach
+
+- goal: `code-checks`
+- type: feat
+- dependencies: [code-functions]
+
+#### Requirement
+
+**Today:** `src/` has the `kanthord` command, which imports `../package.json` and nothing that blocks. Our own Biome plugins are in `checks/` and registered in `biome.json`. Section 7 of `AGENTS.md` has the table of allowed imports.
+
+**Build:** two Biome plugins that apply only to `src/**`. Every message starts with the name of the check.
+
+`blocking` refuses:
+
+- a name that ends with `Sync`, imported from any module of Node
+- `DatabaseSync` of `node:sqlite`, and `Atomics.wait`
+- a default or `*` import, a re-export, `import()`, `require` or `process.getBuiltinModule` of `node:fs`, `node:child_process`, `node:crypto`, `node:zlib` or `node:sqlite`, because a blocking call could pass through it
+
+`boundaries` refuses:
+
+- an import that the table in section 7 of `AGENTS.md` allows only in another folder
+- a relative import that leaves `src/`, except `../package.json` in `src/command.ts`
+- `import()` and `require` with a name that is not a plain string
+
+Both treat a module with and without `node:` the same, and look at static imports, `import type`, re-exports, `import()` and `require`.
+
+**Not in this story:** network calls, such as `fetch`, and the rule that every state change goes through one function. Nothing checks them yet.
+
+**You may decide:** how the plugins share code. List such decisions in your last message.
+
+#### Criterion
+
+- **blocking**: Each blocking form is refused in `src/`, and the asynchronous one is accepted. The same blocking call in `checks/` is accepted. → `node --test e2e/blocking.test.ts`
+- **boundaries**: Each import of the table is refused outside its folders and accepted inside them. → `node --test e2e/boundaries.test.ts`
+- **leaving-src**: An import from `src/` into `checks/` or `e2e/` is refused, and one inside `src/` is accepted. → `node --test e2e/boundaries-source.test.ts`
+
+### test-rules
+
+- goal: `test-checks`
+- type: feat
+- dependencies: [code-reach]
+
+#### Requirement
+
+**Today:** every test is in `e2e/` and uses `test` of `node:test`. The first title of a file describes the happy case, and every other title starts with `edge:`. `node --test` ends with 0 for a file without a test. `node --run test` runs only `e2e/**/*.test.ts`. Our own Biome plugins and scripts are in `checks/`.
+
+**Build:** four checks. Every message starts with the name of the check.
+
+| Check | Refuses | With |
+|---|---|---|
+| `test-place` | A `*.test.ts` file outside `e2e/` that is not in `checks/test-place.json`. An entry there whose file does not exist or whose reason is empty. A `*.spec.*` file, and a `*.test.*` file that does not end with `.test.ts`, because `check` would never run it. | Script |
+| `test-order` | In a `*.test.ts` file: no test, a first test whose title starts with `edge:`, a later one whose title does not. A title that is not a plain string. A test that is not at the top level of the file. `describe`, `it`, `suite`, a default or `*` import of `node:test`, and `skip`, `only` and `todo`, because each of them hides a test from this check. | Biome plugin |
+| `test-fake` | `mock` of `node:test`, imported or used as a member such as `context.mock`, in every `*.test.ts` file and in `e2e/`. In `e2e/`: a relative import that leaves `e2e/`. | Biome plugin |
+| `test-clock` | In every `*.test.ts` file and in `e2e/`: `setTimeout`, `setInterval`, `node:timers`, `node:timers/promises`, `AbortSignal.timeout`, `Atomics.wait`, and a string with the word `sleep` as a command. | Biome plugin |
+
+- `checks/test-place.json` is a list of `{ "path", "reason" }` and starts as `[]`.
+- `test` also runs the tests on that list: its pattern becomes `{e2e,src,checks}/**/*.test.ts`. Node accepts it when a folder is missing.
+- The option `timeout` of a function such as `spawnSync` is allowed. It is a limit and not a wait. The option `timeout` of a single `test` is refused: all tests share the limit of the `test` script.
+- Every existing test must pass the new checks. Repair one that does not, without removing what it proves.
+
+**Not in this story:** whether a test proves its Criterion. Only a reader sees that.
+
+**You may decide:** how the plugins find a call of `test`. List such decisions in your last message.
+
+#### Criterion
+
+- **test-place**: A test in `src/` is refused without an entry and accepted with one that has a reason. → `node --test e2e/test-place.test.ts`
+- **test-order**: A file without a test, with an edge case first or with two happy cases is refused, and one happy case followed by edge cases is accepted. → `node --test e2e/test-order.test.ts`
+- **test-fake**: A mock and an import of `src/` in `e2e/` are refused, and an import of `e2e/support/` is accepted. → `node --test e2e/test-fake.test.ts`
+- **test-clock**: A timer and a `sleep` command are refused, and waiting for an event is accepted. → `node --test e2e/test-clock.test.ts`
+
+### skill-measure
+
+- goal: `skill-check`
+- type: feat
+- dependencies: [test-rules]
+
+#### Requirement
+
+**Today:** `planning-epic` and `planning-story` in `.agents/skills/` have an `eval/` folder. Each line of `eval/primary.jsonl` is a JSON object, and its `skill` is the first 12 characters of the SHA-256 of `SKILL.md`, in hexadecimal. The last line of both files matches the skill. `eval/secondary.jsonl` has the same shape and can be older. The other skills have no `eval/` folder.
+
+**Build:** `checks/skill-measure.ts`, as a step of `checks/run.ts`.
+
+- For each `.agents/skills/<name>/eval/` folder it compares `skill` of the last line of `primary.jsonl` with the hash of `SKILL.md`.
+- Refused, with exit code 1: the hash differs, `primary.jsonl` is missing or empty, or its last line is not JSON with a `skill`.
+- Each refusal is one line on stderr: `.agents/skills/<name>/SKILL.md: skill-measure: …`, with the command that measures it.
+- A skill without an `eval/` folder and a repository without skills are accepted.
+
+Do not run an evaluation and do not change a `.jsonl` file.
+
+**Not in this story:** the secondary results, a change of the cases, and whether a score is good enough.
+
+**You may decide:** the text of the messages. List such decisions in your last message.
+
+#### Criterion
+
+- **measured**: A skill with a current measurement and one without an `eval/` folder are accepted, also when the secondary result is older. → `node --test e2e/skill-measured.test.ts`
+- **changed**: A changed `SKILL.md`, a missing result and a broken last line are refused with the name of the skill. → `node --test e2e/skill-changed.test.ts`
+
+### git-hooks
+
+- goal: `automatic`
+- type: feat
+- dependencies: [skill-measure]
+
+#### Requirement
+
+**Today:** `node --run check:static` runs every static check, and `node checks/commit.ts <file>` checks a commit message. Someone has to start both. The tests run in CI. Git sets `GIT_DIR` and `GIT_INDEX_FILE` for a hook. In a worktree, `git init` in another folder then changes the real repository instead of a new one, and our tests call `git init`.
+
+**Build:** two executable shell files, for `core.hooksPath=.githooks`:
+
+- `.githooks/pre-commit` first removes every variable that `git rev-parse --local-env-vars` lists, then runs `node --run check:static`. It does not run the tests.
+- `.githooks/commit-msg` runs `node checks/commit.ts "$1"`.
+
+Each ends with the exit code of its command. `pre-commit` checks the files in the folder, not only the staged ones. When a tracked file has changes that are not staged, it refuses the commit and names the file, because the commit would differ from what was checked. An untracked file is no reason to refuse.
+
+Do not set `core.hooksPath` yourself, not in a script of `package.json` either. The owner sets it once for each clone.
+
+**Tests:** make a temporary git repository with a copy of `.githooks/` and `checks/commit.ts`, set `core.hooksPath` there, and give its `package.json` a small `check:static` of its own. Never start the real one in a test. Give git a name and an email in that repository.
+
+**Not in this story:** `--no-verify`, and a hook before a push, which we do not want: CI runs the tests.
+
+**You may decide:** the text of the messages. List such decisions in your last message.
+
+#### Criterion
+
+- **bad-change**: A commit is refused while `check:static` fails, and made when it passes. → `node --test e2e/hook-check.test.ts`
+- **bad-message**: A commit with a wrong subject is refused. → `node --test e2e/hook-message.test.ts`
+- **worktree**: In a worktree, `check:static` sees no variable of git, and a bad change is refused there too. → `node --test e2e/hook-worktree.test.ts`
+- **unstaged**: A commit is refused while a tracked file has unstaged changes. → `node --test e2e/hook-unstaged.test.ts`
