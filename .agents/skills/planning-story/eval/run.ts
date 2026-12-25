@@ -1,0 +1,341 @@
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+	appendFileSync,
+	copyFileSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import { parseArgs } from "node:util";
+import { type Case, caseList } from "./cases.ts";
+
+type Arm = "with" | "without";
+type Reply = { text: string; cost: number; reads: string[] };
+type Run = {
+	case: Case;
+	arm: Arm;
+	round: number;
+	pass: Record<string, boolean>;
+	second: Record<string, boolean> | null;
+	skill_read: boolean;
+	cost: number;
+};
+
+const { values } = parseArgs({
+	options: {
+		model: { type: "string", default: "anthropic/claude-haiku-5-5:high" },
+		judge: { type: "string", default: "anthropic/claude-opus-5-6:high" },
+		answers: { type: "string" },
+		repeat: { type: "string", default: "10" },
+		parallel: { type: "string", default: "14" },
+		case: { type: "string" },
+		arm: { type: "string" },
+		note: { type: "string", default: "" },
+		skill: { type: "string" },
+		"second-judge": { type: "string" },
+		save: { type: "boolean", default: true },
+	},
+	allowNegative: true,
+});
+
+const here = import.meta.dirname;
+const skillFile = values.skill ?? join(here, "../SKILL.md");
+const resultFile = join(here, "result.jsonl");
+const hash = (file: string) =>
+	createHash("sha256").update(readFileSync(file)).digest("hex").slice(0, 12);
+const startedAt = new Date().toISOString();
+const temp = mkdtempSync("/private/tmp/planning-eval-");
+const answerDirectory = join(
+	here,
+	"../../../../.dev/planning-story-eval",
+	startedAt.replaceAll(":", "-"),
+);
+mkdirSync(answerDirectory, { recursive: true });
+
+const pi = async (cwd: string, model: string, args: string[]) => {
+	const child = spawn(
+		"pi",
+		[
+			...["-p", "--mode", "json", "--model", model, "--no-session"],
+			...["-ne", "-ns", "-np", "-nc", "--no-mcp", "--no-approve", "--offline"],
+			...args,
+		],
+		{ cwd, stdio: ["ignore", "pipe", "pipe"] },
+	);
+	let output = "";
+	let error = "";
+	child.stdout.on("data", (data) => {
+		output += data;
+	});
+	child.stderr.on("data", (data) => {
+		error += data;
+	});
+	await new Promise((done) => child.on("close", done));
+	const messages = output
+		.split("\n")
+		.filter((line) => line.startsWith('{"type":"message_end"'))
+		.map((line) => JSON.parse(line).message)
+		.filter((message) => message.role === "assistant");
+	const last = messages.at(-1);
+	if (last?.stopReason !== "stop") {
+		throw new Error(`${last?.errorMessage ?? error.slice(-300)}`);
+	}
+	const partList = messages.flatMap((message) => message.content);
+	const reply: Reply = {
+		text: partList
+			.filter((part) => part.type === "text")
+			.map((part) => part.text)
+			.join("\n\n"),
+		cost: messages.reduce((sum, m) => sum + (m.usage?.cost?.total ?? 0), 0),
+		reads: partList
+			.filter((part) => part.type === "toolCall" && part.name === "read")
+			.map((part) => String(part.arguments.path)),
+	};
+	return reply;
+};
+
+const judgePrompt = (item: Case, answer: string) => {
+	const files = Object.entries(item.files)
+		.map(([name, text]) => `<file name="${name}">\n${text}</file>`)
+		.join("\n");
+	const statements = Object.entries(item.expect)
+		.map(([key, text]) => `- ${key}: ${text}`)
+		.join("\n");
+	return `You grade the answer of an assistant. Decide for each statement whether it is true for the answer. Judge only what the answer says, not what it could mean. When you are in doubt, it is false.
+
+<request>
+${item.prompt}
+</request>
+${files}
+<answer>
+${answer}
+</answer>
+
+<statements>
+${statements}
+</statements>
+
+Reply with only one JSON object: a key for each statement, and as its value an object with "quote" (the shortest exact part of the answer that decides it, or "" when there is none) and "pass" (true or false).`;
+};
+
+const grade = async (item: Case, answer: string, model = values.judge) => {
+	const reply = await pi(temp, model, [
+		"--no-tools",
+		judgePrompt(item, answer),
+	]);
+	const json = reply.text.slice(
+		reply.text.indexOf("{"),
+		reply.text.lastIndexOf("}") + 1,
+	);
+	const verdict = JSON.parse(json);
+	const pass = Object.fromEntries(
+		Object.keys(item.expect).map((key) => {
+			if (typeof verdict[key]?.pass !== "boolean") {
+				throw new Error(`the judge gave no verdict for ${key}`);
+			}
+			return [key, verdict[key].pass as boolean];
+		}),
+	);
+	return { pass, verdict, cost: reply.cost };
+};
+
+const storedReply = (file: string): Reply => {
+	const stored = readFileSync(file, "utf8");
+	const end = stored.lastIndexOf("\n\n<!-- skill read: ");
+	return {
+		text: stored.slice(0, end),
+		cost: 0,
+		reads: stored.slice(end).startsWith("\n\n<!-- skill read: true")
+			? ["SKILL.md"]
+			: [],
+	};
+};
+
+const evaluate = async (item: Case, arm: Arm, round: number): Promise<Run> => {
+	const root = join(temp, `${item.name}-${arm}-${round}`);
+	const work = join(root, "work");
+	mkdirSync(work, { recursive: true });
+	for (const [name, text] of Object.entries(item.files)) {
+		mkdirSync(dirname(join(work, name)), { recursive: true });
+		writeFileSync(join(work, name), text);
+	}
+	const skill = join(root, "skill/planning-story");
+	mkdirSync(skill, { recursive: true });
+	copyFileSync(skillFile, join(skill, "SKILL.md"));
+	const reply = values.answers
+		? storedReply(join(values.answers, `${item.name}-${arm}-${round}.md`))
+		: await pi(work, values.model, [
+				...["--tools", "read,grep,find,ls"],
+				...(arm === "with" ? ["--skill", skill] : []),
+				`${item.prompt}\n\nAnswer here in the chat. Do not change any file.`,
+			]);
+	const { pass, verdict, cost } = await grade(item, reply.text);
+	const second = values["second-judge"]
+		? await grade(item, reply.text, values["second-judge"])
+		: null;
+	const skillRead = reply.reads.some((path) => path.endsWith("SKILL.md"));
+	writeFileSync(
+		join(answerDirectory, `${item.name}-${arm}-${round}.md`),
+		`${reply.text}\n\n<!-- skill read: ${skillRead}\n${JSON.stringify(verdict, null, 1)}\n${JSON.stringify(second?.verdict ?? null, null, 1)}\n-->\n`,
+	);
+	return {
+		case: item,
+		arm,
+		round,
+		pass,
+		second: second?.pass ?? null,
+		skill_read: skillRead,
+		cost: reply.cost + cost + (second?.cost ?? 0),
+	};
+};
+
+const attempt = async (item: Case, arm: Arm, round: number) => {
+	for (const last of [false, true]) {
+		try {
+			return await evaluate(item, arm, round);
+		} catch (error) {
+			console.error(`${item.name} ${arm} ${round}: ${error}`);
+			if (last) return null;
+		}
+	}
+	return null;
+};
+
+const chosen = caseList.filter((c) => !values.case || c.name === values.case);
+const armList = (["with", "without"] as Arm[]).filter(
+	(arm) => !values.arm || arm === values.arm,
+);
+const roundList = Array.from({ length: Number(values.repeat) }, (_, i) => i + 1);
+const queue = chosen.flatMap((item) =>
+	armList.flatMap((arm) => roundList.map((round) => ({ item, arm, round }))),
+);
+const total = queue.length;
+const runList: Run[] = [];
+const work = async () => {
+	for (let next = queue.shift(); next; next = queue.shift()) {
+		const run = await attempt(next.item, next.arm, next.round);
+		if (run) runList.push(run);
+	}
+};
+await Promise.all(Array.from({ length: Number(values.parallel) }, work));
+rmSync(temp, { recursive: true, force: true });
+
+const share = (list: boolean[]) =>
+	list.length === 0
+		? null
+		: Math.round((100 * list.filter(Boolean).length) / list.length);
+const runsOf = (arm: Arm, name?: string) =>
+	runList.filter((r) => r.arm === arm && (!name || r.case.name === name));
+const score = (arm: Arm, name?: string) =>
+	share(runsOf(arm, name).flatMap((run) => Object.values(run.pass)));
+const scoreOf = (arm: Arm, heldOut: boolean) =>
+	share(
+		runsOf(arm)
+			.filter((run) => run.case.skill && Boolean(run.case.held_out) === heldOut)
+			.flatMap((run) => Object.values(run.pass)),
+	);
+const control = share(
+	runsOf("with")
+		.filter((run) => !run.case.skill)
+		.flatMap((run) => [...Object.values(run.pass), !run.skill_read]),
+);
+
+const result = {
+	at: startedAt,
+	note: values.note,
+	skill: hash(skillFile),
+	cases: hash(join(here, "cases.ts")),
+	role:
+		values.model === "anthropic/claude-haiku-5-5:high" ? "primary" : "secondary",
+	model: values.model,
+	judge: values.judge,
+	repeat: roundList.length,
+	missing: total - runList.length,
+	cost: Number(runList.reduce((sum, run) => sum + run.cost, 0).toFixed(3)),
+	score: {
+		known: { with: scoreOf("with", false), without: scoreOf("without", false) },
+		held_out: { with: scoreOf("with", true), without: scoreOf("without", true) },
+		control,
+	},
+	trigger: share(
+		runsOf("with")
+			.filter((run) => run.case.skill)
+			.map((run) => run.skill_read),
+	),
+	case: Object.fromEntries(
+		chosen.map((item) => [
+			item.name,
+			Object.fromEntries(
+				armList.map((arm) => [
+					arm,
+					{
+						skill_read: runsOf(arm, item.name).filter((r) => r.skill_read)
+							.length,
+						...Object.fromEntries(
+							Object.keys(item.expect).map((key) => [
+								key,
+								runsOf(arm, item.name).filter((r) => r.pass[key]).length,
+							]),
+						),
+					},
+				]),
+			),
+		]),
+	),
+};
+
+const differenceList = runList.flatMap((run) =>
+	Object.keys(run.pass)
+		.filter((key) => run.second && run.second[key] !== run.pass[key])
+		.map(
+			(key) =>
+				`${run.case.name}-${run.arm}-${run.round} ${key}: judge ${run.pass[key]}, second judge ${run.second?.[key]}`,
+		),
+);
+const judged = runList
+	.filter((run) => run.second)
+	.flatMap((run) => Object.keys(run.pass)).length;
+if (judged > 0) {
+	console.log(differenceList.sort().join("\n"));
+	console.log({
+		second_judge: values["second-judge"],
+		verdicts: judged,
+		same: `${Math.round((100 * (judged - differenceList.length)) / judged)}%`,
+	});
+}
+
+const earlierList = existsSync(resultFile)
+	? readFileSync(resultFile, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line))
+	: [];
+const before = earlierList.findLast(
+	(r) => r.cases === result.cases && r.model === result.model && r.judge === result.judge,
+);
+if (values.save && !values.case && !values.arm && !values.skill) {
+	appendFileSync(resultFile, `${JSON.stringify(result)}\n`);
+}
+
+console.table(
+	Object.fromEntries(
+		chosen.map((item) => [
+			item.name,
+			{
+				with: score("with", item.name),
+				without: score("without", item.name),
+				skill_read: `${runsOf("with", item.name).filter((r) => r.skill_read).length}/${runsOf("with", item.name).length}`,
+			},
+		]),
+	),
+);
+console.log({
+	score: JSON.stringify(result.score),
+	score_before: JSON.stringify(before?.score ?? null),
+	trigger: result.trigger,
+	missing: result.missing,
+	cost: result.cost,
+	answers: answerDirectory,
+});
