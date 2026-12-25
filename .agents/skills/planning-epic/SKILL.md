@@ -1,25 +1,37 @@
 ---
-name: planning
-description: How to decide what a system is, before anyone builds it. Read it whenever a request shapes a design or a plan, even a small one - defining, adding, removing or naming a field, record, status, step, role, permission, id or error; starting a layer or phase of a plan, even an approved one; saying what comes next; or calling a design finished. Not for writing code of an approved task or for questions about a tool.
+name: planning-epic
+description: How to decide what a system is and in which epics it is built, before anyone plans or builds one of them - from an idea to a roadmap. Read it whenever a request shapes a design or a roadmap, even a small one - defining, adding, removing or naming a field, record, status, step, role, permission, id or error; writing, ordering or approving a roadmap, its epics or its phases; saying what comes next; or calling a design finished. Not for breaking one epic into stories or tasks, which is `planning-story`. Not for code of an approved task or for questions about a tool.
 ---
 
-# Planning
+# Planning epics
 
-Nine steps from a goal to approved tasks. Do them in order, and start a step when the one before it is finished. A step may reopen an earlier one: say so, correct it, and check what was built on it.
+Eight steps from an idea to a roadmap: an ordered list of epics. An epic is one part of the system that is built and verified as a whole. Do the steps in order, and start a step when the one before it is finished. A step may reopen an earlier one: say so, correct it, and check what was built on it.
 
 | Step | Do | Finished when |
 |---|---|---|
 | **1. Goal** | Define each word of the goal, the scope, and who touches the work | A test or a number can decide it |
 | **2. Lessons** | Read earlier systems and our tools for rules, conventions and failures | We know what to reuse, apart from their code |
-| **3. Story** | Follow one piece of work from start to end, including review, crash and a lost worker | Every status has a way in, a way out and someone who changes it |
-| **4. Core** | Define the one entity that the goal depends on, then try it with a real run | The run worked, and the user agreed to every property |
+| **3. Walkthrough** | Follow one piece of work from start to end, including review, crash and a lost worker | Every status has a way in, a way out and someone who changes it |
+| **4. Core** | Define the one thing that the goal names and depends on, part by part, then try it with a real run | The run worked, and the user agreed to every property |
 | **5. Map** | List the other entities with one line on why each exists, then define them one by one | Each fact has one owner, and the finished entities still hold |
 | **6. Method** | Decide who builds, in what unit, who approves and what verifies it | One small piece went through it |
-| **7. Roadmap** | Show all layers, with their goals and what each one lets us stop doing by hand | No layer needs something from a later one |
-| **8. Layer** | Show the whole layer, settle the one-way decisions, then write the tasks | The user approved every task |
-| **9. Look back** | After each layer, compare the result with the plan and correct the rest | The goals of the next layer still hold |
+| **7. Roadmap** | Show all epics in their order, each with its goals and what it lets us stop doing by hand | The roadmap passes the test below, and the user said yes to it |
+| **8. Handover** | Write the roadmap and one plan file for each epic | `planning-story` can plan an epic from its file alone |
 
-Steps 8 and 9 repeat for each layer.
+## The roadmap
+
+It is finished when all of these hold:
+
+- **Every epic has one primary goal:** one sentence that says what is true when the whole epic is done. Two goals joined by "and" are two epics.
+- **Every epic has its supportive goals.** Keep one only when the primary goal fails without it, and say what fails. A goal that is only nice to have goes to a later epic or is left out.
+- **No epic needs something from a later one.** Take each epic and ask what it uses: a record, a command, a service. All of it comes from an earlier epic.
+- **Each epic ends with something that runs,** and says what we stop doing by hand after it.
+
+## The handover
+
+- The list of epics is the roadmap in `.agents/plan/README.md`. Each epic has one file there, such as `.agents/plan/0-skeleton.md`, with its primary goal and its supportive goals.
+- This skill ends there. The `planning-story` skill takes one epic file and fills in its decisions and its stories. Never write stories or tasks of an epic with this skill, and leave those sections of the file empty.
+- After an epic is built, compare the result with the roadmap. Correct the epics that are left before the next one is planned.
 
 ## Check before you answer
 
@@ -31,7 +43,7 @@ Small requests hide the mistakes that cost the most. A request names one file, a
 | Removes something | Which part of the goal did it protect? | Do it, say what is not covered now, and note it as open |
 | Asks for a name, an id or a format | Which form exists already, also in old systems? | Use that form and say where it comes from |
 | Lists statuses, or builds on them | Does each one have a way out? What happens when the person or machine that holds the work never comes back? | Name each gap before you build on the list |
-| Starts a layer or a phase | Read the whole plan: does any part need something from a later part? | Propose the right order first |
+| Shows, approves or builds on a roadmap | Does it pass every point of the test above? | Name each epic that fails, and propose the right order or cut first |
 | Defines a record | Does another record hold the same fact? | Show the whole record with a realistic value for each property, never `?`, and mark each one as agreed or proposed |
 | Says it is finished | What is open, undefined or only "as drafted"? | List it |
 
@@ -56,6 +68,7 @@ Stop and go back a step when one of these happens:
 | A finished entity reopens | The map: which fact has two owners? |
 | A field or a rule has no reader | Remove it |
 | You invent a name or a format | Lessons |
+| An epic cannot be split into stories | The roadmap: its goals are too thin or too many |
 
 ## Changing this skill
 
