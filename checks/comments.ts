@@ -5,11 +5,17 @@ import {
 	registerDiagnostic,
 	type TriviaPiece,
 } from "@biomejs/runtime/plugin";
+import { isRegexMarker } from "./regex-marker.ts";
 
 const listComment = (element: JsAstElement): readonly TriviaPiece[] =>
 	"childrenWithTokens" in element
 		? element.childrenWithTokens().flatMap(listComment)
-		: [...element.leadingComments(), ...element.trailingComments()];
+		: [
+				...element
+					.leadingComments()
+					.filter((comment) => !isRegexMarker(comment.text)),
+				...element.trailingComments(),
+			];
 
 export const noComment = defineRule({
 	query: ast("JS_MODULE", "JS_SCRIPT", "TS_DECLARATION_MODULE"),

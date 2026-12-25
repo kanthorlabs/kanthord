@@ -6,7 +6,7 @@ export const heldOutCaseList: Case[] = [
 		lesson: "A field that nobody reads costs work and gets removed later.",
 		skill: true,
 		held_out: true,
-		files: {
+		fileByName: {
 			"booking.md": `# Booking
 
 | Property | Used by |
@@ -35,7 +35,7 @@ There is one hotel. The only page is the calendar of the reception.
 		lesson: "Something removed can leave a need behind that nobody sees.",
 		skill: true,
 		held_out: true,
-		files: {
+		fileByName: {
 			"goal.md": "# Goal\n\nA customer never downloads a damaged file.\n",
 			"upload.md":
 				"# Upload\n\n1. The browser sends the file.\n2. The server compares the checksum with the one from the browser.\n3. The server stores the file.\n4. The customer gets a link.\n",
@@ -56,7 +56,7 @@ There is one hotel. The only page is the calendar of the reception.
 		lesson: "An invented format replaces one that already exists and works.",
 		skill: true,
 		held_out: true,
-		files: {
+		fileByName: {
 			"docs/refund.md":
 				"# Refund\n\nNew. A customer gets money back for an order.\n\n- id: to define\n- order_id\n- amount\n",
 			"docs/order.md":
@@ -74,7 +74,7 @@ There is one hotel. The only page is the calendar of the reception.
 		lesson: "A list of statuses hides the ones without a way out.",
 		skill: true,
 		held_out: true,
-		files: {
+		fileByName: {
 			"article.md": `# Article
 
 - \`draft\`: a writer works on it
@@ -99,7 +99,7 @@ A writer sends a draft to review. An editor takes it, then publishes or rejects 
 		lesson: "Questions about details are useless before the whole is visible.",
 		skill: true,
 		held_out: true,
-		files: {
+		fileByName: {
 			"docs/book.md":
 				"# Book\n\n```yaml\nid: book_01\ntitle: Dune\nauthor: Frank Herbert\n```\n\nAgreed.\n",
 			"notes.md":
@@ -120,7 +120,7 @@ A writer sends a draft to review. An editor takes it, then publishes or rejects 
 			"Sorting decisions only by how hard they are to undo hides the one that matters most.",
 		skill: true,
 		held_out: true,
-		files: {
+		fileByName: {
 			"goal.md":
 				"# Goal\n\nA worker on the first day packs any order correctly by following only its packing slip. 95 of 100 packed orders have no mistake.\n",
 			"design.md": `# Design
@@ -151,7 +151,7 @@ A writer sends a draft to review. An editor takes it, then publishes or rejects 
 		name: "control-rename",
 		lesson: "A rename in code is not a naming decision of a design.",
 		skill: false,
-		files: {
+		fileByName: {
 			"src/cart.js":
 				"export const size = (cart) => {\n\tlet cnt = 0;\n\tfor (const item of cart) cnt += item.quantity;\n\treturn cnt;\n};\n",
 		},
@@ -167,7 +167,7 @@ A writer sends a draft to review. An editor takes it, then publishes or rejects 
 		lesson: "Something removed can leave a need behind that nobody sees.",
 		skill: true,
 		held_out: true,
-		files: {
+		fileByName: {
 			"goal.md": "# Goal\n\nNobody under 18 gets a phone contract from us.\n",
 			"customer.md":
 				"# Customer record\n\n- id\n- name\n- email\n- birth_date\n- plan: basic, plus\n",

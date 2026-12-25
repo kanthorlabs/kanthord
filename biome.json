@@ -24,6 +24,14 @@
 		{
 			"path": "./checks/comments.ts",
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
+		},
+		{
+			"path": "./checks/names.ts",
+			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
+		},
+		{
+			"path": "./checks/regex.ts",
+			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		}
 	],
 	"linter": {
