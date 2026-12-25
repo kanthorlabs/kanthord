@@ -3,14 +3,11 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 const folder = ".github/workflows";
 const suffixList = [".yml", ".yaml"];
 
-// allow-regex: the key uses, also in quotes and in a flow mapping
 const actionKey = /(^|[\s{[,])["']?uses["']?\s*:/;
 
-// allow-regex: the only accepted form, a local action or one at a full commit id
 const pinnedAction =
 	/^\s*(- +)?uses: +(["']?)(\.\/[^\s"']*|[^\s"'@]+@[0-9a-f]{40})\2( +#.*)?$/;
 
-// allow-regex: the key permissions at the top level of a workflow
 const permissionKey = /^permissions:(\s|$)/;
 
 const isUnpinned = (line: string) =>

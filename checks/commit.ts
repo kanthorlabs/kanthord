@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 const typeList = ["feat", "fix", "docs", "style", "refactor", "test", "chore"];
 const gitPrefixList = ["Merge ", 'Revert "'];
 
-// allow-regex: the optional scope and the text that follow the type of a subject
 const afterType = /^(\([a-z0-9-]+\))?: \S(.*\S)?$/;
 
 const readMessage = (file: string) => {

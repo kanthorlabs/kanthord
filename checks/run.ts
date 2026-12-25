@@ -7,6 +7,8 @@ const stepList: Step[] = [
 	{ program: "biome", argumentList: ["ci", "--error-on-warnings", "."] },
 	{ program: "node", argumentList: ["checks/home-path.ts"] },
 	{ program: "node", argumentList: ["checks/ci.ts"] },
+	{ program: "node", argumentList: ["checks/suppressions.ts"] },
+	{ program: "node", argumentList: ["checks/file-size.ts"] },
 ];
 
 const runStep = async (step: Step) => {
