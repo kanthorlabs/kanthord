@@ -9,6 +9,7 @@ const stepList: Step[] = [
 	{ program: "node", argumentList: ["checks/ci.ts"] },
 	{ program: "node", argumentList: ["checks/suppressions.ts"] },
 	{ program: "node", argumentList: ["checks/file-size.ts"] },
+	{ program: "node", argumentList: ["checks/test-place.ts"] },
 ];
 
 const runStep = async (step: Step) => {

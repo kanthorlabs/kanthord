@@ -37,6 +37,26 @@
 			"path": "./checks/callbacks.ts",
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		},
+		{
+			"path": "./checks/test-order.ts",
+			"includes": ["**/*.test.ts", "!.agents/skills/kanthord/scripts/**"]
+		},
+		{
+			"path": "./checks/test-fake.ts",
+			"includes": [
+				"**/*.test.ts",
+				"e2e/**",
+				"!.agents/skills/kanthord/scripts/**"
+			]
+		},
+		{
+			"path": "./checks/test-clock.ts",
+			"includes": [
+				"**/*.test.ts",
+				"e2e/**",
+				"!.agents/skills/kanthord/scripts/**"
+			]
+		},
 		{ "path": "./checks/inputs.ts", "includes": ["src/**"] },
 		{ "path": "./checks/blocking.ts", "includes": ["src/**"] },
 		{ "path": "./checks/boundaries.ts", "includes": ["src/**"] }

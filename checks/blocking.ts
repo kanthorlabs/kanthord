@@ -1,28 +1,22 @@
 import {
-	type AnyJsAstNode,
 	ast,
 	defineRule,
 	type JsAstNode,
 	registerDiagnostic,
 } from "@biomejs/runtime/plugin";
+import { isWaitOwner, readKey } from "./member.ts";
 import {
+	readImported,
 	readMember,
 	readPlain,
 	readReference,
+	readSource,
 	referenceQuery,
 	stripPrefix,
-	unwrap,
+	wholeClauseList,
 } from "./module-reference.ts";
 
 const passingModuleList = ["child_process", "crypto", "fs", "sqlite", "zlib"];
-
-const wholeClauseList = [
-	"JS_IMPORT_COMBINED_CLAUSE",
-	"JS_IMPORT_DEFAULT_CLAUSE",
-	"JS_IMPORT_NAMESPACE_CLAUSE",
-];
-
-const waitOwnerList = ["Atomics", "globalThis.Atomics"];
 
 const unprefixedList = [
 	"_http_agent",
@@ -121,29 +115,6 @@ export const blockingModule = defineRule({
 	},
 });
 
-const readImported = (specifier: AnyJsAstNode) => {
-	switch (specifier.kind) {
-		case "JS_SHORTHAND_NAMED_IMPORT_SPECIFIER":
-			return specifier.localName?.text;
-		case "JS_NAMED_IMPORT_SPECIFIER":
-			return specifier.name?.text;
-		case "JS_EXPORT_NAMED_FROM_SPECIFIER":
-			return specifier.sourceName?.text;
-		default:
-			return undefined;
-	}
-};
-
-const readSource = (specifier: JsAstNode) => {
-	const clause = specifier
-		.ancestors()
-		.find((ancestor) => "source" in ancestor && ancestor.source !== undefined);
-	const source = clause && "source" in clause ? clause.source : undefined;
-	return source?.kind === "JS_MODULE_SOURCE"
-		? readPlain(source.valueToken)
-		: undefined;
-};
-
 export const blockingName = defineRule({
 	query: ast(
 		"JS_EXPORT_NAMED_FROM_SPECIFIER",
@@ -168,9 +139,6 @@ export const blockingName = defineRule({
 	},
 });
 
-const isWaitOwner = (node: AnyJsAstNode | undefined) =>
-	waitOwnerList.includes(unwrap(node)?.text ?? "");
-
 const waitReason =
 	"Atomics.wait stops the program. Use Atomics.waitAsync instead.";
 
@@ -181,15 +149,6 @@ export const blockingWait = defineRule({
 		refuse(node, waitReason);
 	},
 });
-
-const readKey = (property: AnyJsAstNode) => {
-	if (property.kind === "JS_OBJECT_BINDING_PATTERN_SHORTHAND_PROPERTY") {
-		return property.identifier?.text;
-	}
-	return property.kind === "JS_OBJECT_BINDING_PATTERN_PROPERTY"
-		? property.member?.text
-		: undefined;
-};
 
 export const blockingWaitBinding = defineRule({
 	query: ast("JS_VARIABLE_DECLARATOR"),

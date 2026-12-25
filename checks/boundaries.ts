@@ -1,4 +1,5 @@
 import { defineRule, registerDiagnostic } from "@biomejs/runtime/plugin";
+import { isLeaving, isPath } from "./module-path.ts";
 import {
 	readReference,
 	referenceQuery,
@@ -19,33 +20,12 @@ const folderListByModule = new Map([
 	["fs/promises", fileFolderList],
 ]);
 
-const pathPrefixList = ["./", "../", "/", "file:"];
-
-const isPath = (name: string) =>
-	name === "." ||
-	name === ".." ||
-	pathPrefixList.some((prefix) => name.startsWith(prefix));
-
-const stepInto = (partList: string[] | undefined, part: string) => {
-	if (part !== "..") return partList && [...partList, part];
-	return partList?.length ? partList.slice(0, -1) : undefined;
-};
-
-const isLeaving = (file: string, name: string) => {
-	if (name.startsWith("/") || name.startsWith("file:")) return true;
-	const target = name
-		.split("/")
-		.filter((part) => part !== "" && part !== ".")
-		.reduce(stepInto, file.split("/").slice(0, -1));
-	return target?.[0] !== "src";
-};
-
 const isManifest = (file: string, name: string) =>
 	file === "src/command.ts" && name === "../package.json";
 
 const findReason = (file: string, name: string) => {
 	if (isPath(name)) {
-		return isLeaving(file, name) && !isManifest(file, name)
+		return isLeaving({ file, name, folder: "src" }) && !isManifest(file, name)
 			? `${name} leaves src/. The program imports only its own code.`
 			: undefined;
 	}

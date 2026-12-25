@@ -27,7 +27,11 @@ test("accepts an expression below the comment with its reason", () => {
 });
 
 test("edge: refuses an expression in a test, also with the comment", () => {
-	const result = runStaticCheck({ "e2e/letter.test.ts": marked });
+	const caseTest =
+		'import { test } from "node:test";\n\ntest("reads", () => {});\n';
+	const result = runStaticCheck({
+		"e2e/letter.test.ts": `${marked}${caseTest}`,
+	});
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
 		listPluginRefusal(result.output),
