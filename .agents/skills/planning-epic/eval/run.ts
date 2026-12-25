@@ -29,7 +29,7 @@ type Run = {
 const { values } = parseArgs({
 	options: {
 		model: { type: "string", default: "anthropic/claude-haiku-5-5:high" },
-		judge: { type: "string", default: "anthropic/claude-sonnet-5-6:high" },
+		judge: { type: "string", default: "anthropic/claude-opus-5-6:high" },
 		repeat: { type: "string", default: "10" },
 		parallel: { type: "string", default: "14" },
 		case: { type: "string" },

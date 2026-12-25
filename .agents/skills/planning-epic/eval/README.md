@@ -44,7 +44,7 @@ Run them one after the other, with `--judge anthropic/claude-opus-5-6:high`: two
 | Option | Default | Use |
 |---|---|---|
 | `--model` | `anthropic/claude-haiku-5-5:high` | The model that answers. It decides the `role` of the result and its file: this model is `primary`, every other one is `secondary`. |
-| `--judge` | `anthropic/claude-sonnet-5-6:high` | The model that grades |
+| `--judge` | `anthropic/claude-opus-5-6:high` | The model that grades |
 | `--second-judge <model>` | None | Grades every answer again and prints each verdict that differs. Use it after you change a case, and read the differences. |
 | `--repeat` | 10 | Answers for each case and arm |
 | `--case <name>`, `--arm <with\|without>` | All | A part of the cases. The result is not stored. |
