@@ -28,11 +28,11 @@ Each part of a file is copied into the records when the owner approves the epic.
 | Not in this epic | A check that no task does more |
 | One-way decisions | A sentence in `docs/` or in a Requirement, before the task runs |
 | Two-way decisions | A sentence in a Requirement, when the agent needs it |
-| Tasks | One [task](../../docs/reference/entities/task.md) each |
+| Stories | One [task](../../docs/reference/entities/task.md) each |
 
 A decision is one row: the decision, the reason, and for a one-way decision the document that holds it.
 
-A task looks like this:
+A story is a task of KanthorD, and each Criterion is a task of the story. A story looks like this:
 
 ```markdown
 ### <name>

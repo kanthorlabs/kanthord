@@ -36,6 +36,6 @@ Not planned yet.
 
 Not planned yet.
 
-## Tasks
+## Stories
 
 Not planned yet.
