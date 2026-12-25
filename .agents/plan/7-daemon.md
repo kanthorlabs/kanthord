@@ -6,7 +6,7 @@ The owner approves a project and comes back to pull requests.
 
 ## Key Results
 
-- Every task of layer 8 runs without anyone starting it.
+- Every task of epic 8 runs without anyone starting it.
 - Independent tasks run at the same time, and a dependent task waits.
 - A daemon that is killed during a task continues that task at the next start.
 
@@ -24,9 +24,9 @@ The owner approves a project and comes back to pull requests.
 
 Running tasks one by one is replaced by `daemon start`.
 
-## Not in this layer
+## Not in this epic
 
-- More than one machine: layer 8
+- More than one machine: epic 8
 
 ## One-way decisions
 

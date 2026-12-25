@@ -1,8 +1,8 @@
 # Plan
 
-One file for each layer. A layer is one project, and the layers are built in this order.
+One file for each epic. An epic is one project, and the epics are built in this order.
 
-| Layer | Primary goal |
+| Epic | Primary goal |
 |---|---|
 | [0. Skeleton](0-skeleton.md) | A program refuses a bad change, so no reader has to find it. |
 | [1. Project](1-project.md) | KanthorD knows what it works on, and nobody writes that by hand. |
@@ -14,18 +14,18 @@ One file for each layer. A layer is one project, and the layers are built in thi
 | [7. Daemon](7-daemon.md) | The owner approves a project and comes back to pull requests. |
 | [8. Machines](8-machines.md) | A second machine shares the work. |
 
-If layer 5 misses its target, that is fixed before layer 6 starts.
+If epic 5 misses its target, that is fixed before epic 6 starts.
 
 ## Format
 
-Each part of a file is copied into the records when the owner approves the layer. From then on the records count, and the file is not updated.
+Each part of a file is copied into the records when the owner approves the epic. From then on the records count, and the file is not updated.
 
 | Part | Becomes |
 |---|---|
 | Title, Objective, Key Results | The [project](../../docs/reference/entities/project.md) |
 | Supportive goals | Nothing. Each task names the goal it serves, and each goal has at least one task. |
 | Skill changes | A sentence in the Requirement of the task that builds the command |
-| Not in this layer | A check that no task does more |
+| Not in this epic | A check that no task does more |
 | One-way decisions | A sentence in `docs/` or in a Requirement, before the task runs |
 | Two-way decisions | A sentence in a Requirement, when the agent needs it |
 | Tasks | One [task](../../docs/reference/entities/task.md) each |

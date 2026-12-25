@@ -6,7 +6,7 @@ A task gets a clean and safe place to work, and a wrong task is found before a m
 
 ## Key Results
 
-- The tasks of layer 4 are claimed and prepared with commands only.
+- The tasks of epic 4 are claimed and prepared with commands only.
 - Two workers that claim the same task at the same time: exactly one gets it.
 - The sandbox refuses every escape that we know, each one shown by a test.
 - Each kind of wrong task or broken setup ends with its own error code, and no model ran.
@@ -25,9 +25,9 @@ A task gets a clean and safe place to work, and a wrong task is found before a m
 
 The claim and prepare parts of `task run` become commands. The script keeps only execute.
 
-## Not in this layer
+## Not in this epic
 
-- The sandbox on Linux: layer 8
+- The sandbox on Linux: epic 8
 - Containers during verification
 
 ## One-way decisions

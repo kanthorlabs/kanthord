@@ -17,7 +17,7 @@ This holds for the product and for our own work: when a program can do or judge 
 - Never weaken, skip or suppress a check to make work pass. Changing a check needs the owner's approval.
 - `node --run check` runs every check. Run it before each handoff, and report every failure and every check that did not run.
 
-Layer 0 builds these checks:
+Epic 0 builds these checks:
 
 | Check | Refuses |
 |---|---|
@@ -53,8 +53,8 @@ This section is for the agent that works with the owner. An agent that was given
 
 - Every feature and every fix is a task in the format of [task](docs/reference/entities/task.md). Use the `kanthord` skill to plan, run and finish it. Never write that code yourself, and never repair the code of a task by hand.
 - The documents in `docs/`, this file and the skills are not tasks. Write them together with the owner.
-- A layer is a project. The owner approves its tasks before the first one runs, and merges the pull request of each one before the next one starts.
-- Fix every problem you find right away. One that cannot or should not be fixed now goes into [.agents/todo.md](.agents/todo.md). Read that list before you plan a layer.
+- An epic is a project. The owner approves its tasks before the first one runs, and merges the pull request of each one before the next one starts.
+- Fix every problem you find right away. One that cannot or should not be fixed now goes into [.agents/todo.md](.agents/todo.md). Read that list before you plan an epic.
 - While tasks run, stop only for one of these, with a recommendation first:
   1. A one-way decision that the plan does not cover.
   2. A check or a target that the work cannot meet.
@@ -65,7 +65,7 @@ This section is for the agent that works with the owner. An agent that was given
 ## 5. Working with the owner
 
 - Put the conclusion or the recommendation first, then the reason, then the alternatives.
-- To plan, use the `planning` skill, and the `grilling` skill for each round of questions. Outside a planning session, raise one open item at a time.
+- To plan, use the `planning-epic` skill for the roadmap and the goals of each epic, the `planning-story` skill for one epic in detail, and the `grilling` skill for each round of questions. Outside a planning session, raise one open item at a time.
 - When a document already answers the question, say so and point to it.
 - To explain a problem, use the `explain` skill: a short numbered timeline, with and without the fix.
 - When the owner makes a decision, write it into the document that owns the subject, then search the other documents for sentences that it makes wrong. The document holds the rule, and git holds the history.
@@ -87,7 +87,7 @@ Two-way decisions, test evidence and everything else.
 ## 6. Tests
 
 - **E2E first.** An E2E test runs the real `kanthord` command as a user runs it. The daemon, pi, git, the sandbox and the store are real.
-- **The model is scripted.** A test uses a fake model provider and still counts as E2E. Real models run only in the evaluation layer.
+- **The model is scripted.** A test uses a fake model provider and still counts as E2E. Real models run only in the evaluation epic.
 - **Integration tests** are for external systems we do not control, such as GitHub, and use a fake of that system.
 - **Unit tests** are few, only for what neither of the others can reach.
 - **One happy case** per capability comes first and covers as much of the normal path as it can.
@@ -133,9 +133,9 @@ Two-way decisions, test evidence and everything else.
 - Commit a test together with the code that makes it pass.
 - Temporary files go in `.dev/`, which git ignores.
 
-## 10. Layers
+## 10. Epics
 
-- [.agents/plan](.agents/plan/README.md) has the layers, their order and their goals.
-- Build the smallest version that works end to end, then add one layer on top of it.
-- Never start a layer before the one below it is verified.
-- Build only what the current layer needs.
+- [.agents/plan](.agents/plan/README.md) has the epics, their order and their goals.
+- Build the smallest version that works end to end, then add one epic on top of it.
+- Never start an epic before the one below it is verified.
+- Build only what the current epic needs.

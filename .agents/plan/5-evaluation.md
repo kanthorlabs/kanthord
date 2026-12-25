@@ -18,15 +18,15 @@ We know how reliable KanthorD is, and it reaches 90%.
 | `runs` | Run them 3 times on 3 models, within the cost limit | One lucky run looks like proof |
 | `scores` | Store scores apart from the tasks | We can't compare two versions |
 | `failures` | Show why a run failed: task, model or KanthorD | We don't know what to fix |
-| `improve` | Fix KanthorD until the target is met | The next layers are built on something unreliable |
+| `improve` | Fix KanthorD until the target is met | The next epics are built on something unreliable |
 
 ## Skill changes
 
 No step is replaced.
 
-## Not in this layer
+## Not in this epic
 
-- Layer 6 before the target is met
+- Epic 6 before the target is met
 
 ## One-way decisions
 
