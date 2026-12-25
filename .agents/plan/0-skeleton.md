@@ -36,7 +36,8 @@ No step is replaced. Every later task is verified by all the checks.
 | Development tools: `typescript` 7.0.2, `@biomejs/biome` and `@biomejs/runtime` 2.6.10, `@types/node` 26.6.12, exact versions | Node runs TypeScript but cannot check types or give a syntax tree. The earlier version ran these versions. | `toolchain` |
 | pnpm 12.30.1, a lock file, no package younger than 7 days, no install script | The earlier version used pnpm with these rules | `toolchain` |
 | `commander` 15.1.0 parses the command line, behind our own layer | `parseArgs` of Node refuses `--retry -1` and has no subcommands and no help | `kanthord-command` |
-| `zod` 4.6.7 validates input | The `inputs` rule needs one validator | `code-functions` |
+| `zod` 4.6.7 validates input | The `inputs` rule needs one validator. `names` reads the keys of its schemas one story earlier, so that story installs it. | `code-names` |
+| `@earendil-works/pi-coding-agent` 1.10.0 is installed in this epic, before the harness of epic 4 uses it. `pnpm-workspace.yaml` refuses the install script of `protobufjs`, which comes with it. | `boundaries` has a rule for the import of pi, and its test needs an import that `tsc` resolves. A package is installed by the first story whose code or test needs it. 1.10.0 is the version of the pi command on this machine, and 1.11.0 is younger than 7 days. | `code-reach` |
 | Output and exit codes of every command: results on stdout with 0, a refusal or a failure on stderr with 1, wrong usage with 2. An error is `<code>: <message>`, and with `--json` one JSON object `{code, message, detail}`. | Scripts and tests depend on it | `kanthord-command`. The reference is written by a script from the help of the commands, in epic 8. |
 | The codes `error.cli.command.unknown`, `error.cli.option.unknown`, `error.cli.option.repeated` and `error.cli.internal.unexpected` | Stable codes | `kanthord-command` |
 | 22 checks: the 15 of `AGENTS.md`, plus `nesting`, `names`, `regex`, `callbacks`, `inputs`, `ci` and `format` | The earlier version had the first five as conventions, and adding a rule late cost it up to 70 changed files. `format` comes with Biome. | Section 2 of `AGENTS.md` |
@@ -64,7 +65,7 @@ No step is replaced. Every later task is verified by all the checks.
 | Each task has its own test file | A command that selects a test by its name passes when no name matches |
 | `blocking`, `boundaries` and `inputs` apply only to `src/`. Every other rule applies to every code file. | Checks and tests are short scripts |
 | `boundaries` also limits `node:fs` to `src/store/` and `src/config/` | A program cannot tell a record from another file |
-| `names` is the rule of `kanthord-2026-12`: which names it reads, how it splits them, and which words are plural | It ran there from the first day. It does not read a key of a plain object, so the keys of the evaluation cases stay. |
+| `names` is the rule of `kanthord-2026-12`: which names it reads, how it splits them, and which words are plural | It ran there from the first day. It does not read a key of a plain object, so the keys of the evaluation cases stay. The method `interface` left its list of schemas, because `zod` 4.6.7 has no such method. |
 | `names` allows `bindings`, `dependencies`, `labels`, `limits` and `results`, and not the words that `kanthord-2026-12` allowed | They are words of our record fields, such as `key_results` |
 | The hook refuses a commit while a tracked file has unstaged changes | The commit would differ from what was checked |
 | Hooks and tests remove the `GIT_` variables | In an earlier version a test that a hook started changed the real repository |
@@ -288,17 +289,19 @@ Do not run the evaluations: they cost money. Do not change a `.jsonl` file.
 
 #### Requirement
 
-**Today:** our own Biome plugins are in `checks/` and registered in `biome.json`. `comments` refuses every comment. `checks/home-path.ts` uses one regular expression.
+**Today:** our own Biome plugins are in `checks/` and registered in `biome.json`. `comments` refuses every comment. `checks/home-path.ts` uses one regular expression. `zod` is not installed.
 
 **Build:** two Biome plugins for every code file, with the same exception for the temporary runner as `branches`. Every message starts with the name of the check.
 
 - `names` refuses a name that holds a plural word. A collection is named for what it is: `taskList`, `keySet`, `stateByName`. Each list below is one constant in the check.
-  - **Names it reads:** a name that our code declares: a variable, a parameter, a function, a class, a type, a type parameter, and a member of a type or of a class, also a private one. A key of an object literal is read only when the object is passed to a method named `object`, `strictObject`, `looseObject`, `interface`, `extend` or `safeExtend`, which are the schemas of `zod`. The check looks only at the name of the method. `zod` comes with `code-functions`, so a test case declares `z` itself.
+  - **Names it reads:** a name that our code declares: a variable, a parameter, a function, a class, a type, a type parameter, and a member of a type or of a class, also a private one. A key of an object literal is read only when the object is passed to a method named `object`, `strictObject`, `looseObject`, `extend` or `safeExtend`, which are the schemas of `zod`. The check looks only at the name of the method.
   - **Names it does not read:** a use of a name, a key of any other object literal, such as `options` in a call of `parseArgs`, and `values` in `import { values } from …`. A variable that takes such a name is read: `const { values } = …` is refused, and `const { values: valueByName } = …` is accepted.
   - **Words:** a name splits at every character that is not a letter or a digit, and before an uppercase letter that follows a lowercase letter or a digit, or that is followed by a lowercase letter after an uppercase one: `filesIn` is `files` and `in`, `HTTPServer` is `http` and `server`. A word of one character is dropped. Words are compared in lowercase.
   - **Plural:** a word that ends in `s`, unless it ends in `ss`, `us` or `is`, or is one of `alias`, `as`, `atlas`, `canvas`, `fs`, `has`, `https`, `js`, `lens`, `ms`, `news`, `os`, `series`, `species`, `ts`. Also `children`, `criteria`, `feet`, `indices`, `matrices`, `media`, `men`, `mice`, `people`, `teeth`, `vertices` and `women`.
   - **Allowed:** the plural words of our record fields: `bindings`, `dependencies`, `labels`, `limits`, `results`.
 - `regex` refuses a regular expression, as a literal and through `RegExp`. Outside a `*.test.ts` file, one is allowed when the line above it is the comment `// allow-regex: <reason>` with a reason. `comments` accepts exactly this comment.
+
+Add `zod` 4.6.7 as an exact dependency, with `pnpm install --no-frozen-lockfile`. No file in `src/` imports it yet. A test case imports `z` from it.
 
 **Repair in this story,** without changing behavior: every name and every regular expression in `src/`, `checks/`, `e2e/` and the two `eval/` folders that breaks a new rule. `checks/home-path.ts` keeps its expression and gets the comment.
 
@@ -322,14 +325,12 @@ Do not run the evaluations: they cost money. Do not change a `.jsonl` file.
 
 #### Requirement
 
-**Today:** `src/` has the `kanthord` command. No rule limits what a function takes or trusts.
+**Today:** `src/` has the `kanthord` command. No rule limits what a function takes or trusts. `zod` 4.6.7 is installed, and no file in `src/` imports it.
 
 **Build:** two Biome plugins. Every message starts with the name of the check.
 
 - `callbacks`, for every code file except the temporary runner: refuses a parameter whose type is a function, and a function type in a property of a type that a parameter uses. A function that is passed directly to a call, such as to `map` or to `test`, is not a parameter of ours and stays allowed.
 - `inputs`, for `src/**`: an exported function and a public method validate each parameter before they use it. The first use of the parameter is the second argument of `z.parse(<schema>, <value>)` or `z.safeParse(<schema>, <value>)`, alone or inside an object or an array, where `z` comes from `zod`. A function that is not exported trusts its parameters.
-
-Add `zod` 4.6.7 as an exact dependency, with `pnpm install --no-frozen-lockfile`.
 
 **Repair in this story,** without changing behavior: everything in `src/`, `checks/`, `e2e/` and the two `eval/` folders that breaks a new rule.
 
@@ -352,7 +353,7 @@ Do not run the evaluations: they cost money. Do not change a `.jsonl` file.
 
 #### Requirement
 
-**Today:** `src/` has the `kanthord` command, which imports `../package.json` and nothing that blocks. Our own Biome plugins are in `checks/` and registered in `biome.json`. Section 7 of `AGENTS.md` has the table of allowed imports.
+**Today:** `src/` has the `kanthord` command, which imports `../package.json` and nothing that blocks. Our own Biome plugins are in `checks/` and registered in `biome.json`. Section 7 of `AGENTS.md` has the table of allowed imports. No package of pi is installed, so `tsc` refuses every import of `@earendil-works/*`.
 
 **Build:** two Biome plugins that apply only to `src/**`. Every message starts with the name of the check.
 
@@ -369,6 +370,8 @@ Do not run the evaluations: they cost money. Do not change a `.jsonl` file.
 - `import()` and `require` with a name that is not a plain string
 
 Both treat a module with and without `node:` the same, and look at static imports, `import type`, re-exports, `import()` and `require`.
+
+Add `@earendil-works/pi-coding-agent` 1.10.0 as an exact dependency, with `pnpm install --no-frozen-lockfile`. The install fails with `ERR_PNPM_IGNORED_BUILDS` until `pnpm-workspace.yaml` has `allowBuilds` with `protobufjs: false`: that package comes with pi and has an install script, which must not run. No file in `src/` imports pi yet. A test case imports it, so `tsc` accepts the case in `src/harness/`.
 
 **Not in this story:** network calls, such as `fetch`, and the rule that every state change goes through one function. Nothing checks them yet.
 
