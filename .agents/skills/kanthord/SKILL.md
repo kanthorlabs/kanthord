@@ -10,7 +10,7 @@ The steps of KanthorD, before KanthorD can do them itself. Each step has the nam
 | Step | Done by |
 |---|---|
 | [Plan](#plan) | You and the owner |
-| [`task create`](#task-create) | You |
+| [`task create`](#task-create) | [scripts/create.ts](scripts/create.ts), then [scripts/check.ts](scripts/check.ts) |
 | [`project start`](#project-start) | You |
 | [`task run`](#task-run): claim, prepare, execute | [scripts/run.ts](scripts/run.ts) |
 | [`task submit`](#task-submit) | You |
@@ -54,13 +54,46 @@ One epic is one project, with one file in [.agents/plan](../../plan/README.md) t
 
 ## `task create`
 
-After the owner has seen the plan, write the records with the project `stopped` and every task `pending`:
+After the owner has seen the plan, a script writes the records and a second script proves them. No step here needs judgment: a judgment belongs in the plan.
 
-1. `repository/<org>/<name>/record.md`, when it does not exist.
-2. `project/<id>/record.md` and `state.json`. Bindings of this repository: `kanthord` with `ref_base: main`, the setup `pnpm install --frozen-lockfile` and the regression `check: node --run check`; `sonnet` with `anthropic/claude-sonnet-5-6:high`.
-3. For each task `record.md`, `state.json` and an empty `execution/`. The stored record has every property, with its default.
+1. **Write the input file.** It holds only what the plan does not: the name of the project, the names of the bindings, and a limit that differs from the default of 60 minutes and 3 retries. Keep it in `.dev/`.
 
-Read them back and compare: every Criterion has a command, every dependency exists, no cycle.
+```json
+{
+	"name": "skeleton",
+	"bindings": { "repository": "kanthord", "llm": "sonnet" },
+	"task": { "code-shape": { "limits_time": "2h" } }
+}
+```
+
+2. **Write the records:**
+
+```sh
+node .agents/skills/kanthord/scripts/create.ts <plan file> <input file>
+```
+
+   - The project is `stopped` and every task is `pending`. A stored record has every property, with its default.
+   - The title, the Requirement and each Criterion are copied from the plan, never reworded. The command of a Criterion goes to `verification`.
+   - It refuses a story that is not in the [format](../../plan/README.md#format), a dependency that is not an earlier story, and a project name that exists.
+   - `--replace` writes the project again. It works only while the project is `stopped` and every task is `pending` without an execution.
+
+3. **Prove them:**
+
+```sh
+node .agents/skills/kanthord/scripts/check.ts <plan file> <input file>
+```
+
+   - It does not use the code of `create.ts`. It builds the text of each story again from the record and compares it with the lines of the plan.
+   - It compares every property of every record and state with the format and its defaults, and reports a missing or unknown one.
+   - It reports a dependency that does not exist, a cycle, a supportive goal without a task, a command that two Criteria share, and a Criterion key that the runner reads differently.
+   - It clones the target branch, runs the setup, and runs every command there: each Criterion command must fail, each regression command must pass, and none may change a file.
+   - It must end with `0 differences`. Fix the plan or the input file, never a record, and run both scripts again.
+
+4. **Show the owner** the last lines of `check.ts`, the table that it prints, and the input file. The owner reviews these, not the records.
+
+Both scripts know the bindings of this repository: `kanthord` with `ref_base: main`, the setup `pnpm install --frozen-lockfile` and the regression `check: node --run check`; `sonnet` with `anthropic/claude-sonnet-5-6:high`. `create.ts` refuses when `repository/<org>/<name>/record.md` of the binding does not exist. Write that record first, as [repository](../../../docs/reference/entities/repository.md) describes.
+
+Run `check.ts` before `project start`. Once a task is merged, its commands pass on the target branch, and the check reports them.
 
 ## `project start`
 
