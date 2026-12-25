@@ -5,11 +5,11 @@ One file for each epic. An epic is one project, and the epics are built in this 
 | Epic | Primary goal |
 |---|---|
 | [0. Skeleton](0-skeleton.md) | A program refuses a bad change, so no reader has to find it. |
-| [1. Project](1-project.md) | KanthorD knows what it works on, and nobody writes that by hand. |
-| [2. Task](2-task.md) | A task is complete and correct before anything runs, and its status is always right. |
-| [3. Workspace](3-workspace.md) | A task gets a clean and safe place to work, and a wrong task is found before a model runs. |
+| [1. Project](1-project.md) | KanthorD knows what it works on without a record written by hand. |
+| [2. Task](2-task.md) | Every task is complete, correct and in the right status before anything runs. |
+| [3. Workspace](3-workspace.md) | A task is checked in a clean and safe place before a model runs. |
 | [4. Harness](4-harness.md) | A task goes from `pending` to `completed` in a local repository, without a person. |
-| [5. Evaluation](5-evaluation.md) | We know how reliable KanthorD is, and it reaches 90%. |
+| [5. Evaluation](5-evaluation.md) | A measurement shows that KanthorD finishes 90% of real tasks without human help. |
 | [6. GitHub](6-github.md) | The owner only reviews and merges. |
 | [7. Daemon](7-daemon.md) | The owner approves a project and comes back to pull requests. |
 | [8. Machines](8-machines.md) | A second machine shares the work. |

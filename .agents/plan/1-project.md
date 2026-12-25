@@ -2,7 +2,7 @@
 
 ## Objective
 
-KanthorD knows what it works on, and nobody writes that by hand.
+KanthorD knows what it works on without a record written by hand.
 
 ## Key Results
 
