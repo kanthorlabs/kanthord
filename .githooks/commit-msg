@@ -1,0 +1,2 @@
+#!/bin/sh
+exec node checks/commit.ts "$1"

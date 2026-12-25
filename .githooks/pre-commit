@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+index_file=$(git rev-parse --git-path index)
+variable_list=$(git rev-parse --local-env-vars)
+unset $variable_list
+
+unstaged_list=$(GIT_INDEX_FILE="$index_file" git diff --name-only)
+if [ -n "$unstaged_list" ]; then
+	printf 'pre-commit: stage these changes or set them aside, because the commit would differ from what is checked:\n%s\n' "$unstaged_list" >&2
+	exit 1
+fi
+
+exec node --run check:static
