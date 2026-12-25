@@ -13,6 +13,7 @@
   (literal (home "/.pi/agent/models-store.json"))
   (subpath (home "/Library/Caches"))
   (subpath (home "/Library/pnpm"))
+  (regex #"^/private/tmp/pnpm-store-operation-locks")
   (subpath (home "/.cache"))
   (subpath (home "/.npm")))
 (deny file-write* (literal (string-append (param "WORKTREE") "/.git")))

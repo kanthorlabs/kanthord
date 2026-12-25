@@ -15,3 +15,4 @@ Problems that we found and did not fix right away. Read this list before you pla
 | An agent that lacks information cannot ask. Its task ends with a limit error, which hides the real reason. | pi has no built-in way to ask | When we plan epic 4 |
 | Node refuses to run TypeScript from an installed npm package, so the install needs a build step or a git checkout | One machine with a checkout is enough now | When we plan epic 8 |
 | The runners of the two skill evaluations are copies that differ in a few lines | A shared runner needs a place outside both skills, and `skill-measure` decides which files it reads | When we plan epic 0 |
+| The shards of CI are split by the number of test files, not by their time | All tests take seconds | When a shard comes near its limit of 5 minutes |

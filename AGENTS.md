@@ -26,16 +26,29 @@ Epic 0 builds these checks:
 | `test-fake` | A mock of our own code, or an import of our source inside `e2e/` |
 | `test-clock` | A sleep or a timer in a test |
 | `parameters` | More than 3 parameters, or an object type written inline |
+| `callbacks` | A parameter that is a function, unless the function is passed directly to a call |
+| `inputs` | An exported function that uses a parameter before it validates it with `zod` |
 | `branches` | `else`, or a branch inside a branch, except an `if` inside a loop |
-| `comments` | A code comment |
+| `nesting` | A function declared inside a function, unless it is passed directly to a call |
+| `names` | A name with a plural word. A collection is `taskList`, `keySet` or `stateByName`. |
+| `regex` | A regular expression without the comment `// allow-regex: <reason>` above it, and every one in a test |
+| `comments` | A code comment, except that one |
 | `suppressions` | A lint or type suppression |
 | `file-size` | A file over 500 lines, or a test file over 1,000 |
 | `blocking` | A blocking call in the program |
 | `boundaries` | An import that breaks section 7 |
 | `home-path` | A home path with a user name, such as `/Users/<name>` or `/home/<name>`, in any file that git does not ignore. Write `$HOME`. |
-| `commit` | A commit message that breaks section 9 |
+| `commit` | A commit message, or a title of a pull request, that breaks section 9 |
+| `ci` | A workflow with an action that is not pinned to a commit, or without `permissions` |
 | `skill-measure` | A skill with an `eval/` folder whose text changed after its last measurement |
 | `types` | A type error in strict mode |
+| `format` | Code that differs from Biome's format, or that breaks one of its recommended lint rules |
+
+- `blocking`, `boundaries` and `inputs` apply to `src/`, which is the program. Every other rule applies to every code file.
+- The runner in `.agents/skills/kanthord/scripts/` is temporary. Only `types`, `format`, `suppressions` and `home-path` look at it.
+- A story that adds a rule repairs the code that breaks it. There is no list of old violations.
+- A commit runs the static checks through a git hook. CI runs them and the tests for every pull request, and a merge needs its job `check`.
+- `skill-measure` compares `SKILL.md` with the last line of `eval/primary.jsonl`. It does not read the secondary results.
 
 ## 3. Decisions
 
@@ -110,8 +123,17 @@ Two-way decisions, test evidence and everything else.
 | platform | Call a git host |
 | sandbox | Start a command that can run code from a task |
 
+- Each place is a folder of `src/`. The `boundaries` check allows these imports only there:
+
+| Import | Folders |
+|---|---|
+| A package of pi, `@earendil-works/*` | `src/harness/` |
+| `node:child_process` | `src/git/`, `src/platform/`, `src/sandbox/` |
+| `node:fs` and `node:fs/promises` | `src/store/`, `src/config/` |
+
 - Every state change goes through the one transition function.
 - Use what Node provides first. A new dependency is a one-way decision: name the built-in you considered and what it lacks.
+- Dependencies have exact versions, come through pnpm with a lock file, are at least 7 days old and run no install script.
 
 ## 8. Contracts and data
 
@@ -126,7 +148,8 @@ Two-way decisions, test evidence and everything else.
 
 ## 9. Git
 
-- One branch and one pull request for each task: `kanthord/<project>/<task>`. Other work uses `<type>/<name>`, for example `docs/config`. Never commit to `main` directly, unless the owner asks for it.
+- One branch and one pull request for each task: `kanthord/<project>/<task>`. Other work uses `<type>/<name>`, for example `docs/config`. Nobody commits to `main` directly: it takes only squash merges of pull requests whose checks passed.
+- The title of a pull request follows the rule of a commit subject, because the squash merge uses it.
 - Before new work, run `git status --short`. When there are changes you did not make, find out what they are and ask. Never stash or discard them on your own.
 - Stage exact paths. Never use `git add -A`.
 - A commit subject is `<type>(<scope>): <subject>` in the present tense. The scope is optional. The types are `feat`, `fix`, `docs`, `style`, `refactor`, `test` and `chore`.

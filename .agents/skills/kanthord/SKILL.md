@@ -57,7 +57,7 @@ One epic is one project, with one file in [.agents/plan](../../plan/README.md) t
 After the owner has seen the plan, write the records with the project `stopped` and every task `pending`:
 
 1. `repository/<org>/<name>/record.md`, when it does not exist.
-2. `project/<id>/record.md` and `state.json`. Bindings of this repository: `kanthord` with `ref_base: main` and the regression `check: node --run check`; `sonnet` with `anthropic/claude-sonnet-5-6:high`.
+2. `project/<id>/record.md` and `state.json`. Bindings of this repository: `kanthord` with `ref_base: main`, the setup `pnpm install --frozen-lockfile` and the regression `check: node --run check`; `sonnet` with `anthropic/claude-sonnet-5-6:high`.
 3. For each task `record.md`, `state.json` and an empty `execution/`. The stored record has every property, with its default.
 
 Read them back and compare: every Criterion has a command, every dependency exists, no cycle.
