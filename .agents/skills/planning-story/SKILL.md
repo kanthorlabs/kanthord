@@ -1,0 +1,127 @@
+---
+name: planning-story
+description: Turn one epic into approved stories that KanthorD can run, each with its tasks. Use it when the user wants to plan an epic or a layer in detail, break it into stories or tasks, write a task, or asks what is missing before the work can start. Not for breaking an idea into epics, which is planning-epic.
+---
+
+# Planning stories
+
+One epic goes in: a project with a primary goal, Key Results and supportive goals. Approved stories come out.
+
+| Level | In KanthorD | Example |
+|---|---|---|
+| Epic | A [project](../../../docs/reference/entities/project.md) | Skeleton |
+| Story | A [task](../../../docs/reference/entities/task.md) | `kanthord-command` |
+| Task | A [Criterion](../../../docs/reference/entities/task.md#criterion) with its command | "`--version` prints the version" |
+
+Do the steps in order. A later step may reopen an earlier one: say so, correct it, and check what was built on it.
+
+The steps order the work, they never refuse it. When the user asks for a later step directly, such as one story, give it as a proposal. Mark what you decided yourself, and say what the skipped steps could still change.
+
+| Step | Do | Finished when |
+|---|---|---|
+| **1. Goals** | Read the plan file of the epic and what waits for it on the to-do list | You can say each goal in one sentence |
+| **2. Whole** | Show the finished epic: what the user sees, the files, the list of stories | The user agreed that this is the whole |
+| **3. Lessons** | Check earlier versions and our tools for what the whole misses | Each finding is taken, moved to a later epic or refused |
+| **4. Choices** | For each purpose: what Node has, a library, or our own code | Each choice was tried on a real case of this epic |
+| **5. Decisions** | Settle the one-way decisions in rounds | Nothing one-way is left for the agent |
+| **6. Map** | Map every goal to its outcome and its story, and list the gaps | Every goal has a clear way, and no gap is open |
+| **7. Stories** | Write every story in full, with its tasks | Every statement was checked, and every command was run |
+| **8. Approval** | Show the stories and what you decided yourself | The user said yes to both |
+
+## 2. Whole
+
+Show these before any question about a detail, each part marked as agreed or proposed:
+
+- What the user sees when the epic is finished: real commands with their output.
+- The files and folders that exist then.
+- The stories, one line each, with the goal that each one serves.
+
+## 3. Lessons
+
+- Give the reading to workers with a fresh context: one for each earlier version and each question. Give them the whole from step 2.
+- Ask what was added late and what it cost, what was tried and dropped, and what broke.
+- A choice that the user approved before is reused when it fits. Something that is missing gets a new choice.
+- Check the main claims yourself before you build on them.
+
+## 4. Choices
+
+Show one table: the purpose, the choice, where it comes from, and the epic that first needs it.
+
+- Try the candidates on the real cases of this epic, and show the result. A choice that was never run is a guess.
+- A choice for a later epic is only expected. It is confirmed in its own epic.
+- A new dependency names what Node has and what that lacks.
+
+## 5. Decisions
+
+Use the `grilling` skill. Order the questions by their effect on the goal.
+
+When an answer of the user adds work, such as a new check or a new system, go back to step 2 and show the whole again.
+
+## 6. Map
+
+One table: each Key Result and each supportive goal, its outcome so far, its story, and whether it is clear. Then look for these gaps:
+
+| Gap | Question |
+|---|---|
+| Start | Can the first story start on the code of today? Do the setup and the regression commands work there? |
+| Reach | Where does each rule or feature apply, and where not? |
+| Proof | How is each thing tested, and what does the first test need? |
+| Order | Does a story need something from a later one? |
+| By hand | What is done by a person and not by a story: a login, a setting, a document? |
+| Unverified | What can no command verify, and who looks at it? |
+| Old code | Which existing code breaks a new rule, and which story repairs it? |
+
+Repeat steps 5 and 6 until no gap is open.
+
+## 7. Stories
+
+[A good task](../../../docs/explanation/good-task.md) has the rules, and [the plan](../../plan/README.md) has the format.
+
+Before you write the first story, also when the user calls the list agreed:
+
+- Check the list of stories against the gaps of step 6.
+- Show the row of step 4 for every purpose that needs a tool, such as a format, a protocol or a parser. A choice is never made silently inside a story.
+
+A story:
+
+- serves one supportive goal, and every supportive goal has a story
+- is small enough for the agent to finish in one go
+- leaves the target branch working
+- needs only what is in its record or in the repository
+
+Its Requirement says:
+
+- what exists today. Run it or read it first: a wrong fact misleads the agent more than a missing one.
+- what to build: the files, the exact commands, inputs, outputs, exit codes and error codes
+- what is not in this story
+- which two-way decisions the agent may take
+
+Its tasks:
+
+- One task is one behavior and one command.
+- Each task gets its own test file, which the command names. A command that selects a test by its name passes when no name matches.
+- Run every command on the target branch: it fails today. Run the regression commands: they pass today.
+- What no command can check stays in the Requirement.
+
+When a story adds a rule, its Requirement names every existing file that breaks the rule, and says that this story repairs them. An exception for old code needs the yes of the user.
+
+## 8. Approval
+
+Show:
+
+- every story with all its tasks
+- every decision that you took yourself, with its reason
+- what no task verifies
+- what must happen before the first story runs, and who does it
+
+Only an explicit yes approves. Then the stories go into the plan file of the epic, and the `kanthord` skill creates the records.
+
+## Signs that the planning is off
+
+| Sign | Go back to |
+|---|---|
+| The user asks which library or tool is used | 4. Choices |
+| The user asks whether an earlier version had something useful | 3. Lessons |
+| The user asks how the goals and the outcome fit | 6. Map |
+| An answer adds a system that nobody listed | 2. Whole |
+| You ask about a detail, and the user asks for the whole | 2. Whole |
