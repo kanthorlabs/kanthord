@@ -64,7 +64,7 @@ node .agents/skills/planning-story/eval/run.ts --model <model of that run> --ans
 
 ## The result
 
-Ten answers for each case and arm, graded by Opus high, on the skill with the hash `523b26c2e135` in [result.jsonl](result.jsonl).
+Ten answers for each case and arm, graded by Opus high, on the skill with the hash `523b26c2e135` in [primary.jsonl](primary.jsonl) and [secondary.jsonl](secondary.jsonl).
 
 | Role | Model that answers | Known: with / without | Held out: with / without |
 |---|---|---|---|
@@ -92,4 +92,4 @@ Next time, start with step 5: choose and check the judge first. Then the earlier
 
 - Haiku with the skill: the order of the stories is found in 45% of the answers, and one held-out case about the start of the first story scores 70%, against 100% without the skill. The four stronger models score 100% on both.
 - The strong models score 98% to 100% with the skill, so these cases cannot show whether a later change helps them. Only the primary result can still move.
-- The first lines of [result.jsonl](result.jsonl) were graded by Haiku or Sonnet. Compare only lines with the same `cases`, `model` and `judge`.
+- The first lines of [primary.jsonl](primary.jsonl) and [secondary.jsonl](secondary.jsonl) were graded by Haiku or Sonnet. Compare only lines with the same `cases`, `model` and `judge`.

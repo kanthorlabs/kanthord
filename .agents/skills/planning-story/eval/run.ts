@@ -45,7 +45,9 @@ const { values } = parseArgs({
 
 const here = import.meta.dirname;
 const skillFile = values.skill ?? join(here, "../SKILL.md");
-const resultFile = join(here, "result.jsonl");
+const role =
+	values.model === "anthropic/claude-haiku-5-5:high" ? "primary" : "secondary";
+const resultFile = join(here, `${role}.jsonl`);
 const hash = (file: string) =>
 	createHash("sha256").update(readFileSync(file)).digest("hex").slice(0, 12);
 const startedAt = new Date().toISOString();
@@ -250,8 +252,7 @@ const result = {
 	note: values.note,
 	skill: hash(skillFile),
 	cases: hash(join(here, "cases.ts")),
-	role:
-		values.model === "anthropic/claude-haiku-5-5:high" ? "primary" : "secondary",
+	role,
 	model: values.model,
 	judge: values.judge,
 	repeat: roundList.length,
@@ -315,7 +316,10 @@ const earlierList = existsSync(resultFile)
 const before = earlierList.findLast(
 	(r) => r.cases === result.cases && r.model === result.model && r.judge === result.judge,
 );
-if (values.save && !values.case && !values.arm && !values.skill) {
+if (result.missing > 0) {
+	console.error(`Not stored: ${result.missing} of ${total} answers are missing.`);
+}
+if (values.save && !values.case && !values.arm && !values.skill && result.missing === 0) {
 	appendFileSync(resultFile, `${JSON.stringify(result)}\n`);
 }
 
