@@ -41,6 +41,7 @@ Show these before any question about a detail, each part marked as agreed or pro
 - Give the reading to workers with a fresh context: one for each earlier version and each question. Give them the whole from step 2.
 - Ask what was added late and what it cost, what was tried and dropped, and what broke.
 - A choice that the user approved before is reused when it fits. Something that is missing gets a new choice.
+- Only the user refuses a finding. List every rule, check and system that an earlier version had and the whole lacks, each with your recommendation, and ask for a yes or a no. "Not needed yet" is your recommendation, not the decision.
 - Check the main claims yourself before you build on them.
 
 ## 4. Choices

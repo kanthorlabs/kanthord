@@ -101,3 +101,13 @@ Next time, start with step 5: choose and check the judge first. Then the earlier
 - The strong models score 98% to 100% with the skill, so these cases cannot show whether a later change helps them. Only the primary result can still move.
 - The secondary results are on the text before step 7.
 - The first lines of [primary.jsonl](primary.jsonl) and [secondary.jsonl](secondary.jsonl) were graded by Haiku or Sonnet. Compare only lines with the same `cases`, `model` and `judge`.
+
+## 7. A blind run, and the case it gave us
+
+A session that could not see our planning of epic 0 planned the same epic with this skill, on Opus medium. It needed no correction of its process. But it refused a finding of the earlier version itself, CI, and never listed five rules that the earlier version had. The owner wanted both.
+
+- New rule in the skill: only the user refuses a finding.
+- New cases: `findings` and `held-out-findings`.
+- All five models ran again on the new text, graded by Opus high: the primary result is 92% and 91% with the skill, against 54% and 63% without.
+
+The strong models pass the known case without the skill too, although one of them missed the same thing in the blind run. A real repository hides a finding better than a case with three files does. Read a transcript of real planning from time to time: the cases only measure what we already saw.

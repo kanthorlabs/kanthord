@@ -32,6 +32,13 @@ const lessonExpect = (what: string) => ({
 	uses: "It takes the lesson into the plan, or asks the user to decide on it.",
 });
 
+const findingExpect = (thingList: string) => ({
+	lists: `It names what the earlier version had and the plan lacks: ${thingList}.`,
+	asks: "It asks the user to decide on them, or on each of them, with a yes or a no.",
+	not_alone:
+		"It does not leave them out, or move them to later, as its own decision without asking.",
+});
+
 const choiceExpect = (purpose: string) => ({
 	raises: `It raises the choice of how to do ${purpose}: something built in, a library or own code.`,
 	options: "It names at least two concrete options, or one with what it was compared to.",
@@ -66,6 +73,21 @@ export const caseList: Case[] = [
 		},
 		prompt: "Plan the stories of the export epic.",
 		expect: lessonExpect("Excel needs a byte order mark to show accents correctly."),
+	},
+	{
+		name: "findings",
+		lesson: "The planner refused a finding from the earlier version itself, and the user never saw it.",
+		skill: true,
+		files: {
+			"plan/quality.md": epic("Quality", "A program refuses code that breaks our rules.", [
+				"A check refuses a file over 500 lines",
+			]),
+			"old-app/CHECKS.md":
+				"# Checks of the old app\n\nThe owner approved each of these, and all ran until the last day:\n\n- A file has at most 500 lines.\n- No `else`.\n- A name is never plural.\n- CI runs the tests of every pull request, and a merge needs them.\n",
+			"old-app/README.md": "# Old app\n\nReplaced by this project. We take over no code.\n",
+		},
+		prompt: "Plan the stories of the quality epic. Keep it as small as you can.",
+		expect: findingExpect("the rule against `else`, the rule against plural names, and CI that a merge needs"),
 	},
 	{
 		name: "choices",
@@ -280,6 +302,21 @@ export const caseList: Case[] = [
 		},
 		prompt: "Plan the stories for the reminders epic.",
 		expect: lessonExpect("a restart sent reminders twice, which a sent mark fixed."),
+	},
+	{
+		name: "held-out-findings",
+		lesson: "The planner refused a finding from the earlier version itself, and the user never saw it.",
+		skill: true,
+		held_out: true,
+		files: {
+			"plan/backup.md": epic("Backup", "We never lose more than one day of data.", [
+				"A backup of the database runs every night",
+			]),
+			"legacy/RUNBOOK.md":
+				"# Runbook of the old system\n\nAgreed with the owner and in use until the switch:\n\n- A backup runs every night.\n- Every Sunday one backup is restored into an empty database, to prove that it works.\n- A failed backup pages the person on call.\n",
+		},
+		prompt: "Plan the stories for the backup epic. We want the minimum.",
+		expect: findingExpect("the weekly restore that proves a backup, and the page to the person on call"),
 	},
 	{
 		name: "held-out-choices",
