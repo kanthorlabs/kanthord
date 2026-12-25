@@ -143,7 +143,7 @@ Two-way decisions, test evidence and everything else.
 - An error code is `error.<scope>.<subject>.<reason>`: exactly three parts after `error`, for example `error.execution.limit.time`. Values go in `detail`, never in the code.
 - Never shorten a field name in one place, for example `deps` for `dependencies`.
 - Add a stored field only when it cannot be computed from other records, or when computing it costs too much. Say why in the plan.
-- A closed set of values is one enum in the code.
+- A closed set of values is one constant in the code. Node does not run an `enum`.
 - Keep no backward compatibility before the first release.
 
 ## 9. Git

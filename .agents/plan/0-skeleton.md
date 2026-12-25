@@ -15,11 +15,11 @@ A program refuses a bad change, so no reader has to find it.
 | Key | Goal | Without it |
 |---|---|---|
 | `command` | The `kanthord` command runs: `--version`, `--help`, error codes, exit codes | There is no program to check |
-| `code-checks` | Code checks: types, size, branches, parameters, comments, suppressions, blocking calls, boundaries | The agent's code gets worse with every task |
+| `code-checks` | Code checks: types, format, size, branches, parameters, callbacks, inputs, nesting, names, regular expressions, comments, suppressions, blocking calls, boundaries | The agent's code gets worse with every task |
 | `test-checks` | Test checks: place, order, fakes, clocks | Tests pass without proving anything |
 | `commit-check` | Commit messages are checked | The history breaks our rules |
 | `skill-check` | A skill with an evaluation is measured after its text changes | A skill gets worse and nobody sees it |
-| `automatic` | The checks run by themselves before a commit | Someone has to remember them |
+| `automatic` | The checks run by themselves before a commit and for every pull request | Someone has to remember them |
 
 ## Skill changes
 
@@ -39,7 +39,7 @@ No step is replaced. Every later task is verified by all the checks.
 | `zod` 4.6.7 validates input | The `inputs` rule needs one validator | `code-functions` |
 | Output and exit codes of every command: results on stdout with 0, a refusal or a failure on stderr with 1, wrong usage with 2. An error is `<code>: <message>`, and with `--json` one JSON object `{code, message, detail}`. | Scripts and tests depend on it | `kanthord-command`. The reference is written by a script from the help of the commands, in epic 8. |
 | The codes `error.cli.command.unknown`, `error.cli.option.unknown`, `error.cli.option.repeated` and `error.cli.internal.unexpected` | Stable codes | `kanthord-command` |
-| 22 checks: the 16 of `AGENTS.md`, plus `nesting`, `names`, `regex`, `callbacks`, `inputs` and `ci` | The earlier version had the first five as conventions, and adding a rule late cost it up to 70 changed files | Section 2 of `AGENTS.md` |
+| 22 checks: the 15 of `AGENTS.md`, plus `nesting`, `names`, `regex`, `callbacks`, `inputs`, `ci` and `format` | The earlier version had the first five as conventions, and adding a rule late cost it up to 70 changed files. `format` comes with Biome. | Section 2 of `AGENTS.md` |
 | Every rule is on before epic 1, with no list of old violations | A list keeps old debt | Each story repairs the old code |
 | A commit runs the static checks through a git hook. No hook runs the tests, and there is no hook before a push. | The earlier version moved the full run away from the commit when it got slow | `git-hooks` |
 | CI runs the static checks and the tests in 2 shards for every pull request, and a merge needs its job `check` | A squash merge on GitHub starts no hook | `ci`, and the settings below |
@@ -63,11 +63,12 @@ No step is replaced. Every later task is verified by all the checks.
 | Each task has its own test file | A command that selects a test by its name passes when no name matches |
 | `blocking`, `boundaries` and `inputs` apply only to `src/`. Every other rule applies to every code file. | Checks and tests are short scripts |
 | `boundaries` also limits `node:fs` to `src/store/` and `src/config/` | A program cannot tell a record from another file |
-| `names` allows `bindings`, `dependencies`, `labels` and `limits` | They are names of record fields |
+| `names` allows `bindings`, `dependencies`, `labels`, `limits` and `results` | They are words of record fields, such as `key_results` |
 | The hook refuses a commit while a tracked file has unstaged changes | The commit would differ from what was checked |
 | Hooks and tests remove the `GIT_` variables | In an earlier version a test that a hook started changed the real repository |
 | All tests share one limit of 60 seconds, and a `timeout` of a single test is refused | No test hangs the run, and no test raises its own limit |
 | Node splits the tests into the shards by their number. A shard that runs over 5 minutes fails. | All tests take seconds today |
+| The shard reaches Node through `NODE_OPTIONS` | Node ignores `--test-shard` after the pattern, so `node --run test -- --test-shard=1/2` runs every test |
 | The setup of the project is `pnpm install --frozen-lockfile` | It passes on the code of today |
 | The sandbox of the runner lets pnpm write its lock in `/private/tmp` | Without it the install fails there. With it, the install and both tools ran in the sandbox. |
 | The hash of the cases of an evaluation covers the cases and not the file | Formatting must not change it |
@@ -86,7 +87,7 @@ No step is replaced. Every later task is verified by all the checks.
 |---|---|---|
 | Owner | `gh auth refresh -h github.com -s workflow` | Before `ci` |
 | Assistant | The settings of the repository and the rule for `main` | After `ci` is merged |
-| Assistant | A new primary run of both skills, because formatting changes the hash of their cases once | After `code-shape` |
+| Assistant | A new primary run of both skills, because the repairs change the hash of their cases | After `code-functions`, the last story that repairs the `eval/` folders |
 | Owner | `git config core.hooksPath .githooks` in each clone | After `git-hooks` |
 | Both | The how-to for a new clone | After `git-hooks` |
 
@@ -113,9 +114,9 @@ They run one at a time, in this order. Every story ends with: "Follow `AGENTS.md
 3. `tsconfig.json`: `strict`, `noUncheckedIndexedAccess`, `noEmit`, `target` `esnext`, `module` `nodenext`, `skipLibCheck`, `erasableSyntaxOnly`, `verbatimModuleSyntax`, `allowImportingTsExtensions`, `types: ["node"]`. Without an `include`, TypeScript skips folders that start with a dot, so `include` names `**/*.ts` and `.agents/**/*.ts`. Exclude `node_modules` and `.dev`.
 4. `biome.json`: the formatter, and the default recommended lint rules. Exclude `.dev`, `*.md` and `*.jsonl`. No rule is switched off.
 5. `checks/run.ts`: runs every static check at the same time, prints the output of each, and exits with 1 when at least one fails. A failure never hides another. The steps are one list: `tsc`, `biome ci --error-on-warnings .` and `checks/home-path.ts`. Later tasks add to this list.
-6. The scripts `check:static`, which is `node checks/run.ts`; `test`, which is `node --test --test-timeout=60000` with the pattern of today and passes extra arguments on; and `check`, which runs `check:static` and then `test`.
-8. `.gitattributes` with `* text=auto eol=lf`.
-7. Repair with `biome check --write .`: the formatter changes `run.ts` in `.agents/skills/kanthord/scripts/`, and `run.ts` and `cases.ts` in the `eval/` folders of `planning-epic` and `planning-story`. Only their format changes.
+6. The scripts `check:static`, which is `node checks/run.ts`; `test`, which is `node --test --test-timeout=60000` with the pattern of today; and `check`, which runs `check:static` and then `test`.
+7. `.gitattributes` with `* text=auto eol=lf`.
+8. Repair with `biome check --write .`: the formatter changes `run.ts` in `.agents/skills/kanthord/scripts/`, and `run.ts` and `cases.ts` in the `eval/` folders of `planning-epic` and `planning-story`. Only their format changes.
 
 **Tests:** a helper in `e2e/support/` makes a temporary git repository with copies of `package.json`, `tsconfig.json`, `biome.json` and `checks/`, a symbolic link to `node_modules`, and the files of the case. It runs `node --run check:static` there. Later tasks use this helper, so a test proves the rule and that `check` runs it. Each refusal asserts the file, the line and the name of the check or of the tool's rule, never only the exit code. Do not run the tests themselves inside that repository.
 
@@ -215,13 +216,13 @@ They run one at a time, in this order. Every story ends with: "Follow `AGENTS.md
 |---|---|
 | `static` | Installs, then `node --run check:static` |
 | `title` | Only for a pull request: writes the title into a file and runs `node checks/commit.ts` on it. A squash merge uses the title as the commit subject. The title reaches the script through an environment variable, never inside the script text. |
-| `test` | A matrix of 2 shards: installs, then `node --run test -- --test-shard=<n>/2`, with `timeout-minutes: 5` |
+| `test` | A matrix of 2 shards: installs, then `node --run test` with `NODE_OPTIONS: --test-shard=<n>/2` in its environment, and `timeout-minutes: 5`. Node ignores the option after the pattern, so `node --run test -- --test-shard=<n>/2` would run every test in both shards. |
 | `check` | Runs always, needs every other job, and fails unless each of them passed or was skipped |
 
 - `permissions` is `contents: read`. Node is 26.15.1. Install with `corepack enable` and `pnpm install --frozen-lockfile`.
 - Every action is pinned to a commit: `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1` with `persist-credentials: false`, and `actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`.
 
-Build the check `ci`, a script in `checks/` and a step of `checks/run.ts`: it refuses a file in `.github/workflows/` with an action that is not pinned to a full commit id, or without `permissions`. A repository without workflows is accepted.
+Build the check `ci`, the script `checks/ci.ts` and a step of `checks/run.ts`: it refuses a file in `.github/workflows/` with an action that is not pinned to a full commit id, or without `permissions`. A repository without workflows is accepted.
 
 **Not in this story:** balancing the shards by their time, and the settings of the repository on GitHub. The workflow itself runs only on GitHub: the pull request of this task proves it.
 
@@ -289,10 +290,12 @@ Do not run the evaluations: they cost money. Do not change a `.jsonl` file.
 
 **Build:** two Biome plugins for every code file, with the same exception for the temporary runner as `branches`. Every message starts with the name of the check.
 
-- `names` refuses a name of a variable, a parameter, a function, a type or a property that holds a plural word. A collection is named for what it is: `taskList`, `keySet`, `stateByName`. A word that ends in `ss`, `us` or `is` is singular. The plural words of our record fields are allowed: `bindings`, `dependencies`, `labels`, `limits`. The list is one constant in the check. A name that our code does not choose, such as a property of Node or of a package, is not refused.
+- `names` refuses a name of a variable, a parameter, a function, a type or a property that holds a plural word. A collection is named for what it is: `taskList`, `keySet`, `stateByName`. A word that ends in `ss`, `us` or `is` is singular. The plural words of our record fields are allowed: `bindings`, `dependencies`, `labels`, `limits`, `results`. The list is one constant in the check. A name that our code does not choose, such as a property of Node or of a package, is not refused.
 - `regex` refuses a regular expression, as a literal and through `RegExp`. Outside a `*.test.ts` file, one is allowed when the line above it is the comment `// allow-regex: <reason>` with a reason. `comments` accepts exactly this comment.
 
 **Repair in this story,** without changing behavior: every name and every regular expression in `src/`, `checks/`, `e2e/` and the two `eval/` folders that breaks a new rule. `checks/home-path.ts` keeps its expression and gets the comment.
+
+Do not run the evaluations: they cost money. Do not change a `.jsonl` file.
 
 **Not in this story:** whether a name is a good name.
 
@@ -322,6 +325,8 @@ Do not run the evaluations: they cost money. Do not change a `.jsonl` file.
 Add `zod` 4.6.7 as an exact dependency, with `pnpm install --no-frozen-lockfile`.
 
 **Repair in this story,** without changing behavior: everything in `src/`, `checks/`, `e2e/` and the two `eval/` folders that breaks a new rule.
+
+Do not run the evaluations: they cost money. Do not change a `.jsonl` file.
 
 **Not in this story:** validating files and replies, which no code reads yet.
 
