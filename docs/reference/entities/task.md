@@ -163,7 +163,7 @@ A `pending` task becomes `available` when all of these hold:
 2. Every [dependency](#dependencies) is `completed`.
 3. [available_at](#state.available_at) has passed.
 
-`project start` moves every task that is ready. After that, a worker that looks for work moves the next ones. `project stop` moves every `available` task back to `pending`.
+`project start` moves every task that is ready. After that, a worker that looks for work moves each task that becomes ready, also one that was created after the start. `project stop` moves every `available` task back to `pending`.
 
 ### What each change writes
 

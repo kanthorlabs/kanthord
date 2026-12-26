@@ -73,7 +73,7 @@ The Objective and the Key Results are for you and the planning skill to judge. K
 
 | Property | Type | Meaning |
 |---|---|---|
-| <a id="state.status"></a>`state.status` | `stopped` or `started` | `stopped` at the start. A task becomes `available` only while its project is `started`. |
+| <a id="state.status"></a>`state.status` | `stopped` or `started` | `stopped` at the start. A task becomes `available` only while its project is `started`. Only `project start` and `project stop` change it: a project whose tasks are all finished stays `started` until you stop it. |
 | <a id="state.bindings"></a>`state.bindings` | lists by kind | What the tasks can use. `project bind` and `project unbind` change it. |
 | <a id="state.updated_at"></a>`state.updated_at` | milliseconds since 1970 | When this file last changed |
 
