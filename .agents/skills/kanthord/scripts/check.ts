@@ -106,6 +106,11 @@ const isTime: Test = (found) =>
 		: "expected a time that has passed, in milliseconds";
 const isKeyList: Test = (found) =>
 	Array.isArray(found) && found.every(isKey) ? null : "expected a list of keys";
+const isProjectStatus: Test = (found) =>
+	found === "stopped" || found === "started"
+		? null
+		: "expected stopped or started";
+const isFresh = (task: Row) => task.state.execution_id === null;
 const isType: Test = (found) =>
 	typeList.includes(String(found)) ? null : `expected one of ${typeList}`;
 const isCommandMap: Test = (found) => {
@@ -374,19 +379,21 @@ const checkTask = (chunk: Chunk, task: Row, project: Row) => {
 		},
 		frontmatter,
 	);
-	differ(
-		`${place} state`,
-		{
-			status: "pending",
-			worker_id: null,
-			execution_id: null,
-			used_time: 0,
-			used_retry: 0,
-			available_at: isTime,
-			updated_at: isTime,
-		},
-		task.state,
-	);
+	if (isFresh(task)) {
+		differ(
+			`${place} state`,
+			{
+				status: "pending",
+				worker_id: null,
+				execution_id: null,
+				used_time: 0,
+				used_retry: 0,
+				available_at: isTime,
+				updated_at: isTime,
+			},
+			task.state,
+		);
+	}
 	if (!existsSync(join(task.path, "execution"))) {
 		report(`${place} execution/`, "is missing");
 	}
@@ -457,7 +464,7 @@ const checkProject = (project: Row) => {
 	differ(
 		"project state",
 		{
-			status: "stopped",
+			status: isProjectStatus,
 			bindings: {
 				repository: [{ name: repositoryName, ...repositoryBinding }],
 				llm: [{ name: llmName, ...llmBinding }],
@@ -571,7 +578,7 @@ const runCommandList = (project: Row, taskRowList: Row[]) => {
 			run("setup", "setup", command),
 		);
 		if (!ready) return `${place}: the setup fails, so no command ran.`;
-		for (const task of taskRowList) {
+		for (const task of taskRowList.filter(isFresh)) {
 			for (const [name, command] of textMap(task.record.verification)) {
 				const owner = `task ${task.record.name} verification.${name}`;
 				run("criterion", owner, command);
@@ -590,9 +597,11 @@ const runCommandList = (project: Row, taskRowList: Row[]) => {
 };
 
 const printTable = (taskRowList: Row[]) => {
-	console.log("| Name | Title | Type | Dependencies | Limits | Criteria |");
-	console.log("|---|---|---|---|---|---|");
-	for (const { record } of taskRowList) {
+	console.log(
+		"| Name | Status | Title | Type | Dependencies | Limits | Criteria |",
+	);
+	console.log("|---|---|---|---|---|---|---|");
+	for (const { record, state } of taskRowList) {
 		const coding = isMap(record.coding) ? record.coding : {};
 		const title = String(record.body).split("\n")[0]?.slice(2);
 		const dependencies = textList(record.dependencies).join(", ");
@@ -601,7 +610,7 @@ const printTable = (taskRowList: Row[]) => {
 			isMap(record.verification) ? record.verification : {},
 		).length;
 		console.log(
-			`| ${record.name} | ${title} | ${coding.type} | ${dependencies} | ${limits} | ${count} |`,
+			`| ${record.name} | ${state.status} | ${title} | ${coding.type} | ${dependencies} | ${limits} | ${count} |`,
 		);
 	}
 };
