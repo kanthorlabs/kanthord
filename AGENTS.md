@@ -151,7 +151,7 @@ Two-way decisions, test evidence and everything else.
 
 ## 9. Git
 
-- One branch and one pull request for each task: `kanthord/<project>/<task>`. Other work uses `<type>/<name>`, for example `docs/config`. Nobody commits to `main` directly: it takes only squash merges of pull requests whose checks passed.
+- One branch and one pull request for each task: `<type>/<project>/<task>`, from the [template](docs/reference/entities/repository.md#template) of the repository. Other work uses `<type>/<name>`, for example `docs/config`. Nobody commits to `main` directly: it takes only squash merges of pull requests whose checks passed.
 - The title of a pull request follows the rule of a commit subject, because the squash merge uses it.
 - Before new work, run `git status --short`. When there are changes you did not make, find out what they are and ask. Never stash or discard them on your own.
 - Stage exact paths. Never use `git add -A`.

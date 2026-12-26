@@ -73,7 +73,7 @@ What exists now, what to build, and what must not change.
 | <a id="version"></a>`version` | `1` | required | The version of the task's format: `record.md`, `state.json` and every [execution](execution.md). A change to any of them raises it. | Reading |
 | <a id="id"></a>`id` | `task_<uuidv7>` | set by KanthorD | The identity of the task | Every record of the task |
 | <a id="project_id"></a>`project_id` | `project_<uuidv7>` | set by KanthorD | The [project](project.md#id) it belongs to, from `--project` | Bindings, dependencies |
-| <a id="name"></a>`name` | key | required | Unique in the project | Dependencies, commands |
+| <a id="name"></a>`name` | key | required | Unique in the project | Dependencies, commands, [branch name](repository.md#template) |
 | <a id="kind"></a>`kind` | `coding` | required | The kind of work | Phases, output, `dispose` |
 | <a id="labels"></a>`labels` | map of text to text | optional, `{}` | Where the task can run. The worker must have each one in its [labels](../config.md#worker.labels), with the same value. | Claiming |
 | <a id="dependencies"></a>`dependencies` | list of [task names](#name) | optional, `[]` | Tasks of the same project that must be `completed` first | Claiming |
@@ -82,9 +82,9 @@ What exists now, what to build, and what must not change.
 | <a id="bindings.llm.name"></a>`bindings.llm.name` | key | required for `coding` | An [LLM binding](project.md#state.bindings.llm.name) of the project | Claiming, execute |
 | <a id="limits_time"></a>`limits_time` | minutes or hours, `60m` or `2h` | optional, `60m` | The time for one round of work | Every phase |
 | <a id="limits_retry"></a>`limits_retry` | number, 0 or more | optional, `3` | How often the work goes back to the agent after the first try, because verification, a platform check or a merge failed | Execute, review |
-| <a id="coding.type"></a>`coding.type` | `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore` | required for `coding` | The type of the change | Commit and pull request title |
+| <a id="coding.type"></a>`coding.type` | `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore` | required for `coding` | The type of the change | Branch, commit and pull request title, through the [templates](repository.md#template) of the repository |
 | <a id="verification"></a>`verification` | map of [Criterion](#criterion) key to command | required, 1 or more | One command for each Criterion | Prepare, execute |
-| <a id="title"></a>`title` | text, the H1 | required | What the task does, in one line | Commit and pull request title |
+| <a id="title"></a>`title` | text, the H1 | required | What the task does, in one line | Commit and pull request title, through the [template](repository.md#template_title) of the repository |
 | <a id="requirement"></a>`requirement` | Markdown | required | What exists now, what to build, and what must not change | The prompt |
 | <a id="criterion"></a>`criterion` | list, each `**key**: text` | required, 1 or more | What is true when the task is done | The prompt, [verification](#verification) |
 
@@ -100,12 +100,12 @@ What exists now, what to build, and what must not change.
 | Part | Can it change |
 |---|---|
 | Configuration: `limits_time`, `limits_retry` | Yes |
-| The properties of the kind: `coding` | Yes |
+| The properties of the kind: `coding` | Yes. `coding.type` only until the task has an execution. |
 | `verification` | Yes |
 | Title, Requirement, Criterion | Yes |
 | Everything else | No. Delete the task and create it again. |
 
-- **`task update`** replaces these parts while the task is `pending`, `paused` or `blocked`.
+- **`task update`** replaces these parts while the task is `pending`, `paused` or `blocked`. It refuses a new `coding.type` once the task has an execution, because the [branch](repository.md#template_branch) of the task can contain the type, and the task finds its pull request by its branch.
 - **`task limit`** raises or lowers a limit by an amount, for example `--time +30m` or `--retry -1`. It also works while the task runs, and the worker uses the new limit within a minute. A limit below what is already used ends the work with the [error](execution.md#error) `error.execution.limit.time` or `error.execution.limit.retry`.
 
 ### Checks
