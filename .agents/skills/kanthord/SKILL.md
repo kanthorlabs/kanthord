@@ -56,13 +56,13 @@ node .agents/skills/kanthord/scripts/submit.mjs <task> <body file>
 
 ## `task review`
 
-- **The owner wants a change:** run the command below with the feedback file. Then do `task submit` again.
+- **The review wants a change:** run the command below with the feedback file. Then do `task submit` again.
 
 ```sh
 node .agents/skills/kanthord/scripts/run.ts <project> <task> --feedback <file> >> .dev/run/<task>.log 2>&1
 ```
 
-- **The owner merged it, or tells you to merge it:**
+- **The review found nothing and the job `check` passed, or the owner merged it:**
 
 ```sh
 node .agents/skills/kanthord/scripts/complete.mjs <task> "<summary>"

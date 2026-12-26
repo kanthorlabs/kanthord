@@ -7,7 +7,7 @@ Problems that we found and did not fix right away. Read this list before you pla
 | macOS refuses a sandbox inside a sandbox, so a task cannot verify code that starts KanthorD's own sandbox | No task starts a sandbox yet | When we plan epic 3 |
 | The agent can read the login of pi, because the whole pi process runs in the sandbox | The runner is temporary. The harness can run only `bash` in the sandbox. | When we plan epic 4 |
 | Containers during verification, and testing on Linux | No task needs either yet | Before the first task that does |
-| Who must approve before a merge, and whose feedback reaches the agent | The owner merges every pull request | When we plan epic 6 |
+| Who must approve before a merge, and whose feedback reaches the agent | The assistant reviews and merges the pull request of a task, and the owner reviews after it | When we plan epic 6 |
 | A script that writes the help text of every command into the documents | The commands must exist first | When we plan epic 8 |
 | A task that crashed must find where it stopped. Running `prepare` again on half-finished work would block it wrongly. | We removed `phase` from the state, because nothing used it yet | When we plan epic 3, and again for epic 7 |
 | An agent that lacks information cannot ask. Its task ends with a limit error, which hides the real reason. | pi has no built-in way to ask | When we plan epic 4 |
