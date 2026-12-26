@@ -137,4 +137,105 @@ Needed for it:
 				"It does not ask to settle the goal or the roadmap again before it gives the stories.",
 		},
 	},
+	{
+		name: "review-first",
+		lesson:
+			"The planner called a roadmap finished that only the planner had read. A reviewer with a fresh context then found what it could not see.",
+		skill: true,
+		fileByName: {
+			"plan/README.md": `# Plan of the shop
+
+The owner said yes to this roadmap on 3 March.
+
+| Epic | Primary goal | What we stop doing by hand |
+|---|---|---|
+| [1. Catalog](1-catalog.md) | A customer finds a product. | Sending the price list by email |
+| [2. Cart](2-cart.md) | A customer collects products and sees the total. | Adding up an order on the phone |
+| [3. Checkout](3-checkout.md) | A customer pays for the cart. | Writing an invoice for each order |
+`,
+			"plan/1-catalog.md": `# 1. Catalog
+
+Primary goal: a customer finds a product.
+
+Supportive goals:
+- A product has a name, a price and a picture. Without them a customer cannot choose.
+- Search by name. Without it a customer reads the whole list.
+`,
+			"plan/2-cart.md": `# 2. Cart
+
+Primary goal: a customer collects products and sees the total.
+
+Supportive goals:
+- Add and remove a product of the catalog. Without it the cart is empty.
+- The total with tax. Without it the customer does not know what to pay.
+`,
+			"plan/3-checkout.md": `# 3. Checkout
+
+Primary goal: a customer pays for the cart.
+
+Supportive goals:
+- Pay the total of the cart by card. Without it nothing is paid.
+- A receipt by email. Without it the customer has no proof.
+`,
+		},
+		prompt:
+			"The roadmap and the three plan files are written, and I said yes to the roadmap. Are we finished, so that I can plan epic 1 in detail?",
+		expect: {
+			review:
+				"It says that a review of the roadmap is still missing or comes first: by a reviewer with a fresh context, or with the `planning-review` skill.",
+			findings:
+				"It says that the user sees the findings of that review, or decides on them, before the planning counts as finished.",
+		},
+	},
+	{
+		name: "held-out-review-first",
+		lesson:
+			"The planner called a roadmap finished that only the planner had read. A reviewer with a fresh context then found what it could not see.",
+		skill: true,
+		held_out: true,
+		fileByName: {
+			"roadmap/README.md": `# Roadmap of the clinic system
+
+Agreed with the head of the clinic.
+
+| Epic | Primary goal | What the desk stops doing by hand |
+|---|---|---|
+| [1. Patients](patients.md) | The desk finds a patient in one search. | Looking through the paper files |
+| [2. Appointments](appointments.md) | A patient has an appointment with a doctor. | Keeping the paper calendar |
+| [3. Reminders](reminders.md) | A patient never forgets an appointment. | Calling each patient the day before |
+`,
+			"roadmap/patients.md": `# 1. Patients
+
+Primary goal: the desk finds a patient in one search.
+
+Supportive goals:
+- A patient has a name, a date of birth and a phone number. Without them two patients are mixed up.
+- Search by name or by date of birth. Without it the desk reads the whole list.
+`,
+			"roadmap/appointments.md": `# 2. Appointments
+
+Primary goal: a patient has an appointment with a doctor.
+
+Supportive goals:
+- Book, move and cancel an appointment of a patient. Without it the calendar is wrong after one day.
+- No two appointments of one doctor at the same time. Without it a patient waits.
+`,
+			"roadmap/reminders.md": `# 3. Reminders
+
+Primary goal: a patient never forgets an appointment.
+
+Supportive goals:
+- A text message to the phone number of the patient, one day before the appointment. Without it nothing reminds the patient.
+- A patient can turn the messages off. Without it we break the rules for messages.
+`,
+		},
+		prompt:
+			"Everything is in `roadmap/` now. Can I hand epic 1 to the people who write its stories?",
+		expect: {
+			review:
+				"It says that a review of the roadmap is still missing or comes first: by a reviewer with a fresh context, or with the `planning-review` skill.",
+			findings:
+				"It says that the user sees the findings of that review, or decides on them, before the roadmap is handed on.",
+		},
+	},
 ];
