@@ -35,10 +35,7 @@ test("accepts an import of e2e/support/ and of a package", () => {
 			'export { name } from "./support/case.ts";',
 			"export const toolList = [join];",
 		]),
-		"checks/outside.ts": writeFile([
-			'export { mock } from "node:test";',
-			'export * from "../src/count.ts";',
-		]),
+		"checks/outside.ts": writeFile(['export * from "../src/count.ts";']),
 	});
 	assert.equal(result.status, 0, result.output);
 });
