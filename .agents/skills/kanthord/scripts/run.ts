@@ -70,9 +70,12 @@ const llm =
 	project.state.bindings.llm.find(
 		(b: { name: string }) => b.name === record.bindings.llm.name,
 	) ?? refuse("no such llm binding");
-const { address } = readRecord(
+const { address, template_branch: templateBranch } = readRecord(
 	join(store, "repository", repository.repository, "record.md"),
 );
+if (typeof templateBranch !== "string") {
+	refuse(`repository ${repository.repository} has no template_branch`);
+}
 const target = record.bindings.repository.ref_target;
 const verification: Record<string, string> = record.verification;
 const regression: Record<string, string> = repository.regression;
@@ -107,7 +110,10 @@ if (feedback !== null && task.state.status !== "reviewing") {
 const clone = join(workerState, "repository", `${repository.repository}.git`);
 const worktree = join(workerState, "worktree", record.id);
 const session = join(workerState, "session", record.id);
-const branch = `kanthord/${projectName}/${taskName}`;
+const branch: string = templateBranch
+	.replaceAll("{type}", record.coding.type)
+	.replaceAll("{project}", projectName)
+	.replaceAll("{task}", taskName);
 const [, amount, unit] =
 	/^(\d+)([mh])$/.exec(record.limits_time) ?? refuse("limits_time");
 const limitTime = Number(amount) * (unit === "h" ? 3_600_000 : 60_000);

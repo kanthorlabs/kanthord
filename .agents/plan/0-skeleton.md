@@ -102,6 +102,7 @@ They run one at a time, in this order. Every story ends with: "Follow `AGENTS.md
 
 ### toolchain
 
+- title: add the type check, the formatter and the runner of the static checks
 - goal: `code-checks`
 - type: chore
 - dependencies: []
@@ -135,6 +136,7 @@ They run one at a time, in this order. Every story ends with: "Follow `AGENTS.md
 
 ### kanthord-command
 
+- title: add the kanthord command with its version, help and error codes
 - goal: `command`
 - type: feat
 - dependencies: [toolchain]
@@ -178,6 +180,7 @@ They run one at a time, in this order. Every story ends with: "Follow `AGENTS.md
 
 ### commit-message
 
+- title: check a commit message
 - goal: `commit-check`
 - type: feat
 - dependencies: [kanthord-command]
@@ -205,6 +208,7 @@ They run one at a time, in this order. Every story ends with: "Follow `AGENTS.md
 
 ### ci
 
+- title: run the checks for every pull request
 - goal: `automatic`
 - type: chore
 - dependencies: [commit-message]
@@ -237,6 +241,7 @@ Build the check `ci`, the script `checks/ci.ts` and a step of `checks/run.ts`: i
 
 ### code-shape
 
+- title: check branches, parameters, nesting, comments, suppressions and file size
 - goal: `code-checks`
 - type: feat
 - dependencies: [ci]
@@ -283,6 +288,7 @@ Do not run the evaluations: they cost money. Do not change a `.jsonl` file.
 
 ### code-names
 
+- title: check names and regular expressions
 - goal: `code-checks`
 - type: feat
 - dependencies: [code-shape]
@@ -319,6 +325,7 @@ Do not run the evaluations: they cost money. Do not change a `.jsonl` file.
 
 ### code-functions
 
+- title: check callbacks and inputs
 - goal: `code-checks`
 - type: feat
 - dependencies: [code-names]
@@ -347,6 +354,7 @@ Do not run the evaluations: they cost money. Do not change a `.jsonl` file.
 
 ### code-reach
 
+- title: check blocking calls and import boundaries
 - goal: `code-checks`
 - type: feat
 - dependencies: [code-functions]
@@ -385,6 +393,7 @@ Add `@earendil-works/pi-coding-agent` 1.10.0 as an exact dependency, with `pnpm 
 
 ### test-rules
 
+- title: check the place, order, fakes and clocks of tests
 - goal: `test-checks`
 - type: feat
 - dependencies: [code-reach]
@@ -420,6 +429,7 @@ Add `@earendil-works/pi-coding-agent` 1.10.0 as an exact dependency, with `pnpm 
 
 ### skill-measure
 
+- title: check that a changed skill is measured again
 - goal: `skill-check`
 - type: feat
 - dependencies: [test-rules]
@@ -448,6 +458,7 @@ Do not run an evaluation and do not change a `.jsonl` file.
 
 ### git-hooks
 
+- title: add the git hooks that check a commit and its message
 - goal: `automatic`
 - type: feat
 - dependencies: [skill-measure]

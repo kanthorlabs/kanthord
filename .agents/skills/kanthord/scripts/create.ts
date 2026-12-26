@@ -162,9 +162,11 @@ const taskRecord = (story: Story, id: string, projectId: string) => {
 	].join("\n");
 };
 
-const removeProject = (name: string) => {
-	const old = projectList().find(({ record }) => record.name === name);
+const removeProject = (
+	old: ReturnType<typeof projectList>[number] | undefined,
+) => {
 	if (!old) return;
+	const { name } = old.record;
 	if (!replace) refuse(`project ${name} exists. Use --replace.`);
 	if (old.state.status !== "stopped") refuse(`project ${name} is started`);
 	for (const task of taskList(old.path)) {
@@ -177,10 +179,15 @@ const removeProject = (name: string) => {
 
 const argumentList = process.argv.slice(2);
 const replace = argumentList.includes("--replace");
-const [planFile, inputFile] = argumentList.filter((a) => a !== "--replace");
-if (!planFile || !inputFile || argumentList.length > (replace ? 3 : 2)) {
-	refuse("use create.ts <plan file> <input file> [--replace]");
+const add = argumentList.includes("--add");
+const [planFile, inputFile] = argumentList.filter(
+	(a) => a !== "--replace" && a !== "--add",
+);
+const optionCount = Number(replace) + Number(add);
+if (!planFile || !inputFile || argumentList.length > 2 + optionCount) {
+	refuse("use create.ts <plan file> <input file> [--replace | --add]");
 }
+if (replace && add) refuse("--replace and --add exclude each other");
 const plan = readFileSync(planFile as string, "utf8");
 const input: Input = JSON.parse(readFileSync(inputFile as string, "utf8"));
 
@@ -221,41 +228,19 @@ const repositoryRecord = join(
 );
 if (!existsSync(repositoryRecord)) refuse(`${repositoryRecord} does not exist`);
 
-removeProject(input.name);
+const old = projectList().find(({ record }) => record.name === input.name);
+if (add && !old) refuse(`project ${input.name} does not exist`);
+if (!add) removeProject(old);
 const now = Date.now();
-const projectId = `project_${randomUUIDv7()}`;
+const projectId: string = add ? old?.record.id : `project_${randomUUIDv7()}`;
 const projectPath = join(store, "project", projectId);
+const keptList = add
+	? taskList(projectPath).map(({ record }): string => record.name)
+	: [];
 mkdirSync(join(projectPath, "task"), { recursive: true });
-writeFileSync(
-	join(projectPath, "record.md"),
-	[
-		"---",
-		"version: 1",
-		`id: ${projectId}`,
-		`name: ${input.name}`,
-		"---",
-		"",
-		`# ${title}`,
-		"",
-		"## Objective",
-		"",
-		objective,
-		"",
-		"## Key Results",
-		"",
-		keyResults,
-		"",
-	].join("\n"),
-);
-writeJson(join(projectPath, "state.json"), {
-	status: "stopped",
-	bindings: {
-		repository: [{ name: input.bindings.repository, ...repositoryBinding }],
-		llm: [{ name: input.bindings.llm, ...llmBinding }],
-	},
-	updated_at: now,
-});
-for (const story of storyList) {
+if (!add) writeProject();
+const newList = storyList.filter(({ name }) => !keptList.includes(name));
+for (const story of newList) {
 	const id = `task_${randomUUIDv7()}`;
 	const taskPath = join(projectPath, "task", id);
 	mkdirSync(join(taskPath, "execution"), { recursive: true });
@@ -270,4 +255,38 @@ for (const story of storyList) {
 		updated_at: now,
 	});
 }
-console.log(`${projectPath}: ${input.name} with ${storyList.length} tasks`);
+console.log(
+	`${projectPath}: ${input.name} with ${newList.length} new tasks, ${storyList.length - newList.length} kept`,
+);
+
+function writeProject() {
+	writeFileSync(
+		join(projectPath, "record.md"),
+		[
+			"---",
+			"version: 1",
+			`id: ${projectId}`,
+			`name: ${input.name}`,
+			"---",
+			"",
+			`# ${title}`,
+			"",
+			"## Objective",
+			"",
+			objective,
+			"",
+			"## Key Results",
+			"",
+			keyResults,
+			"",
+		].join("\n"),
+	);
+	writeJson(join(projectPath, "state.json"), {
+		status: "stopped",
+		bindings: {
+			repository: [{ name: input.bindings.repository, ...repositoryBinding }],
+			llm: [{ name: input.bindings.llm, ...llmBinding }],
+		},
+		updated_at: now,
+	});
+}

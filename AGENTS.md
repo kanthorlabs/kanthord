@@ -64,7 +64,7 @@ Epic 0 builds these checks:
 
 This section is for the agent that works with the owner. An agent that was given a task does that task and skips this section.
 
-- Every feature and every fix is a task in the format of [task](docs/reference/entities/task.md). Use the `kanthord` skill to plan, run and finish it. Never write that code yourself, and never repair the code of a task by hand.
+- Every feature and every fix is a task in the format of [task](docs/reference/entities/task.md). Use the `managing-project` skill to plan, create and review it, and the `kanthord` skill to run and finish it. Never write that code yourself, and never repair the code of a task by hand.
 - The documents in `docs/`, this file and the skills are not tasks. Write them together with the owner.
 - An epic is a project. The owner approves each task before it can run: before `project start` for the first ones, and before its record is written for a task that is added to a started project. The owner merges the pull request of each one before the next one starts.
 - Fix every problem you find right away. One that cannot or should not be fixed now goes into [.agents/todo.md](.agents/todo.md). Read that list before you plan an epic.
