@@ -22,17 +22,17 @@ Epic 0 builds these checks:
 | Check | Refuses |
 |---|---|
 | `test-place` | A test outside `e2e/` that is not on the list of exceptions with a reason |
-| `test-order` | A test file whose first test is not its happy case, or that has two |
+| `test-order` | A test file whose first test is not its happy case, or that has two. A file that is not a test file and imports `node:test`, and a test file that imports another test file. |
 | `test-fake` | A mock of our own code, or an import of our source inside `e2e/` |
 | `test-clock` | A sleep or a timer in a test |
 | `parameters` | More than 3 parameters, or an object type written inline |
-| `callbacks` | A parameter that is a function, unless the function is passed directly to a call |
-| `inputs` | An exported function that uses a parameter before it validates it with `zod` |
+| `callbacks` | A parameter that is a function, unless the function is passed directly to a call. An exported type, interface or class that would be refused as the type of a parameter, and a parameter whose type is `typeof` an imported name. |
+| `inputs` | An exported function that does not start with one statement for each parameter that validates it with `zod`, or that names a parameter anywhere else |
 | `branches` | `else`, or a branch inside a branch, except an `if` inside a loop |
 | `nesting` | A function declared inside a function, unless it is passed directly to a call |
 | `names` | A name with a plural word. A collection is `taskList`, `keySet` or `stateByName`. |
-| `regex` | A regular expression without the comment `// allow-regex: <reason>` above it, and every one in a test |
-| `comments` | A code comment, except that one |
+| `regex` | A regular expression without the comment `// allow-regex: <reason>` above it, and every one in a test. A string given to `match`, `matchAll` or `search` is one. `RegExp` gets no other name. |
+| `comments` | A code comment, except that one above a regular expression |
 | `suppressions` | A lint or type suppression |
 | `file-size` | A file over 500 lines, or a test file over 1,000 |
 | `blocking` | A blocking call in the program |
@@ -40,7 +40,7 @@ Epic 0 builds these checks:
 | `home-path` | A home path with a user name, such as `/Users/<name>` or `/home/<name>`, in any file that git does not ignore. Write `$HOME`. |
 | `commit` | A commit message, or a title of a pull request, that breaks section 9 |
 | `pull-request-body` | A body of a pull request without the four parts of section 5, or without a code block under `## Data structures` when it changes `docs/reference/` |
-| `ci` | A workflow with an action that is not pinned to a commit, or without `permissions` |
+| `ci` | A workflow with an action that is not pinned to a commit, without `permissions`, or that enables Corepack without installing an exact version of it on the same line |
 | `skill-measure` | A skill with an `eval/` folder whose text changed after its last measurement |
 | `types` | A type error in strict mode |
 | `format` | Code that differs from Biome's format, or that breaks one of its recommended lint rules |
@@ -48,6 +48,7 @@ Epic 0 builds these checks:
 - `blocking`, `boundaries` and `inputs` apply to `src/`, which is the program. Every other rule applies to every code file.
 - The runner in `.agents/skills/kanthord/scripts/` is temporary. Only `types`, `format`, `suppressions` and `home-path` look at it.
 - A story that adds a rule repairs the code that breaks it. There is no list of old violations.
+- A static check reads what is written. It cannot follow a name, a command or code that is built while the program runs, and no rule tries to.
 - A commit runs the static checks through a git hook. CI runs them and the tests for every pull request, and a merge needs its job `check`.
 - `skill-measure` compares `SKILL.md` with the last line of `eval/primary.jsonl`. It does not read the secondary results.
 
@@ -136,7 +137,7 @@ Two-way decisions, test evidence and everything else.
 | `node:child_process` | `src/git/`, `src/platform/`, `src/sandbox/` |
 | `node:fs` and `node:fs/promises` | `src/store/`, `src/config/` |
 
-- In `src/`, a module is loaded by an import, or by `require` or `process.getBuiltinModule` with the name as a plain string. Nothing imports `node:module`, and neither function gets another name.
+- In `src/`, a module is loaded by an import, or by `require` or `process.getBuiltinModule` with the name as a plain string. Nothing imports `node:module`, and neither function gets another name. `process` is used only with a member that is written out, and `Function` is never a value.
 - No folder named `src` is inside `src/`.
 - Every state change goes through the one transition function.
 - Use what Node provides first. A new dependency is a one-way decision: name the built-in you considered and what it lacks.
