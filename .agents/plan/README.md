@@ -18,7 +18,7 @@ If epic 5 misses its target, that is fixed before epic 6 starts.
 
 ## Format
 
-Each part of a file is copied into the records when the owner approves the epic. From then on the records count, and the file is not updated.
+Each part of a file is copied into the records when the owner approves the epic. From then on the records count, and a part that has a record never changes. A new story is appended to the plan file of its epic after the owner approved it, and then gets its record.
 
 | Part | Becomes |
 |---|---|

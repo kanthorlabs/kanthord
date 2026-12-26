@@ -66,7 +66,7 @@ This section is for the agent that works with the owner. An agent that was given
 
 - Every feature and every fix is a task in the format of [task](docs/reference/entities/task.md). Use the `kanthord` skill to plan, run and finish it. Never write that code yourself, and never repair the code of a task by hand.
 - The documents in `docs/`, this file and the skills are not tasks. Write them together with the owner.
-- An epic is a project. The owner approves its tasks before the first one runs, and merges the pull request of each one before the next one starts.
+- An epic is a project. The owner approves each task before it can run: before `project start` for the first ones, and before its record is written for a task that is added to a started project. The owner merges the pull request of each one before the next one starts.
 - Fix every problem you find right away. One that cannot or should not be fixed now goes into [.agents/todo.md](.agents/todo.md). Read that list before you plan an epic.
 - While tasks run, stop only for one of these, with a recommendation first:
   1. A one-way decision that the plan does not cover.
@@ -92,6 +92,9 @@ What was done, the result, and what the owner must do, if anything.
 
 ## One-way decisions
 Each decision, its reason and the cost of undoing it, or "None".
+
+## Data structures
+Each record, config, file format, command output and error detail that the work adds or changes: the whole structure with a realistic value for each key, and each key marked as new, changed or unchanged. Or "None".
 
 ## Details
 Two-way decisions, test evidence and everything else.
