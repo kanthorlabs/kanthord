@@ -1,12 +1,6 @@
-export type Case = {
-	name: string;
-	lesson: string;
-	skill: boolean;
-	held_out?: boolean;
-	fileByName: Record<string, string>;
-	prompt: string;
-	expect: Record<string, string>;
-};
+import type { Case } from "../../../eval/case.ts";
+
+export type { Case };
 
 const epic = (title: string, objective: string, goalList: string[]) =>
 	`# ${title}\n\n## Objective\n\n${objective}\n\n## Supportive goals\n\n${goalList.map((goal) => `- ${goal}`).join("\n")}\n\n## Tasks\n\nNot planned yet.\n`;

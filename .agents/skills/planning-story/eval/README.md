@@ -8,6 +8,8 @@ node .agents/skills/planning-story/eval/run.ts --note "<what changed>"
 
 A primary run takes about 10 minutes and costs about $5. A secondary run costs $12 to $29. It adds one line to [primary.jsonl](primary.jsonl) or [secondary.jsonl](secondary.jsonl) and prints the scores next to the last line with the same cases and models. A result is stored only when no answer is missing.
 
+The runner is [.agents/eval/run.ts](../../../eval/run.ts), one for every skill. The `run.ts` of this folder starts it, and it reads the cases and writes the results here.
+
 ## The models
 
 | Role | Model that answers | File | Use |
@@ -37,7 +39,7 @@ The scores move by about 3 points between two runs of the same skill. A differen
 |---|---|---|
 | `--model` | `anthropic/claude-haiku-5-5:high` | The model that answers. It decides the `role` of the result and its file: this model is `primary`, every other one is `secondary`. |
 | `--judge` | `anthropic/claude-opus-5-6:high` | The model that grades |
-| `--answers <folder>` | None | Grades the stored answers of an earlier run again and asks no model for a new answer. Give `--model` and `--note` of that run. |
+| `--answers <folder>` | None | Grades the stored answers of an earlier run again and asks no model for a new answer. Give `--model` and `--note` of that run. The line is stored with the hash of the skill that the answers were made with, which each run writes into `skill-hash.txt` of its folder. Answers of a folder without that file are graded and not stored. |
 | `--second-judge <model>` | None | Grades every answer again and prints each verdict that differs. Use it after you change a case, and read the differences. |
 | `--repeat` | 10 | Answers for each case and arm |
 | `--case <name>`, `--arm <with\|without>` | All | A part of the cases. The result is not stored. |

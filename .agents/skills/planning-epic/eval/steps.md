@@ -18,7 +18,7 @@ A case of the list in [cases.ts](cases.ts) is one request with a few files, wher
 
 ## 3. Measure with and without the skill
 
-[run.ts](run.ts) gives each case to `pi` 10 times with the skill and 10 times without it, in an empty folder with only the files of the case and read-only tools. A judge model decides for each behavior whether the answer shows it, and must quote the part of the answer that decides it. The runner also records whether the model opened the skill.
+[The runner](../../../eval/run.ts) gives each case to `pi` 10 times with the skill and 10 times without it, in an empty folder with only the files of the case and read-only tools. A judge model decides for each behavior whether the answer shows it, and must quote the part of the answer that decides it. The runner also records whether the model opened the skill.
 
 ## 4. Check the judge before trusting a score
 
