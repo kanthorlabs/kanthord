@@ -50,6 +50,7 @@ Epic 0 builds these checks:
 - The runner in `.agents/skills/kanthord/scripts/` is temporary. Only `types`, `format`, `suppressions` and `home-path` look at it.
 - A story that adds a rule repairs the code that breaks it. There is no list of old violations.
 - A static check reads what is written. It cannot follow a name, a command or code that is built while the program runs, and no rule tries to.
+- A plugin reads one file. `callbacks` cannot see the type of a value that another file computes, and no rule tries to.
 - A commit runs the static checks through a git hook. CI runs them and the tests for every pull request, and a merge needs its job `check`.
 - `skill-measure` compares `SKILL.md` with the last line of `eval/primary.jsonl`. It does not read the secondary results.
 
