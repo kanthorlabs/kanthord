@@ -506,6 +506,8 @@ const checkProject = (project: Row) => {
 			address: (found: unknown) =>
 				isText(found) ? null : "expected a git URL",
 			platform: "github",
+			template_branch: "{type}/{project}/{task}",
+			template_title: "{type}: {title}",
 			body: "",
 		},
 		readRecord(file),
