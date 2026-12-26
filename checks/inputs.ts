@@ -9,6 +9,7 @@ import {
 } from "@biomejs/runtime/plugin";
 import { functionKindSet } from "./function-kind.ts";
 import { findDeclaration, wrapperKindSet } from "./syntax.ts";
+import { isZod } from "./zod.ts";
 
 const exportKindSet = nodeKinds("JS_EXPORT");
 
@@ -108,28 +109,6 @@ const readBinding = (parameter: AnyJsAstNode | undefined) =>
 	parameter?.kind === "JS_REST_PARAMETER"
 		? parameter.binding
 		: parameter;
-
-const isZod = (declaration: AnyJsAstNode | undefined) => {
-	const specifier = declaration?.parent;
-	const isExportOfZ =
-		specifier?.kind === "JS_DEFAULT_IMPORT_SPECIFIER" ||
-		specifier?.kind === "JS_NAMESPACE_IMPORT_SPECIFIER" ||
-		(specifier?.kind === "JS_SHORTHAND_NAMED_IMPORT_SPECIFIER" &&
-			declaration?.text === "z") ||
-		(specifier?.kind === "JS_NAMED_IMPORT_SPECIFIER" &&
-			specifier.name?.text === "z");
-	return (
-		isExportOfZ &&
-		specifier
-			.ancestors()
-			.some(
-				(ancestor) =>
-					"source" in ancestor &&
-					ancestor.source?.kind === "JS_MODULE_SOURCE" &&
-					ancestor.source.valueToken?.slice(1, -1) === "zod",
-			)
-	);
-};
 
 const isValidator = (
 	callee: AnyJsAstNode | undefined,

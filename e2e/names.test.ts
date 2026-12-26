@@ -61,7 +61,7 @@ test("edge: refuses a plural word in every kind of declared name", () => {
 		"lib/interface.ts": "export interface Errors {}\n",
 		"lib/type-parameter.ts": "export type List<Items> = Items[];\n",
 		"lib/type-member.ts": "export type Task = {\n\towners: string;\n};\n",
-		"lib/type-method.ts": "export type Task = {\n\treads(): string;\n};\n",
+		"lib/type-method.ts": "type Task = {\n\treads(): string;\n};\n",
 		"lib/tuple.ts": "export type Pair = [values: string];\n",
 		"lib/class-member.ts": "export class Task {\n\tsteps = 1;\n}\n",
 		"lib/private.ts": "export class Task {\n\t#runs() {}\n}\n",

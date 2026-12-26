@@ -28,7 +28,7 @@ test("edge: refuses a fourth parameter in every kind of function and in a functi
 		"lib/arrow.ts": `export const run = (${parameterList}) => [a, b, c, d];\n`,
 		"lib/method.ts": `export const task = { run(${parameterList}) {} };\n`,
 		"lib/constructor.ts": `export class Task {\n\tconstructor(${parameterList}) {}\n}\n`,
-		"lib/type.ts": `export type Run = (${parameterList}) => void;\n`,
+		"lib/type.ts": `type Run = (${parameterList}) => void;\n`,
 		"lib/property.ts": `export const task = Object.freeze({ run: (${parameterList}) => [a, b, c, d] });\n`,
 	});
 	assert.equal(result.status, 1, result.output);

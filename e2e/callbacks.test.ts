@@ -6,11 +6,11 @@ import { runStaticCheck } from "./support/repository.ts";
 test("accepts a function that is passed to a call, and a parameter of data", () => {
 	const result = runStaticCheck({
 		"lib/data.ts": [
-			"export type Run = () => number;",
+			"type Run = () => number;",
 			"",
 			"export type Task = { name: string; child: Task[] };",
 			"",
-			"export type Reader = { read: Run };",
+			"type Reader = { read: Run };",
 			"",
 			"export const read: Run = () => 1;",
 			"",
@@ -64,7 +64,7 @@ test("edge: refuses a parameter whose type is a function", () => {
 			"export const run = (done = read) => done();",
 			"",
 		].join("\n"),
-		"lib/signature.ts": "export type Run = (done: () => void) => void;\n",
+		"lib/signature.ts": "type Run = (done: () => void) => void;\n",
 		"lib/passed.ts":
 			"export const list = [1].map((item, index, all, done?: () => void) => done);\n",
 		"e2e/written.ts": "export const run = (done: () => void) => done();\n",

@@ -8,7 +8,10 @@ import {
 	type SemanticModel,
 } from "@biomejs/runtime/plugin";
 import { functionKindSet } from "./function-kind.ts";
-import { findDeclaration } from "./syntax.ts";
+import { findDeclaration, wrapperKindSet } from "./syntax.ts";
+import { isZod } from "./zod.ts";
+
+type Search = { sought: "function" | "import"; model: SemanticModel };
 
 const functionTypeKindSet = nodeKinds(
 	"TS_CALL_SIGNATURE_TYPE_MEMBER",
@@ -18,8 +21,20 @@ const functionTypeKindSet = nodeKinds(
 	"TS_METHOD_SIGNATURE_TYPE_MEMBER",
 );
 
-const partKindSet = functionTypeKindSet.union(
-	nodeKinds("TS_REFERENCE_TYPE", "TS_TYPEOF_TYPE"),
+const valueQueryKindSet = nodeKinds("TS_IMPORT_TYPE", "TS_TYPEOF_TYPE");
+
+const partKindSet = functionTypeKindSet
+	.union(valueQueryKindSet)
+	.union(nodeKinds("TS_REFERENCE_TYPE"));
+
+const bindingKindSet = nodeKinds(
+	"JS_IDENTIFIER_BINDING",
+	"TS_IDENTIFIER_BINDING",
+);
+
+const writtenExportKindSet = nodeKinds(
+	"JS_EXPORT_DEFAULT_DECLARATION_CLAUSE",
+	"TS_EXPORT_DECLARE_CLAUSE",
 );
 
 const derivedTypeList = [
@@ -40,11 +55,29 @@ const isHiding = (node: AnyJsAstNode) => {
 	);
 };
 
-const listPart = (node: JsAstNode) => [
+const isIndexOrInference = (node: AnyJsAstNode, model: SemanticModel) => {
+	if (node.kind === "TS_INDEXED_ACCESS_TYPE") return true;
+	if (node.kind !== "TS_REFERENCE_TYPE") return false;
+	if (node.name?.kind !== "TS_QUALIFIED_NAME") return false;
+	return (
+		node.name.right?.text === "infer" &&
+		isZod(findDeclaration(node.name.left, model))
+	);
+};
+
+const isSkipped = (part: AnyJsAstNode, search: Search) => {
+	const ancestorList = part.ancestors();
+	if (ancestorList.some(isHiding)) return true;
+	return (
+		search.sought === "import" &&
+		valueQueryKindSet.has(part) &&
+		ancestorList.some((ancestor) => isIndexOrInference(ancestor, search.model))
+	);
+};
+
+const listPart = (node: JsAstNode, search: Search) => [
 	node as AnyJsAstNode,
-	...node
-		.descendants(partKindSet)
-		.filter((part) => !part.ancestors().some(isHiding)),
+	...node.descendants(partKindSet).filter((part) => !isSkipped(part, search)),
 ];
 
 const isFunction = (part: AnyJsAstNode, model: SemanticModel) => {
@@ -57,10 +90,38 @@ const isFunction = (part: AnyJsAstNode, model: SemanticModel) => {
 	);
 };
 
-const listDeclared = (
-	binding: AnyJsAstNode | undefined,
+const readInner = (node: AnyJsAstNode) => {
+	if (wrapperKindSet.has(node)) return node.expression;
+	switch (node.kind) {
+		case "JS_COMPUTED_MEMBER_EXPRESSION":
+		case "JS_STATIC_MEMBER_EXPRESSION":
+			return node.object;
+		case "JS_IDENTIFIER_EXPRESSION":
+			return node.name;
+		case "TS_QUALIFIED_NAME":
+			return node.left;
+		case "TS_TYPEOF_TYPE":
+			return node.expressionName;
+		default:
+			return undefined;
+	}
+};
+
+const isImportedValue = (part: AnyJsAstNode, model: SemanticModel) => {
+	if (part.kind === "TS_IMPORT_TYPE") return part.typeofToken !== undefined;
+	let root = part;
+	let inner = readInner(root);
+	while (inner !== undefined) {
+		root = inner;
+		inner = readInner(root);
+	}
+	return root.kind === "JS_REFERENCE_IDENTIFIER" && model.isImported(root);
+};
+
+const listAnnotation = (
+	declaration: AnyJsAstNode | JsAstNode | undefined,
 ): readonly (JsAstNode | undefined)[] => {
-	const owner = binding?.parent;
+	const owner = declaration as AnyJsAstNode | undefined;
 	switch (owner?.kind) {
 		case "TS_TYPE_ALIAS_DECLARATION":
 			return [owner.ty];
@@ -75,10 +136,9 @@ const listDeclared = (
 		case "JS_FUNCTION_DECLARATION":
 			return [owner];
 		case "JS_CLASS_DECLARATION":
+		case "JS_CLASS_EXPORT_DEFAULT_DECLARATION":
 			return owner.members.map((member) =>
-				member.kind === "JS_PROPERTY_CLASS_MEMBER"
-					? member.propertyAnnotation
-					: undefined,
+				"propertyAnnotation" in member ? member.propertyAnnotation : undefined,
 			);
 		default:
 			return [];
@@ -89,25 +149,28 @@ const listNext = (part: AnyJsAstNode, model: SemanticModel) => {
 	switch (part.kind) {
 		case "TS_REFERENCE_TYPE":
 		case "JS_IDENTIFIER_EXPRESSION":
-			return listDeclared(findDeclaration(part.name, model));
+			return listAnnotation(findDeclaration(part.name, model)?.parent);
 		case "TS_TYPEOF_TYPE":
-			return listDeclared(findDeclaration(part.expressionName, model));
+			return listAnnotation(
+				findDeclaration(part.expressionName, model)?.parent,
+			);
 		default:
 			return [];
 	}
 };
 
-const canReachFunction = (
+const canReach = (
 	startList: readonly (JsAstNode | undefined)[],
-	model: SemanticModel,
+	search: Search,
 ) => {
+	const isSought = search.sought === "function" ? isFunction : isImportedValue;
 	const queue = startList.filter((node) => node !== undefined);
 	const seenSet = new Set<string>();
 	for (const node of queue) {
-		const partList = listPart(node);
-		if (partList.some((part) => isFunction(part, model))) return true;
+		const partList = listPart(node, search);
+		if (partList.some((part) => isSought(part, search.model))) return true;
 		const nextList = partList
-			.flatMap((part) => listNext(part, model))
+			.flatMap((part) => listNext(part, search.model))
 			.filter((next) => next !== undefined)
 			.filter((next) => !seenSet.has(next.text));
 		nextList.forEach((next) => {
@@ -118,6 +181,28 @@ const canReachFunction = (
 	return false;
 };
 
+const soughtList = ["function", "import"] as const;
+
+const findReached = (
+	startList: readonly (JsAstNode | undefined)[],
+	model: SemanticModel,
+) => soughtList.find((sought) => canReach(startList, { sought, model }));
+
+const importMessage =
+	"callbacks: do not reach an imported value from a parameter or an exported type, because the check cannot see what it is. Write the type, or import a type.";
+
+const parameterMessageBySought = {
+	function:
+		"callbacks: do not take a function as a parameter or inside one. Take data, or let the caller call the function.",
+	import: importMessage,
+};
+
+const typeMessageBySought = {
+	function:
+		"callbacks: do not export a type that holds a function. Hold data in it, or do not export it.",
+	import: importMessage,
+};
+
 export const callbackParameter = defineRule({
 	query: ast("JS_FORMAL_PARAMETER", "JS_REST_PARAMETER", { semantic: true }),
 	run(node, context) {
@@ -125,12 +210,31 @@ export const callbackParameter = defineRule({
 			node.kind === "JS_FORMAL_PARAMETER"
 				? node.initializer?.expression
 				: undefined;
-		if (!canReachFunction([node.typeAnnotation, fallback], context.model))
-			return;
-		registerDiagnostic(
-			node,
-			"error",
-			"callbacks: do not take a function as a parameter or inside one. Take data, or let the caller call the function.",
-		);
+		const sought = findReached([node.typeAnnotation, fallback], context.model);
+		if (sought === undefined) return;
+		registerDiagnostic(node, "error", parameterMessageBySought[sought]);
+	},
+});
+
+export const callbackType = defineRule({
+	query: ast(
+		"JS_CLASS_DECLARATION",
+		"JS_CLASS_EXPORT_DEFAULT_DECLARATION",
+		"TS_INTERFACE_DECLARATION",
+		"TS_TYPE_ALIAS_DECLARATION",
+		{ semantic: true },
+	),
+	run(node, context) {
+		const name =
+			node.kind === "TS_TYPE_ALIAS_DECLARATION"
+				? node.bindingIdentifier
+				: node.id;
+		const isExported =
+			writtenExportKindSet.has(node.parent) ||
+			(bindingKindSet.has(name) && context.model.isExported(name));
+		if (!isExported) return;
+		const sought = findReached(listAnnotation(node), context.model);
+		if (sought === undefined) return;
+		registerDiagnostic(node, "error", typeMessageBySought[sought]);
 	},
 });
