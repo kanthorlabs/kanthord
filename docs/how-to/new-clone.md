@@ -3,10 +3,10 @@
 After these steps, `node --run check` passes in your clone, and git refuses a commit that breaks a check.
 
 1. **Install Node 26.15.1 or later.** `node --version` prints it.
-2. **Get pnpm through Corepack.** Node 26 comes without Corepack, so install it first. `pnpm --version` then prints the version that `package.json` names.
+2. **Get pnpm through Corepack.** Node 26 comes without Corepack, so install it first, in the version that the workflow uses. `pnpm --version` then prints the version that `package.json` names.
 
    ```sh
-   npm install --global corepack
+   npm install --global corepack@0.35.0
    corepack enable
    ```
 

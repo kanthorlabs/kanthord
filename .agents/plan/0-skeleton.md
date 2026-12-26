@@ -54,6 +54,7 @@ No step is replaced. Every later task is verified by all the checks.
 | The keys of `detail` for each error of the command line: `command`, `option`, and `{}` for an unexpected failure | The agent of `kanthord-command` chose them, and the owner approved them after the run | `docs/reference/command.md` |
 | A report and a pull request have a part `## Data structures`, and CI refuses a body of a pull request without the four parts | The owner had to ask for a structure that a report described in words | Section 5 of `AGENTS.md`, `pull-request-body` |
 | In `src/`, nothing imports `node:module`, `require` and `getBuiltinModule` keep their names, and no folder `src` is inside `src/` | `blocking` and `boundaries` read a module where its name is written. A loader under another name is not seen. | Section 7 of `AGENTS.md`, `reach-gaps` |
+| Six rules get stricter, each because its check had a gap that only refusing more can close: `ci`, `boundaries`, `regex` with `comments`, `test-order`, `inputs` and `callbacks` | The agents of epic 0 listed the gaps. TypeScript 7.0.2 has no stable API to read a type across files, so `callbacks` cannot follow an import. | Sections 2 and 7 of `AGENTS.md`, and the six stories from `corepack-pin` to `callbacks-type` |
 
 ## Two-way decisions
 
@@ -615,3 +616,252 @@ In `.agents/todo.md`, delete the entry about `boundaries` and a folder `src` ins
 
 - **loader**: In `src/`, an import of `node:module` and a use of `require` or `getBuiltinModule` that is not the function of a call are refused, and a direct call is judged as before. The same lines in `checks/` are accepted. → `node --test e2e/boundaries-loader.test.ts`
 - **folder**: A file in a folder `src` inside `src/` is refused, and a repository without such a folder is accepted. → `node --test e2e/boundaries-folder.test.ts`
+
+### corepack-pin
+
+- title: install an exact version of Corepack in the workflow
+- goal: `automatic`
+- type: chore
+- dependencies: [reach-gaps]
+
+#### Requirement
+
+**Today:** the jobs `static` and `test` of `.github/workflows/check.yml` each have a step that runs `corepack enable`. Node 26 comes without Corepack, so the step uses the Corepack of the runner image, whose version nobody chose. `package.json` names pnpm 12.30.1 in `packageManager`. `checks/ci.ts` reads each file of `.github/workflows/` line by line and refuses an action that is not pinned and a file without `permissions`. Section 2 of `AGENTS.md` has the new rule of `ci`, and nothing checks it. `.agents/todo.md` has an entry about Corepack.
+
+**Build:**
+
+- In both jobs, the step runs `npm install --global corepack@0.35.0 && corepack enable` on one line.
+- `ci` also refuses every line of a workflow that has the text `corepack`, in lowercase, with two exceptions. One is a comment line, which the rule for an action skips too. The other is a line that is exactly `npm install --global corepack@<version> && corepack enable` after its indentation, a `- ` and a `run: ` at its start are removed, where the version is three numbers with dots between them. So `corepack enable` alone, `corepack@latest`, `corepack@^0.35.0`, two spaces between the words, the install on another line, and `corepack prepare pnpm@latest --activate` are refused. The message is `<file>:<line>: ci: <reason>`, as for an action today.
+- Delete the entry about Corepack from `.agents/todo.md`.
+
+**Not in this story:** another way to get pnpm. The workflow itself runs only on GitHub: the pull request of this task proves that the install works there.
+
+**You may decide:** the text of the message and the name of the step. List such decisions in your last message.
+
+#### Criterion
+
+- **corepack**: Our workflow and a comment line that names Corepack are accepted. Every other line with `corepack` that is not the exact install and enable is refused, with the line. → `node --test e2e/ci-corepack.test.ts`
+
+### loader-forms
+
+- title: refuse three more ways to load a module unseen
+- goal: `code-checks`
+- type: fix
+- dependencies: [corepack-pin]
+
+#### Requirement
+
+**Today:** in `src/`, `boundaries` refuses `node:module`, and the names `require` and `getBuiltinModule` where they are not the function of a call. `checks/module-reference.ts` reads a call as `require` only when its function is the plain name `require`. Section 7 of `AGENTS.md` says that neither name is written as a string, and that the name `Function` is written only in a type. Nothing checks either. Each of these lines loads `node:fs` in `src/`, and `blocking` and `boundaries` accept them. The last one is in a `.cts` file:
+
+```ts
+export const first = new Function('return import("node:fs")')();
+export const second = Reflect.get(process, "getBuiltinModule")("node:fs");
+const name = ("getBuiltin" + "Module") as "getBuiltinModule";
+export const third = process[name]("node:fs");
+export const fourth = module.require("node:fs");
+```
+
+`.agents/todo.md` has an entry about these forms.
+
+**Build:** in `src/`:
+
+- A call of a member named `require` on any object, such as `module.require("x")`, is read as `require("x")`. `blocking` and `boundaries` judge its module, and refuse a name that is not a plain string.
+- `boundaries` refuses the strings `"require"` and `"getBuiltinModule"`: as a string literal, as a template without a substitution, and as a type such as `as "getBuiltinModule"`. The key of a direct call, `process["getBuiltinModule"]("x")`, is judged as today. This closes the second and the third line above, with no rule about `process`.
+- `boundaries` refuses the name `Function` wherever it is not a type: as a reference (`new Function("…")`, `Function("…")`, `const build = Function`, `value instanceof Function`, an argument), as a member (`globalThis.Function`, `global.Function`), and as a key of a destructuring (`const { Function: build } = globalThis`).
+- This test has examples that the new rule refuses. Repair them, so that the test still shows what its title says. `node --run check` shows whether another test needs the same: in `e2e/boundaries-loader.test.ts`, "accepts a direct call in src/, and the lines of a hidden loader in checks/". It accepts `export const third = "require";` and `["getBuiltinModule"]` today.
+- Delete the entry about these forms from `.agents/todo.md`. Section 2 of `AGENTS.md` says what no rule tries to follow.
+
+**Not in this story:** a name that is built while the program runs and is never written as one string, such as `"getBuiltin" + "Module"` without a type, or the `constructor` of a function. Any rule about the name `process`. `eval`, which `lint/security/noGlobalEval` of Biome refuses.
+
+**You may decide:** the text of the messages, and how the plugins share code. List such decisions in your last message.
+
+#### Criterion
+
+- **member-require**: In `src/`, `module.require` of a module is judged like `require` of it, by `blocking` and by `boundaries`. → `node --test e2e/boundaries-require.test.ts`
+- **string**: In `src/`, the strings `"require"` and `"getBuiltinModule"` are refused as a value and as a type, and the key of a direct call is judged as before. The same lines in `checks/` are accepted. → `node --test e2e/boundaries-string.test.ts`
+- **function**: In `src/`, the name `Function` is refused as a reference, as a member and as a key of a destructuring. → `node --test e2e/boundaries-function.test.ts`
+
+### regex-gaps
+
+- title: close the gaps of regex and comments
+- goal: `code-checks`
+- type: fix
+- dependencies: [loader-forms]
+
+#### Requirement
+
+**Today:** `regex` refuses a regular expression literal and a call of `RegExp`, also as `new RegExp(…)` and `globalThis.RegExp(…)`, unless the line above has `// allow-regex: <reason>`. In a test file it refuses every one. `comments` accepts that comment wherever it stands. `checks/regex-marker.ts` reads the comment for both. Section 2 of `AGENTS.md` has the stricter rules of `regex` and `comments`, and nothing checks them. In any code file, each of these lines is accepted today, except the last one:
+
+```ts
+// allow-regex: not above a regular expression
+export const first = 1;
+export const second = "aab".match("a+");
+export const third = "aab".search("a+");
+const Build = RegExp;
+export const fourth = new Build("a+");
+export const fifth = globalThis.RegExp("a+");
+```
+
+`matchAll` is not in the rule: `tsc` refuses a string there with TS2345. No code of the repository has one of these forms. `.agents/todo.md` has an entry about them.
+
+**Build:**
+
+- `regex` treats a call of a member named `match` or `search` as a regular expression when its first argument is a string literal or a template. It needs the comment on the line above the line that has the name `match` or `search`, and it is refused in a test file. An argument that is built, such as `"a" + suffix`, is not judged.
+- `regex` refuses the name `RegExp` where it is not the function of a call or of `new`: `const Build = RegExp`, `RegExp` as an argument, and `{ RegExp }`. `value instanceof RegExp`, `RegExp` as a type, and `RegExp` as the object of a member that is written out, such as `RegExp.escape(word)`, are accepted, because none gives it another name.
+- `comments` accepts `// allow-regex: <reason>` only where `regex` uses it: on the line above a line with a regular expression. Everywhere else it is a comment and is refused. In a test file it is refused everywhere.
+- These tests have an example that the new rule refuses. Repair each example, so that the test still shows what its title says. `node --run check` shows whether another test needs the same: in `e2e/regex-marker.test.ts`, "edge: refuses an expression in a test, also with the comment" and "edge: refuses an expression when the line above it is not the comment". Their examples have the comment in a place where `comments` refuses it now.
+- Delete the entry about `comments` and `regex` from `.agents/todo.md`.
+
+**Not in this story:** an argument of `match` or `search` that is a name, because a check cannot know whether it holds a string. `replace`, `replaceAll` and `split` with a string, which build no regular expression.
+
+**You may decide:** the text of the messages, and how the two plugins share code. List such decisions in your last message.
+
+#### Criterion
+
+- **method**: A string given to `match` or `search` is refused without the comment and accepted with it, and refused in a test file. A string given to `replace` or `split` is accepted. → `node --test e2e/regex-method.test.ts`
+- **alias**: `RegExp` under another name is refused. A direct call of it is judged as before, and `instanceof RegExp`, the type `RegExp` and `RegExp.escape(word)` are accepted. → `node --test e2e/regex-alias.test.ts`
+- **marker-place**: The comment `// allow-regex: <reason>` is refused where no regular expression follows on the next line, and in a test file. → `node --test e2e/comments-marker.test.ts`
+
+### test-gaps
+
+- title: refuse a test that is declared outside its test file
+- goal: `test-checks`
+- type: fix
+- dependencies: [regex-gaps]
+
+#### Requirement
+
+**Today:** `test-order` reads one file, and `biome.json` gives it only the files that end with `.test.ts`. So these two files pass, and `e2e/first.test.ts` has three tests of which `test-order` sees one:
+
+```ts
+// e2e/support/declare.ts
+import { test } from "node:test";
+
+export const declare = () => {
+	test("a second happy case", () => {});
+};
+```
+
+```ts
+// e2e/first.test.ts
+import { test } from "node:test";
+import "./second.test.ts";
+import { declare } from "./support/declare.ts";
+
+test("happy case", () => {});
+declare();
+```
+
+No file of the repository other than a test file imports `node:test`, and no code file imports a test file. Section 2 of `AGENTS.md` has the stricter rule of `test-order`, and nothing checks it. `.agents/todo.md` has an entry about `test-order` and `test-clock`.
+
+**Build:** `test-order` also refuses:
+
+- `node:test` in a code file that does not end with `.test.ts`, in every form that `checks/module-reference.ts` reads. Node has this module only with the prefix `node:`.
+- in every code file, a module whose name ends with `.test.ts`, in every form that it reads. So a file of `e2e/support/` cannot import a test file either.
+- Both apply to every code file, except `.agents/skills/kanthord/scripts/`, which the code rules skip.
+- These tests have an example that the new rule refuses. Repair each example, so that the test still shows what its title says. `node --run check` shows whether another test needs the same: in `e2e/callbacks.test.ts`, "accepts a function that is passed to a call, and a parameter of data", and in `e2e/test-fake.test.ts`, "accepts an import of e2e/support/ and of a package". Their examples import `node:test` in a file that is not a test file.
+- Delete the entry about `test-order` and `test-clock` from `.agents/todo.md`. Section 2 of `AGENTS.md` says what no rule tries to follow, which covers a command that is built from parts.
+
+**Not in this story:** a command that `test-clock` cannot see because it is built while the test runs.
+
+**You may decide:** the text of the messages. List such decisions in your last message.
+
+#### Criterion
+
+- **outside**: A file that is not a test file and imports `node:test` is refused, and a test file that imports it by name is accepted. → `node --test e2e/test-order-outside.test.ts`
+- **import**: A code file that imports a test file is refused, a test file and a file of `e2e/support/` alike. A test file that imports a file of `e2e/support/` is accepted. → `node --test e2e/test-order-import.test.ts`
+
+### inputs-first
+
+- title: validate each parameter in the first statements of a function
+- goal: `code-checks`
+- type: fix
+- dependencies: [test-gaps]
+
+#### Requirement
+
+**Today:** in `src/`, `inputs` refuses an exported function whose parameter is used before it is the value in `z.parse(<schema>, <value>)` or `z.safeParse(<schema>, <value>)` of `zod`. It reads the order of the source, not each path. So it accepts each of these functions, and each one returns a value that nothing validated. This story closes the first two:
+
+```ts
+import { z } from "zod";
+
+const wrap = <T>(value: T) => value;
+
+export const first = (value: unknown, flag: boolean) => {
+	if (z.parse(z.boolean(), flag)) {
+		return z.parse(z.string(), value);
+	}
+	return value;
+};
+
+export const second = (value: unknown) => {
+	z.safeParse(z.string(), value);
+	return value;
+};
+
+export const third = wrap((value: unknown) => value);
+```
+
+No exported function of `src/` has a parameter today. `e2e/inputs.test.ts` has the cases of the rule as it is. Section 2 of `AGENTS.md` has the stricter rule, and nothing checks it. `.agents/todo.md` has an entry about `inputs`.
+
+**Build:** `inputs` gets this rule in place of the first use. It applies to the same functions as today.
+
+- The body of the function is a block. It starts with one statement for each parameter, in any order: `const <name> = z.parse(<schema>, <parameter>);` or the same with `z.safeParse`. The call is the whole value of the `const`.
+- No other statement comes before them.
+- The function has no other reference to the parameter. It works with the name of the `const`. The three uses in a type that the check skips today stay accepted: `typeof <parameter>`, `<parameter> is <type>` and `asserts <parameter>`. A member or a key with the same name, such as `checked.value` or `{ value: 1 }`, is no reference.
+- A parameter that the function does not use is validated too. Biome refuses a `const` that is never read unless its name starts with `_`.
+- A function with parameters whose body is an expression is refused. So is a parameter that is not a plain name, as today.
+- Repair the cases of `e2e/inputs.test.ts` that the new rule judges differently. Delete the entry about `inputs` from `.agents/todo.md`.
+
+**Not in this story:** a function that is an argument of a call, such as `wrap((value) => value)` above, `z.string().refine((value) => value !== "")` or `[1, 2].map((item) => item * 2)`. It is accepted as today, also when the result of the call is exported. The one exception of today stays: the check looks into an argument of `Object.freeze`, so `Object.freeze((value: string) => value)` is judged like an exported function. Whether the schema fits the parameter, and what the function does with a failed `z.safeParse`. The value that was not validated cannot be used: the function has no other reference to the parameter, and the `data` of a failed result is `undefined`.
+
+**You may decide:** the text of the messages. List such decisions in your last message.
+
+#### Criterion
+
+- **first**: An exported function that starts with one validating statement for each parameter is accepted. A validation in a branch, one after another statement, one whose result is not kept, and a second reference to a parameter are refused. → `node --test e2e/inputs-first.test.ts`
+- **argument**: A function that is an argument of a call is accepted as today, also when the result of the call is exported: with `refine` of `zod`, with `map` of a list, and with a function of our own. An argument of `Object.freeze` is judged like an exported function. → `node --test e2e/inputs-argument.test.ts`
+
+### callbacks-type
+
+- title: refuse an exported type that holds a function
+- goal: `code-checks`
+- type: fix
+- dependencies: [inputs-first]
+
+#### Requirement
+
+**Today:** `callbacks` refuses a parameter whose type is a function or holds one. It follows a type that is declared in the same file, and it cannot follow an import: a Biome plugin reads one file, and `typescript` 7.0.2 has no stable API that reads a type across files. So the second file is accepted:
+
+```ts
+// lib/type.ts
+export type Handler = { run: (value: string) => void };
+export const same = (handler: Handler) => handler;
+```
+
+```ts
+// lib/use.ts
+import type { Handler } from "./type.ts";
+
+export const start = (handler: Handler) => handler;
+```
+
+In `lib/type.ts`, `callbacks` refuses the parameter of `same` and accepts the type `Handler`. No code file of the repository exports a type, an interface or a class that holds a function. Section 2 of `AGENTS.md` has the stricter rule, and nothing checks it. `.agents/todo.md` has an entry about `callbacks`.
+
+**Build:** `callbacks` also refuses, in every code file that it reads today:
+
+- an exported type, interface or class that it would refuse as the type of a parameter in the same file. It judges the declaration as it judges that parameter today, with the same exceptions.
+- a declaration that is exported later in the file, such as `type Handler = …` with `export type { Handler }`.
+- a value that is imported, when the check reaches it while it follows the type of a parameter or an exported type, because it cannot see what the value is. With `run` imported from `./run.ts`, these are the ways: `typeof run`, `typeof tool.run` after `import * as tool`, `typeof import("./run.ts").run`, `typeof again` after `const again = run`, and a default value, `(handler = run) => handler`. So `export type Handler = typeof run` is refused too.
+- Today the check skips what is below `keyof` and inside `ConstructorParameters`, `InstanceType`, `Parameters` and `ReturnType`. An imported value stays accepted there. It is also accepted in an index such as `(typeof stateList)[number]` and in `z.infer<typeof schema>`. These two are new exceptions, and only for an imported value: a type of the same file in an index or in `z.infer`, such as `Option["run"]`, is judged as today.
+- These tests have an example that the new rule refuses. Repair each example, so that the test still shows what its title says. `node --run check` shows whether another test needs the same: in `e2e/callbacks.test.ts`, "accepts a function that is passed to a call, and a parameter of data" and "edge: refuses a parameter whose type is a function"; in `e2e/names.test.ts`, "edge: refuses a plural word in every kind of declared name"; in `e2e/parameters.test.ts`, "edge: refuses a fourth parameter in every kind of function and in a function type". Their examples export a type that holds a function.
+- Delete the entry about `callbacks` from `.agents/todo.md`.
+
+**Not in this story:** a type of a package, such as `Command` of `commander`, as the type of a parameter. A type that is re-exported from another file, which is judged in its own file.
+
+**You may decide:** the text of the messages. List such decisions in your last message.
+
+#### Criterion
+
+- **exported-type**: An exported type, interface or class that holds a function is refused, also when it is exported later in the file, and one without a function is accepted. → `node --test e2e/callbacks-type.test.ts`
+- **typeof-import**: Each of the five ways to reach an imported value is refused in the type of a parameter, and `typeof` an imported name in an exported type. An imported value is accepted below `keyof`, in an index, in `z.infer` and in the four derived types. `typeof` a name of the same file is judged as before, and so is an index of a type of the same file that holds a function, which is refused. → `node --test e2e/callbacks-typeof.test.ts`
