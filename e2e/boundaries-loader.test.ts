@@ -38,8 +38,7 @@ test("accepts a direct call in src/, and the lines of a hidden loader in checks/
 		"src/other.ts": writeText([
 			'export const first = require("node:path");',
 			'export const second = process.getBuiltinModule("node:path");',
-			'export const third = "require";',
-			'export const fourth = ["getBuiltinModule"];',
+			'export const third = module.require("node:path");',
 		]),
 		"checks/outside.ts": hiddenText,
 	});
