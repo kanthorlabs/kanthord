@@ -26,8 +26,8 @@ Epic 0 builds these checks:
 | `test-fake` | A mock of our own code, or an import of our source inside `e2e/` |
 | `test-clock` | A sleep or a timer in a test |
 | `parameters` | More than 3 parameters, or an object type written inline |
-| `callbacks` | A parameter that is a function, unless the function is passed directly to a call. An exported type, interface or class that would be refused as the type of a parameter. `typeof` an imported name in the type of a parameter or in an exported type. |
-| `inputs` | An exported function that does not start with one statement for each parameter that validates it with `zod`, or that names a parameter anywhere else |
+| `callbacks` | A parameter that is a function, unless the function is passed directly to a call. An exported type, interface or class that would be refused as the type of a parameter. `typeof` an imported name in the type of a parameter or in an exported type, except below `keyof`, in an index, in `z.infer` and in a derived type such as `ReturnType`. |
+| `inputs` | An exported function that does not start with one statement for each parameter that validates it with `zod`, or that has another reference to a parameter, except in a type |
 | `branches` | `else`, or a branch inside a branch, except an `if` inside a loop |
 | `nesting` | A function declared inside a function, unless it is passed directly to a call |
 | `names` | A name with a plural word. A collection is `taskList`, `keySet` or `stateByName`. |
@@ -40,7 +40,7 @@ Epic 0 builds these checks:
 | `home-path` | A home path with a user name, such as `/Users/<name>` or `/home/<name>`, in any file that git does not ignore. Write `$HOME`. |
 | `commit` | A commit message, or a title of a pull request, that breaks section 9 |
 | `pull-request-body` | A body of a pull request without the four parts of section 5, or without a code block under `## Data structures` when it changes `docs/reference/` |
-| `ci` | A workflow with an action that is not pinned to a commit, without `permissions`, or with `corepack` on a line that is not the install of an exact version followed by `corepack enable` |
+| `ci` | A workflow with an action that is not pinned to a commit, without `permissions`, or with `corepack` on a line that is neither a comment nor the install of an exact version followed by `corepack enable` |
 | `skill-measure` | A skill with an `eval/` folder whose text changed after its last measurement |
 | `types` | A type error in strict mode |
 | `format` | Code that differs from Biome's format, or that breaks one of its recommended lint rules |

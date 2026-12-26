@@ -815,14 +815,14 @@ No exported function of `src/` has a parameter today. `e2e/inputs.test.ts` has t
 - A function with parameters whose body is an expression is refused. So is a parameter that is not a plain name, as today.
 - Repair the cases of `e2e/inputs.test.ts` that the new rule judges differently. Delete the entry about `inputs` from `.agents/todo.md`.
 
-**Not in this story:** a function that is an argument of a call, such as `wrap((value) => value)` above, `z.string().refine((value) => value !== "")` or `[1, 2].map((item) => item * 2)`. It is accepted as today, also when the result of the call is exported. Whether the schema fits the parameter, and what the function does with a failed `z.safeParse`. The value that was not validated cannot be used: the function has no other reference to the parameter, and the `data` of a failed result is `undefined`.
+**Not in this story:** a function that is an argument of a call, such as `wrap((value) => value)` above, `z.string().refine((value) => value !== "")` or `[1, 2].map((item) => item * 2)`. It is accepted as today, also when the result of the call is exported. The one exception of today stays: the check looks into an argument of `Object.freeze`, so `Object.freeze((value: string) => value)` is judged like an exported function. Whether the schema fits the parameter, and what the function does with a failed `z.safeParse`. The value that was not validated cannot be used: the function has no other reference to the parameter, and the `data` of a failed result is `undefined`.
 
 **You may decide:** the text of the messages. List such decisions in your last message.
 
 #### Criterion
 
 - **first**: An exported function that starts with one validating statement for each parameter is accepted. A validation in a branch, one after another statement, one whose result is not kept, and a second reference to a parameter are refused. → `node --test e2e/inputs-first.test.ts`
-- **argument**: A function that is an argument of a call is accepted as today, also when the result of the call is exported: with `refine` of `zod`, with `map` of a list, and with a function of our own. → `node --test e2e/inputs-argument.test.ts`
+- **argument**: A function that is an argument of a call is accepted as today, also when the result of the call is exported: with `refine` of `zod`, with `map` of a list, and with a function of our own. An argument of `Object.freeze` is judged like an exported function. → `node --test e2e/inputs-argument.test.ts`
 
 ### callbacks-type
 
@@ -855,7 +855,7 @@ In `lib/type.ts`, `callbacks` refuses the parameter of `same` and accepts the ty
 - an exported type, interface or class that it would refuse as the type of a parameter in the same file. It judges the declaration as it judges that parameter today, with the same exceptions.
 - a declaration that is exported later in the file, such as `type Handler = …` with `export type { Handler }`.
 - `typeof` a name that is imported, in the type of a parameter and in an exported type, because the check cannot see what the name is. So `export type Handler = typeof run` with an imported `run` is refused.
-- `typeof` an imported name stays accepted where the check does not look for a function today: below `keyof`, in an index such as `(typeof stateList)[number]`, in `z.infer<typeof schema>`, and in `ConstructorParameters`, `InstanceType`, `Parameters` and `ReturnType`.
+- Today the check skips what is below `keyof` and inside `ConstructorParameters`, `InstanceType`, `Parameters` and `ReturnType`. `typeof` an imported name stays accepted there. It is also accepted in an index such as `(typeof stateList)[number]` and in `z.infer<typeof schema>`. These two are new exceptions, and only for `typeof` an imported name: a type of the same file in an index or in `z.infer`, such as `Option["run"]`, is judged as today.
 - These tests have an example that the new rule refuses. Repair each example, so that the test still shows what its title says. `node --run check` shows whether another test needs the same: in `e2e/callbacks.test.ts`, "accepts a function that is passed to a call, and a parameter of data" and "edge: refuses a parameter whose type is a function"; in `e2e/names.test.ts`, "edge: refuses a plural word in every kind of declared name"; in `e2e/parameters.test.ts`, "edge: refuses a fourth parameter in every kind of function and in a function type". Their examples export a type that holds a function.
 - Delete the entry about `callbacks` from `.agents/todo.md`.
 
@@ -866,4 +866,4 @@ In `lib/type.ts`, `callbacks` refuses the parameter of `same` and accepts the ty
 #### Criterion
 
 - **exported-type**: An exported type, interface or class that holds a function is refused, also when it is exported later in the file, and one without a function is accepted. → `node --test e2e/callbacks-type.test.ts`
-- **typeof-import**: `typeof` an imported name is refused in the type of a parameter and in an exported type. It is accepted below `keyof`, in an index, in `z.infer` and in the four derived types, and `typeof` a name of the same file is judged as before. → `node --test e2e/callbacks-typeof.test.ts`
+- **typeof-import**: `typeof` an imported name is refused in the type of a parameter and in an exported type. It is accepted below `keyof`, in an index, in `z.infer` and in the four derived types. `typeof` a name of the same file is judged as before, and so is an index of a type of the same file that holds a function, which is refused. → `node --test e2e/callbacks-typeof.test.ts`
