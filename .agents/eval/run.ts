@@ -7,23 +7,14 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-
-type Case = {
-	name: string;
-	lesson: string;
-	skill: boolean;
-	held_out?: boolean;
-	fileByName: Record<string, string>;
-	prompt: string;
-	expect: Record<string, string>;
-};
-
-type CaseModule = { caseList: Case[] };
+import type { Case, CaseModule } from "./case.ts";
 
 type Arm = "with" | "without";
 type Reply = { text: string; cost: number; readList: string[] };
@@ -54,9 +45,22 @@ const { values: valueByName } = parseArgs({
 	allowNegative: true,
 });
 
-const here = dirname(resolve(process.argv[1] ?? ""));
+const startFile = process.argv[1] ?? "";
+const here = existsSync(startFile) ? dirname(realpathSync(startFile)) : "";
 const skillName = basename(dirname(here));
-const { caseList } = (await import(join(here, "cases.ts"))) as CaseModule;
+if (
+	basename(startFile) !== "run.ts" ||
+	basename(here) !== "eval" ||
+	!existsSync(join(here, "../SKILL.md"))
+) {
+	console.error(
+		"Start the runner through a skill: node .agents/skills/<name>/eval/run.ts",
+	);
+	process.exit(2);
+}
+const { caseList } = (await import(
+	pathToFileURL(join(here, "cases.ts")).href
+)) as CaseModule;
 const skillFile = valueByName.skill ?? join(here, "../SKILL.md");
 const role =
 	valueByName.model === "anthropic/claude-haiku-5-5:high"
