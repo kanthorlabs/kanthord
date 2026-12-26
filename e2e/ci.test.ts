@@ -3,8 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { runStaticCheck } from "./support/repository.ts";
-
-const workflow = ".github/workflows/check.yml";
+import { listPlace, workflow, writeWorkflow } from "./support/workflow.ts";
 
 const ourText = readFileSync(
 	resolve(import.meta.dirname, "..", workflow),
@@ -12,27 +11,6 @@ const ourText = readFileSync(
 );
 
 const commitId = "3d3c42e5aac5ba805825da76410c181273ba90b1";
-
-const writeWorkflow = (stepList: string[]) =>
-	[
-		"name: case",
-		"on: push",
-		"permissions:",
-		"  contents: read",
-		"jobs:",
-		"  case:",
-		"    runs-on: ubuntu-24.04",
-		"    steps:",
-		...stepList,
-		"",
-	].join("\n");
-
-const listPlace = (output: string) =>
-	output
-		.split("\n")
-		.filter((line) => line.includes(": ci: "))
-		.map((line) => line.split(": ci: ")[0])
-		.sort();
 
 test("accepts our workflow", () => {
 	const result = runStaticCheck({ [workflow]: ourText });

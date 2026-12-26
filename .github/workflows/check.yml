@@ -22,8 +22,8 @@ jobs:
         with:
           node-version: 26.15.1
           package-manager-cache: false
-      - name: Enable Corepack
-        run: corepack enable
+      - name: Install and enable Corepack
+        run: npm install --global corepack@0.35.0 && corepack enable
       - name: Install the dependencies
         run: pnpm install --frozen-lockfile
       - name: Run the static checks
@@ -88,8 +88,8 @@ jobs:
         with:
           node-version: 26.15.1
           package-manager-cache: false
-      - name: Enable Corepack
-        run: corepack enable
+      - name: Install and enable Corepack
+        run: npm install --global corepack@0.35.0 && corepack enable
       - name: Install the dependencies
         run: pnpm install --frozen-lockfile
       - name: Run the tests of one shard
