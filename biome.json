@@ -42,6 +42,10 @@
 			"includes": ["**/*.test.ts", "!.agents/skills/kanthord/scripts/**"]
 		},
 		{
+			"path": "./checks/test-import.ts",
+			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
+		},
+		{
 			"path": "./checks/test-fake.ts",
 			"includes": [
 				"**/*.test.ts",

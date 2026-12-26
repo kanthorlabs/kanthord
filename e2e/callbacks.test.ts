@@ -6,8 +6,6 @@ import { runStaticCheck } from "./support/repository.ts";
 test("accepts a function that is passed to a call, and a parameter of data", () => {
 	const result = runStaticCheck({
 		"lib/data.ts": [
-			'import { test } from "node:test";',
-			"",
 			"export type Run = () => number;",
 			"",
 			"export type Task = { name: string; child: Task[] };",
@@ -27,10 +25,6 @@ test("accepts a function that is passed to a call, and a parameter of data", () 
 			"];",
 			"",
 			"export const show = (count: ReturnType<typeof read>) => count;",
-			"",
-			'test("reads", () => {',
-			"\tread();",
-			"});",
 			"",
 		].join("\n"),
 	});
