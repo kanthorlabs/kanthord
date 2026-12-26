@@ -31,7 +31,7 @@ Epic 0 builds these checks:
 | `branches` | `else`, or a branch inside a branch, except an `if` inside a loop |
 | `nesting` | A function declared inside a function, unless it is passed directly to a call |
 | `names` | A name with a plural word. A collection is `taskList`, `keySet` or `stateByName`. |
-| `regex` | A regular expression without the comment `// allow-regex: <reason>` above it, and every one in a test. A string given to `match`, `matchAll` or `search` is one. `RegExp` gets no other name. |
+| `regex` | A regular expression without the comment `// allow-regex: <reason>` above it, and every one in a test. A string given to `match` or `search` is one. `RegExp` gets no other name. |
 | `comments` | A code comment, except that one above a regular expression |
 | `suppressions` | A lint or type suppression |
 | `file-size` | A file over 500 lines, or a test file over 1,000 |

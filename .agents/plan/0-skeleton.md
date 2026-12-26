@@ -668,6 +668,7 @@ export const fourth = module.require("node:fs");
 - A call of a member named `require` on any object, such as `module.require("x")`, is read as `require("x")`. `blocking` and `boundaries` judge its module, and refuse a name that is not a plain string.
 - `boundaries` refuses the name `process` where it is not the object of a member that is written out. `process.argv` and `process["argv"]` are accepted. `process[name]`, `Reflect.get(process, "x")`, `const host = process`, `const { argv } = process` and `process` as an argument are refused.
 - `boundaries` refuses the name `Function` as a value: `new Function("…")`, `Function("…")`, `const build = Function`, and `Function` as an argument.
+- These tests have an example that the new rule refuses. Repair each example, so that the test still shows what its title says. `node --run check` shows whether another test needs the same: in `e2e/boundaries-loader.test.ts`, "edge: refuses each line that hides the module of a loader" and "edge: refuses require and getBuiltinModule that are not the function of a call". Their examples use `process` as a value.
 - Delete the entry about these forms from `.agents/todo.md`. Section 2 of `AGENTS.md` says what no rule tries to follow.
 
 **Not in this story:** a name or code that is built while the program runs in another way, such as `globalThis["pro" + "cess"]` or the `constructor` of a function. `eval`, which `lint/security/noGlobalEval` of Biome refuses.
@@ -696,28 +697,28 @@ export const fourth = module.require("node:fs");
 export const first = 1;
 export const second = "aab".match("a+");
 export const third = "aab".search("a+");
-export const fourth = "aab".matchAll("a+");
 const Build = RegExp;
-export const fifth = new Build("a+");
-export const sixth = globalThis.RegExp("a+");
+export const fourth = new Build("a+");
+export const fifth = globalThis.RegExp("a+");
 ```
 
-No code of the repository has one of these forms. `.agents/todo.md` has an entry about them.
+`matchAll` is not in the rule: `tsc` refuses a string there with TS2345. No code of the repository has one of these forms. `.agents/todo.md` has an entry about them.
 
 **Build:**
 
-- `regex` treats a call of a member named `match`, `matchAll` or `search` as a regular expression when its first argument is a string or a template. It needs the comment, and it is refused in a test file.
+- `regex` treats a call of a member named `match` or `search` as a regular expression when its first argument is a string or a template. It needs the comment, and it is refused in a test file.
 - `regex` refuses the name `RegExp` where it is not the function of a call or of `new`: `const Build = RegExp`, `RegExp` as an argument, and `{ RegExp }`.
 - `comments` accepts `// allow-regex: <reason>` only where `regex` uses it: on the line above a line with a regular expression. Everywhere else it is a comment and is refused. In a test file it is refused everywhere.
+- These tests have an example that the new rule refuses. Repair each example, so that the test still shows what its title says. `node --run check` shows whether another test needs the same: in `e2e/regex-marker.test.ts`, "edge: refuses an expression in a test, also with the comment" and "edge: refuses an expression when the line above it is not the comment". Their examples have the comment in a place where `comments` refuses it now.
 - Delete the entry about `comments` and `regex` from `.agents/todo.md`.
 
-**Not in this story:** an argument of `match`, `matchAll` or `search` that is a name, because a check cannot know whether it holds a string. `replace`, `replaceAll` and `split` with a string, which build no regular expression.
+**Not in this story:** an argument of `match` or `search` that is a name, because a check cannot know whether it holds a string. `replace`, `replaceAll` and `split` with a string, which build no regular expression.
 
 **You may decide:** the text of the messages, and how the two plugins share code. List such decisions in your last message.
 
 #### Criterion
 
-- **method**: A string given to `match`, `matchAll` or `search` is refused without the comment and accepted with it, and refused in a test file. A string given to `replace` or `split` is accepted. → `node --test e2e/regex-method.test.ts`
+- **method**: A string given to `match` or `search` is refused without the comment and accepted with it, and refused in a test file. A string given to `replace` or `split` is accepted. → `node --test e2e/regex-method.test.ts`
 - **alias**: `RegExp` under another name is refused, and a direct call of it is judged as before. → `node --test e2e/regex-alias.test.ts`
 - **marker-place**: The comment `// allow-regex: <reason>` is refused where no regular expression follows on the next line, and in a test file. → `node --test e2e/comments-marker.test.ts`
 
@@ -755,9 +756,10 @@ No file of the repository other than a test file imports `node:test`, and no tes
 
 **Build:** `test-order` also refuses:
 
-- `node:test` in a code file that does not end with `.test.ts`, in every form that `checks/module-reference.ts` reads, with and without `node:`.
+- `node:test` in a code file that does not end with `.test.ts`, in every form that `checks/module-reference.ts` reads. Node has this module only with the prefix `node:`.
 - in a test file, a module whose name ends with `.test.ts`, in every form that it reads.
 - Both apply to every code file, except `.agents/skills/kanthord/scripts/`, which the code rules skip.
+- These tests have an example that the new rule refuses. Repair each example, so that the test still shows what its title says. `node --run check` shows whether another test needs the same: in `e2e/callbacks.test.ts`, "accepts a function that is passed to a call, and a parameter of data", and in `e2e/test-fake.test.ts`, "accepts an import of e2e/support/ and of a package". Their examples import `node:test` in a file that is not a test file.
 - Delete the entry about `test-order` and `test-clock` from `.agents/todo.md`. Section 2 of `AGENTS.md` says what no rule tries to follow, which covers a command that is built from parts.
 
 **Not in this story:** a command that `test-clock` cannot see because it is built while the test runs.
@@ -807,11 +809,11 @@ No exported function of `src/` has a parameter today. `e2e/inputs.test.ts` has t
 - The body of the function is a block. It starts with one statement for each parameter, in any order: `const <name> = z.parse(<schema>, <parameter>);` or the same with `z.safeParse`. The call is the whole value of the `const`.
 - No other statement comes before them.
 - The name of the parameter is written nowhere else in the function. The function works with the name of the `const`.
-- A parameter that the function does not use is validated too.
+- A parameter that the function does not use is validated too. Biome refuses a `const` that is never read unless its name starts with `_`.
 - A function with parameters whose body is an expression is refused. So is a parameter that is not a plain name, as today.
 - Repair the cases of `e2e/inputs.test.ts` that the new rule judges differently. Delete the entry about `inputs` from `.agents/todo.md`.
 
-**Not in this story:** whether the schema fits the parameter, and what the function does with a failed `z.safeParse`. `tsc` refuses the data of a result that was not checked.
+**Not in this story:** whether the schema fits the parameter, and what the function does with a failed `z.safeParse`. The value that was not validated cannot be used: the parameter is named nowhere else, and the `data` of a failed result is `undefined`.
 
 **You may decide:** the text of the messages. List such decisions in your last message.
 
@@ -851,7 +853,8 @@ In `lib/type.ts`, `callbacks` refuses the parameter of `same` and accepts the ty
 - an exported type, interface or class that it would refuse as the type of a parameter in the same file. It judges the declaration as it judges that parameter today, with the same exceptions.
 - a declaration that is exported later in the file, such as `type Handler = …` with `export type { Handler }`.
 - a parameter whose type is `typeof` a name that is imported, because the check cannot see what the name is.
-- Repair the code that the rule refuses. Delete the entry about `callbacks` from `.agents/todo.md`.
+- These tests have an example that the new rule refuses. Repair each example, so that the test still shows what its title says. `node --run check` shows whether another test needs the same: in `e2e/callbacks.test.ts`, "accepts a function that is passed to a call, and a parameter of data" and "edge: refuses a parameter whose type is a function"; in `e2e/names.test.ts`, "edge: refuses a plural word in every kind of declared name"; in `e2e/parameters.test.ts`, "edge: refuses a fourth parameter in every kind of function and in a function type". Their examples export a type that holds a function.
+- Delete the entry about `callbacks` from `.agents/todo.md`.
 
 **Not in this story:** a type of a package, such as `Command` of `commander`, as the type of a parameter. A type that is re-exported from another file, which is judged in its own file.
 
