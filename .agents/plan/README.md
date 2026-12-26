@@ -49,7 +49,7 @@ A story is a task of KanthorD, and each Criterion is a task of the story. A stor
 - **<key>**: <text> → `<command>`
 ```
 
-- **The title** becomes the title of the pull request, as `<type>: <title>`. So it follows the rule of a commit subject in section 9 of `AGENTS.md`: present tense, no space at its start or end.
+- **The title** becomes the title of the pull request through the [template](../../docs/reference/entities/repository.md#template) of the repository, here `<type>: <title>`. So it follows the rule of a commit subject in section 9 of `AGENTS.md`: present tense, no space at its start or end.
 - **A dependency** names an earlier story.
 - **A sentence that ends every Requirement** is written once, in the line above the first story: `Every story ends with: "<sentence>"`. It is added to each Requirement when the records are written.
 - **The limits** are not in the plan. A task that needs more than the default gets its limit in the input file of [`task create`](../skills/kanthord/SKILL.md#task-create).
