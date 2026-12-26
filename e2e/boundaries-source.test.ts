@@ -36,7 +36,7 @@ test("edge: refuses every form of an import that leaves src/", () => {
 		'export * from "./../checks/file-list.ts";',
 		'export const second = import("../e2e/support/value.ts");',
 		'export const third = require("../checks/file-list.ts");',
-		'export type Fourth = typeof import("../checks/file-list.ts");',
+		'type Fourth = typeof import("../checks/file-list.ts");',
 		'export * from "./store/../../checks/file-list.ts";',
 		'export * from "../../src/value.ts";',
 		'export * from "..";',
