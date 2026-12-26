@@ -2,7 +2,7 @@ import {
 	type AnyJsAstNode,
 	ast,
 	defineRule,
-	type JsAstNode,
+	type JsIdentifierBinding,
 	nodeKinds,
 	registerDiagnostic,
 	type SemanticModel,
@@ -19,27 +19,10 @@ const classMemberKindSet = nodeKinds(
 	"JS_SETTER_CLASS_MEMBER",
 );
 
-const referenceKindSet = nodeKinds(
-	"JS_IDENTIFIER_ASSIGNMENT",
-	"JS_REFERENCE_IDENTIFIER",
-);
-
 const typeUseKindSet = nodeKinds(
 	"TS_ASSERTS_RETURN_TYPE",
 	"TS_PREDICATE_RETURN_TYPE",
 	"TS_TYPEOF_TYPE",
-);
-
-const holderKindSet = wrapperKindSet.union(
-	nodeKinds(
-		"JS_ARRAY_ELEMENT_LIST",
-		"JS_ARRAY_EXPRESSION",
-		"JS_IDENTIFIER_EXPRESSION",
-		"JS_OBJECT_EXPRESSION",
-		"JS_OBJECT_MEMBER_LIST",
-		"JS_PROPERTY_OBJECT_MEMBER",
-		"JS_SHORTHAND_PROPERTY_OBJECT_MEMBER",
-	),
 );
 
 const validatorList = ["parse", "safeParse"];
@@ -126,18 +109,6 @@ const readBinding = (parameter: AnyJsAstNode | undefined) =>
 		? parameter.binding
 		: parameter;
 
-const readName = (node: AnyJsAstNode) => {
-	if (node.kind === "JS_REFERENCE_IDENTIFIER") return node.valueToken;
-	if (node.kind === "JS_IDENTIFIER_ASSIGNMENT") return node.nameToken;
-	return undefined;
-};
-
-const hasName = (node: AnyJsAstNode | undefined, name: string) =>
-	node !== undefined &&
-	[node, ...node.descendants(referenceKindSet)].some(
-		(part) => readName(part) === name,
-	);
-
 const isZod = (declaration: AnyJsAstNode | undefined) => {
 	const specifier = declaration?.parent;
 	const isExportOfZ =
@@ -172,48 +143,61 @@ const isValidator = (
 	);
 };
 
-const isValidation = (use: JsAstNode, model: SemanticModel) => {
-	const list = use.ancestors().find((ancestor) => !holderKindSet.has(ancestor));
-	if (list?.kind !== "JS_CALL_ARGUMENT_LIST") return false;
-	const call = list.parent?.parent;
-	if (call?.kind !== "JS_CALL_EXPRESSION") return false;
-	const [schema, value] = call.arguments?.args ?? [];
-	const name = use.text;
-	return (
+const listStatement = (owner: AnyJsAstNode) => {
+	const body = "body" in owner ? owner.body : undefined;
+	return body?.kind === "JS_FUNCTION_BODY" ? body.statements : [];
+};
+
+const readConstant = (statement: AnyJsAstNode) => {
+	if (statement.kind !== "JS_VARIABLE_STATEMENT") return undefined;
+	if (statement.declaration?.kindToken !== "const") return undefined;
+	const [declarator, ...otherList] = statement.declaration.declarators;
+	const isPlain =
+		otherList.length === 0 &&
+		declarator?.id?.kind === "JS_IDENTIFIER_BINDING" &&
+		declarator.variableAnnotation === undefined;
+	return isPlain ? declarator.initializer?.expression : undefined;
+};
+
+const readValidated = (statement: AnyJsAstNode, model: SemanticModel) => {
+	const call = readConstant(statement);
+	if (call?.kind !== "JS_CALL_EXPRESSION") return undefined;
+	const [schema, value, ...otherList] = call.arguments?.args ?? [];
+	const isValidation =
 		isValidator(call.callee, model) &&
-		!hasName(schema, name) &&
-		hasName(value, name)
+		schema?.kind !== "JS_SPREAD" &&
+		value?.kind === "JS_IDENTIFIER_EXPRESSION" &&
+		otherList.length === 0;
+	return isValidation ? value.name?.text : undefined;
+};
+
+const countUse = (binding: JsIdentifierBinding, model: SemanticModel) =>
+	(model.asBinding(binding)?.allReferences() ?? []).filter(
+		(reference) =>
+			!reference
+				.syntax()
+				.ancestors()
+				.some((ancestor) => typeUseKindSet.has(ancestor)),
+	).length;
+
+const refuseUnvalidated = (owner: AnyJsAstNode, model: SemanticModel) => {
+	const parameterList = listParameter(owner).filter(
+		(parameter) => parameter?.kind !== "TS_THIS_PARAMETER",
 	);
-};
-
-const findFirstUse = (
-	owner: AnyJsAstNode,
-	binding: AnyJsAstNode,
-	model: SemanticModel,
-) => {
-	const depth = binding.ancestors().length;
-	return owner
-		.descendants(referenceKindSet)
-		.find(
-			(use) =>
-				readName(use) === binding.text &&
-				!use.ancestors().some((ancestor) => typeUseKindSet.has(ancestor)) &&
-				findDeclaration(use, model)?.ancestors().length === depth,
-		);
-};
-
-const refuseEarlyUse = (owner: AnyJsAstNode, model: SemanticModel) => {
-	for (const parameter of listParameter(owner)) {
-		if (parameter?.kind === "TS_THIS_PARAMETER") continue;
-		const binding = readBinding(parameter);
+	const validatedList = listStatement(owner)
+		.slice(0, parameterList.length)
+		.map((statement) => readValidated(statement, model));
+	for (const binding of parameterList.map(readBinding)) {
 		if (binding === undefined) continue;
-		const isNamed = binding.kind === "JS_IDENTIFIER_BINDING";
-		const use = isNamed ? findFirstUse(owner, binding, model) : undefined;
-		if (isNamed && (use === undefined || isValidation(use, model))) continue;
+		const isAccepted =
+			binding.kind === "JS_IDENTIFIER_BINDING" &&
+			validatedList.includes(binding.text) &&
+			countUse(binding, model) === 1;
+		if (isAccepted) continue;
 		registerDiagnostic(
 			binding,
 			"error",
-			"inputs: validate the parameter before you use it. Its first use is the value in z.parse(<schema>, <value>) or z.safeParse(<schema>, <value>) of zod.",
+			"inputs: validate the parameter first. Start the body with one const <name> = z.parse(<schema>, <parameter>) for each parameter, or the same with z.safeParse of zod, and use the parameter nowhere else.",
 		);
 	}
 };
@@ -241,7 +225,7 @@ export const unvalidatedInput = defineRule({
 		queue
 			.filter((node) => functionKindSet.has(node))
 			.forEach((node) => {
-				refuseEarlyUse(node, context.model);
+				refuseUnvalidated(node, context.model);
 			});
 	},
 });
