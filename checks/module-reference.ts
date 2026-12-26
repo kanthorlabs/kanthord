@@ -56,10 +56,12 @@ export const readMember = (node: AnyJsAstNode | undefined) => {
 };
 
 const readCallForm = (callee: AnyJsAstNode | undefined) => {
-	const isName = callee?.kind === "JS_IDENTIFIER_EXPRESSION";
-	const name = isName ? callee.name?.valueToken : readMember(callee);
+	const name =
+		callee?.kind === "JS_IDENTIFIER_EXPRESSION"
+			? callee.name?.valueToken
+			: readMember(callee);
 	if (name === "getBuiltinModule") return "builtin";
-	return isName && name === "require" ? "require" : undefined;
+	return name === "require" ? "require" : undefined;
 };
 
 const readSourceForm = (parent: AnyJsAstNode | undefined) => {
