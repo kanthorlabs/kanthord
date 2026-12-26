@@ -157,7 +157,7 @@ vite.config.ts.timestamp-*
 .nx/migrate-runs
 
 # The patterns of the global ignore file of the owner. Biome reads only this file.
-# They come first, so a pattern below them wins.
+# They come last, so they win over a pattern above them.
 **/.claude/settings.local.json
 **/CLAUDE.local.md
 **/AGENTS.local.md
@@ -175,4 +175,5 @@ vite.config.ts.timestamp-*
 **/.run
 **/.envrc
 
-
+# An example of the environment is a file of the repository. Keep this line last.
+!**/*.env.example
