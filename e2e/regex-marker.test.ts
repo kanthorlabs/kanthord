@@ -35,7 +35,7 @@ test("edge: refuses an expression in a test, also with the comment", () => {
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
 		listPluginRefusal(result.output),
-		["e2e/letter.test.ts:2 regex"],
+		["e2e/letter.test.ts:1 comments", "e2e/letter.test.ts:2 regex"],
 		result.output,
 	);
 });
@@ -60,12 +60,12 @@ test("edge: refuses a comment without a reason", () => {
 
 test("edge: refuses an expression when the line above it is not the comment", () => {
 	const result = runStaticCheck({
-		"src/blank.ts": "// allow-regex: a letter\n\nexport const letter = /a/;\n",
+		"src/blank.ts": `${marked}\nexport const other = /b/;\n`,
 		"src/second.ts": `${marked}export const other = /b/;\n`,
 		"src/later.ts":
-			"// allow-regex: a letter\nexport const letterList = [\n\t/a/,\n];\n",
+			"// allow-regex: a letter\nexport const letterList = [/b/,\n\t/a/,\n];\n",
 		"src/template.ts":
-			"// allow-regex: a letter\nexport const partList = `a\nb`.split(/a/);\n",
+			"// allow-regex: a letter\nexport const partList = [/b/, `a\nb`.split(/a/)];\n",
 		"src/trailing.ts":
 			"export const count = 1; // allow-regex: a letter\nexport const letter = /a/;\n",
 	});
@@ -73,7 +73,7 @@ test("edge: refuses an expression when the line above it is not the comment", ()
 	assert.deepEqual(
 		listPluginRefusal(result.output),
 		[
-			"src/blank.ts:3 regex",
+			"src/blank.ts:4 regex",
 			"src/later.ts:3 regex",
 			"src/second.ts:3 regex",
 			"src/template.ts:3 regex",
