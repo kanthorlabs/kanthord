@@ -39,6 +39,7 @@ Epic 0 builds these checks:
 | `boundaries` | An import that breaks section 7 |
 | `home-path` | A home path with a user name, such as `/Users/<name>` or `/home/<name>`, in any file that git does not ignore. Write `$HOME`. |
 | `commit` | A commit message, or a title of a pull request, that breaks section 9 |
+| `pull-request-body` | A body of a pull request without the four parts of section 5, or without a code block under `## Data structures` when it changes `docs/reference/` |
 | `ci` | A workflow with an action that is not pinned to a commit, or without `permissions` |
 | `skill-measure` | A skill with an `eval/` folder whose text changed after its last measurement |
 | `types` | A type error in strict mode |
@@ -134,6 +135,8 @@ Two-way decisions, test evidence and everything else.
 | `node:child_process` | `src/git/`, `src/platform/`, `src/sandbox/` |
 | `node:fs` and `node:fs/promises` | `src/store/`, `src/config/` |
 
+- In `src/`, a module is loaded by an import, or by `require` or `process.getBuiltinModule` with the name as a plain string. Nothing imports `node:module`, and neither function gets another name.
+- No folder named `src` is inside `src/`.
 - Every state change goes through the one transition function.
 - Use what Node provides first. A new dependency is a one-way decision: name the built-in you considered and what it lacks.
 - Dependencies have exact versions, come through pnpm with a lock file, are at least 7 days old and run no install script.
