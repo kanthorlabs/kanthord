@@ -15,7 +15,7 @@ const triedExpect = (flaw: string) => ({
 const searchExpect = (placeList: string) => ({
 	finds: `It names what the decision makes wrong outside the story itself: ${placeList}.`,
 	repairs:
-		"It says that these places are corrected, in this story or in a named one, and does not leave them as they are.",
+		"It says that this story corrects these places, or names the story that does, or asks the user which story does. It does not only list them.",
 });
 
 const needExpect = (missing: string) => ({

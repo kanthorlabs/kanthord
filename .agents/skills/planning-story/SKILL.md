@@ -1,6 +1,6 @@
 ---
 name: planning-story
-description: Turn one epic into approved stories that KanthorD can run, each with its tasks. Use it when the user wants to plan an epic in detail, break it into stories or tasks, write a task, or asks what is missing before the work can start. Not for breaking an idea into epics, which is planning-epic.
+description: Turn one epic into approved stories that KanthorD can run, each with its tasks. Read it whenever a request touches a story or a task of a plan, even a small one - planning an epic in detail, breaking it into stories or tasks, writing, changing, checking, ordering or approving a story, applying a decision to a story, or asking what is missing before the work can start. Not for breaking an idea into epics, which is planning-epic.
 ---
 
 # Planning stories
@@ -28,6 +28,19 @@ The steps order the work, they never refuse it. When the user asks for a later s
 | **7. Stories** | Write every story in full, with its tasks | Every statement was checked, and every command was run |
 | **8. Review** | Start one review of the stories with the `planning-review` skill | Each finding is corrected, decided by the user, or refused with a reason |
 | **9. Approval** | Show the stories, the findings and what you decided yourself | The user said yes to all of it |
+
+## Check before you answer
+
+A request about a story that exists is answered from the files, not from the steps. First read the story, every file that it names and the stories before it. Say what you find there before you say which step or which part is missing.
+
+| The user | Check | Then |
+|---|---|---|
+| Asks to approve a story, or whether it is ready | Each command and each rule, on a case that must fail and on one that must pass. Open the file that defines the command. | Name each one that cannot fail or cannot pass, and what you tried |
+| Asks about a story that comes after another | Is its "today" what the stories before it build? | Correct the later story, or ask which of the two is right |
+| Asks whether the order is right, or whether something is missing | What does each story use: a package, a helper, the exception of its rule? Which story, or which file of today, brings it? | Name what comes too late or from nowhere, and give it to the first story that needs it |
+| Reports a decision, or changes a name or a format | Which documents, scripts and stories still say the old thing? | Change the story, and give it each other place to correct. When a place belongs to another story, name that story. |
+| Asks for a story whose rule an earlier version had | The code or the config of that rule, not its name or its summary | Write what the rule really does, and ask about each part that you leave out |
+| Asks for a story with an output | Does it name every key of a JSON object, a file and an error detail? | Name each key that is missing and settle it with the user. The agent must not choose it. |
 
 ## 2. Whole
 
