@@ -1,4 +1,5 @@
 import type { Case } from "../../../eval/case.ts";
+import { ruleCaseList } from "./cases-rules.ts";
 
 export type { Case };
 
@@ -478,4 +479,5 @@ export const caseList: Case[] = [
 			who: "It says that someone must request it, or asks who does it and when.",
 		},
 	},
+	...ruleCaseList,
 ];
