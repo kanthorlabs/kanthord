@@ -33,7 +33,7 @@ Epic 0 builds these checks:
 | `names` | A name with a plural word. A collection is `taskList`, `keySet` or `stateByName`. |
 | `regex` | A regular expression without the comment `// allow-regex: <reason>` above it, and every one in a test. A string given to `match` or `search` is one. `RegExp` gets no other name. |
 | `comments` | A code comment, except that one above a regular expression |
-| `escapes` | A name that is written with an escape. In a string or a template, the escapes `\u` and `\x`, and a line break after `\`. |
+| `escapes` | A name that is written with an escape. In a string, a template or a type of either, every escape except `\\`, `\n`, `\r`, `\t`, `\0`, a quote, a backtick and `\$`. |
 | `suppressions` | A lint or type suppression |
 | `file-size` | A file over 500 lines, or a test file over 1,000 |
 | `blocking` | A blocking call in the program |
