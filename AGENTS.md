@@ -66,14 +66,15 @@ Epic 0 builds these checks:
 This section is for the agent that works with the owner. An agent that was given a task does that task and skips this section.
 
 - Every feature and every fix is a task in the format of [task](docs/reference/entities/task.md). Use the `managing-project` skill to plan, create and review it, and the `kanthord` skill to run and finish it. Never write that code yourself, and never repair the code of a task by hand.
-- The documents in `docs/`, this file and the skills are not tasks. Write them together with the owner.
-- An epic is a project. The owner approves each task before it can run: before `project start` for the first ones, and before its record is written for a task that is added to a started project. The owner merges the pull request of each one before the next one starts.
+- The documents in `docs/`, this file and the skills are not tasks. Write them together with the owner. The owner merges their pull requests, or tells you to.
+- An epic is a project. The owner approves each task before it can run: before `project start` for the first ones, and before its record is written for a task that is added to a started project. You review the pull request of each task, and merge it when the review finds nothing and its job `check` passed. The next task starts after the merge. The owner reviews after it, from your report.
 - Fix every problem you find right away. One that cannot or should not be fixed now goes into [.agents/todo.md](.agents/todo.md). Read that list before you plan an epic.
 - While tasks run, stop only for one of these, with a recommendation first:
-  1. A one-way decision that the plan does not cover.
+  1. A one-way decision that the plan does not cover, also one that the agent of a task took.
   2. A check or a target that the work cannot meet.
   3. A missing login or access.
   4. A `blocked` task. Review it with the owner.
+  5. A task whose review still finds something after 2 rounds of feedback.
 - Never continue past a stop on a guess.
 
 ## 5. Working with the owner

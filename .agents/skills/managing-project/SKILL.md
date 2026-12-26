@@ -12,7 +12,7 @@ Every step that needs a judgment or the yes of the owner. The [`kanthord`](../ka
 | [Plan](#plan) | You and the owner | |
 | [`task create`](#task-create) | [create.ts](../kanthord/scripts/create.ts), then [check.ts](../kanthord/scripts/check.ts) | |
 | [`project start`](#project-start) | You, on the word of the owner | `task run` of `kanthord` |
-| [Review](#review) | You, then the owner | `task submit` and `task review` of `kanthord` |
+| [Review](#review) | You | `task submit` and `task review` of `kanthord` |
 | [A blocked task](#a-blocked-task) | You and the owner | `task unblock` of `kanthord` |
 
 **To replace a step:** the task that builds a command says in its Requirement that its section here becomes that command. The plan, the review and the decision about a blocked task stay, because they need judgment.
@@ -100,13 +100,16 @@ When `task run` ends with `verified`:
 1. Read `change.diff` and `message.md` in the log directory. Compare the change with the Requirement and read every test: does it test its Criterion, or does it only pass?
 2. Write the body of the pull request into a file. It has the shape in section 5 of `AGENTS.md`, with the last message of the agent and what you found in step 1. Never fix a finding yourself: it becomes feedback.
 3. Do `task submit` of `kanthord` with that file.
-4. Report to the owner: the link, the retries, the time, the cost, what was unclear in the task, and what to improve. Then wait.
 
-The owner decides, and `task review` of `kanthord` does the rest:
+You decide, and `task review` of `kanthord` does the rest:
 
-- **The owner wants a change:** write the words of the owner into a file. It is the feedback.
-- **The owner merged it, or tells you to merge it:** write one or two sentences that say what the change does. They are the body of the merged commit.
-- **The owner closed it:** the task becomes `blocked`.
+- **You found something:** write it into a file. It is the feedback. After 2 rounds that still leave a finding, stop and ask the owner.
+- **The agent took a one-way decision that the plan does not cover:** stop and ask the owner, with the data structure that it changes.
+- **You found nothing, and the job `check` passed:** merge it. Write one or two sentences that say what the change does. They are the body of the merged commit.
+
+Then report to the owner: the link, the retries, the time, the cost, the two-way decisions of the agent, what was unclear in the task, and what to improve. The owner reviews after the merge. What the owner wants changed then is a new story.
+
+When the owner closed a pull request, the task becomes `blocked`.
 
 After each merge, fix what the task taught us: the tasks that wait, the skills, or the documents. What must wait goes into [.agents/todo.md](../../todo.md).
 
