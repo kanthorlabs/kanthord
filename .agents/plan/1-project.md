@@ -30,6 +30,12 @@ The repository and project parts of `task create` become commands.
 - `project delete` and `project unbind`, which must refuse while a task uses them: epic 2
 - The S3 store: epic 8
 
+## Open from earlier epics
+
+| Problem | Why it waits for this epic |
+|---|---|
+| No option of `kanthord` takes a value yet. The first one that does needs its own error code for a missing value, or `commander` reports it as `error.cli.internal.unexpected`. | Epic 0 has no such option |
+
 ## One-way decisions
 
 Not planned yet.

@@ -26,6 +26,7 @@ Each part of a file is copied into the records when the owner approves the epic.
 | Supportive goals | Nothing. Each task names the goal it serves, and each goal has at least one task. |
 | Skill changes | A sentence in the Requirement of the task that builds the command |
 | Not in this epic | A check that no task does more |
+| Open from earlier epics | A decision, a story or a refusal, when the epic is planned. Nothing is left in this part after the approval. |
 | One-way decisions | A sentence in `docs/` or in a Requirement, before the task runs |
 | Two-way decisions | A sentence in a Requirement, when the agent needs it |
 | Stories | One [task](../../docs/reference/entities/task.md) each |

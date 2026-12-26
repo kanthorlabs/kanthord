@@ -31,6 +31,13 @@ The execute part of `task run` becomes a command, and `scripts/` is deleted. Sub
 - Pull requests and feedback: epic 6
 - Continuing after a crash: epic 7
 
+## Open from earlier epics
+
+| Problem | Why it waits for this epic |
+|---|---|
+| The agent can read the login of pi, because the whole pi process runs in the sandbox | The runner is temporary. The harness can run only `bash` in the sandbox. |
+| An agent that lacks information cannot ask. Its task ends with a limit error, which hides the real reason. | pi has no built-in way to ask |
+
 ## One-way decisions
 
 Not planned yet.
