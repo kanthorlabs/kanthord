@@ -6,7 +6,7 @@ import {
 	type TriviaPiece,
 } from "@biomejs/runtime/plugin";
 import { readMember, unwrap } from "./module-reference.ts";
-import { wrapperKindSet } from "./syntax.ts";
+import { listElement, wrapperKindSet } from "./syntax.ts";
 
 const prefix = "// allow-regex: ";
 
@@ -52,11 +52,6 @@ const isRegex = (element: JsAstElement): element is AnyJsAstNode => {
 	}
 	return isRegexCall(element);
 };
-
-const listElement = (element: JsAstElement): readonly JsAstElement[] =>
-	"childrenWithTokens" in element
-		? [element, ...element.childrenWithTokens().flatMap(listElement)]
-		: [element];
 
 const isMarker = (comment: string) =>
 	comment.startsWith(prefix) && comment.slice(prefix.length).trim() !== "";
