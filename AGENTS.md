@@ -22,11 +22,11 @@ Epic 0 builds these checks:
 | Check | Refuses |
 |---|---|
 | `test-place` | A test outside `e2e/` that is not on the list of exceptions with a reason |
-| `test-order` | A test file whose first test is not its happy case, or that has two. A file that is not a test file and imports `node:test`, and a test file that imports another test file. |
+| `test-order` | A test file whose first test is not its happy case, or that has two. A file that is not a test file and imports `node:test`, and a code file that imports a test file. |
 | `test-fake` | A mock of our own code, or an import of our source inside `e2e/` |
 | `test-clock` | A sleep or a timer in a test |
 | `parameters` | More than 3 parameters, or an object type written inline |
-| `callbacks` | A parameter that is a function, unless the function is passed directly to a call. An exported type, interface or class that would be refused as the type of a parameter, and a parameter whose type is `typeof` an imported name. |
+| `callbacks` | A parameter that is a function, unless the function is passed directly to a call. An exported type, interface or class that would be refused as the type of a parameter. `typeof` an imported name in the type of a parameter or in an exported type. |
 | `inputs` | An exported function that does not start with one statement for each parameter that validates it with `zod`, or that names a parameter anywhere else |
 | `branches` | `else`, or a branch inside a branch, except an `if` inside a loop |
 | `nesting` | A function declared inside a function, unless it is passed directly to a call |
@@ -40,7 +40,7 @@ Epic 0 builds these checks:
 | `home-path` | A home path with a user name, such as `/Users/<name>` or `/home/<name>`, in any file that git does not ignore. Write `$HOME`. |
 | `commit` | A commit message, or a title of a pull request, that breaks section 9 |
 | `pull-request-body` | A body of a pull request without the four parts of section 5, or without a code block under `## Data structures` when it changes `docs/reference/` |
-| `ci` | A workflow with an action that is not pinned to a commit, without `permissions`, or that enables Corepack without installing an exact version of it on the same line |
+| `ci` | A workflow with an action that is not pinned to a commit, without `permissions`, or with `corepack` on a line that is not the install of an exact version followed by `corepack enable` |
 | `skill-measure` | A skill with an `eval/` folder whose text changed after its last measurement |
 | `types` | A type error in strict mode |
 | `format` | Code that differs from Biome's format, or that breaks one of its recommended lint rules |
@@ -137,7 +137,7 @@ Two-way decisions, test evidence and everything else.
 | `node:child_process` | `src/git/`, `src/platform/`, `src/sandbox/` |
 | `node:fs` and `node:fs/promises` | `src/store/`, `src/config/` |
 
-- In `src/`, a module is loaded by an import, or by `require` or `process.getBuiltinModule` with the name as a plain string. Nothing imports `node:module`, and neither function gets another name. `process` is used only with a member that is written out, and `Function` is never a value.
+- In `src/`, a module is loaded by an import, or by `require` or `process.getBuiltinModule` with the name as a plain string. Nothing imports `node:module`, and neither function gets another name. `process` is used only with a member that is written out, `node:process` is imported only by name, and `Function` is never a value. `globalThis.process` and `globalThis.Function` count like the plain names.
 - No folder named `src` is inside `src/`.
 - Every state change goes through the one transition function.
 - Use what Node provides first. A new dependency is a one-way decision: name the built-in you considered and what it lacks.
