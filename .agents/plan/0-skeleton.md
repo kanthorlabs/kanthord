@@ -651,7 +651,7 @@ In `.agents/todo.md`, delete the entry about `boundaries` and a folder `src` ins
 
 #### Requirement
 
-**Today:** in `src/`, `boundaries` refuses `node:module`, and the names `require` and `getBuiltinModule` where they are not the function of a call. `checks/module-reference.ts` reads a call as `require` only when its function is the plain name `require`. Section 7 of `AGENTS.md` says that `process` is used only with a member that is written out, that `node:process` is imported only by name, and that `Function` is never a value. Nothing checks these. Each of these lines loads `node:fs` in `src/`, and `blocking` and `boundaries` accept them. The last one is in a `.cts` file:
+**Today:** in `src/`, `boundaries` refuses `node:module`, and the names `require` and `getBuiltinModule` where they are not the function of a call. `checks/module-reference.ts` reads a call as `require` only when its function is the plain name `require`. Section 7 of `AGENTS.md` says that neither name is written as a string, and that the name `Function` is written only in a type. Nothing checks either. Each of these lines loads `node:fs` in `src/`, and `blocking` and `boundaries` accept them. The last one is in a `.cts` file:
 
 ```ts
 export const first = new Function('return import("node:fs")')();
@@ -661,27 +661,25 @@ export const third = process[name]("node:fs");
 export const fourth = module.require("node:fs");
 ```
 
-`src/` uses `process` only as `process.argv`, `process.exitCode`, `process.stdout`, `process.stderr` and `process.on`. `.agents/todo.md` has an entry about these forms.
+`.agents/todo.md` has an entry about these forms.
 
 **Build:** in `src/`:
 
 - A call of a member named `require` on any object, such as `module.require("x")`, is read as `require("x")`. `blocking` and `boundaries` judge its module, and refuse a name that is not a plain string.
-- `boundaries` refuses the name `process` where it is not the object of a member that is written out. `process.argv` and `process["argv"]` are accepted. `process[name]`, `Reflect.get(process, "x")`, `const host = process`, `const { argv } = process` and `process` as an argument are refused.
-- `boundaries` refuses `node:process`, with and without `node:`, in every form that it reads except an import by name: a default import, `* as`, a re-export, `import()`, `require` and `process.getBuiltinModule`. `import { argv } from "node:process"` is accepted. Today `import host from "node:process"` gives `process` another name, and `host[name]("node:fs")` loads a module.
-- `boundaries` refuses the name `Function` as a value: `new Function("…")`, `Function("…")`, `const build = Function`, and `Function` as an argument.
-- `globalThis.process` and `globalThis.Function` are judged like the plain names: `globalThis.process.argv` is accepted, and `globalThis.process[name]` and `new globalThis.Function("…")` are refused.
-- These tests have an example that the new rule refuses. Repair each example, so that the test still shows what its title says. `node --run check` shows whether another test needs the same: in `e2e/boundaries-loader.test.ts`, "edge: refuses each line that hides the module of a loader" and "edge: refuses require and getBuiltinModule that are not the function of a call". Their examples use `process` as a value.
+- `boundaries` refuses the strings `"require"` and `"getBuiltinModule"`: as a string literal, as a template without a substitution, and as a type such as `as "getBuiltinModule"`. The key of a direct call, `process["getBuiltinModule"]("x")`, is judged as today. This closes the second and the third line above, with no rule about `process`.
+- `boundaries` refuses the name `Function` wherever it is not a type: as a reference (`new Function("…")`, `Function("…")`, `const build = Function`, `value instanceof Function`, an argument), as a member (`globalThis.Function`, `global.Function`), and as a key of a destructuring (`const { Function: build } = globalThis`).
+- This test has examples that the new rule refuses. Repair them, so that the test still shows what its title says. `node --run check` shows whether another test needs the same: in `e2e/boundaries-loader.test.ts`, "accepts a direct call in src/, and the lines of a hidden loader in checks/". It accepts `export const third = "require";` and `["getBuiltinModule"]` today.
 - Delete the entry about these forms from `.agents/todo.md`. Section 2 of `AGENTS.md` says what no rule tries to follow.
 
-**Not in this story:** a name or code that is built while the program runs in another way, such as `globalThis["pro" + "cess"]` or the `constructor` of a function. `eval`, which `lint/security/noGlobalEval` of Biome refuses.
+**Not in this story:** a name that is built while the program runs and is never written as one string, such as `"getBuiltin" + "Module"` without a type, or the `constructor` of a function. Any rule about the name `process`. `eval`, which `lint/security/noGlobalEval` of Biome refuses.
 
 **You may decide:** the text of the messages, and how the plugins share code. List such decisions in your last message.
 
 #### Criterion
 
 - **member-require**: In `src/`, `module.require` of a module is judged like `require` of it, by `blocking` and by `boundaries`. → `node --test e2e/boundaries-require.test.ts`
-- **process**: In `src/`, `process` with a member that is written out and an import of `node:process` by name are accepted. Every other use of the name, also as `globalThis.process`, and every other form of `node:process` are refused. The same lines in `checks/` are accepted. → `node --test e2e/boundaries-process.test.ts`
-- **function**: In `src/`, `Function` as a value is refused, also as `globalThis.Function`. → `node --test e2e/boundaries-function.test.ts`
+- **string**: In `src/`, the strings `"require"` and `"getBuiltinModule"` are refused as a value and as a type, and the key of a direct call is judged as before. The same lines in `checks/` are accepted. → `node --test e2e/boundaries-string.test.ts`
+- **function**: In `src/`, the name `Function` is refused as a reference, as a member and as a key of a destructuring. → `node --test e2e/boundaries-function.test.ts`
 
 ### regex-gaps
 
@@ -709,7 +707,7 @@ export const fifth = globalThis.RegExp("a+");
 **Build:**
 
 - `regex` treats a call of a member named `match` or `search` as a regular expression when its first argument is a string literal or a template. It needs the comment on the line above the line that has the name `match` or `search`, and it is refused in a test file. An argument that is built, such as `"a" + suffix`, is not judged.
-- `regex` refuses the name `RegExp` where it is not the function of a call or of `new`: `const Build = RegExp`, `RegExp` as an argument, and `{ RegExp }`. `value instanceof RegExp` and `RegExp` as a type are accepted, because neither gives it another name.
+- `regex` refuses the name `RegExp` where it is not the function of a call or of `new`: `const Build = RegExp`, `RegExp` as an argument, and `{ RegExp }`. `value instanceof RegExp`, `RegExp` as a type, and `RegExp` as the object of a member that is written out, such as `RegExp.escape(word)`, are accepted, because none gives it another name.
 - `comments` accepts `// allow-regex: <reason>` only where `regex` uses it: on the line above a line with a regular expression. Everywhere else it is a comment and is refused. In a test file it is refused everywhere.
 - These tests have an example that the new rule refuses. Repair each example, so that the test still shows what its title says. `node --run check` shows whether another test needs the same: in `e2e/regex-marker.test.ts`, "edge: refuses an expression in a test, also with the comment" and "edge: refuses an expression when the line above it is not the comment". Their examples have the comment in a place where `comments` refuses it now.
 - Delete the entry about `comments` and `regex` from `.agents/todo.md`.
@@ -721,7 +719,7 @@ export const fifth = globalThis.RegExp("a+");
 #### Criterion
 
 - **method**: A string given to `match` or `search` is refused without the comment and accepted with it, and refused in a test file. A string given to `replace` or `split` is accepted. → `node --test e2e/regex-method.test.ts`
-- **alias**: `RegExp` under another name is refused. A direct call of it is judged as before, and `instanceof RegExp` and the type `RegExp` are accepted. → `node --test e2e/regex-alias.test.ts`
+- **alias**: `RegExp` under another name is refused. A direct call of it is judged as before, and `instanceof RegExp`, the type `RegExp` and `RegExp.escape(word)` are accepted. → `node --test e2e/regex-alias.test.ts`
 - **marker-place**: The comment `// allow-regex: <reason>` is refused where no regular expression follows on the next line, and in a test file. → `node --test e2e/comments-marker.test.ts`
 
 ### test-gaps
@@ -854,8 +852,8 @@ In `lib/type.ts`, `callbacks` refuses the parameter of `same` and accepts the ty
 
 - an exported type, interface or class that it would refuse as the type of a parameter in the same file. It judges the declaration as it judges that parameter today, with the same exceptions.
 - a declaration that is exported later in the file, such as `type Handler = …` with `export type { Handler }`.
-- `typeof` a name that is imported, in the type of a parameter and in an exported type, because the check cannot see what the name is. So `export type Handler = typeof run` with an imported `run` is refused.
-- Today the check skips what is below `keyof` and inside `ConstructorParameters`, `InstanceType`, `Parameters` and `ReturnType`. `typeof` an imported name stays accepted there. It is also accepted in an index such as `(typeof stateList)[number]` and in `z.infer<typeof schema>`. These two are new exceptions, and only for `typeof` an imported name: a type of the same file in an index or in `z.infer`, such as `Option["run"]`, is judged as today.
+- a value that is imported, when the check reaches it while it follows the type of a parameter or an exported type, because it cannot see what the value is. With `run` imported from `./run.ts`, these are the ways: `typeof run`, `typeof tool.run` after `import * as tool`, `typeof import("./run.ts").run`, `typeof again` after `const again = run`, and a default value, `(handler = run) => handler`. So `export type Handler = typeof run` is refused too.
+- Today the check skips what is below `keyof` and inside `ConstructorParameters`, `InstanceType`, `Parameters` and `ReturnType`. An imported value stays accepted there. It is also accepted in an index such as `(typeof stateList)[number]` and in `z.infer<typeof schema>`. These two are new exceptions, and only for an imported value: a type of the same file in an index or in `z.infer`, such as `Option["run"]`, is judged as today.
 - These tests have an example that the new rule refuses. Repair each example, so that the test still shows what its title says. `node --run check` shows whether another test needs the same: in `e2e/callbacks.test.ts`, "accepts a function that is passed to a call, and a parameter of data" and "edge: refuses a parameter whose type is a function"; in `e2e/names.test.ts`, "edge: refuses a plural word in every kind of declared name"; in `e2e/parameters.test.ts`, "edge: refuses a fourth parameter in every kind of function and in a function type". Their examples export a type that holds a function.
 - Delete the entry about `callbacks` from `.agents/todo.md`.
 
@@ -866,4 +864,4 @@ In `lib/type.ts`, `callbacks` refuses the parameter of `same` and accepts the ty
 #### Criterion
 
 - **exported-type**: An exported type, interface or class that holds a function is refused, also when it is exported later in the file, and one without a function is accepted. → `node --test e2e/callbacks-type.test.ts`
-- **typeof-import**: `typeof` an imported name is refused in the type of a parameter and in an exported type. It is accepted below `keyof`, in an index, in `z.infer` and in the four derived types. `typeof` a name of the same file is judged as before, and so is an index of a type of the same file that holds a function, which is refused. → `node --test e2e/callbacks-typeof.test.ts`
+- **typeof-import**: Each of the five ways to reach an imported value is refused in the type of a parameter, and `typeof` an imported name in an exported type. An imported value is accepted below `keyof`, in an index, in `z.infer` and in the four derived types. `typeof` a name of the same file is judged as before, and so is an index of a type of the same file that holds a function, which is refused. → `node --test e2e/callbacks-typeof.test.ts`

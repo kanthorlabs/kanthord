@@ -26,7 +26,7 @@ Epic 0 builds these checks:
 | `test-fake` | A mock of our own code, or an import of our source inside `e2e/` |
 | `test-clock` | A sleep or a timer in a test |
 | `parameters` | More than 3 parameters, or an object type written inline |
-| `callbacks` | A parameter that is a function, unless the function is passed directly to a call. An exported type, interface or class that would be refused as the type of a parameter. `typeof` an imported name in the type of a parameter or in an exported type, except below `keyof`, in an index, in `z.infer` and in a derived type such as `ReturnType`. |
+| `callbacks` | A parameter that is a function, unless the function is passed directly to a call. An exported type, interface or class that would be refused as the type of a parameter. A parameter or an exported type that reaches an imported value, through `typeof` or a default value, except below `keyof`, in an index, in `z.infer` and in a derived type such as `ReturnType`. |
 | `inputs` | An exported function that does not start with one statement for each parameter that validates it with `zod`, or that has another reference to a parameter, except in a type |
 | `branches` | `else`, or a branch inside a branch, except an `if` inside a loop |
 | `nesting` | A function declared inside a function, unless it is passed directly to a call |
@@ -137,7 +137,7 @@ Two-way decisions, test evidence and everything else.
 | `node:child_process` | `src/git/`, `src/platform/`, `src/sandbox/` |
 | `node:fs` and `node:fs/promises` | `src/store/`, `src/config/` |
 
-- In `src/`, a module is loaded by an import, or by `require` or `process.getBuiltinModule` with the name as a plain string. Nothing imports `node:module`, and neither function gets another name. `process` is used only with a member that is written out, `node:process` is imported only by name, and `Function` is never a value. `globalThis.process` and `globalThis.Function` count like the plain names.
+- In `src/`, a module is loaded by an import, or by `require` or `process.getBuiltinModule` with the name as a plain string. Nothing imports `node:module`, and neither function gets another name. Neither name is written as a string, and the name `Function` is written only in a type.
 - No folder named `src` is inside `src/`.
 - Every state change goes through the one transition function.
 - Use what Node provides first. A new dependency is a one-way decision: name the built-in you considered and what it lacks.
