@@ -79,6 +79,17 @@ const answerDirectory = join(
 	startedAt.replaceAll(":", "-"),
 );
 mkdirSync(answerDirectory, { recursive: true });
+const hashName = "skill-hash.txt";
+const readMadeWith = (directory: string) => {
+	const file = join(directory, hashName);
+	return existsSync(file) ? readFileSync(file, "utf8").trim() : undefined;
+};
+const madeWith = valueByName.answers
+	? readMadeWith(valueByName.answers)
+	: hash(skillFile);
+if (madeWith !== undefined) {
+	writeFileSync(join(answerDirectory, hashName), `${madeWith}\n`);
+}
 
 const pi = async (cwd: string, model: string, argumentList: string[]) => {
 	const child = spawn(
@@ -276,7 +287,7 @@ const control = share(
 const result = {
 	at: startedAt,
 	note: valueByName.note,
-	skill: hash(skillFile),
+	skill: madeWith ?? null,
 	cases: hashText(JSON.stringify(caseList)),
 	role,
 	model: valueByName.model,
@@ -357,8 +368,14 @@ if (result.missing > 0) {
 		`Not stored: ${result.missing} of ${total} answers are missing.`,
 	);
 }
+if (madeWith === undefined) {
+	console.error(
+		`Not stored: ${valueByName.answers} has no ${hashName}, so the skill of its answers is not known.`,
+	);
+}
 if (
 	valueByName.save &&
+	madeWith !== undefined &&
 	!valueByName.case &&
 	!valueByName.arm &&
 	!valueByName.skill &&
