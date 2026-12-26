@@ -6,7 +6,6 @@ Problems that we found and did not fix right away. Read this list before you pla
 |---|---|---|
 | macOS refuses a sandbox inside a sandbox, so a task cannot verify code that starts KanthorD's own sandbox | No task starts a sandbox yet | When we plan epic 3 |
 | The agent can read the login of pi, because the whole pi process runs in the sandbox | The runner is temporary. The harness can run only `bash` in the sandbox. | When we plan epic 4 |
-| The store and the logs are on one machine, without a backup. The evaluation needs them. | There is nothing to lose yet | When the first project is finished |
 | Containers during verification, and testing on Linux | No task needs either yet | Before the first task that does |
 | Who must approve before a merge, and whose feedback reaches the agent | The owner merges every pull request | When we plan epic 6 |
 | A script that writes the help text of every command into the documents | The commands must exist first | When we plan epic 8 |
