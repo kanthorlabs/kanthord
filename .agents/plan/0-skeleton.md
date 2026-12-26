@@ -15,7 +15,7 @@ A program refuses a bad change, so no reader has to find it.
 | Key | Goal | Without it |
 |---|---|---|
 | `command` | The `kanthord` command runs: `--version`, `--help`, error codes, exit codes | There is no program to check |
-| `code-checks` | Code checks: types, format, size, branches, parameters, callbacks, inputs, nesting, names, regular expressions, comments, suppressions, blocking calls, boundaries | The agent's code gets worse with every task |
+| `code-checks` | Code checks: types, format, size, branches, parameters, callbacks, inputs, nesting, names, regular expressions, comments, escapes, suppressions, blocking calls, boundaries | The agent's code gets worse with every task |
 | `test-checks` | Test checks: place, order, fakes, clocks | Tests pass without proving anything |
 | `commit-check` | Commit messages are checked | The history breaks our rules |
 | `skill-check` | A skill with an evaluation is measured after its text changes | A skill gets worse and nobody sees it |
@@ -865,3 +865,49 @@ In `lib/type.ts`, `callbacks` refuses the parameter of `same` and accepts the ty
 
 - **exported-type**: An exported type, interface or class that holds a function is refused, also when it is exported later in the file, and one without a function is accepted. → `node --test e2e/callbacks-type.test.ts`
 - **typeof-import**: Each of the five ways to reach an imported value is refused in the type of a parameter, and `typeof` an imported name in an exported type. An imported value is accepted below `keyof`, in an index, in `z.infer` and in the four derived types. `typeof` a name of the same file is judged as before, and so is an index of a type of the same file that holds a function, which is refused. → `node --test e2e/callbacks-typeof.test.ts`
+
+### escapes
+
+- title: refuse an escape that hides a name
+- goal: `code-checks`
+- type: feat
+- dependencies: [callbacks-type]
+
+#### Requirement
+
+**Today:** a check that looks for a name compares the text of the source. JavaScript reads an escape in a name, in a string and in a template as the character that it stands for. So a name that is written with an escape is the same name for Node and another text for every check. Each of these lines of a file in `src/` passes `node --run check:static`. Node loads `node:fs` with each of the first five, the first one in a `.cts` file:
+
+```ts
+export const first = requir\u0065("node:fs");
+export const second = process.getBuiltinModul\u{65}("node:fs");
+export const third = new Functio\u006e('return import("node:fs")')();
+export const fourth = process["getBuiltinModul\u0065"]("node:fs");
+const name = "getBuiltinModul\x65";
+export const fifth = process[name]("node:fs");
+export const sixth = new RegEx\u0070("a+");
+```
+
+A string that continues on the next line after a `\` passes in the same way: `"getBuiltin\`, then `Module"` on the next line, is the string `getBuiltinModule`. In a test file, `setTimeou\u0074(() => {}, 1)` passes `test-clock`.
+
+Two other escapes can stand for a letter, and both are refused today: `tsc` refuses an octal escape such as `"\145"` with TS1487, and `lint/suspicious/noUselessEscapeInString` of Biome refuses an escape that is not needed, such as `"\g"`, in a string and in a template.
+
+No code file of the repository has `\u`, `\x` or a line that ends with `\`. `e2e/boundaries.test.ts` writes `import("node:f\u0073")` into an example of "edge: refuses a name of a module that is not a plain string". That test reads only the refusals of `boundaries`, so it needs no repair. Section 2 of `AGENTS.md` has the rule `escapes`, and nothing checks it.
+
+**Build:** a check `escapes`, for every code file except `.agents/skills/kanthord/scripts/`, which the code rules skip. It refuses:
+
+- a name that is written with an escape, wherever a name is written: a reference, a declared name, a parameter, a member after a dot, a key of an object or of a destructuring, a member of a class, a private name such as `#cou\u006et`, a name of a type, and a name in an import or an export.
+- in a string, in a template, and in a type that is a string or a template: `\u`, `\x`, and a `\` before a line break. A template counts with and without a substitution, and with a tag such as `String.raw`.
+- A `\\` is a backslash and starts no escape. So `"\\u0065"` is accepted, and `"\\\u0065"` is refused.
+- Every other escape that `tsc` and Biome accept today stays accepted, such as `\n`, `\t`, `\r`, `\0`, `\\`, and `` \` `` and `\$` in a template.
+- A regular expression literal is not judged. Its text is no name, and `regex` judges it.
+- The message is `escapes: <reason>`, at the line of the escape. It says how to write a character that cannot be typed: `String.fromCodePoint(27)`.
+- No file of the repository needs a repair. `node --run check` shows whether a test does.
+
+**Not in this story:** reading an escape as its character and then comparing the name. The rule forbids the escape, so no check has to. A name that is built while the program runs, which section 2 of `AGENTS.md` leaves out.
+
+**You may decide:** the text of the message, and whether the check is one plugin or more. List such decisions in your last message.
+
+#### Criterion
+
+- **name**: A name that is written with `\u0065` or with `\u{65}` is refused in each place where a name is written, in `src/`, in `checks/` and in a test file. The same names without the escape are accepted. → `node --test e2e/escapes-name.test.ts`
+- **string**: In a string, in a template and in a type that is a string or a template, `\u`, `\x` and a `\` before a line break are refused, also after `\\`. `"\\u0065"`, the other escapes and `/\u0061/` in a regular expression literal are accepted. → `node --test e2e/escapes-string.test.ts`
