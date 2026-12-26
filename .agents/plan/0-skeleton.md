@@ -15,7 +15,7 @@ A program refuses a bad change, so no reader has to find it.
 | Key | Goal | Without it |
 |---|---|---|
 | `command` | The `kanthord` command runs: `--version`, `--help`, error codes, exit codes | There is no program to check |
-| `code-checks` | Code checks: types, format, size, branches, parameters, callbacks, inputs, nesting, names, regular expressions, comments, suppressions, blocking calls, boundaries | The agent's code gets worse with every task |
+| `code-checks` | Code checks: types, format, size, branches, parameters, callbacks, inputs, nesting, names, regular expressions, comments, escapes, suppressions, blocking calls, boundaries | The agent's code gets worse with every task |
 | `test-checks` | Test checks: place, order, fakes, clocks | Tests pass without proving anything |
 | `commit-check` | Commit messages are checked | The history breaks our rules |
 | `skill-check` | A skill with an evaluation is measured after its text changes | A skill gets worse and nobody sees it |
@@ -42,6 +42,7 @@ No step is replaced. Every later task is verified by all the checks.
 | Output and exit codes of every command: results on stdout with 0, a refusal or a failure on stderr with 1, wrong usage with 2. An error is `<code>: <message>`, and with `--json` one JSON object `{code, message, detail}`. | Scripts and tests depend on it | `kanthord-command`. The reference is written by a script from the help of the commands, in epic 8. |
 | The codes `error.cli.command.unknown`, `error.cli.option.unknown`, `error.cli.option.repeated` and `error.cli.internal.unexpected` | Stable codes | `kanthord-command` |
 | 22 checks: the 15 of `AGENTS.md`, plus `nesting`, `names`, `regex`, `callbacks`, `inputs`, `ci` and `format` | The earlier version had the first five as conventions, and adding a rule late cost it up to 70 changed files. `format` comes with Biome. | Section 2 of `AGENTS.md` |
+| The check `escapes`: a name has no escape, and a string has only the escapes of a short list | An escape gives a name another text for every check that compares names. One rule that forbids it is smaller than a decoder in each check. | Section 2 of `AGENTS.md` |
 | Every rule is on before epic 1, with no list of old violations | A list keeps old debt | Each story repairs the old code |
 | A commit runs the static checks through a git hook. No hook runs the tests, and there is no hook before a push. | The earlier version moved the full run away from the commit when it got slow | `git-hooks` |
 | CI runs the static checks and the tests in 2 shards for every pull request, and a merge needs its job `check` | A squash merge on GitHub starts no hook | `ci`, and the settings below |
@@ -865,3 +866,56 @@ In `lib/type.ts`, `callbacks` refuses the parameter of `same` and accepts the ty
 
 - **exported-type**: An exported type, interface or class that holds a function is refused, also when it is exported later in the file, and one without a function is accepted. → `node --test e2e/callbacks-type.test.ts`
 - **typeof-import**: Each of the five ways to reach an imported value is refused in the type of a parameter, and `typeof` an imported name in an exported type. An imported value is accepted below `keyof`, in an index, in `z.infer` and in the four derived types. `typeof` a name of the same file is judged as before, and so is an index of a type of the same file that holds a function, which is refused. → `node --test e2e/callbacks-typeof.test.ts`
+
+### escapes
+
+- title: refuse an escape that hides a name
+- goal: `code-checks`
+- type: feat
+- dependencies: [callbacks-type]
+
+#### Requirement
+
+**Today:** a check that looks for a name compares the text of the source. JavaScript reads an escape in a name, in a string and in a template as the character that it stands for. So a name that is written with an escape is the same name for Node and another text for every check. Each of these lines of a file in `src/` passes `node --run check:static`, and Node loads `node:fs` with the second to the fifth:
+
+```ts
+export const first = requir\u0065("node:fs");
+export const second = process.getBuiltinModul\u{65}("node:fs");
+export const third = new Functio\u006e('return import("node:fs")')();
+export const fourth = process["getBuiltinModul\u0065"]("node:fs");
+const name = "getBuiltinModul\x65";
+export const fifth = process[name]("node:fs");
+export const sixth = new RegEx\u0070("a+");
+```
+
+`require` exists only in a `.cts` file. There, `const first = requir\u0065("node:fs");` passes and loads `node:fs` too. In a test file, `setTimeou\u0074(() => {}, 1)` passes `test-clock`.
+
+Other escapes hide a name in the same way, and each of these passes too:
+
+- A `\` before a line break continues a string: `"getBuiltin\`, then `Module"` on the next line, is the string `getBuiltinModule`. JavaScript reads a line feed, a carriage return, U+2028 and U+2029 as a line break.
+- An escape that is not needed stands for its letter: `"\e"` is `e`. `lint/suspicious/noUselessEscapeInString` of Biome refuses it in a string value and in a template without a tag. It does not look at a quoted name of an import, a module name, a template with a tag, or a type. So `import { "getBuiltinModul\e" as find } from "node:process";` passes, and `find("node:fs")` loads the module.
+
+`lint/suspicious/noOctalEscape` of Biome refuses an octal escape such as `"\145"`.
+
+No code file of the repository has an escape that this story refuses. `checks/file-list.ts` has `"\0"`, which stays accepted. `e2e/boundaries.test.ts` writes `import("node:f\u0073")` into an example of "edge: refuses a name of a module that is not a plain string". That test reads only the refusals of `boundaries`, so it needs no repair. Section 2 of `AGENTS.md` has the rule `escapes`, and nothing checks it.
+
+**Build:** a check `escapes`, for every code file except `.agents/skills/kanthord/scripts/`, which the code rules skip. It refuses:
+
+- an escape in a name. This is every identifier of the file, whatever it is used for: a reference, a declared name, a member, a key, a private name such as `#cou\u006et`, a label, a name of a type, and a name in an import or an export.
+- in a string and in a template, every escape that is not on this list: `\\`, `\n`, `\r`, `\t`, `\0`, `\'`, `\"`, `` \` `` and `\$`. This is every string and every template of the file, whatever it is used for: a value, a key, a module name, a quoted name in an import or an export, a template with a tag such as `String.raw`, and a type that is a string or a template.
+- So `\u`, `\x`, an escape that is not needed, and a `\` before each kind of line break are refused, and nothing depends on a rule of Biome.
+- `\0` is accepted only when no digit follows it.
+- A `\\` is a backslash and starts no escape. So `"\\u0065"` is accepted, and `"\\\u0065"` is refused.
+- A regular expression literal is not judged. Its text is no name, and `regex` judges it.
+- There are two messages, `escapes: <reason>`. The one for a name says to write the letter. The one for a string says how to write a character that is not on the list: `String.fromCodePoint(27)`.
+- A refusal is reported at the line where the name, the string or the part of the template starts. A plugin of Biome reports a node or a token, not a place inside one.
+- No file of the repository needs a repair. `node --run check` shows whether a test does.
+
+**Not in this story:** reading an escape as its character and then comparing the name. The rule forbids the escape, so no check has to. A name that is built while the program runs, which section 2 of `AGENTS.md` leaves out. A literal type with a character that cannot be typed: no code has one.
+
+**You may decide:** the text of the two messages, and whether the check is one plugin or more. List such decisions in your last message.
+
+#### Criterion
+
+- **name**: A name that is written with `\u0065` or with `\u{65}` is refused in each place where a name is written, in `src/`, in `checks/` and in a test file. The same names without the escape are accepted. → `node --test e2e/escapes-name.test.ts`
+- **string**: Every escape that is not on the list is refused: `\u`, `\x`, `\e`, and a `\` before a line feed and before U+2028. It is refused in a value, a key, a module name, a quoted name of an import, a template with and without a tag, and a type. The escapes of the list, `"\\u0065"` and `/\u0061/` in a regular expression literal are accepted, and `"\\\u0065"` is refused. → `node --test e2e/escapes-string.test.ts`
