@@ -33,6 +33,7 @@ The repository and project parts of `task create` become commands.
 - `repository update` and `project update`, which no Key Result needs: epic 2, with `task update`
 - Tasks in the output of `project list` and `project get`: epic 2
 - Whether a model exists and has a login: epic 3, when a worker claims a task
+- A project name that stays unique when two processes create it in the same instant: epic 8, with the store that machines share. `project create` refuses a name that a record has.
 - The S3 store: epic 8
 
 ## One-way decisions
@@ -43,12 +44,26 @@ The repository and project parts of `task create` become commands.
 | The repository of a binding never changes. `project bind` replaces every other property of a binding at any time. | `project unbind` refuses while an unfinished task uses the binding, so unbind and bind give what the old rule gave. A second check of the tasks adds nothing. | `docs/reference/entities/project.md` |
 | `project bind` checks only the form of a model, `<provider>/<model>:<thinking>`. The worker refuses a model that its pi does not know, and a provider without a login, when it claims a task in epic 3. | The models and the logins are facts of a machine: with an empty home, pi 1.10.0 does not know `anthropic/claude-sonnet-5-6`, and with the home of the owner it does. `project bind` can run on a machine that is not the worker, and a login can be removed after it. | `docs/reference/entities/project.md`, and "Open from earlier epics" of epic 3 |
 | There is no `--store` option. The config file is the only place that names the store, and `store` takes only a URL. This epic accepts `file://` and refuses every other scheme. | A test names its store with its own config file, so nothing needs a second way. A plain path would be a second form of the same value. | `docs/reference/config.md` |
+| A config file is always required: the default file, or the one that `--config` names. It must exist, be readable and be valid, or the command is refused. | One instance is one config file. A command that runs without one would use a store that nobody named. | `docs/reference/config.md` |
+| A record changes only when nobody changed it first. A write compares the hash of the text that it read, under a lock file next to the record, then renames the new file over the old one and removes the lock. A command waits up to one second for a lock. A lock whose holder died stays: every later write of that record is refused with the name of the lock file, and a person deletes it. | Two writers must never lose a change. Recovery from a dead holder cost `kanthord-2026-12` two late fixes of 787 lines, and `kanthord-2026` dropped its lock after eight defects. The locked step takes about a millisecond. | `docs/reference/command.md`, with the error of a lock |
+| An address is `git@github.com:<org>/<name>`, `ssh://git@github.com/<org>/<name>` or `https://github.com/<org>/<name>`, which give `github`, or `file://<path>/<name>`, which gives `local` and the name `local/<name>`. `.git` at the end is optional. Every other host and a plain path are refused. The refusals of `contracts/src/v1/repository.ts` of `kanthord-2026-12` apply. | The platform is known only for the exact host. `kanthord-2026` removed its reading of SSH aliases, 860 lines. | `docs/reference/entities/repository.md` |
+| The name of a repository is in lower case, and each of its two parts has letters, digits, `-`, `_` and `.`. | macOS made two names collide in `kanthord-2026-12`, and GitHub compares names without case | `docs/reference/entities/repository.md` |
+| `repository create` asks git whether the address answers, before it stores the record. | An external resource is verified before it enters the system, so a wrong one fails at once and not at the first clone | `docs/reference/entities/repository.md` |
+| `list` prints every record. A record that is invalid is printed as broken, with what a person needs to find and repair it. | One broken record must not hide the others | `docs/reference/command.md` |
+| Only the JSON output of a command is a contract. The text for people can change. | `docs/reference/command.md` has this rule for the message of an error | `docs/reference/command.md` |
+| The program depends on `yaml` 2.9.0 for the frontmatter and on `marked` 18.0.11 for the Markdown body of a record. | Node has no parser for either. Both are in the lock file through pi, and neither has a dependency of its own. They read the three kinds of record of epic 0, and `marked` did not take a heading inside a code fence for a section. | The story that reads the first record |
 
 ## Two-way decisions
 
 | Decision | Reason |
 |---|---|
 | Key Result 1 is proven by one E2E test that reads a copy of the records of epic 0: the repository `kanthorlabs/kanthord`, and the record and the state of the project `skeleton`. The assistant also runs the commands on the store of the owner when the epic ends. | A test in CI cannot read the store of the owner |
+| A project is written as `state.json` first and `record.md` last. A folder without `record.md` is no project. | A reader never sees half a project. Both earlier versions made a record of two files visible in one step. |
+| Reading is strict: an unknown key, another `version`, an id that differs from its folder and a duplicate YAML key are refused. A command validates what it writes with the schema that reads it. | Both earlier versions did. An invalid record is never read as absent. |
+| A file is synced before it becomes visible. | `kanthord-2026` did. A loss of power must not leave an empty record. |
+| The helper of the tests gives each child its own `HOME`, `XDG_CONFIG_HOME` and `XDG_DATA_HOME`. | A test with a default path would write into the store of the developer |
+| An error never repeats the text of a file, and stays one line. | `kanthord-2026-12` did |
+| Not taken from the earlier versions: a BOM or CRLF that is read as valid, private file modes, a scan for secrets, a weekly probe by a model, a write that changes nothing and writes nothing, the variable `KANTHORD_CONFIG`, a path relative to the config file, and a test that calls the program without a child process. | Nobody needs the first one now. The store holds no credential. A scan is a guess, and a probe costs money every week. `bind` always writes. `--config` is the one way to name a config. `test-fake` forbids the last one. |
 
 ## Stories
 
