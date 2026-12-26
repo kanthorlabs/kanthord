@@ -111,3 +111,41 @@ A session that could not see our planning of epic 0 planned the same epic with t
 - All five models ran again on the new text, graded by Opus high: the primary result is 92% and 91% with the skill, against 54% and 63% without.
 
 The strong models pass the known case without the skill too, although one of them missed the same thing in the blind run. A real repository hides a finding better than a case with three files does. Read a transcript of real planning from time to time: the cases only measure what we already saw.
+
+## 8. Six rules, and why they needed their own part
+
+On 26 December 2026. The plan of epic 0 had let mistakes through that the run of its tasks found. The owner approved six rules against them, three corrections, and a step that starts a review with the `planning-review` skill before the approval.
+
+- New cases first: one known and one held-out case for each rule, in [cases-rules.ts](cases-rules.ts). The skill now has 36 cases.
+- The old skill on the new cases only, not stored: 62% with the skill and 73% without on the known ones, 48% and 53% on the held-out ones.
+
+Three full runs followed, in percent with the skill / without it:
+
+| Cases | 1. The rules in their steps | 2. With "Check before you answer" | 3. With "never refuses" |
+|---|---|---|---|
+| The 6 new known cases | 68 / 73 | 84 / 74 | 85 / 72 |
+| The 6 new held-out cases | 51 / 55 | 78 / 48 | 73 / 49 |
+| The 13 old known cases | 93 / 53 | 90 / 56 | 90 / 55 |
+| The 8 old held-out cases | 88 / 62 | 88 / 65 | 93 / 65 |
+| Trigger | 88 | 98 | 98 |
+
+1. **A rule in the step where a story is written did nothing.** The request of a case judges or changes a story that exists, and such a request does not lead to that step. In the case `tried` the user asks "Can I approve it?", and 7 of 10 answers said that the steps were not done, without opening the file that held the flaw. For four cases the skill was not even read.
+2. **The same rules as a table of requests worked:** what the user asks, what to check, what to say. The `planning-epic` skill has such a table. The description now starts with "Read it whenever a request touches a story or a task of a plan, even a small one". But `own-decisions` fell from 90% to 50%: told to read the files first, the model found almost none and refused to write the story.
+3. **One sentence took the refusal away:** "The check never refuses the request." `own-decisions` is at 80% again, and `held-out-start`, which was open since the first evaluation, went from 50% to 85%.
+
+Lessons:
+
+- A rule works where the request leads. Ask for each rule which request should trigger it, and put it there.
+- Measure the old skill on the new cases before the change. Without those numbers, run 1 would have looked like a result.
+- A new part can bring back a weakness that an old sentence had fixed. Only the old cases show it.
+
+The three runs cost $25.79, the three tries on a part of the cases $2.97, and the run of the old skill $2.87.
+
+Still open after run 3:
+
+- `held-out-old-definition` is at 40%, and the skill is read in 4 of 10 answers there. The known case with the same request is at 100%.
+- `tried` is at 60%: every answer finds the flaw, and half of them say that a rule must be tried on a case that fails and on one that passes.
+- `today-of-later` is at 70% with the skill and at 80% without it.
+- Both cases about the keys of an output, and `old-definition`, reach 100% without the skill. They test the model.
+- No case asks for the review of step 8.
+- The secondary results are on the text before all of this.

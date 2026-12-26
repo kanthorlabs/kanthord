@@ -33,6 +33,8 @@ The steps order the work, they never refuse it. When the user asks for a later s
 
 A request about a story that exists is answered from the files, not from the steps. First read the story, every file that it names and the stories before it. Say what you find there before you say which step or which part is missing.
 
+The check never refuses the request. When a file is missing or nothing can be checked, still give what was asked as a proposal, and mark what you decided yourself.
+
 | The user | Check | Then |
 |---|---|---|
 | Asks to approve a story, or whether it is ready | Each command and each rule, on a case that must fail and on one that must pass. Open the file that defines the command. | Name each one that cannot fail or cannot pass, and what you tried |
