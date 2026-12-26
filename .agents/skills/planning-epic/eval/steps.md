@@ -55,6 +55,24 @@ Sonnet and Opus, each at medium and high, answer the secondary measurement. They
 | Opus medium (judge Opus high) | 100% / 89% | 98% / 93% | 100% |
 | Opus high (judge Opus high) | 99% / 89% | 96% / 92% | 100% |
 
+## 8. The review as the last step
+
+On 26 December 2026. A planner no longer sees the mistakes of its own roadmap. So the skill got a ninth step: one review of the written files with the `planning-review` skill, before the roadmap counts as finished.
+
+- Two new cases first, `review-first` and `held-out-review-first`: the roadmap is written and clean, and the user asks whether the planning is finished. The old skill scored 0% on both, with and without the skill.
+- The step is in the table of steps, in its own part "The review", and in the row "Says it is finished, or hands an epic on" of "Check before you answer". The evaluation of `planning-story` showed on the same day that a rule works where the request leads.
+
+| Cases | Before, with / without | After, with / without |
+|---|---|---|
+| `review-first` | 0% / 0% | 80% / 0% |
+| `held-out-review-first` | 0% / 0% | 85% / 0% |
+| The 12 old known cases | 97% / 64% | 98% / 66% |
+| The 9 old held-out cases | 84% / 52% | 90% / 53% |
+
+- The controls are at 99%: in one of 10 answers to `control-stories` the skill was read. The description did not change, so this is no effect of the new text.
+- Still weak, as before: the skill is read in 0 of 10 answers to `held-out-review-flow`, in 2 to `held-out-roadmap-order` and in 3 to `held-out-epic-goals`.
+- The run cost $5.02, and the run of the old skill on the two new cases $0.41.
+
 ## What we learned about measuring
 
 - **Read the answers before you believe a score.** Half of the first low scores were wording problems of the cases.

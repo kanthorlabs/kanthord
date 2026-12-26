@@ -6,7 +6,7 @@ Each case is a planning mistake that we made, as a small request with files. A m
 node .agents/skills/planning-epic/eval/run.ts --note "<what changed>"
 ```
 
-One run takes about 8 minutes and costs about $3. It adds one line to [primary.jsonl](primary.jsonl) and prints the scores next to the last line with the same cases and models.
+One run takes about 10 minutes and costs about $5. It adds one line to [primary.jsonl](primary.jsonl) and prints the scores next to the last line with the same cases and models.
 
 [steps.md](steps.md) has the steps that we took to build this measurement and what each one showed.
 

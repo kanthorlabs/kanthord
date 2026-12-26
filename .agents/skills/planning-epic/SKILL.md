@@ -5,7 +5,7 @@ description: How to decide what a system is and in which epics it is built, befo
 
 # Planning epics
 
-Eight steps from an idea to a roadmap: an ordered list of epics. An epic is one part of the system that is built and verified as a whole. Do the steps in order, and start a step when the one before it is finished. A step may reopen an earlier one: say so, correct it, and check what was built on it.
+Nine steps from an idea to a roadmap: an ordered list of epics. An epic is one part of the system that is built and verified as a whole. Do the steps in order, and start a step when the one before it is finished. A step may reopen an earlier one: say so, correct it, and check what was built on it.
 
 | Step | Do | Finished when |
 |---|---|---|
@@ -17,6 +17,7 @@ Eight steps from an idea to a roadmap: an ordered list of epics. An epic is one 
 | **6. Method** | Decide who builds, in what unit, who approves and what verifies it | One small piece went through it |
 | **7. Roadmap** | Show all epics in their order, each with its goals and what it lets us stop doing by hand | The roadmap passes the test below, and the user said yes to it |
 | **8. Handover** | Write the roadmap and one plan file for each epic | `planning-story` can plan an epic from its file alone |
+| **9. Review** | Start one review of these files with the `planning-review` skill | Each finding is corrected, decided by the user, or refused with a reason |
 
 ## The roadmap
 
@@ -30,8 +31,17 @@ It is finished when all of these hold:
 ## The handover
 
 - The list of epics is the roadmap in `.agents/plan/README.md`. Each epic has one file there, such as `.agents/plan/0-skeleton.md`, with its primary goal and its supportive goals.
-- This skill ends there. The `planning-story` skill takes one epic file and fills in its decisions and its stories. Never write stories or tasks of an epic with this skill, and leave those sections of the file empty.
+- The `planning-story` skill takes one epic file and fills in its decisions and its stories. Never write stories or tasks of an epic with this skill, and leave those sections of the file empty.
 - After an epic is built, compare the result with the roadmap. Correct the epics that are left before the next one is planned.
+
+## The review
+
+The roadmap is finished after its review, not before. Start one review of the written files as the `planning-review` skill says. Its reviewer has a fresh context and only what is written, like the planner of an epic.
+
+- Check each finding before you act on it.
+- Correct what is two-way. A correction can reopen an earlier step.
+- Bring what is one-way to the user with the `grilling` skill.
+- Show the user the roadmap and the findings together, also each finding that you refused, with the reason. This skill ends there.
 
 ## Check before you answer
 
@@ -45,7 +55,7 @@ Small requests hide the mistakes that cost the most. A request names one file, a
 | Lists statuses, or builds on them | Does each one have a way out? What happens when the person or machine that holds the work never comes back? | Name each gap before you build on the list |
 | Shows, approves or builds on a roadmap | Does it pass every point of the test above? | Name each epic that fails, and propose the right order or cut first |
 | Defines a record | Does another record hold the same fact? | Show the whole record with a realistic value for each property, never `?`, and mark each one as agreed or proposed |
-| Says it is finished | What is open, undefined or only "as drafted"? | List it |
+| Says it is finished, or hands an epic on | What is open, undefined or only "as drafted"? Was the roadmap reviewed, and did the user see the findings? | List it, and start the review before anything is handed on |
 
 ## In every step
 
