@@ -55,3 +55,5 @@ With `--json` it is one JSON object on one line, wherever `--json` stands on the
 | `error.cli.internal.unexpected` | KanthorD failed in a way it did not expect. It never prints a stack trace. | `{}` | 1 |
 
 A command line with more than one of these errors prints one: an unknown command, else an unknown option, else a repeated option. A word that follows an unknown option is not read as a command, because it can be the value of that option.
+
+A probe line that is never merged.
