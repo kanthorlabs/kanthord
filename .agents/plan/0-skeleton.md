@@ -20,6 +20,7 @@ A program refuses a bad change, so no reader has to find it.
 | `commit-check` | Commit messages are checked | The history breaks our rules |
 | `skill-check` | A skill with an evaluation is measured after its text changes | A skill gets worse and nobody sees it |
 | `automatic` | The checks run by themselves before a commit and for every pull request | Someone has to remember them |
+| `report-check` | The body of a pull request is checked | A report hides a structure that changed |
 
 ## Skill changes
 
@@ -50,6 +51,9 @@ No step is replaced. Every later task is verified by all the checks.
 | The temporary runner in `.agents/skills/kanthord/scripts/` is skipped by the code rules, but not by `types`, `format`, `suppressions` and `home-path` | It runs these very tasks and epic 4 deletes it | Section 2 of `AGENTS.md` |
 | A test file without a test is refused | `node --test` ends with 0 for it | `test-rules` |
 | A closed set of values is one constant, not an `enum` | Node does not run an `enum`, and `erasableSyntaxOnly` refuses it | Section 8 of `AGENTS.md` |
+| The keys of `detail` for each error of the command line: `command`, `option`, and `{}` for an unexpected failure | The agent of `kanthord-command` chose them, and the owner approved them after the run | `docs/reference/command.md` |
+| A report and a pull request have a part `## Data structures`, and CI refuses a body of a pull request without the four parts | The owner had to ask for a structure that a report described in words | Section 5 of `AGENTS.md`, `pull-request-body` |
+| In `src/`, nothing imports `node:module`, `require` and `getBuiltinModule` keep their names, and no folder `src` is inside `src/` | `blocking` and `boundaries` read a module where its name is written. A loader under another name is not seen. | Section 7 of `AGENTS.md`, `reach-gaps` |
 
 ## Two-way decisions
 
@@ -488,3 +492,126 @@ Do not set `core.hooksPath` yourself, not in a script of `package.json` either. 
 - **bad-message**: A commit with a wrong subject is refused. → `node --test e2e/hook-message.test.ts`
 - **worktree**: In a worktree, `check:static` sees no variable of git, and a bad change is refused there too. → `node --test e2e/hook-worktree.test.ts`
 - **unstaged**: A commit is refused while a tracked file has unstaged changes. → `node --test e2e/hook-unstaged.test.ts`
+
+### error-detail
+
+- title: test the detail of each error of the command line
+- goal: `command`
+- type: test
+- dependencies: [git-hooks]
+
+#### Requirement
+
+**Today:** [docs/reference/command.md](../../docs/reference/command.md) names the `detail` of each error of the command line, and `kanthord` prints these values with `--json`. `e2e/command-json.test.ts` asserts the code of each error, and of `detail` only that it is an object. So a key can change, and every test passes. `e2e/support/command.ts` has `runCommand`, which starts the command as a program.
+
+**Build:** `e2e/command-detail.test.ts`. It asserts the code and the whole `detail` of each row:
+
+| Arguments | `code` | `detail` |
+|---|---|---|
+| `--json unknown` | `error.cli.command.unknown` | `{"command":"unknown"}` |
+| `--json first second` | `error.cli.command.unknown` | `{"command":"first"}` |
+| `--json --unknown` | `error.cli.option.unknown` | `{"option":"--unknown"}` |
+| `--json -x` | `error.cli.option.unknown` | `{"option":"-x"}` |
+| `--json --config=config.json` | `error.cli.option.unknown` | `{"option":"--config=config.json"}` |
+| `--json --store file:///tmp/store` | `error.cli.option.unknown` | `{"option":"--store"}` |
+| `--unknown word --json` | `error.cli.option.unknown` | `{"option":"--unknown"}` |
+| `--json --json` | `error.cli.option.repeated` | `{"option":"--json"}` |
+| `--version --json --version` | `error.cli.option.repeated` | `{"option":"--version"}` |
+
+- Compare `detail` as a whole, so that an added, a missing or a renamed key fails.
+- The program prints every value of the table today. Change no file in `src/` and no other test. When the program prints another value, do not change the test to make it pass: say it in your last message.
+
+**Not in this story:** `error.cli.internal.unexpected`, which no command line can cause, and the text of `message`.
+
+**You may decide:** the titles of the tests, and how the rows are grouped into them. List such decisions in your last message.
+
+#### Criterion
+
+- **detail**: With `--json`, each wrong command line prints the `detail` that `docs/reference/command.md` names for its code. → `node --test e2e/command-detail.test.ts`
+
+### pull-request-body
+
+- title: check the body of a pull request
+- goal: `report-check`
+- type: feat
+- dependencies: [error-detail]
+
+#### Requirement
+
+**Today:** section 5 of `AGENTS.md` has the shape of a pull request: the four parts `## Conclusion`, `## One-way decisions`, `## Data structures` and `## Details`, in this order. Section 2 has the row `pull-request-body`, and nothing checks it. In `.github/workflows/check.yml`, the job `title` gives the title of the pull request to `node checks/commit.ts` through an environment variable and a file, and the job `check` needs `static`, `title` and `test`. For a pull request, GitHub checks out a merge commit whose first parent is the target branch.
+
+**Build:** the check `pull-request-body`. It is `checks/pull-request-body.ts`, started as `node checks/pull-request-body.ts <body file> <path file>`. The body file holds the body of a pull request. The path file holds the paths that the pull request changes, one on each line.
+
+- A line ends with a line feed, with or without a carriage return before it. GitHub sends both.
+- A code block starts and ends with a line that starts with three backticks. A line inside a code block is never a heading.
+- A heading is a line that starts with `## `. The body has exactly the four headings of section 5, once each and in that order.
+- Only empty lines come before the first heading.
+- A part is the lines from its heading to the next heading, or to the end. A part that has only white space is refused.
+- When a line of the path file starts with `docs/reference/`, the part `## Data structures` must hold a code block. Without such a path, the part may be only `None`.
+- Accepted: exit code 0, no output. Refused: exit code 1 and one line on stderr for each broken rule, which starts with `pull-request-body: `. A missing argument or a file that cannot be read: exit code 1, also with `pull-request-body: `.
+- It imports only modules of Node. It is not a step of `checks/run.ts`, because it needs a pull request.
+
+Add the job `body` to the workflow. It runs only for a pull request, as `title` does:
+
+- It checks out with `fetch-depth: 2` and `persist-credentials: false`, and sets up Node 26.15.1. It installs nothing. Both actions are pinned to the commits that the other jobs use.
+- The body reaches the script through an environment variable, never inside the script text: `BODY: ${{ github.event.pull_request.body }}`, then `printf '%s\n' "$BODY" > "$RUNNER_TEMP/body"`.
+- `git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/path"` writes the path file.
+- The job `check` also needs `body`.
+
+**Not in this story:** whether a part says the truth, which no program can decide. A structure that only the code holds. A git hook, because a commit has no body of a pull request. The workflow itself runs only on GitHub: the pull request of this task proves the job.
+
+**You may decide:** the text of the messages, and the names of the steps. List such decisions in your last message.
+
+#### Criterion
+
+- **accepted**: A body with the four parts is accepted: with `None` as a part, with carriage returns, with a heading inside a code block, and with a changed path outside `docs/reference/`. → `node --test e2e/pull-request-body-accepted.test.ts`
+- **refused**: A missing part, a wrong order, a part twice, another heading, text before the first heading, an empty part and an empty body are refused. → `node --test e2e/pull-request-body-refused.test.ts`
+- **structure**: With a changed path in `docs/reference/`, a part `## Data structures` without a code block is refused, and one with a code block is accepted. → `node --test e2e/pull-request-body-structure.test.ts`
+
+### reach-gaps
+
+- title: refuse a loader that hides its module
+- goal: `code-checks`
+- type: fix
+- dependencies: [pull-request-body]
+
+#### Requirement
+
+**Today:** in `src/`, `blocking` and `boundaries` read the name of a module in a static import, `import type`, a re-export, `import()`, `require("…")` and `process.getBuiltinModule("…")`. `checks/module-reference.ts` finds these forms for both. Section 7 of `AGENTS.md` says that nothing in `src/` imports `node:module`, and that `require` and `getBuiltinModule` get no other name. Nothing checks it: these lines load a module, and both checks accept them in `src/`:
+
+```ts
+import { createRequire } from "node:module";
+import { getBuiltinModule as find } from "node:process";
+
+const load = createRequire(import.meta.url);
+export const first = load("node:fs");
+export const second = find("node:fs");
+const builtin = process.getBuiltinModule;
+export const third = builtin("node:child_process");
+export const fourth = process.getBuiltinModule.call(process, "node:fs");
+```
+
+`boundaries` reads the last `/src/` of a path as the start of the program. So it would judge a file `src/git/src/store/file.ts` as `src/store/file.ts`. Section 7 says that no folder named `src` is inside `src/`. No such folder exists, and nothing checks it. `checks/file-list.ts` exports `fileList`, every file that git does not ignore. `checks/run.ts` runs 8 steps. `.agents/todo.md` has one entry for each of the two gaps.
+
+**Build:**
+
+`boundaries` also refuses in `src/`:
+
+- `node:module`, with and without `node:`, in every form that it reads. No folder may import it.
+- the name `require` or `getBuiltinModule` where it is not the function of a call. Refused are, for example, `const load = require`, `const builtin = process.getBuiltinModule`, `const { getBuiltinModule } = process`, `const { getBuiltinModule: find } = process`, an import that names `getBuiltinModule`, `process.getBuiltinModule.call(process, "x")`, the same with `apply` and `bind`, and either name as an argument.
+- `require("x")`, `process.getBuiltinModule("x")` and `process["getBuiltinModule"]("x")` are judged as today.
+
+`blocking` does not change.
+
+Add `checks/boundaries-folder.ts` and a step of `checks/run.ts` that starts it. It refuses each file of `fileList` whose path starts with `src/` and has another folder named `src` below it: exit code 1 and one line on stderr for each file, `<file>: boundaries: <reason>`. Without such a file: exit code 0 and no output.
+
+In `.agents/todo.md`, delete the entry about `boundaries` and a folder `src` inside `src/`. In the entry about `blocking` and `boundaries`, keep only what is still unseen after this story: code that is built from text with `new Function` loads any module. `eval` is refused by `lint/security/noGlobalEval` of Biome.
+
+**Not in this story:** code that is built from text, and the gaps of `callbacks` and `inputs`, which are other entries of the to-do list.
+
+**You may decide:** the text of the messages, and how the plugins share code. List such decisions in your last message.
+
+#### Criterion
+
+- **loader**: In `src/`, an import of `node:module` and a use of `require` or `getBuiltinModule` that is not the function of a call are refused, and a direct call is judged as before. The same lines in `checks/` are accepted. → `node --test e2e/boundaries-loader.test.ts`
+- **folder**: A file in a folder `src` inside `src/` is refused, and a repository without such a folder is accepted. → `node --test e2e/boundaries-folder.test.ts`
