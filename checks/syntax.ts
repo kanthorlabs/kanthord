@@ -1,6 +1,7 @@
 import {
 	type AnyJsAstNode,
 	type AnyJsIdentifierReference,
+	type JsAstElement,
 	type JsAstNode,
 	nodeKinds,
 	type SemanticModel,
@@ -22,3 +23,8 @@ export const findDeclaration = (
 	name?.kind === "JS_IDENTIFIER_ASSIGNMENT"
 		? model.binding(name as AnyJsIdentifierReference)?.syntax()
 		: undefined;
+
+export const listElement = (element: JsAstElement): readonly JsAstElement[] =>
+	"childrenWithTokens" in element
+		? [element, ...element.childrenWithTokens().flatMap(listElement)]
+		: [element];

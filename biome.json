@@ -30,6 +30,10 @@
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		},
 		{
+			"path": "./checks/escapes.ts",
+			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
+		},
+		{
 			"path": "./checks/regex.ts",
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		},
