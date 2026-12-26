@@ -30,6 +30,7 @@ Nothing is left to replace. Only the plan remains.
 | Problem | Why it waits for this epic |
 |---|---|
 | A script that writes the help text of every command into the documents | The commands must exist first |
+| The `store` of the config takes only a URL, and epic 1 refuses every scheme except `file://`. The S3 store needs its schemes, such as `s3://` and `r2://`. | Epic 1 has only the file store |
 | Node refuses to run TypeScript from an installed npm package, so the install needs a build step or a git checkout | One machine with a checkout is enough now |
 
 ## One-way decisions
