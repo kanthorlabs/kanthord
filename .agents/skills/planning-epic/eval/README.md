@@ -10,6 +10,8 @@ One run takes about 8 minutes and costs about $3. It adds one line to [primary.j
 
 [steps.md](steps.md) has the steps that we took to build this measurement and what each one showed.
 
+The runner is [.agents/eval/run.ts](../../../eval/run.ts), one for every skill. The `run.ts` of this folder starts it, and it reads the cases and writes the results here.
+
 ## The scores
 
 | Score | Meaning | Watch for |
