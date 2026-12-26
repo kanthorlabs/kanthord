@@ -68,7 +68,7 @@ jobs:
           BODY: ${{ github.event.pull_request.body }}
         run: |
           printf '%s\n' "$BODY" > "$RUNNER_TEMP/body"
-          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/path"
+          git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/path"
           node checks/pull-request-body.ts "$RUNNER_TEMP/body" "$RUNNER_TEMP/path"
 
   test:
