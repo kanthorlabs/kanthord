@@ -49,6 +49,28 @@ jobs:
           printf '%s\n' "$TITLE" > "$RUNNER_TEMP/title"
           node checks/commit.ts "$RUNNER_TEMP/title"
 
+  body:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - name: Check the body of the pull request
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s\n' "$BODY" > "$RUNNER_TEMP/body"
+          git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/path"
+          node checks/pull-request-body.ts "$RUNNER_TEMP/body" "$RUNNER_TEMP/path"
+
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -77,7 +99,7 @@ jobs:
 
   check:
     if: always()
-    needs: [static, title, test]
+    needs: [static, title, body, test]
     runs-on: ubuntu-24.04
     steps:
       - name: Require that every job passed or was skipped
