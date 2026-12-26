@@ -1,6 +1,6 @@
 ---
 name: planning-story
-description: Turn one epic into approved stories that KanthorD can run, each with its tasks. Use it when the user wants to plan an epic in detail, break it into stories or tasks, write a task, or asks what is missing before the work can start. Not for breaking an idea into epics, which is planning-epic.
+description: Turn one epic into approved stories that KanthorD can run, each with its tasks. Read it whenever a request touches a story or a task of a plan, even a small one - planning an epic in detail, breaking it into stories or tasks, writing, changing, checking, ordering or approving a story, applying a decision to a story, or asking what is missing before the work can start. Not for breaking an idea into epics, which is planning-epic.
 ---
 
 # Planning stories
@@ -19,14 +19,30 @@ The steps order the work, they never refuse it. When the user asks for a later s
 
 | Step | Do | Finished when |
 |---|---|---|
-| **1. Goals** | Read the plan file of the epic and what waits for it on the to-do list | You can say each goal in one sentence |
+| **1. Goals** | Read the plan file of the epic, also its part "Open from earlier epics", and what waits for it on the to-do list | You can say each goal in one sentence |
 | **2. Whole** | Show the finished epic: what the user sees, the files, the list of stories | The user agreed that this is the whole |
 | **3. Lessons** | Check earlier versions and our tools for what the whole misses | Each finding is taken, moved to a later epic or refused |
 | **4. Choices** | For each purpose: what Node has, a library, or our own code | Each choice was tried on a real case of this epic |
 | **5. Decisions** | Settle the one-way decisions in rounds | Nothing one-way is left for the agent |
 | **6. Map** | Map every goal to its outcome and its story, and list the gaps | Every goal has a clear way, and no gap is open |
 | **7. Stories** | Write every story in full, with its tasks | Every statement was checked, and every command was run |
-| **8. Approval** | Show the stories and what you decided yourself | The user said yes to both |
+| **8. Review** | Start one review of the stories with the `planning-review` skill | Each finding is corrected, decided by the user, or refused with a reason |
+| **9. Approval** | Show the stories, the findings and what you decided yourself | The user said yes to all of it |
+
+## Check before you answer
+
+A request about a story that exists is answered from the files, not from the steps. First read the story, every file that it names and the stories before it. Say what you find there before you say which step or which part is missing.
+
+The check never refuses the request. When a file is missing or nothing can be checked, still give what was asked as a proposal, and mark what you decided yourself.
+
+| The user | Check | Then |
+|---|---|---|
+| Asks to approve a story, or whether it is ready | Each command and each rule, on a case that must fail and on one that must pass. Open the file that defines the command. | Name each one that cannot fail or cannot pass, and what you tried |
+| Asks about a story that comes after another | Is its "today" what the stories before it build? | Correct the later story, or ask which of the two is right |
+| Asks whether the order is right, or whether something is missing | What does each story use: a package, a helper, the exception of its rule? Which story, or which file of today, brings it? | Name what comes too late or from nowhere, and give it to the first story that needs it |
+| Reports a decision, or changes a name or a format | Which documents, scripts and stories still say the old thing? | Change the story, and give it each other place to correct. When a place belongs to another story, name that story. |
+| Asks for a story whose rule an earlier version had | The code or the config of that rule, not its name or its summary | Write what the rule really does, and ask about each part that you leave out |
+| Asks for a story with an output | Does it name every key of a JSON object, a file and an error detail? | Name each key that is missing and settle it with the user. The agent must not choose it. |
 
 ## 2. Whole
 
@@ -43,6 +59,7 @@ Show these before any question about a detail, each part marked as agreed or pro
 - A choice that the user approved before is reused when it fits. Something that is missing gets a new choice.
 - Only the user refuses a finding. List every rule, check and system that an earlier version had and the whole lacks, each with your recommendation, and ask for a yes or a no. "Not needed yet" is your recommendation, not the decision.
 - Check the main claims yourself before you build on them.
+- A rule that is reused from an earlier version is taken from its definition. A worker reads its code or its config, not its name.
 
 ## 4. Choices
 
@@ -56,6 +73,8 @@ Show one table: the purpose, the choice, where it comes from, and the epic that 
 
 Use the `grilling` skill. Order the questions by their effect on the goal.
 
+After a decision or a changed format, search the documents and the scripts for what it makes wrong. Correct each place, or name the story that does.
+
 When an answer of the user adds work, such as a new check or a new system, go back to step 2 and show the whole again.
 
 ## 6. Map
@@ -68,11 +87,12 @@ One table: each Key Result and each supportive goal, its outcome so far, its sto
 | Reach | Where does each rule or feature apply, and where not? |
 | Proof | How is each thing tested, and what does the first test need? |
 | Order | Does a story need something from a later one? |
+| Needs | Does each story have what it uses, such as the package it imports and the exception of its rule? It comes no later than the story. |
 | By hand | What is done by a person and not by a story: a login, a setting, a document? |
 | Unverified | What can no command verify, and who looks at it? |
 | Old code | Which existing code breaks a new rule, and which story repairs it? |
 
-Repeat steps 5 and 6 until no gap is open.
+Repeat steps 5 and 6 until no gap is open. Run the gaps again when a story is added, merged, moved or changed.
 
 ## 7. Stories
 
@@ -92,8 +112,8 @@ A story:
 
 Its Requirement says:
 
-- what exists today. Run it or read it first: a wrong fact misleads the agent more than a missing one.
-- what to build: the files, the exact commands, inputs, outputs, exit codes and error codes
+- what exists today. Run it or read it first: a wrong fact misleads the agent more than a missing one. For a later story, today is what the Build of the stories before it states.
+- what to build: the files, the exact commands, inputs, outputs, exit codes and error codes. Name every output with its keys: a JSON object, a file, an error detail. An agent that chooses a key takes a one-way decision.
 - what is not in this story
 - which two-way decisions the agent may take
 
@@ -104,18 +124,29 @@ Its tasks:
 - Run every command on the target branch: it fails today. Run the regression commands: they pass today.
 - What no command can check stays in the Requirement.
 
-When a story adds a rule, its Requirement names every existing file that breaks the rule, and says that this story repairs them. An exception for old code needs the yes of the user.
+Try each command and each rule on a case where right and wrong differ: one that must pass and one that must fail. Then try to break it.
 
-## 8. Approval
+When a story adds a rule, its Requirement names every existing file that breaks the rule and every existing test that the rule breaks, and says that this story repairs them. An exception for old code needs the yes of the user.
+
+## 8. Review
+
+Start one review as the `planning-review` skill says, for all stories of this plan together. Its reviewer has a fresh context and only what is written, like the agent that gets a story.
+
+- Check each finding before you act on it.
+- Correct what is two-way. A correction can reopen an earlier step.
+- Bring what is one-way to the user with the `grilling` skill.
+
+## 9. Approval
 
 Show:
 
 - every story with all its tasks
+- the findings of the review, also each one that you refused, with the reason
 - every decision that you took yourself, with its reason
 - what no task verifies
 - what must happen before the first story runs, and who does it
 
-Only an explicit yes approves. Then the stories go into the plan file of the epic, and the `kanthord` skill creates the records.
+Only an explicit yes approves. Then the stories go into the plan file of the epic, and the `managing-project` skill creates the records.
 
 ## Signs that the planning is off
 
