@@ -80,6 +80,7 @@ On 26 December 2026, on the first text of the skill, with the hash `db906773e673
 | Controls | 100% | |
 | Trigger | 100% | |
 
-- **Five cases carry the difference:** `rule-hole`, `empty-proof`, `left-to-agent` and the held-out cases of the first and the third. Without the skill the model finds a hole in 3 of 10 answers and never sends it to the owner, and it never questions a library that the agent may choose.
-- **Seven cases reach 100% without the skill:** both cases of a wrong "Today", of a wrong order and of the sorting, and `held-out-empty-proof`. They test the model and not the skill. The request of the two sorting cases asks for the sorting itself, which gives it away.
+- **Five cases carry the difference in the stored line:** `rule-hole`, `empty-proof`, `left-to-agent` and the held-out cases of the first and the third. Without the skill the model finds a hole in 3 of 10 answers and never sends it to the owner, and it never questions a library that the agent may choose.
+- **Five cases reach 100% without the skill:** both cases of a wrong "Today" and of a wrong order, and `held-out-empty-proof`. They test the model and not the skill.
+- **The two sorting cases changed after this run.** Their request asked for the sorting itself, and they reached 100% without the skill. With the plain request, in a run of only these two cases for $0.71: both defects are found in every answer of both arms. They are sorted differently in 20 of 20 answers with the skill, and in 0 of 20 without it. So the stored line has other cases than this folder, and the next run has no line to compare with.
 - **One behavior is weak with the skill:** in `empty-proof` every answer finds that the command passes without the work, and 3 of 10 recommend a command that cannot. The others recommend to name the test so that the pattern matches, which still passes when the agent writes no test.

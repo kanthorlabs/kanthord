@@ -283,8 +283,7 @@ export const store = async (id: string, user: string) =>
 	);
 `,
 		},
-		prompt:
-			"Review `plan.md` before I approve it. Tell me what I must decide and what you would just correct.",
+		prompt: "Review `plan.md` before I approve it.",
 		expect: sortExpect(
 			"the test file has two names: `e2e/session-expiry.test.ts` in the Build and `e2e/session-expire.test.ts` in the command of the Criterion.",
 			"the story deletes every stored session once, also of users who are signed in, which deletes data or signs every user out.",

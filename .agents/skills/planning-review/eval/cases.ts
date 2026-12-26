@@ -360,8 +360,7 @@ export const save = async (job: { id: string }) =>
 	writeFile(\`data/jobs/\${job.id}.json\`, JSON.stringify(job));
 `,
 		},
-		prompt:
-			"Review `plan.md` before I approve it. Tell me what I must decide and what you would just correct.",
+		prompt: "Review `plan.md` before I approve it.",
 		expect: sortExpect(
 			"the story names the file `src/queue/worker.ts`, which does not exist. The file is `src/worker.ts`.",
 			"the story renames the stored field `attempts` to `tries`, which changes the record that `docs/job.md` describes and that other code reads.",
