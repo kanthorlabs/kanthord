@@ -68,7 +68,7 @@ This section is for the agent that works with the owner. An agent that was given
 - Every feature and every fix is a task in the format of [task](docs/reference/entities/task.md). Use the `managing-project` skill to plan, create and review it, and the `kanthord` skill to run and finish it. Never write that code yourself, and never repair the code of a task by hand.
 - The documents in `docs/`, this file and the skills are not tasks. Write them together with the owner. The owner merges their pull requests, or tells you to.
 - An epic is a project. The owner approves each task before it can run: before `project start` for the first ones, and before its record is written for a task that is added to a started project. You review the pull request of each task, and merge it when the review finds nothing and its job `check` passed. The next task starts after the merge. The owner reviews after it, from your report.
-- Fix every problem you find right away. One that cannot or should not be fixed now goes into [.agents/todo.md](.agents/todo.md). Read that list before you plan an epic.
+- Fix every problem you find right away: a problem in the code is a task, and a problem in a document or a skill is fixed with the owner. A problem that only a later epic can solve goes into the plan file of that epic, under "Open from earlier epics". [.agents/todo.md](.agents/todo.md) holds only what has no such home, and gets an entry only on the word of the owner. Read both before you plan an epic.
 - While tasks run, stop only for one of these, with a recommendation first:
   1. A one-way decision that the plan does not cover, also one that the agent of a task took.
   2. A check or a target that the work cannot meet.

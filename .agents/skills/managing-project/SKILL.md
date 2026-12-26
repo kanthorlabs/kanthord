@@ -25,7 +25,7 @@ The `planning-epic` skill produces the roadmap and the goals of each epic. The `
 
 One epic is one project, with one file in [.agents/plan](../../plan/README.md) that has its goals. Do these in order, and write each result into that file:
 
-1. Read [.agents/todo.md](../../todo.md) and settle what belongs to this epic.
+1. Read the part "Open from earlier epics" of the plan file and [.agents/todo.md](../../todo.md), and settle each entry.
 2. Find the facts yourself: read the code, run the commands, try the uncertain parts. Then show the owner the whole epic as it looks when it is finished.
 3. Settle every one-way decision with the owner, in rounds, with the `grilling` skill. Nothing one-way may be left for the agent to decide.
 4. Write the decisions into `docs/`. The agent sees only the repository, so a contract it needs must be on the target branch before its task runs.
@@ -111,7 +111,7 @@ Then report to the owner: the link, the retries, the time, the cost, the two-way
 
 When the owner closed a pull request, the task becomes `blocked`.
 
-After each merge, fix what the task taught us: the tasks that wait, the skills, or the documents. What must wait goes into [.agents/todo.md](../../todo.md).
+After each merge, fix what the task taught us: the tasks that wait, the skills, or the documents. What only a later epic can solve goes into the plan file of that epic, under "Open from earlier epics".
 
 ## A blocked task
 

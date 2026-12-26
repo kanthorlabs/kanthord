@@ -28,6 +28,12 @@ The owner only reviews and merges.
 
 - Other git hosts
 
+## Open from earlier epics
+
+| Problem | Why it waits for this epic |
+|---|---|
+| Who must approve before a merge, and whose feedback reaches the agent | The assistant reviews and merges the pull request of a task, and the owner reviews after it |
+
 ## One-way decisions
 
 Not planned yet.

@@ -30,6 +30,15 @@ The claim and prepare parts of `task run` become commands. The script keeps only
 - The sandbox on Linux: epic 8
 - Containers during verification
 
+## Open from earlier epics
+
+| Problem | Why it waits for this epic |
+|---|---|
+| macOS refuses a sandbox inside a sandbox, so a task cannot verify code that starts KanthorD's own sandbox | No task starts a sandbox yet |
+| Containers during verification, and testing on Linux | No task needs either yet |
+| A task that crashed must find where it stopped. Running `prepare` again on half-finished work would block it wrongly. | We removed `phase` from the state, because nothing used it yet |
+| Nothing separates the branch of a task from a branch of a person since the prefix `kanthord/` is gone. A task builds on a branch that exists under its name, also when a person made it. | It needs a person who names a branch `<type>/<project>/<task>` |
+
 ## One-way decisions
 
 Not planned yet.

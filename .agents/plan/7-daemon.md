@@ -28,6 +28,12 @@ Running tasks one by one is replaced by `daemon start`.
 
 - More than one machine: epic 8
 
+## Open from earlier epics
+
+| Problem | Why it waits for this epic |
+|---|---|
+| A task that crashed must find where it stopped. Running `prepare` again on half-finished work would block it wrongly. | We removed `phase` from the state, because nothing used it yet |
+
 ## One-way decisions
 
 Not planned yet.

@@ -25,6 +25,13 @@ A second machine shares the work.
 
 Nothing is left to replace. Only the plan remains.
 
+## Open from earlier epics
+
+| Problem | Why it waits for this epic |
+|---|---|
+| A script that writes the help text of every command into the documents | The commands must exist first |
+| Node refuses to run TypeScript from an installed npm package, so the install needs a build step or a git checkout | One machine with a checkout is enough now |
+
 ## One-way decisions
 
 Not planned yet.
