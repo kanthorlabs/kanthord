@@ -1,22 +1,3 @@
-# The patterns of the global ignore file of the owner. Biome reads only this file.
-# They come first, so a pattern below them wins.
-**/.claude/settings.local.json
-**/CLAUDE.local.md
-**/AGENTS.local.md
-**/ktdev_*.sh
-**/ktdev_*.py
-**/.dev
-**/dev_*.sh
-**/dev_*.py
-**/dev-*.sh
-**/dev-*.py
-**/.env
-**/*.env
-!**/*.env.example
-**/*.env.*
-**/.run
-**/.envrc
-
 # Logs
 logs
 *.log
@@ -175,5 +156,23 @@ vite.config.ts.timestamp-*
 .nx/workspace-data
 .nx/migrate-runs
 
-# KanthorD temporary files
-.dev/
+# The patterns of the global ignore file of the owner. Biome reads only this file.
+# They come first, so a pattern below them wins.
+**/.claude/settings.local.json
+**/CLAUDE.local.md
+**/AGENTS.local.md
+**/ktdev_*.sh
+**/ktdev_*.py
+**/.dev
+**/dev_*.sh
+**/dev_*.py
+**/dev-*.sh
+**/dev-*.py
+**/.env
+**/*.env
+!**/*.env.example
+**/*.env.*
+**/.run
+**/.envrc
+
+
