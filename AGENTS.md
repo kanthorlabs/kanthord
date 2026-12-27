@@ -177,5 +177,5 @@ Two-way decisions, test evidence and everything else.
 
 - [.agents/plan](.agents/plan/README.md) has the epics, their order and their goals.
 - Build the smallest version that works end to end, then add one epic on top of it.
-- Never start an epic before the one below it is verified.
+- Never start an epic before the one below it is verified: each of its Key Results was shown to hold after its last task was merged.
 - Build only what the current epic needs.

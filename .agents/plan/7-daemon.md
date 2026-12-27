@@ -6,7 +6,7 @@ The owner approves a project and comes back to pull requests.
 
 ## Key Results
 
-- Every task of epic 8 runs without anyone starting it.
+- Every task of a started project runs without anyone starting it.
 - Independent tasks run at the same time, and a dependent task waits.
 - A daemon that is killed during a task continues that task at the next start.
 

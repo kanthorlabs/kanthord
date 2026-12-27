@@ -26,6 +26,7 @@ It is finished when all of these hold:
 - **Every epic has one primary goal:** one sentence that says what is true when the whole epic is done. Two goals joined by "and" are two epics.
 - **Every epic has its supportive goals.** Keep one only when the primary goal fails without it, and say what fails. A goal that is only nice to have goes to a later epic or is left out.
 - **No epic needs something from a later one.** Take each epic and ask what it uses: a record, a command, a service. All of it comes from an earlier epic.
+- **Every Key Result is decided when its epic ends:** by a test, or by a command that is run after its last story is merged. What a later epic does with the result is no Key Result.
 - **Each epic ends with something that runs,** and says what we stop doing by hand after it.
 
 ## The handover

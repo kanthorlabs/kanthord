@@ -7,7 +7,7 @@ A task goes from `pending` to `completed` in a local repository, without a perso
 ## Key Results
 
 - One command takes a task in a local repository from `pending` to `completed`.
-- Epic 5 is built without the script, and the script is deleted.
+- The script is deleted.
 - The published commit has exactly the files that were verified.
 
 ## Supportive goals
