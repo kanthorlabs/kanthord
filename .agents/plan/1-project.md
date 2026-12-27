@@ -54,6 +54,7 @@ The repository and project parts of `task create` become commands.
 | `list` prints every record and ends with 0. A record that is invalid is one line of the list, on stdout: with `--json` the object `{"error": {"code", "message", "detail"}}`, whose detail has `file` and `property`. A valid line has no key `error`. `get` and `project bind` refuse a broken record with the same error and the exit code 1. A command that looks for a name skips a broken record. | One broken record must not hide the others, and a person needs the file and the property to repair it | `docs/reference/command.md` |
 | Only the JSON output of a command is a contract. The text for people can change. | `docs/reference/command.md` has this rule for the message of an error | `docs/reference/command.md` |
 | The program depends on `yaml` 2.9.0 for the frontmatter and on `marked` 18.0.11 for the Markdown body of a record. | Node has no parser for either. Both are in the lock file through pi, and neither has a dependency of its own. They read the three kinds of record of epic 0, and `marked` did not take a heading inside a code fence for a section. | The story that reads the first record |
+| The JSON output of a repository is its record. The JSON output of a project is its record with the keys `title`, `objective` and `key_results`, and its state under the key `state`. `list` prints one object on each line, and nothing for an empty list. `get` prints one object, and every command that writes prints the record as `get` does. | Scripts and the skills read it. Every key has the name that the stored file has. | `docs/reference/command.md` |
 
 ## Two-way decisions
 
@@ -68,6 +69,40 @@ The repository and project parts of `task create` become commands.
 | A test gives pi a provider of its own: a `models.json` in the agent folder of the test, which `PI_CODING_AGENT_DIR` names, with one provider that has a key and one that has none. | No test needs a network or a login of the developer. It was tried. |
 | An error never repeats the text of a file, and stays one line. | `kanthord-2026-12` did |
 | Not taken from the earlier versions: a BOM or CRLF that is read as valid, private file modes, a scan for secrets, a weekly probe by a model, a write that changes nothing and writes nothing, the variable `KANTHORD_CONFIG`, a path relative to the config file, and a test that calls the program without a child process. | Nobody needs the first one now. The store holds no credential. A scan is a guess, and a probe costs money every week. `bind` always writes. `--config` is the one way to name a config. `test-fake` forbids the last one. |
+| `repository create` has the options `--template-branch` and `--template-title`. Without them a record gets the two defaults of `repository.md`. | `repository.md` says that they are given to `repository create`, and no other command can set them |
+| `create.ts` gets a mode that prints the file of `project create` from a plan file. It no longer writes a project or a binding, and it adds tasks to a project that exists. | Nobody writes that file by hand. The steps for epic 2 are: print the file, `project create`, `project bind` twice, then add the tasks. |
+| The error codes of this epic and the keys of their detail are the table below. | The owner decided that an error code and the keys of its detail are two-way |
+
+### Error codes
+
+A value with a wrong form is wrong usage and ends with 2. Everything that needs the store, a file, git or pi ends with 1. A command line with several errors of usage prints one: the three codes of today in their order, with `error.cli.option.value_missing` before them, then the others in the order of this table. `error.cli.command.unknown` holds both words in `command` for an unknown second word. An error never repeats an address that has a credential.
+
+| Code | When | `detail` | Exit code |
+|---|---|---|---|
+| `error.cli.option.value_missing` | An option has no value | `option` | 2 |
+| `error.cli.argument.missing` | A command lacks an argument | `argument`: its name | 2 |
+| `error.cli.argument.unexpected` | A command got one argument too many | `argument`: the first extra word | 2 |
+| `error.cli.option.missing` | A required option is not given | `option` | 2 |
+| `error.cli.argument.invalid` | An argument has a wrong form: an address, a name, a kind, a model | `argument`: its name | 2 |
+| `error.cli.option.invalid` | The value of an option has a wrong form, or a `--regression` key comes twice | `option` | 2 |
+| `error.config.file.missing` | The config file does not exist | `file` | 1 |
+| `error.config.file.unreadable` | The config file cannot be read, or it is not JSON | `file` | 1 |
+| `error.config.file.invalid` | A property of the config breaks the format, also a `store` that is not a `file://` URL | `file`, `property` | 1 |
+| `error.store.connection.failed` | The store cannot be read or written | `store`: its URL | 1 |
+| `error.store.repository.unknown` | No repository has that name | `repository` | 1 |
+| `error.store.project.unknown` | No project has that id or name | `project` | 1 |
+| `error.store.project.conflict` | `project bind` lost 10 rounds | `file`: the path of `state.json` | 1 |
+| `error.store.project.locked` | A lock stays longer than one second | `file`: the path of the lock file | 1 |
+| `error.repository.record.unreadable`, `error.project.record.unreadable` | A file of a record is missing, or it is not frontmatter or JSON at all. Also the file that `project create` reads. | `file` | 1 |
+| `error.repository.record.invalid`, `error.project.record.invalid` | A property of a record breaks the format. Also in the file that `project create` reads. | `file`, `property` | 1 |
+| `error.repository.name.taken` | A repository with that name exists | `name` | 1 |
+| `error.repository.platform.unsupported` | The host of the address is not `github.com` | `host` | 1 |
+| `error.repository.address.unreachable` | git does not end with 0 within 30 seconds | `address` | 1 |
+| `error.repository.branch.unknown` | The branch of `--ref-base` is not in the repository | `repository`, `branch` | 1 |
+| `error.project.name.taken` | A project with that name exists | `name` | 1 |
+| `error.project.binding.immutable` | `project bind` names another repository for a binding that exists | `binding` | 1 |
+| `error.agent.model.unknown` | pi does not know the model | `model` | 1 |
+| `error.agent.login.missing` | pi has no login for the provider | `provider` | 1 |
 
 ## Stories
 
