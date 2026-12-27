@@ -9,7 +9,6 @@ A second machine shares the work.
 - Two machines work on one project at the same time and never run the same task twice.
 - One command installs KanthorD on a machine that never had it.
 - The sandbox on Linux passes the same escape tests as on macOS.
-- The command reference is written by a script, and a check fails when it differs from the program.
 
 ## Supportive goals
 
@@ -19,7 +18,6 @@ A second machine shares the work.
 | `linux` | Run the sandbox on Linux | The second machine isn't safe |
 | `install` | Install and update KanthorD with one command | Each machine is set up by hand |
 | `match` | Labels and logins decide which machine takes a task | A machine takes work it can't do |
-| `command-docs` | Write the command help into the documents | The documents and the program differ |
 
 ## Skill changes
 
@@ -29,7 +27,6 @@ Nothing is left to replace. Only the plan remains.
 
 | Problem | Why it waits for this epic |
 |---|---|
-| A script that writes the help text of every command into the documents | The commands must exist first |
 | The `store` of the config takes only a URL, and epic 1 refuses every scheme except `file://`. The S3 store needs its schemes, such as `s3://` and `r2://`. | Epic 1 has only the file store |
 | `project create` reads the records and refuses a name that one of them has. Two creates in the same instant can both pass, and the store then has two projects under one name. A name needs one place where only one writer wins, such as a file under the name that is created if absent. | The owner decided that uniqueness between writers waits for the store that machines share |
 | Node refuses to run TypeScript from an installed npm package, so the install needs a build step or a git checkout | One machine with a checkout is enough now |

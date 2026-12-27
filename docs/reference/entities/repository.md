@@ -29,7 +29,7 @@ template_title: "{type}: {title}"
 | Property | Type | Meaning | Used by |
 |---|---|---|---|
 | <a id="version"></a>`version` | `1` | The version of the repository's format | Reading |
-| <a id="name"></a>`name` | `<org>/<name>` | Its identity, unique in the store. It comes from the address, or from `--name`. A `local` repository gets `local/<folder>`, without `.git`. It is in lower case, and each of its two parts has letters, digits, `-`, `_` and `.`. A part is never empty, `.` or `..`, because the name is also the path of the record. It never changes. | [Repository binding](project.md#state.bindings.repository.repository) |
+| <a id="name"></a>`name` | `<org>/<name>` | Its identity, unique in the store. It comes from the address, or from `--name`. A `local` repository gets `local/<folder>`, without `.git`. It is in lower case, and each of its two parts has letters, digits, `-`, `_` and `.`. A name from an address is put in lower case. A name from `--name` is taken as it is written: one with an upper-case letter is refused, and with `--name` no name is taken from the address. A part is never empty, `.` or `..`, because the name is also the path of the record. It never changes. | [Repository binding](project.md#state.bindings.repository.repository) |
 | <a id="address"></a>`address` | git URL without a credential, in one of the [forms](#forms-of-an-address) | Where git clones, fetches and pushes. It is stored as it was given. `repository update` can change it to another address on the same platform. | Prepare, submit |
 | <a id="platform"></a>`platform` | one of the [platforms](#platform) | Set by KanthorD from the address. It chooses the code that publishes and merges the work. | Submit, review |
 | <a id="template_branch"></a>`template_branch` | [template](#template) | The branch with the work of a task. Given to `repository create` with `--template-branch`, or `{type}/{project}/{task}`. `repository update` does not change it. | Prepare, submit |
@@ -55,6 +55,7 @@ template_title: "{type}: {title}"
 - a host with an upper-case letter, and a `file://` address with a host
 - a path with an empty part, a `.` or a `..`, and an address that a URL parser would rewrite
 - a GitHub address whose path is not `<org>/<name>`
+- an ssh address with another user than `git`, or without a user, such as `bob@github.com:acme/api.git` and `ssh://github.com/acme/api.git`
 
 **git verifies the address before the record is stored.** `repository create` runs `git ls-remote --heads <address>` once. No question of git or of ssh is answered, so a missing login is a refusal, at the latest after 30 seconds, when the call ends. An empty repository is valid. The machine needs git, and for a GitHub address the network and a login.
 
@@ -92,6 +93,7 @@ With the templates above, the task `password-reset-endpoint` of the project `acc
 - a placeholder that is not allowed in that template
 - a `template_branch` without `{project}` or without `{task}`, because two tasks could get the same branch
 - a `template_branch` that is no [branch name](#branch-name) when a word stands for each placeholder, such as `{project} {task}`
+- a `template_branch` without a character between `{project}` and `{task}` that a [key](task.md#recordmd) cannot have, such as `{project}-{task}`. The project `a-b` with the task `c`, and the project `a` with the task `b-c`, would both get the branch `a-b-c`.
 - a control character or a line end in a template
 
 ### Branch name
