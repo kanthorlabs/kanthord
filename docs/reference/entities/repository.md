@@ -29,7 +29,7 @@ template_title: "{type}: {title}"
 | Property | Type | Meaning | Used by |
 |---|---|---|---|
 | <a id="version"></a>`version` | `1` | The version of the repository's format | Reading |
-| <a id="name"></a>`name` | `<org>/<name>` | Its identity, unique in the store. It comes from the address, or from `--name`. A `local` repository gets `local/<folder>`, without `.git`. It is in lower case, and each of its two parts has letters, digits, `-`, `_` and `.`. It never changes. | [Repository binding](project.md#state.bindings.repository.repository) |
+| <a id="name"></a>`name` | `<org>/<name>` | Its identity, unique in the store. It comes from the address, or from `--name`. A `local` repository gets `local/<folder>`, without `.git`. It is in lower case, and each of its two parts has letters, digits, `-`, `_` and `.`. A part is never empty, `.` or `..`, because the name is also the path of the record. It never changes. | [Repository binding](project.md#state.bindings.repository.repository) |
 | <a id="address"></a>`address` | git URL without a credential, in one of the [forms](#forms-of-an-address) | Where git clones, fetches and pushes. It is stored as it was given. `repository update` can change it to another address on the same platform. | Prepare, submit |
 | <a id="platform"></a>`platform` | one of the [platforms](#platform) | Set by KanthorD from the address. It chooses the code that publishes and merges the work. | Submit, review |
 | <a id="template_branch"></a>`template_branch` | [template](#template) | The branch with the work of a task. Given to `repository create` with `--template-branch`, or `{type}/{project}/{task}`. `repository update` does not change it. | Prepare, submit |
@@ -86,3 +86,14 @@ With the templates above, the task `password-reset-endpoint` of the project `acc
 
 - a placeholder that is not allowed in that template
 - a `template_branch` without `{project}` or without `{task}`, because two tasks could get the same branch
+- a `template_branch` that is no [branch name](#branch-name) when a word stands for each placeholder, such as `{project} {task}`
+- a control character or a line end in a template
+
+### Branch name
+
+The name of a branch, as in [ref_base](project.md#state.bindings.repository.ref_base). It is refused when it:
+
+- is empty, or has a space or a control character
+- starts with `-` or ends with `.`
+- has one of `..`, `@{`, `~`, `^`, `:`, `?`, `*`, `[` and `\`
+- has a part between two `/` that is empty, starts with `.` or ends with `.lock`

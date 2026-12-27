@@ -88,7 +88,7 @@ What exists now, what to build, and what must not change.
 | <a id="requirement"></a>`requirement` | Markdown | required | What exists now, what to build, and what must not change | The prompt |
 | <a id="criterion"></a>`criterion` | list, each `**key**: text` | required, 1 or more | What is true when the task is done | The prompt, [verification](#verification) |
 
-- **A key** has lowercase letters, digits and hyphens, for example `used-link`.
+- **A key** has lowercase letters and digits, with single hyphens between them, for example `used-link`. It never starts or ends with a hyphen, and `a--b` is not one.
 - **A command** is one line. It runs in a shell at the root of the repository and passes when it exits with 0.
 - **A task names every binding it uses.** There is no project default.
 - **An unknown property is refused.**

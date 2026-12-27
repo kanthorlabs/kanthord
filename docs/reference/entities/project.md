@@ -36,10 +36,12 @@ A user can recover an account without contacting support.
 |---|---|---|---|---|
 | <a id="version"></a>`version` | `1` | required | The version of the project's format, `record.md` and `state.json` together | Reading |
 | <a id="id"></a>`id` | `project_<uuidv7>` | set by KanthorD | The identity of the project | [task.project_id](task.md#project_id) |
-| <a id="name"></a>`name` | key | required | Unique in the store | Commands, branch name |
+| <a id="name"></a>`name` | [key](task.md#recordmd) | required | Unique in the store | Commands, branch name |
 | <a id="title"></a>`title` | text, the H1 | required | The feature, in one line | You |
 | <a id="objective"></a>`objective` | Markdown | required | What the feature achieves, in words | You and the planning skill |
-| <a id="key_results"></a>`key_results` | list | required, 1 or more | How you measure that the objective is reached | You and the planning skill |
+| <a id="key_results"></a>`key_results` | list | required, 1 or more | How you measure that the objective is reached. Each item is one line. | You and the planning skill |
+
+The body has the title, `## Objective` and `## Key Results`, in this order, and nothing else. Another heading of level 1 or 2 and text after the list are refused. A heading of level 3 or deeper can stand in the Objective. An item of the list with a second line, with a list of its own or with a checkbox is refused.
 
 The Objective and the Key Results are for you and the planning skill to judge. KanthorD checks only that both exist. They never go into the prompt of the agent.
 
