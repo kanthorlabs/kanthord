@@ -1,8 +1,16 @@
 export const exitCodeByErrorCode = {
+	"error.cli.option.value_missing": 2,
 	"error.cli.command.unknown": 2,
 	"error.cli.option.unknown": 2,
 	"error.cli.option.repeated": 2,
+	"error.cli.argument.unexpected": 2,
 	"error.cli.internal.unexpected": 1,
+	"error.config.file.missing": 1,
+	"error.config.file.unreadable": 1,
+	"error.config.file.invalid": 1,
+	"error.store.connection.failed": 1,
+	"error.repository.record.unreadable": 1,
+	"error.repository.record.invalid": 1,
 } as const;
 
 export type Failure = {
@@ -10,3 +18,5 @@ export type Failure = {
 	message: string;
 	detail: Record<string, string>;
 };
+
+export type Refusal = { failure: Failure };

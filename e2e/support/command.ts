@@ -8,7 +8,9 @@ export const manifest = JSON.parse(
 	readFileSync(join(root, "package.json"), "utf8"),
 );
 
+export const commandPath = join(root, manifest.bin.kanthord);
+
 export const runCommand = (argumentList: string[]) =>
-	spawnSync(join(root, manifest.bin.kanthord), argumentList, {
+	spawnSync(commandPath, argumentList, {
 		encoding: "utf8",
 	});

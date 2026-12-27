@@ -18,7 +18,7 @@ test("edge: refuses an unknown option, also one of a later story", () => {
 	for (const argumentList of [
 		["--unknown"],
 		["--store", "file:///tmp/store"],
-		["--config=config.json"],
+		["--port=8080"],
 		["-x"],
 		["--version", "--unknown"],
 	]) {
