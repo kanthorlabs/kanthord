@@ -120,6 +120,7 @@ Two-way decisions, test evidence and everything else.
 
 - TypeScript in strict mode, run by Node without a build step.
 - Validate data with a schema where it enters: command input, stored files, platform and model replies. Code behind that point trusts it.
+- Verify an external resource where it enters: a git address, a branch, a model. The command that stores its name first asks the system that owns it, and refuses what does not answer.
 - Only these places touch the outside:
 
 | Place | The only code that may |
