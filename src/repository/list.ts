@@ -1,8 +1,8 @@
 import { z } from "zod";
+import { refuseConnection } from "../connection.ts";
 import type { Refusal } from "../error.ts";
 import { open } from "../store/open.ts";
 import { notFound } from "../store/store.ts";
-import { refuseConnection } from "./connection.ts";
 import { parseRecord, type RepositoryEntry } from "./record.ts";
 
 const urlSchema = z.string().min(1);

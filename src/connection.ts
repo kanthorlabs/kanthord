@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Refusal } from "../error.ts";
+import type { Refusal } from "./error.ts";
 
 const urlSchema = z.string().min(1);
 

@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { z } from "zod";
 import { addressSchema, namedAddressSchema } from "./repository/address.ts";
 import { repositoryNameSchema } from "./repository/record.ts";
 import {
@@ -9,6 +9,7 @@ import {
 export const schemaByArgument = {
 	address: namedAddressSchema,
 	repository: repositoryNameSchema,
+	file: z.string().min(1),
 };
 
 type ArgumentName = keyof typeof schemaByArgument;
@@ -78,5 +79,12 @@ export const commandList: CommandEntry[] = [
 		argumentNameList: ["repository"],
 		optionList: [],
 		description: "Show one repository",
+	},
+	{
+		group: "project",
+		action: "create",
+		argumentNameList: ["file"],
+		optionList: [],
+		description: "Add a project from a Markdown file",
 	},
 ];
