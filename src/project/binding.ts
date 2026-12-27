@@ -1,0 +1,63 @@
+import { z } from "zod";
+import { keySchema } from "../key.ts";
+import { branchNameSchema } from "../repository/branch.ts";
+import { repositoryNameSchema } from "../repository/record.ts";
+
+const thinkingList = [
+	"off",
+	"minimal",
+	"low",
+	"medium",
+	"high",
+	"xhigh",
+	"max",
+];
+
+const isCommand = (text: string) =>
+	text !== "" && !text.includes("\n") && !text.includes("\r");
+
+const isModel = (text: string) => {
+	const providerEnd = text.indexOf("/");
+	const modelEnd = text.lastIndexOf(":");
+	return (
+		providerEnd > 0 &&
+		modelEnd > providerEnd + 1 &&
+		thinkingList.includes(text.slice(modelEnd + 1))
+	);
+};
+
+const commandSchema = z.string().refine(isCommand);
+
+const repositoryBindingSchema = z.strictObject({
+	name: keySchema,
+	repository: repositoryNameSchema,
+	ref_base: branchNameSchema,
+	setup: z.array(commandSchema),
+	regression: z.record(keySchema, commandSchema),
+});
+
+const llmBindingSchema = z.strictObject({
+	name: keySchema,
+	model: z.string().refine(isModel),
+});
+
+type Named = { name: string };
+
+const listOnce = <Binding extends Named>(schema: z.ZodType<Binding>) =>
+	z.array(schema).superRefine((bindingList, context) => {
+		const nameList = bindingList.map(({ name }) => name);
+		const index = nameList.findIndex(
+			(name, position) => nameList.indexOf(name) !== position,
+		);
+		if (index === -1) return;
+		context.addIssue({
+			code: "custom",
+			path: [index, "name"],
+			message: "The list has this name twice.",
+		});
+	});
+
+export const bindingSchema = z.strictObject({
+	repository: listOnce(repositoryBindingSchema),
+	llm: listOnce(llmBindingSchema),
+});

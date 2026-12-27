@@ -7,12 +7,13 @@ import { load } from "../store/load.ts";
 import { open } from "../store/open.ts";
 import { absent, notFound, type Store } from "../store/store.ts";
 import {
-	type Project,
+	type ProjectEntry,
 	readDraft,
 	readStored,
 	renderRecord,
 	stateSchema,
 } from "./record.ts";
+import { refuseFile } from "./refusal.ts";
 
 const urlSchema = z.string().min(1);
 
@@ -20,28 +21,9 @@ const fileSchema = z.string().min(1);
 
 const comparedList = ["title", "objective", "key_results"] as const;
 
-type Added = { project: Project };
-
-type Created = Added | Refusal;
-
 type ProjectText = { id: string; state: string; record: string };
 
 const refuse = (failure: Failure): Refusal => ({ failure });
-
-const refuseFile = (file: string, property: string | undefined) => {
-	if (property === undefined) {
-		return refuse({
-			code: "error.project.record.unreadable",
-			message: "The file cannot be read.",
-			detail: { file },
-		});
-	}
-	return refuse({
-		code: "error.project.record.invalid",
-		message: "The record is invalid.",
-		detail: { file, property },
-	});
-};
 
 const refuseTaken = (name: string) =>
 	refuse({
@@ -83,7 +65,7 @@ const writeProject = async (
 export const createProject = async (
 	url: string,
 	file: string,
-): Promise<Created> => {
+): Promise<ProjectEntry> => {
 	const checkedUrl = z.parse(urlSchema, url);
 	const checkedFile = z.parse(fileSchema, file);
 	const path = resolve(checkedFile);
