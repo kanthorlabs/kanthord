@@ -50,12 +50,12 @@ template_title: "{type}: {title}"
 
 - a plain path, and every scheme except `ssh://`, `https://` and `file://`
 - a credential: a password, or a user in an `https://` address
-- a query, a space, a control character, a `\`, and a `-` at the start of the address or of the host
+- a query, a `#`, a port, a space, a control character, a `\`, and a `-` at the start of the address or of the host
 - a host with an upper-case letter, and a `file://` address with a host
 - a path with an empty part, a `.` or a `..`, and an address that a URL parser would rewrite
 - a GitHub address whose path is not `<org>/<name>`
 
-**git verifies the address before the record is stored.** `repository create` runs `git ls-remote --heads <address>` once. git never asks a question, so a missing login is a refusal, and so is a call that takes longer than 30 seconds. An empty repository is valid. The machine needs git, and for a GitHub address the network and a login.
+**git verifies the address before the record is stored.** `repository create` runs `git ls-remote --heads <address>` once. No question of git or of ssh is answered, so a missing login is a refusal, at the latest after 30 seconds, when the call ends. An empty repository is valid. The machine needs git, and for a GitHub address the network and a login.
 
 ### Platform
 

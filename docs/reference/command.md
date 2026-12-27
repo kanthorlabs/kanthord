@@ -32,6 +32,8 @@ Every command takes them, and an option can stand anywhere on the command line.
 | `kanthord --help` | The usage on stdout: every command and every option | 0 |
 | `kanthord`, or the first word of a command without the second, such as `kanthord project` | The usage on stderr | 2 |
 
+`--help` and `--version` come after an option without its value, an unknown command, an unknown option and a repeated option, and before every other error. So `kanthord repository get --help` prints the usage.
+
 `--version`, `--help` and an error of the command line need no config file. Every other call [needs one](config.md#config-file).
 
 ## Output
@@ -118,9 +120,9 @@ They end with 2.
 | `error.cli.option.repeated` | An option is given more than once. `--setup` and `--regression` can repeat. | `option`: the option, such as `--json` |
 | `error.cli.argument.missing` | A command lacks an argument | `argument`: its name in the table of commands, such as `address` |
 | `error.cli.argument.unexpected` | A command got an argument too many | `argument`: the first word that is too many |
-| `error.cli.option.missing` | A required option is not given: `--ref-base` for a binding that is new | `option`: the option, such as `--ref-base` |
 | `error.cli.argument.invalid` | An argument has a wrong form: an address, a name, the kind of a binding, a model | `argument`: its name, such as `model` |
 | `error.cli.option.invalid` | The value of an option has a wrong form, or a key of `--regression` comes twice | `option`: the option, such as `--regression` |
+| `error.cli.option.missing` | A required option is not given: `--ref-base` for a binding that is new. Only the store can tell that a binding is new, so this error needs a config file and comes after every other error of the command line. | `option`: the option, such as `--ref-base` |
 
 A command line with more than one of these errors prints one: the first in the order of this table. A word that follows an unknown option is not read as a command, because it can be the value of that option.
 
@@ -131,12 +133,12 @@ They end with 1.
 | Code | When | `detail` |
 |---|---|---|
 | `error.config.file.missing` | The [config file](config.md#config-file) does not exist | `file`: its path |
-| `error.config.file.unreadable` | It cannot be read, or it is not JSON | `file` |
+| `error.config.file.unreadable` | It cannot be read, or it is not a JSON object | `file` |
 | `error.config.file.invalid` | A property breaks the format, also a `store` that is not a `file://` URL | `file`, and `property`: the property, such as `store` or `worker.name` |
 
 ### Errors of the store
 
-They end with 1. `<entity>` is `repository` or `project`.
+They end with 1. `<entity>` is `repository` or `project`. A `file` is always an absolute path.
 
 | Code | When | `detail` |
 |---|---|---|
@@ -145,7 +147,7 @@ They end with 1. `<entity>` is `repository` or `project`.
 | `error.store.project.unknown` | No project has that id or name | `project`: the id or the name, as it was given |
 | `error.store.project.conflict` | Another command changed the project first, [10 times](store.md#two-writers) | `file`: the path of `state.json` |
 | `error.store.project.locked` | A [lock file](store.md#the-lock-file) stays longer than one second | `file`: the path of the lock file |
-| `error.<entity>.record.unreadable` | A file of a record is missing, or it is not frontmatter or JSON at all. Also for the file that `project create` reads. | `file`: its path |
+| `error.<entity>.record.unreadable` | A file is not in the form of a record at all: it has no frontmatter, its YAML cannot be read, it is not a JSON object, or a repository record has text below its frontmatter. Also a project without its `state.json`, and the file that `project create` reads when it does not exist. | `file`: its path |
 | `error.<entity>.record.invalid` | A property of a record breaks the format. Also for the file that `project create` reads. | `file`, and `property`: the property, such as `key_results` or `bindings.repository.0.name` |
 
 ### Errors of a repository, a project and a model

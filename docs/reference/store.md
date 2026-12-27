@@ -11,7 +11,7 @@ project/<id>/task/<id>/...
 
 Each entity has its own document: [repository](entities/repository.md), [project](entities/project.md), [task](entities/task.md) and [execution](entities/execution.md).
 
-- **A record is a folder with a `record.md`.** A folder without one is not a record.
+- **A record is a folder with a `record.md`.** A folder without one is not a record: no command lists it or finds it. An entry that is not a folder, such as a `.DS_Store`, is skipped.
 - **A file whose name ends with `.lock` or `.tmp` is not part of a record.**
 - **The store runs no code.** Every rule is in the command that reads or writes.
 
@@ -19,7 +19,7 @@ Each entity has its own document: [repository](entities/repository.md), [project
 
 - **A read gives the text of a file and its version.** The version is the SHA-256 hash of the text. It is not stored, so a change that a person makes by hand gives a new version too.
 - **A reader takes no lock.** A file is replaced as a whole, so a reader sees the old text or the new one, never a part of one.
-- **Reading is strict.** An unknown property, another `version` of the format, an id that differs from its folder and a duplicate key are refused.
+- **Reading is strict.** An unknown property, another `version` of the format, an id that differs from its folder and a duplicate key in the YAML are refused.
 - **An invalid record is never read as absent.** `get` refuses it, and `list` prints it as [broken](command.md#a-broken-record).
 
 ## Writing

@@ -122,7 +122,7 @@ It verifies what is outside KanthorD before it stores the binding, on the machin
 
 - **The repository** has a record.
 - **The branch of `ref_base`** exists: `git ls-remote` finds it at the [address](repository.md#address) of the repository.
-- **The model** is one that pi knows, and pi has a login for its provider. pi cannot tell whether a stored key is right, so a wrong key shows at the first call.
+- **The model** is one that pi knows, and pi has a login for its provider. pi answers from the list of models that it keeps on this machine, without the network, so a model that is new can be missing there. pi cannot tell whether a stored key is right, so a wrong key shows at the first call.
 
 ### Rules
 
