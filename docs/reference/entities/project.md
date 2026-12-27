@@ -43,6 +43,8 @@ A user can recover an account without contacting support.
 
 The Objective and the Key Results are for you and the planning skill to judge. KanthorD checks only that both exist. They never go into the prompt of the agent.
 
+`project create <file>` reads this file without `id`, and stores the project as `stopped` and without a binding. It refuses a name that another project has.
+
 `project update` changes the title, the Objective and the Key Results. The name never changes, because the branch of a task contains it.
 
 ## `state.json`
@@ -82,8 +84,8 @@ The Objective and the Key Results are for you and the planning skill to judge. K
 | Property | Type | Meaning | Used by |
 |---|---|---|---|
 | <a id="state.bindings.repository.name"></a>`state.bindings.repository.name` | key, unique in the list | The name a task uses in [bindings.repository.name](task.md#bindings.repository.name) | Tasks |
-| <a id="state.bindings.repository.repository"></a>`state.bindings.repository.repository` | `<org>/<name>` | The [repository](repository.md#name) | Prepare |
-| <a id="state.bindings.repository.ref_base"></a>`state.bindings.repository.ref_base` | branch name | The default for [bindings.repository.ref_target](task.md#bindings.repository.ref_target) | `task create` |
+| <a id="state.bindings.repository.repository"></a>`state.bindings.repository.repository` | `<org>/<name>` | The [repository](repository.md#name). It never changes. | Prepare |
+| <a id="state.bindings.repository.ref_base"></a>`state.bindings.repository.ref_base` | branch name | The default for [bindings.repository.ref_target](task.md#bindings.repository.ref_target). A branch of the repository. | `task create` |
 | <a id="state.bindings.repository.setup"></a>`state.bindings.repository.setup` | list of commands, `[]` | Makes a fresh worktree ready | Prepare |
 | <a id="state.bindings.repository.regression"></a>`state.bindings.repository.regression` | map of key to command, `{}` | Commands that pass before and after the work of every task | Prepare, execute, review |
 
@@ -100,11 +102,31 @@ It is the only place that sets a model.
 
 - `<provider>` ends at the first `/`. `<model>` can have more of them, as in `openrouter/openai/gpt-6-luna:max`.
 - `<thinking>` starts after the last `:`. It is `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. `<model>` can have a `:` of its own, as in `openrouter/deepseek/deepseek-v4.1-flash-1214:tee:high`.
-- `<model>` is the exact id. `project bind` refuses a part of a name.
+- `<model>` is the exact id. KanthorD never completes a part of a name.
+
+### `project bind`
+
+`project bind` adds a binding, or changes the one that has the name.
+
+| | Repository binding | LLM binding |
+|---|---|---|
+| A new binding | Needs the repository and `--ref-base`. `setup` is `[]` and `regression` is `{}` without their options. | Needs the model |
+| A binding that exists | An option that is given replaces its whole property: `--setup` the whole list, `--regression` the whole map. An option that is not given keeps the stored value. | The model is replaced |
+
+- **The repository is always named,** and for a binding that exists it must be the stored one.
+- **`--regression` is `<key>=<command>`,** split at the first `=`. A key comes once.
+- **A command is one line** that is not empty.
+- **Two bindings can name the same repository.**
+
+It verifies what is outside KanthorD before it stores the binding, on the machine where it runs:
+
+- **The repository** has a record.
+- **The branch of `ref_base`** exists: `git ls-remote` finds it at the [address](repository.md#address) of the repository.
+- **The model** is one that pi knows, and pi has a login for its provider. pi cannot tell whether a stored key is right, so a wrong key shows at the first call.
 
 ### Rules
 
 - A binding never holds a credential. Credentials stay on the machine.
 - A change of a binding applies from the next [execution](execution.md).
 - A binding that an unfinished task uses cannot be removed.
-- The [repository](#state.bindings.repository.repository) of a binding cannot change while an unfinished task uses it.
+- The [repository](#state.bindings.repository.repository) of a binding never changes. To use another repository, bind it under another name.

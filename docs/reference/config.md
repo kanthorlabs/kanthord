@@ -8,6 +8,8 @@ KanthorD follows the [XDG Base Directory Specification](https://specifications.f
 
 The default is `$XDG_CONFIG_HOME/kanthord/config.json`. `--config <file>` names another one.
 
+A command that needs the store needs a config file: the default one, or the one that `--config` names. It is refused when that file does not exist, cannot be read or is invalid, each with [its own error](command.md#errors-of-the-config). KanthorD never runs on defaults alone.
+
 ```json
 {
   "version": 1,
@@ -23,12 +25,13 @@ The default is `$XDG_CONFIG_HOME/kanthord/config.json`. `--config <file>` names 
 | Property | Type | In your file | Meaning |
 |---|---|---|---|
 | <a id="version"></a>`version` | `1` | required | The version of this file's format |
-| <a id="store"></a>`store` | `file://` URL | optional, `$XDG_DATA_HOME/kanthord` | Where the records are |
+| <a id="store"></a>`store` | `file://` URL with an absolute path | optional, `$XDG_DATA_HOME/kanthord` | Where the [records](store.md) are. It is always a URL: a plain path and every other scheme are refused. No option of the command line names a store. |
 | <a id="worker"></a>`worker` | object | optional | The worker of this instance. Without it, the instance only runs commands. |
 | <a id="worker.name"></a>`worker.name` | key | required | The [worker_id](entities/task.md#state.worker_id) of its tasks. Unique among the instances that share a store. |
 | <a id="worker.labels"></a>`worker.labels` | map of text to text | optional, `{}` | Facts about the machine. Claiming compares them with the [labels](entities/task.md#labels) of a task. |
 | <a id="worker.parallel"></a>`worker.parallel` | number, 1 or more | optional, `1` | How many tasks run at once |
 
+- **An unknown property is refused.**
 - **It never holds a credential.** The worker uses the logins of git, `gh` and pi on the machine.
 - **A change needs a restart** of the daemon.
 
