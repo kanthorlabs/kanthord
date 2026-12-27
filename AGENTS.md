@@ -62,6 +62,7 @@ Epic 0 builds these checks:
 - A one-way decision needs the owner's approval. An approved plan that names the decision is that approval.
 - Before you propose a new mechanism, search the documents and the code for one that already covers it, and extend that one.
 - Prefer to forbid a case over building a mechanism that handles it.
+- A step that a skill or this file names is part of the work, like the talk with the owner: a review, a measurement, a worker with a fresh context, the run of a task. Do it, and report its cost. Ask first only for a cost that no step names, and for a recurring cost.
 
 ## 4. Work is a task
 

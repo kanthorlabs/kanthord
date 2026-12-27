@@ -15,6 +15,8 @@ import { z } from "zod";
 const model = "anthropic/claude-opus-5-6:high";
 const skillFile = ".agents/skills/planning-review/SKILL.md";
 
+const roleSchema = z.looseObject({ role: z.string() });
+
 const messageSchema = z.object({
 	role: z.string(),
 	stopReason: z.string().optional(),
@@ -71,8 +73,9 @@ rmSync(work, { recursive: true, force: true });
 const messageList = readFileSync(outputFile, "utf8")
 	.split("\n")
 	.filter((line) => line.startsWith('{"type":"message_end"'))
-	.map((line) => messageSchema.parse(JSON.parse(line).message))
-	.filter((message) => message.role === "assistant");
+	.map((line) => roleSchema.parse(JSON.parse(line).message))
+	.filter((message) => message.role === "assistant")
+	.map((message) => messageSchema.parse(message));
 const cost = messageList.reduce(
 	(sum, message) => sum + (message.usage?.cost.total ?? 0),
 	0,
