@@ -127,7 +127,7 @@ A value with a wrong form is wrong usage and ends with 2. Everything that needs 
 
 | Who | What | When |
 |---|---|---|
-| Owner | Merge the pull requests of the two rules for `AGENTS.md` and of this plan with its contracts | Before `store-files` |
+| Owner | Merge the pull request of this plan with its contracts | Before `store-files` |
 | Assistant and owner | `submit.mjs` and `complete.mjs` take the project as an argument, as `run.ts` does. Today they take the first project of the store, which is `skeleton`. | Before `store-files` |
 | Assistant | The records of this project, with the scripts of today | After the approval |
 | Assistant | `repository list`, `repository get`, `project list` and `project get` on the store of the owner, for Key Result 1 | After `project-read` |
