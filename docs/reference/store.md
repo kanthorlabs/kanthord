@@ -34,9 +34,13 @@ export const recordFileSchema = z.strictObject({
 	key: z.string().min(1),
 	file: z.enum(fileList),
 });
+export const upsertParamsSchema = z.strictObject({
+	ifVersion: z.string().min(1),
+});
 
 export type Kind = z.infer<typeof kindSchema>;
 export type RecordFile = z.infer<typeof recordFileSchema>;
+export type UpsertParams = z.infer<typeof upsertParamsSchema>;
 export type Found = { text: string; version: string };
 export type GetResult = Found | typeof notFound;
 export type UpsertResult = (typeof upsertResultList)[number];
@@ -47,7 +51,7 @@ export interface Store {
 	upsert(
 		recordFile: RecordFile,
 		text: string,
-		seen: string,
+		params: UpsertParams,
 	): Promise<UpsertResult>;
 	locate(recordFile: RecordFile): string;
 }
@@ -59,7 +63,7 @@ export interface Store {
 | `recordFile` of a repository | `{ kind: "repository", key: "acme/api", file: "record" }` |
 | `text` | The whole text of `record.md` or of `state.json` |
 | `version` | The SHA-256 hash of the text, in hex: 64 characters |
-| `seen` | The version that `get` gave, or `"absent"` |
+| `params` | `{ ifVersion: "840fb9c3…" }` with the version that `get` gave, or `{ ifVersion: "absent" }` |
 
 - **A key** is the name of a repository, or the id of a project.
 - **A file** is `record` for `record.md` and `state` for `state.json`.
@@ -89,9 +93,9 @@ Two functions stand beside the interface:
 
 ## Writing
 
-`upsert` writes the whole text of a file, and only when the file is still what the command saw:
+`upsert` writes the whole text of a file, and only if the file still has the version that the command names:
 
-| `seen` | The store has | Result |
+| `ifVersion` | The store has | Result |
 |---|---|---|
 | `"absent"` | No such file | The file is created: `"written"` |
 | `"absent"` | The file | `"conflict"` |
@@ -99,7 +103,7 @@ Two functions stand beside the interface:
 | A version | The file with another version, or no file | `"conflict"` |
 | A version | A [lock](#the-lock-file) that stays longer than one second | `"locked"` |
 
-- **There is no write without `seen`.** So no command overwrites what it did not read.
+- **There is no write without `ifVersion`.** So no command overwrites what it did not read. The name is the one of Elasticsearch, which writes a document only `if_seq_no` still holds.
 - **A file is written under a temporary name,** synced, and then given its name in one step.
 - **A new project is written as `state.json` first and `record.md` last.** A reader never finds half a project.
 - **A command validates what it writes** with the schema that reads it.
