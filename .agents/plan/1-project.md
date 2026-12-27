@@ -84,7 +84,7 @@ The repository and project parts of `task create` become commands.
 
 **Error codes**
 
-A value with a wrong form is wrong usage and ends with 2. Everything that needs the store, a file, git or pi ends with 1. A command line with several errors of usage prints one: the three codes of today in their order, with `error.cli.option.value_missing` before them, then the others in the order of this table. `--help` and `--version` come after these four and before every other error. `error.cli.command.unknown` holds both words in `command` for an unknown second word. An error never repeats an address that has a credential.
+A value with a wrong form is wrong usage and ends with 2. Everything that needs the store, a file, git or pi ends with 1. A command line with several errors of usage prints one: the three codes of today in their order, with `error.cli.option.value_missing` before them, then the others in the order of this table. `--help` and `--version` come after these four and before every other error. `error.cli.command.unknown` holds both words in `command` for an unknown second word. Since the story `refused-word`, `command` and the `argument` of `error.cli.argument.unexpected` are an empty text when a word is no name, and the `option` of `error.cli.option.unknown` ends before its first `=`. An error never repeats an address that has a credential.
 
 | Code | When | `detail` | Exit code |
 |---|---|---|---|
@@ -635,7 +635,7 @@ So a credential that a person types in a wrong place goes to stderr, and into ev
 1. **A name** is one or more of these characters: the letters `a` to `z` and `A` to `Z`, the digits, `-`, `_`, `.` and `/`.
 2. **`error.cli.option.unknown`:** the word is cut before its first `=`. What is left is `option` when it is a name, such as `--token`, `--port` and `-x`. Otherwise `option` is the empty text `""`.
 3. **`error.cli.argument.unexpected`:** `argument` is the word when it is a name, such as `word` and `../x`. Otherwise it is `""`, also for a word with a `=`.
-4. **`error.cli.command.unknown`:** `command` is what it is today, one word or two words with a space, when each word is a name, such as `nope` and `repository nope`. Otherwise it is `""`.
+4. **`error.cli.command.unknown`:** `command` is what it is today, one word or two words with a space, when each word is a name, such as `nope` and `repository nope`. Otherwise it is `""`. Each word is checked as it was typed, before the two are joined: the one word `my secret`, typed in quotes, has a space and is no name.
 5. **No output has a word that is hidden:** not the `message`, not the line without `--json`, not stdout. The key of the detail stays, so each code keeps its keys.
 6. The code, the exit code 2 and the order of the errors do not change.
 
@@ -643,9 +643,9 @@ So a credential that a person types in a wrong place goes to stderr, and into ev
 
 **Not in this story:** every other error. Their details hold the name of an option or of an argument, a path, or a value that was validated before.
 
-**You may decide:** the text of a message for a word that is hidden.
+**You may decide:** the text of a message for a word that is hidden, and for an option that was cut at its `=`. `kanthord --json=true` is such a case: `--json` exists, so a message that calls `--json` unknown misleads.
 
 #### Criterion
 
-- **hidden**: An address with a credential as a second argument of `repository get`, as the first word of the command line, and as the second word after `repository`, and the option `--tok:en=secret`, each end with their code and 2. The value of their detail is `""`, and neither stdout nor stderr has the word `secret`, with `--json` and without it. → `node --test e2e/refused-word.test.ts`
+- **hidden**: An address with a credential as a second argument of `repository get`, as the first word of the command line, and as the second word after `repository`, and the option `--tok:en=secret`, each end with their code and 2. So do `token=secret` and `user@secret` as a second argument of `repository get`, and `token=secret` and the one word `my secret` as the first word. The value of their detail is `""`, and neither stdout nor stderr has the word `secret`, with `--json` and without it. → `node --test e2e/refused-word.test.ts`
 - **named**: A name is still printed: `repository nope` as `command`, `word` and `../x` as `argument`, and `--port`, `--token` and `-x` as `option` for `--port=8080`, `--token=secret` and `-x`. For `--token=secret`, no output has the word `secret`. → `node --test e2e/refused-name.test.ts`
