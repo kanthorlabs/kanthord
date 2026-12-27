@@ -100,7 +100,7 @@ What was done, the result, and what the owner must do, if anything.
 Each decision, its reason and the cost of undoing it, or "None".
 
 ## Data structures
-Each record, config, file format, command output and error detail that the work adds or changes: the whole structure with a realistic value for each key, and each key marked as new, changed or unchanged. Or "None".
+Each record, config, file format, command output and error detail that the work adds or changes: the whole structure with a realistic value for each key, and each key marked as new, changed or unchanged. An interface that other code calls is shown as its code, with the type of each parameter and of each result. Or "None".
 
 ## Details
 Two-way decisions, test evidence and everything else.
@@ -151,6 +151,7 @@ Two-way decisions, test evidence and everything else.
 ## 8. Contracts and data
 
 - `docs/reference/` is a contract: the config and the record formats. Change the document first, in its own commit, then the code.
+- A contract is settled when the owner said yes to it in the planning. A story comes after its contract.
 - Tests fail when the program and a contract differ.
 - Use snake_case for every name outside the code: record fields, state values, error codes, config keys and JSON output. A record type in the code uses the same field names, so nothing is renamed on the way.
 - An error code is `error.<scope>.<subject>.<reason>`: exactly three parts after `error`, for example `error.execution.limit.time`. Values go in `detail`, never in the code.

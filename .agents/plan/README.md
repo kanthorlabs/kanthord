@@ -29,6 +29,7 @@ Each part of a file is copied into the records when the owner approves the epic.
 | Open from earlier epics | A decision, a story or a refusal, when the epic is planned. Nothing is left in this part after the approval. |
 | One-way decisions | A sentence in `docs/` or in a Requirement, before the task runs |
 | Two-way decisions | A sentence in a Requirement, when the agent needs it |
+| Contracts | Nothing. It proves that the owner settled each contract of `docs/reference/` before the stories were written. |
 | Stories | One [task](../../docs/reference/entities/task.md) each |
 
 A decision is one row: the decision, the reason, and for a one-way decision the document that holds it.

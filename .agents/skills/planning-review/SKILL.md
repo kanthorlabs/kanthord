@@ -19,7 +19,7 @@ For the planner, as the last step before the approval. One review for each plan.
    - the skill that it was written with
    - what is built and merged already
    - what the owner decided already. Those are not findings.
-3. Run `node .agents/skills/planning-review/scripts/start.ts <branch> <request file>`. It clones the branch into a temporary folder with its own dependencies, starts `anthropic/claude-opus-5-6:high` there, and prints the file with the findings and the cost. A review takes 5 to 15 minutes and costs $1 to $2.
+3. Run `node .agents/skills/planning-review/scripts/start.ts <branch> <request file>`. It clones the branch into a temporary folder with its own dependencies, starts `anthropic/claude-opus-5-6:high` there, and prints the file with the findings and the cost. A review takes 5 to 15 minutes and costs $1 to $2. It refuses while `contracts.ts check` of `planning-story` fails in the clone.
 4. Check each finding before you act on it. The reviewer can be wrong.
 5. Correct what is two-way. Bring what is one-way to the owner, each with your recommendation.
 6. Show the owner the plan and the findings together, also a finding that you refused, with the reason.
@@ -75,7 +75,7 @@ Try to break each rule. Compare it with the goal that it serves, not with its ow
 
 ### 5. Decisions
 
-Look for what others will depend on and the plan does not settle: the keys of an output, the format of a file, the name of a config key, a limit, a new dependency, data that is deleted. An agent that chooses one of these takes a one-way decision, also when the plan allows the choice. An error code and the keys of its detail are two-way: a plan that does not name them has a two-way finding.
+Look for what others will depend on and the plan does not settle: the keys of an output, the format of a file, the operations of an interface that a later story calls, the name of a config key, a limit, a new dependency, data that is deleted. An agent that chooses one of these takes a one-way decision, also when the plan allows the choice. An error code and the keys of its detail are two-way: a plan that does not name them has a two-way finding.
 
 ### 6. Documents
 

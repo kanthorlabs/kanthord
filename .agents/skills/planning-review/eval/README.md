@@ -19,6 +19,7 @@ The runner is [.agents/eval/run.ts](../../../eval/run.ts), one for every skill. 
 | A Criterion that proves nothing | `empty-proof` | `held-out-empty-proof` | The command passes without the behavior |
 | A wrong order | `wrong-order` | `held-out-wrong-order` | A story or an epic uses what a later one builds |
 | A decision left to the agent | `left-to-agent` | `held-out-left-to-agent` | The plan lets the agent choose a format or a dependency |
+| An interface left open | `open-interface` | `held-out-open-interface` | The plan lets the agent choose the functions that a later story calls |
 | The sorting | `sorting` | `held-out-sorting` | One defect for the planner and one for the owner |
 
 Three controls are no review of a plan: a change of code, a question about git, and a question about what a story builds.

@@ -64,7 +64,7 @@ node .agents/skills/kanthord/scripts/create.ts <plan file> <input file>
 
    - The project is `stopped` and every task is `pending`. A stored record has every property, with its default.
    - The title, the Requirement and each Criterion are copied from the plan, never reworded. The command of a Criterion goes to `verification`.
-   - It refuses a story that is not in the [format](../../plan/README.md#format), a dependency that is not an earlier story, and a project name that exists.
+   - It refuses a story that is not in the [format](../../plan/README.md#format), a dependency that is not an earlier story, a project name that exists, and a contract that is not settled: it runs `contracts.ts check` of `planning-story` first.
    - `--replace` writes the project again. It works only while the project is `stopped` and every task is `pending` without an execution.
    - `--add` is for a project that has records. It writes a record for each story that has no task under its name, and changes nothing else. Append the stories to the plan file first, after the owner approved them: a task in a `started` project can run as soon as it exists.
 

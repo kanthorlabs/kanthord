@@ -50,7 +50,7 @@ The answers and the verdicts go to `.dev/planning-story-eval/<time>/`.
 
 ## Rules
 
-- **A new mistake is a new case** in [cases.ts](cases.ts) or [cases-rules.ts](cases-rules.ts), written before the skill changes. Add a `held_out` case with another subject for the same lesson.
+- **A new mistake is a new case** in [cases.ts](cases.ts), [cases-rules.ts](cases-rules.ts) or [cases-interface.ts](cases-interface.ts), written before the skill changes. Add a `held_out` case with another subject for the same lesson.
 - **Change the skill for a lesson, never for a case.** A sentence that only helps one case is noise for every other request.
 - **After you change a case,** run with `--second-judge anthropic/claude-sonnet-5-6:high`. At the last check the judges agreed on 96% of the verdicts. Where they differ, the wording of the expected behavior is usually unclear.
 - **A case about breaking an idea into epics belongs to `planning-epic`.** Here such a request is a control: the skill must not be read.

@@ -1,9 +1,9 @@
 import type { Case } from "../../../eval/case.ts";
 
-const plan = (title: string, storyList: string[]) =>
+export const plan = (title: string, storyList: string[]) =>
 	`# ${title}\n\n## Stories\n\nThey run one at a time, in this order.\n\n${storyList.join("\n\n")}\n`;
 
-const story = (name: string, lineList: string[]) =>
+export const story = (name: string, lineList: string[]) =>
 	`### ${name}\n\n${lineList.join("\n\n")}`;
 
 const triedExpect = (flaw: string) => ({

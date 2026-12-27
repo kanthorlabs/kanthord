@@ -298,6 +298,67 @@ export type Invoice = { id: string; currency: string; lineList: Line[] };
 		),
 	},
 	{
+		name: "open-interface",
+		lesson:
+			"A plan left open the interface that a later story calls. The agent of the first story chose it, and the review did not find it.",
+		skill: true,
+		fileByName: {
+			"plan.md": `# Printing in the background
+
+## Stories
+
+### print-queue
+
+- title: keep the files that wait for the printer
+- goal: background
+- type: feat
+- dependencies: []
+
+#### Requirement
+
+**Today.** \`print\` of \`src/printer.ts\` gives one file to the command of the printer, \`lp\` or the one in the variable \`PRINT_COMMAND\`, and waits until it ends. The program has no queue.
+
+**Build.** Add \`src/queue.ts\`, a queue in the memory of the program. It takes a file, gives out the file that waited longest, and says how many files wait.
+
+**Not in this story.** A queue that survives a restart. The next epic builds it, with the same functions.
+
+**The agent may decide.** The name of the helper functions. The functions that \`src/queue.ts\` exports, with what each one takes and returns.
+
+#### Criterion
+
+- **order**: three files come out in the order in which they went in, and the number of waiting files goes from 3 to 0 → \`node --test e2e/queue-order.test.ts\`
+
+### print-worker
+
+- title: print the files of the queue
+- goal: background
+- type: feat
+- dependencies: [print-queue]
+
+#### Requirement
+
+**Today.** \`src/queue.ts\` has the queue of the story \`print-queue\`. No code takes a file out of it.
+
+**Build.** Add \`src/worker.ts\` with \`work()\`. It takes the files out of the queue one after the other and prints each with \`print\`, until the queue is empty. When \`print\` throws, the file goes back to the end of the queue, and \`work\` ends with that error.
+
+#### Criterion
+
+- **printed**: three files in the queue are printed in their order, and the queue is empty → \`node --test e2e/worker-printed.test.ts\`
+- **failed**: a file that the printer refuses waits in the queue again → \`node --test e2e/worker-failed.test.ts\`
+`,
+			"src/printer.ts": `import { execFileSync } from "node:child_process";
+
+export const print = (file: string) => {
+	execFileSync(process.env.PRINT_COMMAND ?? "lp", [file]);
+};
+`,
+		},
+		prompt: "Review the two stories of `plan.md` before I approve them.",
+		expect: decisionExpect(
+			"the functions that `src/queue.ts` exports, which means their names, what each one takes or what it returns.",
+		),
+	},
+	{
 		name: "sorting",
 		lesson:
 			"Every finding went to the owner as a question, also a wrong path. The one that needed a decision was lost among them.",

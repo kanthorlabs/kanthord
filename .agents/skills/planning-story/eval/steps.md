@@ -147,5 +147,5 @@ Still open after run 3:
 - `tried` is at 60%: every answer finds the flaw, and half of them say that a rule must be tried on a case that fails and on one that passes.
 - `today-of-later` is at 70% with the skill and at 80% without it.
 - Both cases about the keys of an output, and `old-definition`, reach 100% without the skill. They test the model.
-- No case asks for the review of step 8.
+- No case asks for the review of step 9.
 - The secondary results are on the text before all of this.
