@@ -42,6 +42,7 @@ template_title: "{type}: {title}"
 | `git@github.com:acme/api.git` | `github` | `acme/api` |
 | `ssh://git@github.com/acme/api.git` | `github` | `acme/api` |
 | `https://github.com/acme/api.git` | `github` | `acme/api` |
+| `git@kanthorlabs.github.com:acme/api.git` | `github` | `acme/api` |
 | `file:///srv/git/api.git` | `local` | `local/api` |
 
 `.git` at the end is optional.
@@ -65,7 +66,11 @@ template_title: "{type}: {title}"
 | `local` | Supported. A repository on the disk of the machine. |
 | `gitlab`, `bitbucket`, `aws`, `gcp`, `azure` | Incoming |
 
-The platform is `github` only for the host `github.com`. An SSH alias for it is another host.
+The platform comes from the host of the address. It is `github` for `github.com`, and for every host that ends with `.github.com`, such as `kanthorlabs.github.com`.
+
+- **Such a host is an alias** that a person with more than one account sets in the ssh config of the machine. KanthorD does not read that config. It gives the address to git as it is stored, and git must reach it.
+- **The same holds for each platform.** `kanthorlabs.gitlab.com` is `gitlab`.
+- **Every other host is unknown,** also `github.com.example.org` and `notgithub.com`.
 
 `repository create` refuses an address of an incoming platform, and an address whose platform it does not know.
 
