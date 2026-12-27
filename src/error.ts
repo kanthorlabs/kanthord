@@ -18,6 +18,9 @@ export const exitCodeByErrorCode = {
 	"error.repository.platform.unsupported": 1,
 	"error.repository.name.taken": 1,
 	"error.repository.address.unreachable": 1,
+	"error.project.record.unreadable": 1,
+	"error.project.record.invalid": 1,
+	"error.project.name.taken": 1,
 } as const;
 
 export type Failure = {

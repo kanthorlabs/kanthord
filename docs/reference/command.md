@@ -12,6 +12,7 @@ Commands:
     --template-title <template>   Name the commit and the pull request of a task
   repository list                 List the repositories
   repository get <repository>     Show one repository
+  project create <file>           Add a project from a Markdown file
 
 Options:
   --config <file>  Use this config file

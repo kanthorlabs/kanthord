@@ -4,10 +4,8 @@ import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
 import type { Failure, Refusal } from "../error.ts";
+import { keySchema } from "../key.ts";
 import { readProperty } from "../property.ts";
-
-// allow-regex: a key is lowercase letters and digits with single hyphens between them
-const keyForm = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const isDecodable = (url: string) => {
 	try {
@@ -32,7 +30,7 @@ const configSchema = z.strictObject({
 	store: z.string().refine(isStoreUrl).optional(),
 	worker: z
 		.strictObject({
-			name: z.string().regex(keyForm),
+			name: keySchema,
 			labels: z.record(z.string(), z.string()).default({}),
 			parallel: z.int().min(1).default(1),
 		})

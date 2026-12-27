@@ -1,11 +1,11 @@
-import { stringify } from "yaml";
 import { z } from "zod";
+import { refuseConnection } from "../connection.ts";
 import type { Failure, Refusal } from "../error.ts";
+import { renderFrontmatter } from "../frontmatter.ts";
 import { reachRepository } from "../git/reach.ts";
 import { open } from "../store/open.ts";
 import { absent, notFound } from "../store/store.ts";
 import { addressSchema, nameFromAddress } from "./address.ts";
-import { refuseConnection } from "./connection.ts";
 import {
 	parseRecord,
 	type RepositoryEntry,
@@ -52,11 +52,6 @@ const refuseUnreachable = (address: string) =>
 		detail: { address },
 	});
 
-const renderRecord = (record: Record<string, unknown>) => {
-	const frontmatter = stringify(record, { lineWidth: 0, singleQuote: false });
-	return `---\n${frontmatter}---\n`;
-};
-
 export const createRepository = async (
 	url: string,
 	request: Request,
@@ -77,7 +72,7 @@ export const createRepository = async (
 	if (found === undefined) return refuseConnection(checkedUrl);
 	if (found !== notFound) return refuseTaken(name);
 	if (!(await reachRepository(address))) return refuseUnreachable(address);
-	const text = renderRecord({
+	const text = renderFrontmatter({
 		version: 1,
 		name,
 		address,

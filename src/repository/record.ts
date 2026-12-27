@@ -1,13 +1,9 @@
-import { parseDocument } from "yaml";
 import { z } from "zod";
 import type { Failure, Refusal } from "../error.ts";
+import { splitFrontmatter } from "../frontmatter.ts";
 import { readProperty } from "../property.ts";
 
 export const platformList = ["github", "local"] as const;
-
-const recordForm =
-	// allow-regex: splits a record into its frontmatter and the text below it
-	/^---\n(?<frontmatter>(?:[^\n]*\n)*?)---(?:\n(?<below>[\s\S]*))?$/;
 
 const nameForm =
 	// allow-regex: a repository name is <org>/<name> in lower case, and no part is . or ..
@@ -28,28 +24,14 @@ const recordSchema = z.strictObject({
 	template_title: z.string(),
 });
 
-const mappingSchema = z.record(z.string(), z.unknown());
-
 type RepositoryRecord = z.infer<typeof recordSchema>;
 type RecordSource = z.infer<typeof sourceSchema>;
 type ValidEntry = { record: RepositoryRecord };
 export type RepositoryEntry = ValidEntry | Refusal;
 
-const parseYaml = (text: string): unknown => {
-	try {
-		const document = parseDocument(text, { logLevel: "error" });
-		const faultList = [...document.errors, ...document.warnings];
-		return faultList.length === 0 ? document.toJS() : undefined;
-	} catch {
-		return undefined;
-	}
-};
-
 const readFrontmatter = (text: string) => {
-	const { frontmatter, below = "" } = recordForm.exec(text)?.groups ?? {};
-	if (frontmatter === undefined || below.trim() !== "") return undefined;
-	const value = parseYaml(frontmatter);
-	return mappingSchema.safeParse(value).success ? value : undefined;
+	const split = splitFrontmatter(text);
+	return split?.below.trim() === "" ? split.value : undefined;
 };
 
 const refuseProperty = (file: string, property: string): Refusal => ({
