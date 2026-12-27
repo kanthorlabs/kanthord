@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Failure, Refusal } from "../error.ts";
 import { readProperty } from "../property.ts";
 
-const platformList = ["github", "local"] as const;
+export const platformList = ["github", "local"] as const;
 
 const recordForm =
 	// allow-regex: splits a record into its frontmatter and the text below it

@@ -6,8 +6,12 @@ This file is rendered from the help text of `kanthord`. Do not write it by hand:
 Usage: kanthord [command] [argument] [option]
 
 Commands:
-  repository list              List the repositories
-  repository get <repository>  Show one repository
+  repository create <address>     Add a repository after git verified its address
+    --name <org>/<name>           Use this name, not the one of the address
+    --template-branch <template>  Name the branch of a task
+    --template-title <template>   Name the commit and the pull request of a task
+  repository list                 List the repositories
+  repository get <repository>     Show one repository
 
 Options:
   --config <file>  Use this config file
