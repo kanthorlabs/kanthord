@@ -1,6 +1,9 @@
 import { z } from "zod";
+import { keySchema } from "./key.ts";
+import { commandSchema, regressionListSchema } from "./project/binding.ts";
 import { projectArgumentSchema } from "./project/record.ts";
 import { addressSchema, namedAddressSchema } from "./repository/address.ts";
+import { branchNameSchema } from "./repository/branch.ts";
 import { repositoryNameSchema } from "./repository/record.ts";
 import {
 	branchTemplateSchema,
@@ -12,6 +15,8 @@ export const schemaByArgument = {
 	repository: repositoryNameSchema,
 	file: z.string().min(1),
 	project: projectArgumentSchema,
+	kind: z.literal("repository"),
+	binding: keySchema,
 };
 
 type ArgumentName = keyof typeof schemaByArgument;
@@ -20,6 +25,7 @@ export type OptionLine = {
 	flag: string;
 	value: string;
 	description: string;
+	isRepeatable?: boolean;
 };
 
 type SchemaByName = Partial<Record<ArgumentName, z.ZodType>>;
@@ -29,6 +35,7 @@ export type CommandOption = {
 	value: string;
 	description: string;
 	schema: z.ZodType;
+	isRepeatable?: boolean;
 	replacedSchema?: SchemaByName;
 };
 
@@ -102,5 +109,33 @@ export const commandList: CommandEntry[] = [
 		argumentNameList: ["project"],
 		optionList: [],
 		description: "Show one project",
+	},
+	{
+		group: "project",
+		action: "bind",
+		argumentNameList: ["project", "kind", "binding", "repository"],
+		optionList: [
+			{
+				flag: "--ref-base",
+				value: "<branch>",
+				description: "Start the work of a task from this branch",
+				schema: branchNameSchema,
+			},
+			{
+				flag: "--setup",
+				value: "<command>",
+				description: "Make a fresh worktree ready",
+				schema: z.array(commandSchema),
+				isRepeatable: true,
+			},
+			{
+				flag: "--regression",
+				value: "<key>=<command>",
+				description: "Pass before and after the work of a task",
+				schema: regressionListSchema,
+				isRepeatable: true,
+			},
+		],
+		description: "Bind a repository to a project",
 	},
 ];

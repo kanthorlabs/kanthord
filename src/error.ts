@@ -7,6 +7,7 @@ export const exitCodeByErrorCode = {
 	"error.cli.argument.unexpected": 2,
 	"error.cli.argument.invalid": 2,
 	"error.cli.option.invalid": 2,
+	"error.cli.option.missing": 2,
 	"error.cli.internal.unexpected": 1,
 	"error.config.file.missing": 1,
 	"error.config.file.unreadable": 1,
@@ -14,14 +15,18 @@ export const exitCodeByErrorCode = {
 	"error.store.connection.failed": 1,
 	"error.store.repository.unknown": 1,
 	"error.store.project.unknown": 1,
+	"error.store.project.conflict": 1,
+	"error.store.project.locked": 1,
 	"error.repository.record.unreadable": 1,
 	"error.repository.record.invalid": 1,
 	"error.repository.platform.unsupported": 1,
 	"error.repository.name.taken": 1,
 	"error.repository.address.unreachable": 1,
+	"error.repository.branch.unknown": 1,
 	"error.project.record.unreadable": 1,
 	"error.project.record.invalid": 1,
 	"error.project.name.taken": 1,
+	"error.project.binding.immutable": 1,
 } as const;
 
 export type Failure = {
