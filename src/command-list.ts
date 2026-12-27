@@ -1,13 +1,32 @@
+import type { z } from "zod";
+import { addressSchema, namedAddressSchema } from "./repository/address.ts";
 import { repositoryNameSchema } from "./repository/record.ts";
+import {
+	branchTemplateSchema,
+	titleTemplateSchema,
+} from "./repository/template.ts";
 
-export const schemaByArgument = { repository: repositoryNameSchema };
+export const schemaByArgument = {
+	address: namedAddressSchema,
+	repository: repositoryNameSchema,
+};
 
 type ArgumentName = keyof typeof schemaByArgument;
+
+export type OptionLine = {
+	flag: string;
+	value: string;
+	description: string;
+};
+
+type SchemaByName = Partial<Record<ArgumentName, z.ZodType>>;
 
 export type CommandOption = {
 	flag: string;
 	value: string;
 	description: string;
+	schema: z.ZodType;
+	replacedSchema?: SchemaByName;
 };
 
 export type CommandEntry = {
@@ -19,6 +38,33 @@ export type CommandEntry = {
 };
 
 export const commandList: CommandEntry[] = [
+	{
+		group: "repository",
+		action: "create",
+		argumentNameList: ["address"],
+		optionList: [
+			{
+				flag: "--name",
+				value: "<org>/<name>",
+				description: "Use this name, not the one of the address",
+				schema: repositoryNameSchema,
+				replacedSchema: { address: addressSchema },
+			},
+			{
+				flag: "--template-branch",
+				value: "<template>",
+				description: "Name the branch of a task",
+				schema: branchTemplateSchema,
+			},
+			{
+				flag: "--template-title",
+				value: "<template>",
+				description: "Name the commit and the pull request of a task",
+				schema: titleTemplateSchema,
+			},
+		],
+		description: "Add a repository after git verified its address",
+	},
 	{
 		group: "repository",
 		action: "list",

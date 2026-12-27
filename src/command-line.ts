@@ -1,8 +1,8 @@
 import { Command, CommanderError, Option } from "commander";
 import {
 	type CommandEntry,
-	type CommandOption,
 	commandList,
+	type OptionLine,
 	schemaByArgument,
 } from "./command-list.ts";
 import type { Failure } from "./error.ts";
@@ -14,6 +14,7 @@ type CommandLine = {
 	config: string | undefined;
 	command: string | undefined;
 	argumentList: string[];
+	valueByFlag: Record<string, string | undefined>;
 	usage: string;
 	failure: Failure | undefined;
 };
@@ -37,6 +38,8 @@ const optionList = [
 	},
 ];
 
+const commandOptionList = commandList.flatMap((entry) => entry.optionList);
+
 const exitCodeRowList = [
 	["0", "Done"],
 	["1", "Refused or failed"],
@@ -55,7 +58,7 @@ const renderTable = (rowList: string[][]) => {
 	);
 };
 
-const renderOption = ({ flag, value, description }: CommandOption) => [
+const renderOption = ({ flag, value, description }: OptionLine) => [
 	`${flag} ${value}`.trim(),
 	description,
 ];
@@ -123,6 +126,22 @@ const findUnknownCommand = ([group, action]: string[]) => {
 	return isKnown ? undefined : `${group} ${action}`;
 };
 
+const findEntry = ([group, action]: string[]) =>
+	commandList.find(
+		(command) => command.group === group && command.action === action,
+	);
+
+const findMisplaced = ({ operandList, givenList }: Word) => {
+	const ownList = findEntry(operandList)?.optionList ?? [];
+	const ownSet = new Set(ownList.map(({ flag }) => flag));
+	const foreignSet = new Set(
+		commandOptionList
+			.map(({ flag }) => flag)
+			.filter((flag) => !ownSet.has(flag)),
+	);
+	return givenList.find(({ flag }) => foreignSet.has(flag))?.flag;
+};
+
 const findFailure = ({
 	operandList,
 	unknownList,
@@ -136,7 +155,8 @@ const findFailure = ({
 			detail: { command },
 		};
 	}
-	const [unknown] = unknownList;
+	const unknown =
+		unknownList[0] ?? findMisplaced({ operandList, unknownList, givenList });
 	if (unknown !== undefined) {
 		return {
 			code: "error.cli.option.unknown",
@@ -158,14 +178,12 @@ const findFailure = ({
 	return undefined;
 };
 
-const findArgumentFailure = ([group, action, ...valueList]: string[]):
-	| Failure
-	| undefined => {
-	const entry = commandList.find(
-		(command) => command.group === group && command.action === action,
-	);
-	if (entry === undefined) return undefined;
-	const { argumentNameList } = entry;
+type ValueByFlag = Record<string, string | undefined>;
+
+const findArgumentCount = (
+	{ argumentNameList }: CommandEntry,
+	valueList: string[],
+): Failure | undefined => {
 	const missing = argumentNameList[valueList.length];
 	if (missing !== undefined) {
 		return {
@@ -182,9 +200,21 @@ const findArgumentFailure = ([group, action, ...valueList]: string[]):
 			detail: { argument: extra },
 		};
 	}
+	return undefined;
+};
+
+type Value = { valueList: string[]; valueByFlag: ValueByFlag };
+
+const findArgumentForm = (
+	{ argumentNameList, optionList }: CommandEntry,
+	{ valueList, valueByFlag }: Value,
+): Failure | undefined => {
+	const replacedList = optionList
+		.filter(({ flag }) => valueByFlag[flag] !== undefined)
+		.map(({ replacedSchema }) => replacedSchema);
+	const schemaByName = Object.assign({}, schemaByArgument, ...replacedList);
 	const invalid = argumentNameList.find(
-		(name, index) =>
-			!schemaByArgument[name].safeParse(valueList[index]).success,
+		(name, index) => !schemaByName[name].safeParse(valueList[index]).success,
 	);
 	if (invalid === undefined) return undefined;
 	return {
@@ -194,13 +224,47 @@ const findArgumentFailure = ([group, action, ...valueList]: string[]):
 	};
 };
 
+const findOptionForm = (
+	{ optionList }: CommandEntry,
+	valueByFlag: ValueByFlag,
+): Failure | undefined => {
+	const invalid = optionList.find(({ flag, schema }) => {
+		const value = valueByFlag[flag];
+		return value !== undefined && !schema.safeParse(value).success;
+	});
+	if (invalid === undefined) return undefined;
+	const { flag: option } = invalid;
+	return {
+		code: "error.cli.option.invalid",
+		message: `Option ${option} has a wrong form.`,
+		detail: { option },
+	};
+};
+
+const findValueFailure = (
+	operandList: string[],
+	valueByFlag: ValueByFlag,
+): Failure | undefined => {
+	const entry = findEntry(operandList);
+	if (entry === undefined) return undefined;
+	const valueList = operandList.slice(2);
+	return (
+		findArgumentCount(entry, valueList) ??
+		findArgumentForm(entry, { valueList, valueByFlag }) ??
+		findOptionForm(entry, valueByFlag)
+	);
+};
+
 export const readCommandLine = (): CommandLine => {
 	const parser = new Command()
 		.helpOption(false)
 		.exitOverride()
 		.configureOutput({ writeOut: ignore, writeErr: ignore });
 	const givenList: Given[] = [];
-	for (const { flag, value, description } of optionList) {
+	for (const { flag, value, description } of [
+		...optionList,
+		...commandOptionList,
+	]) {
 		const option = new Option(`${flag} ${value}`.trim(), description);
 		parser.addOption(option);
 		parser.on(`option:${option.name()}`, (given?: string) =>
@@ -216,14 +280,18 @@ export const readCommandLine = (): CommandLine => {
 			: givenList.find(({ value }) => value === "")?.flag;
 	if (valueless !== undefined) {
 		const failure = refuseMissingValue(valueless);
-		return { ...read, command: undefined, argumentList: [], failure };
+		const empty = { argumentList: [], valueByFlag: {} };
+		return { ...read, ...empty, command: undefined, failure };
 	}
 	const { operands: operandList = [], unknown: unknownList = [] } = word ?? {};
 	const [group, action, ...argumentList] = operandList;
 	const command = action === undefined ? undefined : `${group} ${action}`;
-	const argumentFailure =
-		help || version ? undefined : findArgumentFailure(operandList);
+	const valueByFlag = Object.fromEntries(
+		givenList.map(({ flag, value }) => [flag, value]),
+	);
+	const valueFailure =
+		help || version ? undefined : findValueFailure(operandList, valueByFlag);
 	const failure =
-		findFailure({ operandList, unknownList, givenList }) ?? argumentFailure;
-	return { ...read, command, argumentList, failure };
+		findFailure({ operandList, unknownList, givenList }) ?? valueFailure;
+	return { ...read, command, argumentList, valueByFlag, failure };
 };
