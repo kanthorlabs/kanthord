@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { randomUUIDv7 } from "node:crypto";
 import {
 	existsSync,
@@ -188,6 +189,19 @@ if (!planFile || !inputFile || argumentList.length > 2 + optionCount) {
 	refuse("use create.ts <plan file> <input file> [--replace | --add]");
 }
 if (replace && add) refuse("--replace and --add exclude each other");
+const contractCheck = spawnSync(
+	process.execPath,
+	[
+		join(import.meta.dirname, "../../planning-story/scripts/contracts.ts"),
+		"check",
+	],
+	{ encoding: "utf8" },
+);
+if (contractCheck.status !== 0) {
+	refuse(
+		`a contract is not settled.\n${contractCheck.stdout}${contractCheck.stderr}`,
+	);
+}
 const plan = readFileSync(planFile as string, "utf8");
 const input: Input = JSON.parse(readFileSync(inputFile as string, "utf8"));
 

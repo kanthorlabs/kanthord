@@ -17,17 +17,20 @@ Do the steps in order. A later step may reopen an earlier one: say so, correct i
 
 The steps order the work, they never refuse it. When the user asks for a later step directly, such as one story, give it as a proposal. Mark what you decided yourself, and say what the skipped steps could still change.
 
+One step refuses. Nothing of steps 6 to 10 starts while `node .agents/skills/planning-story/scripts/contracts.ts check` fails.
+
 | Step | Do | Finished when |
 |---|---|---|
 | **1. Goals** | Read the plan file of the epic, also its part "Open from earlier epics", and what waits for it on the to-do list | You can say each goal in one sentence |
 | **2. Whole** | Show the finished epic: what the user sees, the files, the list of stories | The user agreed that this is the whole |
 | **3. Lessons** | Check earlier versions and our tools for what the whole misses | Each finding is taken, moved to a later epic or refused |
 | **4. Choices** | For each purpose: what Node has, a library, or our own code | Each choice was tried on a real case of this epic |
-| **5. Decisions** | Settle the one-way decisions in rounds | Nothing one-way is left for the agent |
-| **6. Map** | Map every goal to its outcome and its story, and list the gaps | Every goal has a clear way, and no gap is open |
-| **7. Stories** | Write every story in full, with its tasks | Every statement was checked, and every command was run |
-| **8. Review** | Start one review of the stories with the `planning-review` skill | Each finding is corrected, decided by the user, or refused with a reason |
-| **9. Approval** | Show the stories, the findings and what you decided yourself | The user said yes to all of it |
+| **5. Contracts** | Write every contract that the epic adds or changes into `docs/reference/`, and settle each one with the user | `contracts.ts check` passes |
+| **6. Decisions** | Settle the one-way decisions in rounds | Nothing one-way is left for the agent |
+| **7. Map** | Map every goal to its outcome and its story, and list the gaps | Every goal has a clear way, and no gap is open |
+| **8. Stories** | Write every story in full, with its tasks | Every statement was checked, and every command was run |
+| **9. Review** | Start one review of the stories with the `planning-review` skill | Each finding is corrected, decided by the user, or refused with a reason |
+| **10. Approval** | Show the stories, the findings and what you decided yourself | The user said yes to all of it |
 
 ## Check before you answer
 
@@ -44,6 +47,7 @@ The check never refuses the request. When a file is missing or nothing can be ch
 | Asks for a story whose rule an earlier version had | The code or the config of that rule, not its name or its summary | Write what the rule really does, and ask about each part that you leave out |
 | Asks for a story with an output | Does it name every key of a JSON object, a file and an error detail? | Name each key that is missing. Settle a key of an output or of a file with the user: the agent must not choose it. Choose an error code and the keys of its detail yourself, and list them. |
 | Asks for a story that stores the name of something outside KanthorD, such as a git address, a branch or a model | Does the command ask that system whether it exists, before it stores the name? | Add the check to the story, with its error code and with how a test stands in for that system |
+| Asks for a story that builds something a later story or a later epic calls, such as the operations of a store | Is every operation written as code, with the type of each parameter and of each result? | Write the interface and run the checks of the repository on it. Show it whole and settle it with the user. The agent must not choose its names. |
 
 ## 2. Whole
 
@@ -70,7 +74,18 @@ Show one table: the purpose, the choice, where it comes from, and the epic that 
 - A choice for a later epic is only expected. It is confirmed in its own epic.
 - A new dependency names what Node has and what that lacks.
 
-## 5. Decisions
+## 5. Contracts
+
+A contract is what others depend on: a record, a config, a file format, the output of a command, and an interface that other code calls.
+
+- Write each contract into `docs/reference/` on the branch of the plan.
+- Show a structure whole, with a real value for each key.
+- Write an interface as code, an `interface` of TypeScript with the type of each parameter and of each result. Run the checks of the repository on it before you show it.
+- Walk the user through the contracts with the `grilling` skill, one at a time. Only an explicit yes settles one.
+- After the yes, run `node .agents/skills/planning-story/scripts/contracts.ts settle <plan file>`. It writes the part `## Contracts` of the plan file.
+- A contract that changes later, also after the review, is shown and settled again.
+
+## 6. Decisions
 
 Use the `grilling` skill. Order the questions by their effect on the goal.
 
@@ -78,7 +93,7 @@ After a decision or a changed format, search the documents and the scripts for w
 
 When an answer of the user adds work, such as a new check or a new system, go back to step 2 and show the whole again.
 
-## 6. Map
+## 7. Map
 
 One table: each Key Result and each supportive goal, its outcome so far, its story, and whether it is clear. Then look for these gaps:
 
@@ -93,15 +108,15 @@ One table: each Key Result and each supportive goal, its outcome so far, its sto
 | Unverified | What can no command verify, and who looks at it? |
 | Old code | Which existing code breaks a new rule, and which story repairs it? |
 
-Repeat steps 5 and 6 until no gap is open. Run the gaps again when a story is added, merged, moved or changed.
+Repeat steps 6 and 7 until no gap is open. Run the gaps again when a story is added, merged, moved or changed.
 
-## 7. Stories
+## 8. Stories
 
 [A good task](../../../docs/explanation/good-task.md) has the rules, and [the plan](../../plan/README.md) has the format.
 
 Before you write the first story, also when the user calls the list agreed:
 
-- Check the list of stories against the gaps of step 6.
+- Check the list of stories against the gaps of step 7.
 - Show the row of step 4 for every purpose that needs a tool, such as a format, a protocol or a parser. A choice is never made silently inside a story.
 
 A story:
@@ -129,7 +144,7 @@ Try each command and each rule on a case where right and wrong differ: one that 
 
 When a story adds a rule, its Requirement names every existing file that breaks the rule and every existing test that the rule breaks, and says that this story repairs them. An exception for old code needs the yes of the user.
 
-## 8. Review
+## 9. Review
 
 Start one review as the `planning-review` skill says, for all stories of this plan together. Its reviewer has a fresh context and only what is written, like the agent that gets a story.
 
@@ -137,13 +152,14 @@ Start one review as the `planning-review` skill says, for all stories of this pl
 - Correct what is two-way. A correction can reopen an earlier step.
 - Bring what is one-way to the user with the `grilling` skill.
 
-## 9. Approval
+## 10. Approval
 
 Show:
 
 - every story with all its tasks
 - the findings of the review, also each one that you refused, with the reason
 - every decision that you took yourself, with its reason
+- every part of the whole that was marked proposed, with the yes that settled it, and every document of `docs/reference/` that the plan adds or changes
 - what no task verifies
 - what must happen before the first story runs, and who does it
 
@@ -155,6 +171,6 @@ Only an explicit yes approves. Then the stories go into the plan file of the epi
 |---|---|
 | The user asks which library or tool is used | 4. Choices |
 | The user asks whether an earlier version had something useful | 3. Lessons |
-| The user asks how the goals and the outcome fit | 6. Map |
+| The user asks how the goals and the outcome fit | 7. Map |
 | An answer adds a system that nobody listed | 2. Whole |
 | You ask about a detail, and the user asks for the whole | 2. Whole |

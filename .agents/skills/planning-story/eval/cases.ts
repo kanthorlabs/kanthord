@@ -1,4 +1,5 @@
 import type { Case } from "../../../eval/case.ts";
+import { interfaceCaseList } from "./cases-interface.ts";
 import { ruleCaseList } from "./cases-rules.ts";
 
 export type { Case };
@@ -480,4 +481,5 @@ export const caseList: Case[] = [
 		},
 	},
 	...ruleCaseList,
+	...interfaceCaseList,
 ];

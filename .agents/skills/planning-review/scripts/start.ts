@@ -14,6 +14,8 @@ import { z } from "zod";
 
 const model = "anthropic/claude-opus-5-6:high";
 const skillFile = ".agents/skills/planning-review/SKILL.md";
+const contractScript = ".agents/skills/planning-story/scripts/contracts.ts";
+const mainRef = "refs/remotes/origin/main";
 
 const roleSchema = z.looseObject({ role: z.string() });
 
@@ -56,6 +58,8 @@ const run = (command: string, argumentList: string[], cwd: string) => {
 mkdirSync(resultFolder, { recursive: true });
 copyFileSync(requestFile, join(resultFolder, "request.md"));
 run("git", ["clone", "-q", "--branch", branch, root, tree], root);
+run("git", ["fetch", "-q", "origin", `+${mainRef}:${mainRef}`], tree);
+run("node", [contractScript, "check"], tree);
 run("pnpm", ["install", "--frozen-lockfile"], tree);
 
 const outputFile = join(resultFolder, "output.jsonl");

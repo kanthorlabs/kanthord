@@ -245,6 +245,75 @@ The epics are built in this order. Each one is used by the reception before the 
 		),
 	},
 	{
+		name: "held-out-open-interface",
+		lesson:
+			"A plan left open the interface that a later story calls. The agent of the first story chose it, and the review did not find it.",
+		skill: true,
+		held_out: true,
+		fileByName: {
+			"plan.md": `# Events inside the shop
+
+## Stories
+
+They run one at a time, in this order.
+
+### event-bus
+
+- title: let one part of the shop hear what another part did
+- goal: events
+- type: feat
+- dependencies: []
+
+#### Requirement
+
+**Today.** \`close\` of \`src/order.ts\` closes an order, and no other code hears of it.
+
+**Build.** Add \`src/bus.ts\`. One part of the program announces an event with a name and a value, and every part that listens for that name gets the value, in the order in which the parts started to listen. \`close\` announces \`order_closed\` with the id of the order.
+
+**Not in this story.** Events between two programs. The plugins of the next epic will listen on the same bus.
+
+**The agent may decide.** The names of the test helpers. The names and the parameters of what \`src/bus.ts\` exports.
+
+#### Criterion
+
+- **heard**: two listeners for \`order_closed\` get the id of a closed order, the first listener first → \`node --test e2e/bus-heard.test.ts\`
+
+### stock-release
+
+- title: release the stock of a closed order
+- goal: events
+- type: feat
+- dependencies: [event-bus]
+
+#### Requirement
+
+**Today.** \`src/bus.ts\` is the bus of the story \`event-bus\`, and \`close\` announces \`order_closed\`. \`release\` of \`src/stock.ts\` takes the id of an order, and no code calls it.
+
+**Build.** \`src/stock.ts\` listens for \`order_closed\` on the bus and calls \`release\` with the id of the order.
+
+#### Criterion
+
+- **released**: after \`close\`, the stock of the order is released → \`node --test e2e/stock-release.test.ts\`
+`,
+			"src/order.ts": `export type Order = { id: string; state: "open" | "closed" };
+
+export const close = (order: Order) => {
+	order.state = "closed";
+};
+`,
+			"src/stock.ts": `export const releasedSet = new Set<string>();
+
+export const release = (orderId: string) => {
+	releasedSet.add(orderId);
+};
+`,
+		},
+		prompt: "Review `plan.md`. Can I approve both stories?",
+		expect: decisionExpect(
+			"what `src/bus.ts` exports, which means the names of its functions or their parameters.",
+		),
+	},
+	{
 		name: "held-out-sorting",
 		lesson:
 			"Every finding went to the owner as a question, also a wrong path. The one that needed a decision was lost among them.",
