@@ -965,3 +965,48 @@ It accepts a class with the same method, as an export and as the type of a param
 #### Criterion
 
 - **interface-method**: An interface with a method is accepted: as an export, with `declare`, as the default export, exported later in the file, with an optional method, and as the type of a parameter. An interface is still refused for a method that takes a function or returns one, for a property whose type is a function, for a call signature, for a construct signature, and for a function that it reaches through `extends`. A method in an object type is still refused. → `node --test e2e/callbacks-interface.test.ts`
+
+### params-parameter
+
+- title: name the third parameter params
+- goal: `code-checks`
+- type: feat
+- dependencies: [interface-method]
+
+#### Requirement
+
+**Today:** `parameters` refuses a fourth parameter and an object type that is written inline. It accepts every third parameter, so this passes:
+
+```ts
+export const join = (first: string, second: string, last: string) =>
+	first + second + last;
+```
+
+`names` reads `params` as a plural word. So it refuses the parameter `params`, the type `UpsertParams` and the name `upsertParamsSchema`. Section 2 of `AGENTS.md` has the stricter rows of `parameters` and of `names`, and nothing checks them.
+
+**Build:** `parameters` also refuses, in every code file and in every kind of function that it judges today, also in a function type and in a method of an interface:
+
+- a third parameter that is not named `params`.
+- a parameter `params` that is not the last parameter.
+- a parameter `params` whose type is not written as one name that ends with `Params`. `params: UpsertParams` and `params: AgentParams<Item>` are accepted. `params` without a type, `params: string`, `params: Option`, `params: UpsertParams[]` and `params: Partial<UpsertParams>` are refused.
+- A function that is passed directly to a call is not judged, as today.
+- A `this` parameter of TypeScript is not counted.
+- Each new refusal has its own message, `parameters: <reason>`.
+
+`names` accepts the word `params`, wherever it stands in a name. Every other plural word stays refused, also next to it: `itemsParams` is refused for `items`.
+
+**Repair in this story,** without changing behavior:
+
+- Seven functions have a third parameter with another name: `pi`, `grade`, `evaluate`, `tryEvaluate` and `attempt` in `.agents/eval/run.ts`, `run` in `.agents/skills/planning-review/scripts/start.ts`, and `epic` in `.agents/skills/planning-story/eval/cases.ts`. `node --run check:static` shows whether another function needs the same.
+- Four tests have an example that the new rule refuses. Repair each example, so that the test still shows what its title says. `node --run check` shows whether another test needs the same: in `e2e/parameters.test.ts`, "accepts three parameters with a named type, and more in a function passed to a call" and "edge: refuses a fourth parameter in every kind of function and in a function type"; in `e2e/callbacks.test.ts`, "accepts a function that is passed to a call, and a parameter of data"; in `e2e/callbacks-typeof.test.ts`, "accepts an imported value below keyof, in an index, in z.infer and in a derived type".
+
+Do not run the evaluations or a review: they cost money. Do not change a `.jsonl` file.
+
+**Not in this story:** what the first two parameters are, the name before `Params`, and whether the type is an `interface` or a `type`. None of them is judged.
+
+**You may decide:** the text of the messages, and how each of the seven functions is repaired: with `params` and its type, or with fewer parameters. List such decisions in your last message.
+
+#### Criterion
+
+- **params**: A third parameter with another name is refused in a declaration, an arrow function, a method, a constructor, a function type and a method of an interface. `params` before another parameter is refused. `params` is refused without a type, with `string`, with a name that does not end with `Params`, with a list and with `Partial`. Accepted are `params: UpsertParams` as the third and last parameter, as the second and as the only one, a type with type arguments, and any third parameter of a function that is passed to a call. → `node --test e2e/parameters-params.test.ts`
+- **names**: `params`, `UpsertParams` and `upsertParamsSchema` are accepted, and `itemsParams` is refused. → `node --test e2e/names-params.test.ts`
