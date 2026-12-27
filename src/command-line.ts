@@ -72,8 +72,10 @@ const renderOption = (option: OptionLine) => {
 };
 
 const renderCommand = (entry: CommandEntry) => {
-	const { group, action, argumentNameList, description } = entry;
-	const argumentList = argumentNameList.map((name) => `<${name}>`);
+	const { group, action, kind, argumentNameList, description } = entry;
+	const argumentList = argumentNameList.map((name) =>
+		name === "kind" && kind !== undefined ? kind : `<${name}>`,
+	);
 	const optionRowList = entry.optionList
 		.map(renderOption)
 		.map(([label, line = ""]) => [`  ${label}`, line]);
@@ -134,10 +136,12 @@ const findUnknownCommand = ([group, action]: string[]) => {
 	return isKnown ? undefined : `${group} ${action}`;
 };
 
-const findEntry = ([group, action]: string[]) =>
-	commandList.find(
+const findEntry = ([group, action, , kind]: string[]) => {
+	const memberList = commandList.filter(
 		(command) => command.group === group && command.action === action,
 	);
+	return memberList.find((command) => command.kind === kind) ?? memberList[0];
+};
 
 const findMisplaced = ({ operandList, givenList }: Word) => {
 	const ownList = findEntry(operandList)?.optionList ?? [];

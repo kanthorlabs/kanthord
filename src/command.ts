@@ -3,7 +3,7 @@ import manifest from "../package.json" with { type: "json" };
 import { readCommandLine } from "./command-line.ts";
 import { readConfig } from "./config/read.ts";
 import { exitCodeByErrorCode, type Failure } from "./error.ts";
-import { bindRepository } from "./project/bind.ts";
+import { bindModel, bindRepository } from "./project/bind.ts";
 import { createProject } from "./project/create.ts";
 import { getProject } from "./project/get.ts";
 import { listProject } from "./project/list.ts";
@@ -161,15 +161,22 @@ const runProjectBind = async (
 ) => {
 	const read = await readConfig(configFile);
 	if ("failure" in read) return report(read.failure, json);
-	const [project = "", , binding = "", repository = ""] = argumentList;
-	const entry = await bindRepository(read.config.store, {
-		project,
-		binding,
-		repository,
-		refBase: valueByFlag["--ref-base"],
-		setup: valueListByFlag["--setup"],
-		regression: valueListByFlag["--regression"],
-	});
+	const [project = "", kind, binding = "", target = ""] = argumentList;
+	const entry =
+		kind === "llm"
+			? await bindModel(read.config.store, {
+					project,
+					binding,
+					model: target,
+				})
+			: await bindRepository(read.config.store, {
+					project,
+					binding,
+					repository: target,
+					refBase: valueByFlag["--ref-base"],
+					setup: valueListByFlag["--setup"],
+					regression: valueListByFlag["--regression"],
+				});
 	if ("failure" in entry) return report(entry.failure, json);
 	const render = json ? renderProjectJson : renderProjectText;
 	process.stdout.write(`${render(entry)}\n`);

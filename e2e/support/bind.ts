@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { join } from "node:path";
 import { text } from "node:stream/consumers";
 import { commandPath } from "./command.ts";
-import { homeEnvironment, runAtHome } from "./home.ts";
+import { homeEnvironment, locatePi, runAtHome, writeConfig } from "./home.ts";
 import {
 	createProject,
 	projectText,
@@ -27,6 +27,19 @@ type Refused = {
 };
 
 export const projectName = "account-recovery";
+
+const scripted = {
+	baseUrl: "http://127.0.0.1:9/v1",
+	api: "openai-completions",
+	models: [{ id: "happy-path" }],
+};
+
+const modelConfig = {
+	providers: {
+		scripted: { ...scripted, apiKey: "none" },
+		keyless: scripted,
+	},
+};
 
 export const locateRemote = (home: string, name: string) =>
 	join(home, "remote", `${name}.git`);
@@ -54,6 +67,7 @@ export const addBranch = (folder: string, branch: string) => {
 
 export const createBindable = () => {
 	const home = createInstance();
+	writeConfig(join(locatePi(home.path), "models.json"), modelConfig);
 	const address = addRepository(home.path, "api");
 	const file = writeProjectFile(home.path, projectText);
 	const result = createProject(home.path, file);

@@ -27,6 +27,8 @@ export const exitCodeByErrorCode = {
 	"error.project.record.invalid": 1,
 	"error.project.name.taken": 1,
 	"error.project.binding.immutable": 1,
+	"error.agent.model.unknown": 1,
+	"error.agent.login.missing": 1,
 } as const;
 
 export type Failure = {

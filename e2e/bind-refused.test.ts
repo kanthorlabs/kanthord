@@ -59,7 +59,7 @@ test("edge: names the argument that is missing", () => {
 test("edge: names the argument with a wrong form", () => {
 	const caseList = [
 		{ index: 0, argument: "project", valueList: ["project_nope", "a/b"] },
-		{ index: 1, argument: "kind", valueList: ["llm", "Repository", "repo"] },
+		{ index: 1, argument: "kind", valueList: ["LLM", "Repository", "repo"] },
 		{ index: 2, argument: "binding", valueList: ["Api", "a--b", "a_b"] },
 		{ index: 3, argument: "repository", valueList: ["api", "Local/api"] },
 	].flatMap(({ index, argument, valueList }) =>

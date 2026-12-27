@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { keySchema } from "./key.ts";
-import { commandSchema, regressionListSchema } from "./project/binding.ts";
+import {
+	bindingKindList,
+	commandSchema,
+	modelSchema,
+	regressionListSchema,
+} from "./project/binding.ts";
 import { projectArgumentSchema } from "./project/record.ts";
 import { addressSchema, namedAddressSchema } from "./repository/address.ts";
 import { branchNameSchema } from "./repository/branch.ts";
@@ -15,8 +20,9 @@ export const schemaByArgument = {
 	repository: repositoryNameSchema,
 	file: z.string().min(1),
 	project: projectArgumentSchema,
-	kind: z.literal("repository"),
+	kind: z.enum(bindingKindList),
 	binding: keySchema,
+	model: modelSchema,
 };
 
 type ArgumentName = keyof typeof schemaByArgument;
@@ -42,6 +48,7 @@ export type CommandOption = {
 export type CommandEntry = {
 	group: string;
 	action: string;
+	kind?: (typeof bindingKindList)[number];
 	argumentNameList: ArgumentName[];
 	optionList: CommandOption[];
 	description: string;
@@ -113,6 +120,7 @@ export const commandList: CommandEntry[] = [
 	{
 		group: "project",
 		action: "bind",
+		kind: "repository",
 		argumentNameList: ["project", "kind", "binding", "repository"],
 		optionList: [
 			{
@@ -137,5 +145,13 @@ export const commandList: CommandEntry[] = [
 			},
 		],
 		description: "Bind a repository to a project",
+	},
+	{
+		group: "project",
+		action: "bind",
+		kind: "llm",
+		argumentNameList: ["project", "kind", "binding", "model"],
+		optionList: [],
+		description: "Bind a model to a project",
 	},
 ];

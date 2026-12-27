@@ -25,6 +25,8 @@ export const locateConfig = (folder: string) =>
 
 export const locateStore = (folder: string) => join(folder, "data", "kanthord");
 
+export const locatePi = (folder: string) => join(folder, "pi");
+
 export const locateRecord = (store: string, name: string) =>
 	join(store, "repository", name, "record.md");
 
@@ -40,6 +42,7 @@ export const homeEnvironment = (folder: string) => ({
 	HOME: join(folder, "home"),
 	XDG_CONFIG_HOME: join(folder, "config"),
 	XDG_DATA_HOME: join(folder, "data"),
+	PI_CODING_AGENT_DIR: locatePi(folder),
 	PATH: process.env.PATH,
 });
 
