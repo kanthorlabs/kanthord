@@ -136,8 +136,8 @@ A value with a wrong form is wrong usage and ends with 2. Everything that needs 
 ## Contracts
 
 - `docs/reference/config.md`: `939179d8934e72e7dd48407ca6e886df956b9826ffee3fa9a7617b7ef0ead533`
-- `docs/reference/entities/project.md`: `291e4b4746632e06735e6b29a2ba29af91cb6766d85090eaa163c4c441301bdb`
-- `docs/reference/entities/repository.md`: `eb81e817e275ffc052f59e4b88d28ef2400a9f9bd1ae13494eea2c818f835b76`
+- `docs/reference/entities/project.md`: `80d0c4e033e55ff9c0604d85c6fe864738b597d4e4dde1b37b1f7e0ce7324df4`
+- `docs/reference/entities/repository.md`: `2c1a158117af4209663b2a85b11264ea586a4dc7c6c0623cd52323e3ddb241c8`
 - `docs/reference/entities/task.md`: `ac14999a3e2284be0ae47cd758bb4b3cfbc6e568fd35809c30dbf2dc1a34c5eb`
 - `docs/reference/store.md`: `a2c23fc35fa14d820295aa36b9d5494e81edbcf23f8dcb2e58cac74a96856a18`
 
