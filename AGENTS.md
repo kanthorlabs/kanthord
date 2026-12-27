@@ -59,6 +59,7 @@ Epic 0 builds these checks:
 - A **two-way** decision can be undone with one small change and no data loss.
 - When in doubt, it is one-way.
 - Take two-way decisions yourself and list them in the pull request.
+- An error code and the keys of its `detail` are two-way decisions until the first release.
 - A one-way decision needs the owner's approval. An approved plan that names the decision is that approval.
 - Before you propose a new mechanism, search the documents and the code for one that already covers it, and extend that one.
 - Prefer to forbid a case over building a mechanism that handles it.

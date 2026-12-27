@@ -42,7 +42,7 @@ The check never refuses the request. When a file is missing or nothing can be ch
 | Asks whether the order is right, or whether something is missing | What does each story use: a package, a helper, the exception of its rule? Which story, or which file of today, brings it? | Name what comes too late or from nowhere, and give it to the first story that needs it |
 | Reports a decision, or changes a name or a format | Which documents, scripts and stories still say the old thing? | Change the story, and give it each other place to correct. When a place belongs to another story, name that story. |
 | Asks for a story whose rule an earlier version had | The code or the config of that rule, not its name or its summary | Write what the rule really does, and ask about each part that you leave out |
-| Asks for a story with an output | Does it name every key of a JSON object, a file and an error detail? | Name each key that is missing and settle it with the user. The agent must not choose it. |
+| Asks for a story with an output | Does it name every key of a JSON object, a file and an error detail? | Name each key that is missing. Settle a key of an output or of a file with the user: the agent must not choose it. Choose an error code and the keys of its detail yourself, and list them. |
 | Asks for a story that stores the name of something outside KanthorD, such as a git address, a branch or a model | Does the command ask that system whether it exists, before it stores the name? | Add the check to the story, with its error code and with how a test stands in for that system |
 
 ## 2. Whole
@@ -114,7 +114,7 @@ A story:
 Its Requirement says:
 
 - what exists today. Run it or read it first: a wrong fact misleads the agent more than a missing one. For a later story, today is what the Build of the stories before it states.
-- what to build: the files, the exact commands, inputs, outputs, exit codes and error codes. Name every output with its keys: a JSON object, a file, an error detail. An agent that chooses a key takes a one-way decision.
+- what to build: the files, the exact commands, inputs, outputs, exit codes and error codes. Name every output with its keys: a JSON object, a file, an error detail. An agent that chooses a key of an output or of a file takes a one-way decision. An error code and the keys of its detail are two-way: choose them, and list them with what you decided yourself.
 - what is not in this story
 - which two-way decisions the agent may take
 
