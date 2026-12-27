@@ -3,7 +3,9 @@ import { readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const [name, bodyFile] = process.argv.slice(2);
+const [projectName, name, bodyFile] = process.argv.slice(2);
+if (!projectName || !name || !bodyFile)
+	throw new Error("use submit.mjs <project> <task> <body file>");
 const sh = (program, args, options = {}) =>
 	execFileSync(program, args, { encoding: "utf8", ...options }).trim();
 const end = JSON.parse(
@@ -12,13 +14,19 @@ const end = JSON.parse(
 if (end.step !== "end" || end.status !== "verified")
 	throw new Error("the last run is not verified");
 const projectRoot = join(homedir(), ".local/share/kanthord/project");
-const project = join(projectRoot, readdirSync(projectRoot)[0]);
-const taskRoot = join(project, "task");
-const id = readdirSync(taskRoot).find((entry) =>
-	readFileSync(join(taskRoot, entry, "record.md"), "utf8").includes(
-		`\nname: ${name}\n`,
-	),
+const hasName = (folder, wanted) =>
+	readFileSync(join(folder, "record.md"), "utf8").includes(
+		`\nname: ${wanted}\n`,
+	);
+const projectId = readdirSync(projectRoot).find((entry) =>
+	hasName(join(projectRoot, entry), projectName),
 );
+if (!projectId) throw new Error(`no project ${projectName}`);
+const taskRoot = join(projectRoot, projectId, "task");
+const id = readdirSync(taskRoot).find((entry) =>
+	hasName(join(taskRoot, entry), name),
+);
+if (!id) throw new Error(`no task ${name} in the project ${projectName}`);
 const record = readFileSync(join(taskRoot, id, "record.md"), "utf8");
 const type = /^ {2}type: (.+)$/m.exec(record)[1];
 const title = /^# (.+)$/m.exec(record)[1];

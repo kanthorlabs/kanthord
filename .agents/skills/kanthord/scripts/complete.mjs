@@ -3,20 +3,28 @@ import { readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const [name, summary] = process.argv.slice(2);
+const [projectName, name, summary] = process.argv.slice(2);
+if (!projectName || !name || !summary)
+	throw new Error('use complete.mjs <project> <task> "<summary>"');
 const sh = (program, args, options = {}) =>
 	execFileSync(program, args, { encoding: "utf8", ...options }).trim();
 const end = JSON.parse(
 	readFileSync(`.dev/run/${name}.log`, "utf8").trim().split("\n").at(-1),
 );
 const projectRoot = join(homedir(), ".local/share/kanthord/project");
-const project = join(projectRoot, readdirSync(projectRoot)[0]);
-const taskRoot = join(project, "task");
-const id = readdirSync(taskRoot).find((entry) =>
-	readFileSync(join(taskRoot, entry, "record.md"), "utf8").includes(
-		`\nname: ${name}\n`,
-	),
+const hasName = (folder, wanted) =>
+	readFileSync(join(folder, "record.md"), "utf8").includes(
+		`\nname: ${wanted}\n`,
+	);
+const projectId = readdirSync(projectRoot).find((entry) =>
+	hasName(join(projectRoot, entry), projectName),
 );
+if (!projectId) throw new Error(`no project ${projectName}`);
+const taskRoot = join(projectRoot, projectId, "task");
+const id = readdirSync(taskRoot).find((entry) =>
+	hasName(join(taskRoot, entry), name),
+);
+if (!id) throw new Error(`no task ${name} in the project ${projectName}`);
 const stateFile = join(taskRoot, id, "state.json");
 const state = JSON.parse(readFileSync(stateFile, "utf8"));
 if (state.status !== "reviewing")
