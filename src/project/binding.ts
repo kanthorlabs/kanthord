@@ -3,6 +3,8 @@ import { keySchema } from "../key.ts";
 import { branchNameSchema } from "../repository/branch.ts";
 import { repositoryNameSchema } from "../repository/record.ts";
 
+export const bindingKindList = ["repository", "llm"] as const;
+
 const thinkingList = [
 	"off",
 	"minimal",
@@ -27,6 +29,17 @@ const isModel = (text: string) => {
 };
 
 export const commandSchema = z.string().refine(isCommand);
+
+export const modelSchema = z.string().refine(isModel);
+
+export const splitModel = (text: string) => {
+	const checkedText = z.parse(modelSchema, text);
+	const providerEnd = checkedText.indexOf("/");
+	return {
+		provider: checkedText.slice(0, providerEnd),
+		modelId: checkedText.slice(providerEnd + 1, checkedText.lastIndexOf(":")),
+	};
+};
 
 const splitEntry = (text: string) => {
 	const [key, ...partList] = text.split("=");
@@ -56,7 +69,7 @@ const repositoryBindingSchema = z.strictObject({
 
 const llmBindingSchema = z.strictObject({
 	name: keySchema,
-	model: z.string().refine(isModel),
+	model: modelSchema,
 });
 
 type Named = { name: string };

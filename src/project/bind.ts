@@ -2,6 +2,7 @@ import { z } from "zod";
 import { refuseConnection } from "../connection.ts";
 import type { Failure, Refusal } from "../error.ts";
 import { findBranch } from "../git/reach.ts";
+import { findModel } from "../harness/model.ts";
 import { keySchema } from "../key.ts";
 import { branchNameSchema } from "../repository/branch.ts";
 import { getRepository } from "../repository/get.ts";
@@ -9,7 +10,12 @@ import { repositoryNameSchema } from "../repository/record.ts";
 import { refuseUnreachable } from "../repository/refusal.ts";
 import { open } from "../store/open.ts";
 import { notFound, type RecordFile, type Store } from "../store/store.ts";
-import { commandSchema, regressionListSchema } from "./binding.ts";
+import {
+	commandSchema,
+	modelSchema,
+	regressionListSchema,
+	splitModel,
+} from "./binding.ts";
 import { getProject } from "./get.ts";
 import {
 	type ProjectEntry,
@@ -42,7 +48,25 @@ type Request = {
 	regression: string[] | undefined;
 };
 
-type BindParams = z.infer<typeof requestSchema>;
+const modelRequestSchema = z.strictObject({
+	project: projectArgumentSchema,
+	binding: keySchema,
+	model: modelSchema,
+});
+
+type ModelRequest = {
+	project: string;
+	binding: string;
+	model: string;
+};
+
+type RepositoryParams = z.infer<typeof requestSchema>;
+
+type ModelParams = z.infer<typeof modelRequestSchema>;
+
+type BindParams = RepositoryParams | ModelParams;
+
+type Bindings = ProjectState["bindings"];
 
 type Remote = { name: string; address: string };
 
@@ -73,6 +97,20 @@ const refuseBranch = (repository: string, branch: string) =>
 		detail: { repository, branch },
 	});
 
+const refuseModel = (model: string) =>
+	refuse({
+		code: "error.agent.model.unknown",
+		message: "pi does not know the model.",
+		detail: { model },
+	});
+
+const refuseLogin = (provider: string) =>
+	refuse({
+		code: "error.agent.login.missing",
+		message: "pi has no login for the provider.",
+		detail: { provider },
+	});
+
 const refuseLocked = (file: string) =>
 	refuse({
 		code: "error.store.project.locked",
@@ -87,21 +125,11 @@ const refuseConflict = (file: string) =>
 		detail: { file },
 	});
 
-const readRound = async (
-	store: Store,
-	stateFile: RecordFile,
-	params: BindParams,
-): Promise<Round | Refusal> => {
-	const found = await store.get(stateFile);
-	if (found === notFound) {
-		return refuseFile(store.locate(stateFile), undefined);
-	}
-	const read = readState(found.text);
-	if (!("state" in read)) {
-		return refuseFile(store.locate(stateFile), read.property);
-	}
+const changeRepository = (
+	bindings: Bindings,
+	params: RepositoryParams,
+): Bindings | Refusal => {
 	const { binding: name, repository, refBase, setup, regression } = params;
-	const { bindings } = read.state;
 	const index = bindings.repository.findIndex((entry) => entry.name === name);
 	const stored = bindings.repository[index];
 	if (stored !== undefined && stored.repository !== repository) {
@@ -120,9 +148,41 @@ const readRound = async (
 		stored === undefined
 			? [...bindings.repository, bound]
 			: bindings.repository.with(index, bound);
+	return { ...bindings, repository: boundList };
+};
+
+const changeModel = (bindings: Bindings, params: ModelParams): Bindings => {
+	const { binding: name, model } = params;
+	const index = bindings.llm.findIndex((entry) => entry.name === name);
+	const bound = { name, model };
+	const boundList =
+		index === -1 ? [...bindings.llm, bound] : bindings.llm.with(index, bound);
+	return { ...bindings, llm: boundList };
+};
+
+const changeBinding = (bindings: Bindings, params: BindParams) =>
+	"model" in params
+		? changeModel(bindings, params)
+		: changeRepository(bindings, params);
+
+const readRound = async (
+	store: Store,
+	stateFile: RecordFile,
+	params: BindParams,
+): Promise<Round | Refusal> => {
+	const found = await store.get(stateFile);
+	if (found === notFound) {
+		return refuseFile(store.locate(stateFile), undefined);
+	}
+	const read = readState(found.text);
+	if (!("state" in read)) {
+		return refuseFile(store.locate(stateFile), read.property);
+	}
+	const bindings = changeBinding(read.state.bindings, params);
+	if ("failure" in bindings) return bindings;
 	const state = stateSchema.parse({
 		...read.state,
-		bindings: { ...bindings, repository: boundList },
+		bindings,
 		updated_at: Date.now(),
 	});
 	return { state, version: found.version };
@@ -157,6 +217,18 @@ const verifyBranch = async (
 		: refuseUnreachable(address);
 };
 
+const verifyModel = async (model: string) => {
+	const { provider, modelId } = splitModel(model);
+	const search = await findModel(provider, modelId);
+	if (search === "found") return undefined;
+	return search === "unknown"
+		? refuseModel(`${provider}/${modelId}`)
+		: refuseLogin(provider);
+};
+
+const locateState = (id: string) =>
+	({ kind: "project", key: id, file: "state" }) as const;
+
 export const bindRepository = async (
 	url: string,
 	request: Request,
@@ -168,17 +240,32 @@ export const bindRepository = async (
 	const repository = await getRepository(checkedUrl, checkedRequest.repository);
 	if ("failure" in repository) return repository;
 	const store = open(checkedUrl);
-	const stateFile = {
-		kind: "project",
-		key: found.project.id,
-		file: "state",
-	} as const;
+	const stateFile = locateState(found.project.id);
 	const first = await readRound(store, stateFile, checkedRequest).catch(() =>
 		refuseConnection(checkedUrl),
 	);
 	if ("failure" in first) return first;
 	const refused = await verifyBranch(repository.record, checkedRequest.refBase);
 	if (refused !== undefined) return refused;
+	const written = await writeState(store, stateFile, checkedRequest).catch(() =>
+		refuseConnection(checkedUrl),
+	);
+	if ("failure" in written) return written;
+	return { project: { ...found.project, state: written.state } };
+};
+
+export const bindModel = async (
+	url: string,
+	request: ModelRequest,
+): Promise<ProjectEntry> => {
+	const checkedUrl = z.parse(urlSchema, url);
+	const checkedRequest = z.parse(modelRequestSchema, request);
+	const found = await getProject(checkedUrl, checkedRequest.project);
+	if ("failure" in found) return found;
+	const refused = await verifyModel(checkedRequest.model);
+	if (refused !== undefined) return refused;
+	const store = open(checkedUrl);
+	const stateFile = locateState(found.project.id);
 	const written = await writeState(store, stateFile, checkedRequest).catch(() =>
 		refuseConnection(checkedUrl),
 	);
