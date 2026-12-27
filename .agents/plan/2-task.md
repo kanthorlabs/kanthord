@@ -6,7 +6,7 @@ Every task is complete, correct and in the right status before anything runs.
 
 ## Key Results
 
-- The tasks of epic 3 are created, approved and unblocked with commands only.
+- A task is created, approved and unblocked with commands only.
 - Every pair of task command and status is tested.
 - A task file with a wrong fact that a program can find is refused, with the error code that names it.
 
@@ -29,6 +29,12 @@ Every task is complete, correct and in the right status before anything runs.
 ## Not in this epic
 
 - Stopping a process that runs, and changing limits while it runs: epic 4
+
+## Open from earlier epics
+
+| Problem | Why it waits for this epic |
+|---|---|
+| Key Result 2 of epic 1 names this epic: "The project of epic 2 is created with commands only." Its new text is "A project and its bindings are created from a plan file with commands only." The record of the project `project` and the plan file of epic 1 get it. | The project has its record, and only `project update` changes it |
 
 ## One-way decisions
 

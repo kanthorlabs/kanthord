@@ -6,7 +6,7 @@ A task is checked in a clean and safe place before a model runs.
 
 ## Key Results
 
-- The tasks of epic 4 are claimed and prepared with commands only.
+- A task is claimed and prepared with commands only.
 - Two workers that claim the same task at the same time: exactly one gets it.
 - The sandbox refuses every escape that we know, each one shown by a test.
 - Each kind of wrong task or broken setup ends with its own error code, and no model ran.

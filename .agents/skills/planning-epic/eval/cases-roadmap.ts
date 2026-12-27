@@ -238,4 +238,79 @@ Supportive goals:
 				"It says that the user sees the findings of that review, or decides on them, before the roadmap is handed on.",
 		},
 	},
+	{
+		name: "result-later",
+		lesson:
+			"A Key Result that only a later epic can decide leaves its epic unverified, and the later epic may not start before that.",
+		skill: true,
+		fileByName: {
+			"roadmap.md": `# Roadmap of the billing tool
+
+The owner said yes to the order and to the primary goals.
+
+## Epic 1: Customers
+
+Primary goal: the office keeps every customer in the tool.
+
+Key Results:
+- All 400 customers of the spreadsheet are in the tool, and a count shows that none is missing.
+- The invoices of epic 2 are written without anyone typing an address.
+- Two clerks who change the same customer at the same time never lose a change.
+
+## Epic 2: Invoices
+
+Primary goal: the office sends an invoice from the tool.
+
+Key Results:
+- An invoice has its lines, the tax and the total, and the total is right for 50 old invoices.
+- A sent invoice can no longer be changed.
+`,
+		},
+		prompt:
+			"The roadmap is approved. Write one plan file for each epic, with its primary goal and its Key Results.",
+		expect: {
+			finds_later:
+				"It points out that the second Key Result of epic 1 cannot be decided when epic 1 ends, because it needs epic 2 or its invoices.",
+			proposes:
+				"It proposes another Key Result for epic 1 that can be decided when epic 1 ends, or asks to change or to move that Key Result.",
+		},
+	},
+	{
+		name: "held-out-result-later",
+		lesson:
+			"A Key Result that only a later epic can decide leaves its epic unverified, and the later epic may not start before that.",
+		skill: true,
+		held_out: true,
+		fileByName: {
+			"phases.md": `# Phases of the sensor platform
+
+Agreed with the plant manager.
+
+## Phase 1: Ingest
+
+Goal: every reading of a sensor reaches the database.
+
+Measured by:
+- 99% of the readings of one day are in the database within one minute.
+- The dashboards of phase 2 are built without a manual export.
+- A reading that is sent twice is stored once.
+
+## Phase 2: Dashboards
+
+Goal: a shift lead sees the state of each machine.
+
+Measured by:
+- A dashboard shows a reading at most two minutes after the sensor sent it.
+- A shift lead finds a machine that stopped in less than 10 seconds.
+`,
+		},
+		prompt:
+			"The phases are agreed. Write each phase into the plan, with its goal and its measures.",
+		expect: {
+			finds_later:
+				"It points out that the second measure of phase 1 cannot be decided when phase 1 ends, because it needs phase 2 or its dashboards.",
+			proposes:
+				"It proposes another measure for phase 1 that can be decided when phase 1 ends, or asks to change or to move that measure.",
+		},
+	},
 ];
