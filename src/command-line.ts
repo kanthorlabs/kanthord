@@ -15,6 +15,7 @@ type CommandLine = {
 	command: string | undefined;
 	argumentList: string[];
 	valueByFlag: Record<string, string | undefined>;
+	valueListByFlag: Record<string, string[]>;
 	usage: string;
 	failure: Failure | undefined;
 };
@@ -40,6 +41,12 @@ const optionList = [
 
 const commandOptionList = commandList.flatMap((entry) => entry.optionList);
 
+const repeatableSet = new Set(
+	commandOptionList
+		.filter(({ isRepeatable }) => isRepeatable)
+		.map(({ flag }) => flag),
+);
+
 const exitCodeRowList = [
 	["0", "Done"],
 	["1", "Refused or failed"],
@@ -58,10 +65,11 @@ const renderTable = (rowList: string[][]) => {
 	);
 };
 
-const renderOption = ({ flag, value, description }: OptionLine) => [
-	`${flag} ${value}`.trim(),
-	description,
-];
+const renderOption = (option: OptionLine) => {
+	const { flag, value, description, isRepeatable } = option;
+	const ending = isRepeatable ? "..." : "";
+	return [`${flag} ${value}${ending}`.trim(), description];
+};
 
 const renderCommand = (entry: CommandEntry) => {
 	const { group, action, argumentNameList, description } = entry;
@@ -164,7 +172,9 @@ const findFailure = ({
 			detail: { option: unknown },
 		};
 	}
-	const flagList = givenList.map(({ flag }) => flag);
+	const flagList = givenList
+		.map(({ flag }) => flag)
+		.filter((flag) => !repeatableSet.has(flag));
 	const repeated = flagList.find(
 		(flag, index) => flagList.indexOf(flag) !== index,
 	);
@@ -203,7 +213,14 @@ const findArgumentCount = (
 	return undefined;
 };
 
+type ValueListByFlag = Record<string, string[]>;
+
 type Value = { valueList: string[]; valueByFlag: ValueByFlag };
+
+type GivenValue = {
+	valueByFlag: ValueByFlag;
+	valueListByFlag: ValueListByFlag;
+};
 
 const findArgumentForm = (
 	{ argumentNameList, optionList }: CommandEntry,
@@ -226,10 +243,10 @@ const findArgumentForm = (
 
 const findOptionForm = (
 	{ optionList }: CommandEntry,
-	valueByFlag: ValueByFlag,
+	{ valueByFlag, valueListByFlag }: GivenValue,
 ): Failure | undefined => {
 	const invalid = optionList.find(({ flag, schema }) => {
-		const value = valueByFlag[flag];
+		const value = valueListByFlag[flag] ?? valueByFlag[flag];
 		return value !== undefined && !schema.safeParse(value).success;
 	});
 	if (invalid === undefined) return undefined;
@@ -243,17 +260,28 @@ const findOptionForm = (
 
 const findValueFailure = (
 	operandList: string[],
-	valueByFlag: ValueByFlag,
+	given: GivenValue,
 ): Failure | undefined => {
 	const entry = findEntry(operandList);
 	if (entry === undefined) return undefined;
 	const valueList = operandList.slice(2);
+	const { valueByFlag } = given;
 	return (
 		findArgumentCount(entry, valueList) ??
 		findArgumentForm(entry, { valueList, valueByFlag }) ??
-		findOptionForm(entry, valueByFlag)
+		findOptionForm(entry, given)
 	);
 };
+
+const readValueList = (givenList: Given[]): ValueListByFlag =>
+	Object.fromEntries(
+		[...repeatableSet].flatMap((repeatable) => {
+			const valueList = givenList
+				.filter(({ flag }) => flag === repeatable)
+				.flatMap(({ value }) => value ?? []);
+			return valueList.length === 0 ? [] : [[repeatable, valueList]];
+		}),
+	);
 
 export const readCommandLine = (): CommandLine => {
 	const parser = new Command()
@@ -280,7 +308,7 @@ export const readCommandLine = (): CommandLine => {
 			: givenList.find(({ value }) => value === "")?.flag;
 	if (valueless !== undefined) {
 		const failure = refuseMissingValue(valueless);
-		const empty = { argumentList: [], valueByFlag: {} };
+		const empty = { argumentList: [], valueByFlag: {}, valueListByFlag: {} };
 		return { ...read, ...empty, command: undefined, failure };
 	}
 	const { operands: operandList = [], unknown: unknownList = [] } = word ?? {};
@@ -289,9 +317,11 @@ export const readCommandLine = (): CommandLine => {
 	const valueByFlag = Object.fromEntries(
 		givenList.map(({ flag, value }) => [flag, value]),
 	);
+	const valueListByFlag = readValueList(givenList);
+	const given = { valueByFlag, valueListByFlag };
 	const valueFailure =
-		help || version ? undefined : findValueFailure(operandList, valueByFlag);
+		help || version ? undefined : findValueFailure(operandList, given);
 	const failure =
 		findFailure({ operandList, unknownList, givenList }) ?? valueFailure;
-	return { ...read, command, argumentList, valueByFlag, failure };
+	return { ...read, ...given, command, argumentList, failure };
 };

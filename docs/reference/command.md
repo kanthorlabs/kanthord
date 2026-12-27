@@ -6,15 +6,19 @@ This file is rendered from the help text of `kanthord`. Do not write it by hand:
 Usage: kanthord [command] [argument] [option]
 
 Commands:
-  repository create <address>     Add a repository after git verified its address
-    --name <org>/<name>           Use this name, not the one of the address
-    --template-branch <template>  Name the branch of a task
-    --template-title <template>   Name the commit and the pull request of a task
-  repository list                 List the repositories
-  repository get <repository>     Show one repository
-  project create <file>           Add a project from a Markdown file
-  project list                    List the projects
-  project get <project>           Show one project
+  repository create <address>                           Add a repository after git verified its address
+    --name <org>/<name>                                 Use this name, not the one of the address
+    --template-branch <template>                        Name the branch of a task
+    --template-title <template>                         Name the commit and the pull request of a task
+  repository list                                       List the repositories
+  repository get <repository>                           Show one repository
+  project create <file>                                 Add a project from a Markdown file
+  project list                                          List the projects
+  project get <project>                                 Show one project
+  project bind <project> <kind> <binding> <repository>  Bind a repository to a project
+    --ref-base <branch>                                 Start the work of a task from this branch
+    --setup <command>...                                Make a fresh worktree ready
+    --regression <key>=<command>...                     Pass before and after the work of a task
 
 Options:
   --config <file>  Use this config file

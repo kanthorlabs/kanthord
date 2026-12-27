@@ -26,7 +26,25 @@ const isModel = (text: string) => {
 	);
 };
 
-const commandSchema = z.string().refine(isCommand);
+export const commandSchema = z.string().refine(isCommand);
+
+const splitEntry = (text: string) => {
+	const [key, ...partList] = text.split("=");
+	return [key, partList.join("=")];
+};
+
+const hasKeyOnce = (entryList: [string, string][]) =>
+	new Set(entryList.map(([key]) => key)).size === entryList.length;
+
+const entrySchema = z
+	.string()
+	.transform(splitEntry)
+	.pipe(z.tuple([keySchema, commandSchema]));
+
+export const regressionListSchema = z
+	.array(entrySchema)
+	.refine(hasKeyOnce)
+	.transform((entryList) => Object.fromEntries(entryList));
 
 const repositoryBindingSchema = z.strictObject({
 	name: keySchema,

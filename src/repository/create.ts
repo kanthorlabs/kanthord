@@ -11,6 +11,7 @@ import {
 	type RepositoryEntry,
 	repositoryNameSchema,
 } from "./record.ts";
+import { refuseUnreachable } from "./refusal.ts";
 import { branchTemplateSchema, titleTemplateSchema } from "./template.ts";
 
 const urlSchema = z.string().min(1);
@@ -43,13 +44,6 @@ const refuseTaken = (name: string) =>
 		code: "error.repository.name.taken",
 		message: "The store has a repository with this name.",
 		detail: { name },
-	});
-
-const refuseUnreachable = (address: string) =>
-	refuse({
-		code: "error.repository.address.unreachable",
-		message: "git cannot read the repository at this address.",
-		detail: { address },
 	});
 
 export const createRepository = async (

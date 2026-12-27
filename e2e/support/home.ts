@@ -36,6 +36,13 @@ export const writeText = (path: string, text: string) => {
 export const writeConfig = (path: string, config: unknown) =>
 	writeText(path, JSON.stringify(config));
 
+export const homeEnvironment = (folder: string) => ({
+	HOME: join(folder, "home"),
+	XDG_CONFIG_HOME: join(folder, "config"),
+	XDG_DATA_HOME: join(folder, "data"),
+	PATH: process.env.PATH,
+});
+
 export const runAtHome = (
 	folder: string,
 	argumentList: string[],
@@ -44,13 +51,7 @@ export const runAtHome = (
 	spawnSync(commandPath, argumentList, {
 		cwd: folder,
 		encoding: "utf8",
-		env: {
-			HOME: join(folder, "home"),
-			XDG_CONFIG_HOME: join(folder, "config"),
-			XDG_DATA_HOME: join(folder, "data"),
-			PATH: process.env.PATH,
-			...params.environment,
-		},
+		env: { ...homeEnvironment(folder), ...params.environment },
 	});
 
 export const readLineList = (output: string) =>

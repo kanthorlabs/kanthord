@@ -3,6 +3,7 @@ import manifest from "../package.json" with { type: "json" };
 import { readCommandLine } from "./command-line.ts";
 import { readConfig } from "./config/read.ts";
 import { exitCodeByErrorCode, type Failure } from "./error.ts";
+import { bindRepository } from "./project/bind.ts";
 import { createProject } from "./project/create.ts";
 import { getProject } from "./project/get.ts";
 import { listProject } from "./project/list.ts";
@@ -147,11 +148,38 @@ const runProjectGet = async (
 	process.stdout.write(`${render(entry)}\n`);
 };
 
+type ProjectBindParams = {
+	argumentList: string[];
+	valueByFlag: Record<string, string | undefined>;
+	valueListByFlag: Record<string, string[]>;
+	json: boolean;
+};
+
+const runProjectBind = async (
+	configFile: string | undefined,
+	{ argumentList, valueByFlag, valueListByFlag, json }: ProjectBindParams,
+) => {
+	const read = await readConfig(configFile);
+	if ("failure" in read) return report(read.failure, json);
+	const [project = "", , binding = "", repository = ""] = argumentList;
+	const entry = await bindRepository(read.config.store, {
+		project,
+		binding,
+		repository,
+		refBase: valueByFlag["--ref-base"],
+		setup: valueListByFlag["--setup"],
+		regression: valueListByFlag["--regression"],
+	});
+	if ("failure" in entry) return report(entry.failure, json);
+	const render = json ? renderProjectJson : renderProjectText;
+	process.stdout.write(`${render(entry)}\n`);
+};
+
 const run = async () => {
 	const commandLine = readCommandLine();
 	const { help, version, json, config, command, usage, failure } = commandLine;
-	const { valueByFlag } = commandLine;
-	const [argument = ""] = commandLine.argumentList;
+	const { argumentList, valueByFlag, valueListByFlag } = commandLine;
+	const [argument = ""] = argumentList;
 	if (failure !== undefined) return report(failure, json);
 	if (help) return process.stdout.write(usage);
 	if (version) return process.stdout.write(`${manifest.version}\n`);
@@ -172,6 +200,14 @@ const run = async () => {
 	if (command === "project list") return runProjectList(config, json);
 	if (command === "project get") {
 		return runProjectGet(config, { project: argument, json });
+	}
+	if (command === "project bind") {
+		return runProjectBind(config, {
+			argumentList,
+			valueByFlag,
+			valueListByFlag,
+			json,
+		});
 	}
 	process.stderr.write(usage);
 	process.exitCode = 2;
