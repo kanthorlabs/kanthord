@@ -1,1 +1,22 @@
-[]
+[
+	{
+		"path": "src/store/contract.test.ts",
+		"reason": "the store operations, which no command reaches one by one"
+	},
+	{
+		"path": "src/store/get.test.ts",
+		"reason": "the store operations, which no command reaches one by one"
+	},
+	{
+		"path": "src/store/absent.test.ts",
+		"reason": "the store operations, which no command reaches one by one"
+	},
+	{
+		"path": "src/store/version.test.ts",
+		"reason": "the store operations, which no command reaches one by one"
+	},
+	{
+		"path": "src/store/lock.test.ts",
+		"reason": "the store operations, which no command reaches one by one"
+	}
+]
