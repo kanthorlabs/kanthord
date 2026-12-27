@@ -90,7 +90,7 @@ A value with a wrong form is wrong usage and ends with 2. Everything that needs 
 |---|---|---|---|
 | `error.cli.option.value_missing` | An option has no value | `option` | 2 |
 | `error.cli.argument.missing` | A command lacks an argument | `argument`: its name | 2 |
-| `error.cli.argument.unexpected` | A command got one argument too many | `argument`: the first extra word | 2 |
+| `error.cli.argument.unexpected` | A command got one argument too many | `argument`: the first extra word, or an empty text when the word is no name (story `refused-word`) | 2 |
 | `error.cli.argument.invalid` | An argument has a wrong form: an address, a name, a kind, a model | `argument`: its name | 2 |
 | `error.cli.option.invalid` | The value of an option has a wrong form, or a `--regression` key comes twice | `option` | 2 |
 | `error.cli.option.missing` | A required option is not given: `--ref-base` for a binding that is new. Only the store can tell that, so it needs a config file and comes after every other error of the command line. | `option` | 2 |
@@ -610,3 +610,42 @@ template_title: "{type}: {title}"
 
 - **project-file**: `create.ts --project` prints a file that `kanthord project create` accepts, and the stored project has the name of the input file and the title, the Objective and the Key Results of the plan file. → `node --test e2e/skill-project.test.ts`
 - **tasks**: `create.ts` refuses when the project does not exist and when a binding is missing. After `project create` and both `project bind`, it writes one task for each story, with the `ref_target` of the stored binding, and leaves `record.md` and `state.json` of the project byte for byte as they were. → `node --test e2e/skill-task.test.ts`
+
+### refused-word
+
+- title: never print a refused word that is no name
+- goal: `command`
+- type: fix
+- dependencies: [bind-llm]
+
+#### Requirement
+
+**Today:** three errors of the command line print a word as it was typed, in `message` and in `detail`, with and without `--json`. `src/command-line.ts` builds all three.
+
+| Command line | Code | Printed today |
+|---|---|---|
+| `kanthord repository get acme/api https://user:secret@github.com/acme/api` | `error.cli.argument.unexpected` | `argument`: the whole address |
+| `kanthord https://user:secret@github.com/acme/api` | `error.cli.command.unknown` | `command`: the whole address |
+| `kanthord --token=secret` | `error.cli.option.unknown` | `option`: `--token=secret` |
+
+So a credential that a person types in a wrong place goes to stderr, and into every log that keeps it. An address that `repository create` refuses as its address is never printed, and an option of another command is printed with its name only. `e2e/command-detail.test.ts` expects `option` `--port=8080` for `kanthord --json --port=8080`.
+
+**Build:** a refused word is printed only when it is a name.
+
+1. **A name** is one or more of these characters: the letters `a` to `z` and `A` to `Z`, the digits, `-`, `_`, `.` and `/`.
+2. **`error.cli.option.unknown`:** the word is cut before its first `=`. What is left is `option` when it is a name, such as `--token`, `--port` and `-x`. Otherwise `option` is the empty text `""`.
+3. **`error.cli.argument.unexpected`:** `argument` is the word when it is a name, such as `word` and `../x`. Otherwise it is `""`, also for a word with a `=`.
+4. **`error.cli.command.unknown`:** `command` is what it is today, one word or two words with a space, when each word is a name, such as `nope` and `repository nope`. Otherwise it is `""`.
+5. **No output has a word that is hidden:** not the `message`, not the line without `--json`, not stdout. The key of the detail stays, so each code keeps its keys.
+6. The code, the exit code 2 and the order of the errors do not change.
+
+**This story repairs:** `e2e/command-detail.test.ts`. For `--port=8080` it expects `option` `--port`, and the title of that test no longer says "as it was written".
+
+**Not in this story:** every other error. Their details hold the name of an option or of an argument, a path, or a value that was validated before.
+
+**You may decide:** the text of a message for a word that is hidden.
+
+#### Criterion
+
+- **hidden**: An address with a credential as a second argument of `repository get`, as the first word of the command line, and as the second word after `repository`, and the option `--tok:en=secret`, each end with their code and 2. The value of their detail is `""`, and neither stdout nor stderr has the word `secret`, with `--json` and without it. → `node --test e2e/refused-word.test.ts`
+- **named**: A name is still printed: `repository nope` as `command`, `word` and `../x` as `argument`, and `--port`, `--token` and `-x` as `option` for `--port=8080`, `--token=secret` and `-x`. For `--token=secret`, no output has the word `secret`. → `node --test e2e/refused-name.test.ts`
