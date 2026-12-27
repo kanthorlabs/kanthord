@@ -80,7 +80,12 @@ const listPart = (node: JsAstNode, search: Search) => [
 	...node.descendants(partKindSet).filter((part) => !isSkipped(part, search)),
 ];
 
+const isInterfaceMethod = (part: AnyJsAstNode) =>
+	part.kind === "TS_METHOD_SIGNATURE_TYPE_MEMBER" &&
+	part.parent?.parent?.kind === "TS_INTERFACE_DECLARATION";
+
 const isFunction = (part: AnyJsAstNode, model: SemanticModel) => {
+	if (isInterfaceMethod(part)) return false;
 	if (functionKindSet.has(part) || functionTypeKindSet.has(part)) return true;
 	if (part.kind !== "TS_REFERENCE_TYPE") return false;
 	return (

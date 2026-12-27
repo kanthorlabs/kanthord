@@ -50,7 +50,7 @@ test("edge: refuses an exported type, interface or class that holds a function",
 	const result = runStaticCheck({
 		"lib/alias.ts": "export type Run = () => void;\n",
 		"lib/property.ts": "export type Option = { done: () => void };\n",
-		"lib/method.ts": "export interface Option {\n\tdone(): void;\n}\n",
+		"lib/method.ts": "export interface Option {\n\tdone: () => void;\n}\n",
 		"lib/class.ts":
 			"export class Option {\n\tdone: () => void = () => {};\n}\n",
 		"lib/reach.ts": [
@@ -70,11 +70,11 @@ test("edge: refuses an exported type, interface or class that holds a function",
 		"lib/declared-class.ts":
 			"export declare class Option {\n\tdone: () => void;\n}\n",
 		"lib/declared-interface.ts":
-			"export declare interface Option {\n\tdone(): void;\n}\n",
+			"export declare interface Option {\n\tdone: () => void;\n}\n",
 		"lib/default-class.ts":
 			"export default class {\n\tdone: () => void = () => {};\n}\n",
 		"lib/default-interface.ts":
-			"export default interface Option {\n\tdone(): void;\n}\n",
+			"export default interface Option {\n\tdone: () => void;\n}\n",
 		"lib/later-type.ts": [
 			"type Handler = () => void;",
 			"",
@@ -83,7 +83,7 @@ test("edge: refuses an exported type, interface or class that holds a function",
 		].join("\n"),
 		"lib/later-name.ts": [
 			"interface Option {",
-			"\tdone(): void;",
+			"\tdone: () => void;",
 			"}",
 			"",
 			"export type { Option as Choice };",
@@ -99,7 +99,7 @@ test("edge: refuses an exported type, interface or class that holds a function",
 		].join("\n"),
 		"lib/later-default.ts": [
 			"interface Option {",
-			"\tdone(): void;",
+			"\tdone: () => void;",
 			"}",
 			"",
 			"export type { Option as default };",
