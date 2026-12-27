@@ -132,3 +132,20 @@ It verifies what is outside KanthorD before it stores the binding, on the machin
 - A change of a binding applies from the next [execution](execution.md).
 - A binding that an unfinished task uses cannot be removed.
 - The [repository](#state.bindings.repository.repository) of a binding never changes. To use another repository, bind it under another name.
+
+## Output
+
+With `--json`, a command prints a project as one JSON object on one line.
+
+```json
+{"version":1,"id":"project_01a2a0a9-8db5-7000-8000-000000000001","name":"account-recovery","title":"Account recovery","objective":"A user can recover an account without contacting support.","key_results":["90% of password resets finish without a support ticket.","A reset takes less than 2 minutes, from the request to the new password."],"state":{"status":"stopped","bindings":{"repository":[{"name":"api","repository":"acme/api","ref_base":"main","setup":["pnpm install --frozen-lockfile"],"regression":{"check":"pnpm run check"}}],"llm":[{"name":"luna","model":"openrouter/openai/gpt-6-luna:max"}]},"updated_at":1798000000000}}
+```
+
+| Key | Holds |
+|---|---|
+| `version`, `id`, `name`, `title`, `objective`, `key_results` | The properties of [`record.md`](#recordmd). `objective` is the Markdown text below its heading, and `key_results` has one text for each item of the list. |
+| `state` | [`state.json`](#statejson), as it is stored |
+
+- **`project get`, `project create` and `project bind`** print one object: the project as it is stored now.
+- **`project list`** prints one object on each line, sorted by id, and nothing when there is no project. A project that cannot be read is a line with [`error`](../store.md#a-broken-record).
+- **Without `--json`** the output is text for a person. Its words and its layout can change.

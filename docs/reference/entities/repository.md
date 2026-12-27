@@ -97,3 +97,15 @@ The name of a branch, as in [ref_base](project.md#state.bindings.repository.ref_
 - starts with `-` or ends with `.`
 - has one of `..`, `@{`, `~`, `^`, `:`, `?`, `*`, `[` and `\`
 - has a part between two `/` that is empty, starts with `.` or ends with `.lock`
+
+## Output
+
+With `--json`, a command prints a repository as one JSON object on one line. Its keys are the properties of [`record.md`](#recordmd), with the same names.
+
+```json
+{"version":1,"name":"acme/api","address":"git@github.com:acme/api.git","platform":"github","template_branch":"{type}/{project}/{task}","template_title":"{type}: {title}"}
+```
+
+- **`repository get` and `repository create`** print one object: the record as it is stored now.
+- **`repository list`** prints one object on each line, sorted by name, and nothing when there is no repository. A record that cannot be read is a line with [`error`](../store.md#a-broken-record).
+- **Without `--json`** the output is text for a person. Its words and its layout can change.

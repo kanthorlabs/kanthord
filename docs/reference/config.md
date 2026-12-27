@@ -8,7 +8,7 @@ KanthorD follows the [XDG Base Directory Specification](https://specifications.f
 
 The default is `$XDG_CONFIG_HOME/kanthord/config.json`. `--config <file>` names another one.
 
-A command that needs the store needs a config file: the default one, or the one that `--config` names. It is refused when that file does not exist, cannot be read or is invalid, each with [its own error](command.md#errors-of-the-config). KanthorD never runs on defaults alone.
+A command that needs the store needs a config file: the default one, or the one that `--config` names. It is refused when that file does not exist, cannot be read or is invalid, each with its own error code. KanthorD never runs on defaults alone.
 
 ```json
 {

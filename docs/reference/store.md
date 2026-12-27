@@ -68,7 +68,7 @@ export interface Store {
 - **A key** is the name of a repository, or the id of a project.
 - **A file** is `record` for `record.md` and `state` for `state.json`.
 - **No command knows a path.** The store turns a kind, a key and a file into the place of the file.
-- **A method throws** only for what none of its results covers, such as a folder without permission. The command ends with [`error.store.connection.failed`](command.md#errors-of-the-store).
+- **A method throws** only for what none of its results covers, such as a folder without permission. The command ends with `error.store.connection.failed`.
 
 | Method | Gives |
 |---|---|
@@ -89,7 +89,19 @@ Two functions stand beside the interface:
 - **The version is not stored.** It is the hash of the text, so a change that a person makes by hand gives a new version too.
 - **A reader takes no lock.** A file is replaced as a whole, so a reader sees the old text or the new one, never a part of one.
 - **Reading is strict.** An unknown property, another `version` of the format, an id that differs from its folder and a duplicate key in the YAML are refused.
-- **An invalid record is never read as absent.** `get` of a command refuses it, and `list` of a command prints it as [broken](command.md#a-broken-record).
+- **An invalid record is never read as absent.** `get` of a command refuses it, and `list` of a command prints it as [broken](#a-broken-record).
+
+### A broken record
+
+`list` of a command prints every record. A record that cannot be read is one line of the list, and the command still ends with 0. With `--json` the line is:
+
+```json
+{"error":{"code":"error.project.record.invalid","message":"The record is invalid.","detail":{"file":"/srv/kanthord/project/project_01a2a0a9-8db5-7000-8000-000000000001/record.md","property":"key_results"}}}
+```
+
+- **A valid line has no key `error`.**
+- **`error`** is the error that `get` gives for this record: `code`, `message` and `detail`. The detail has `file`, an absolute path, and for an invalid property also `property`.
+- **A command that looks for a project by its name** skips a broken record.
 
 ## Writing
 
@@ -117,11 +129,11 @@ A command changes a record in three steps: it calls `get`, builds the new text, 
 3. The second one gets `"conflict"` and has changed nothing.
 4. The second one reads the new file and does its whole work again.
 
-A command gives up after 10 conflicts, with [`error.store.project.conflict`](command.md#errors-of-the-store). So no change is lost, and up to 10 commands that change one record at the same time all succeed.
+A command gives up after 10 conflicts, with `error.store.project.conflict`. So no change is lost, and up to 10 commands that change one record at the same time all succeed.
 
 ### The lock file
 
 A file system cannot compare a version and replace a file in one step. So the file store creates the file `<name>.lock` next to the file, such as `state.json.lock`, compares the version, replaces the file and removes the lock. The lock exists for about a millisecond.
 
 - **A command waits up to one second for a lock.**
-- **A lock whose command died stays.** Every later write of that file is refused with [`error.store.project.locked`](command.md#errors-of-the-store), which names the file. Reading still works. Delete the lock file when no command runs.
+- **A lock whose command died stays.** Every later write of that file is refused with `error.store.project.locked`, which names the file. Reading still works. Delete the lock file when no command runs.
