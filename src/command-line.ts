@@ -1,4 +1,5 @@
 import { Command, CommanderError, Option } from "commander";
+import { commandList, schemaByArgument } from "./command-list.ts";
 import type { Failure } from "./error.ts";
 
 type CommandLine = {
@@ -7,6 +8,7 @@ type CommandLine = {
 	json: boolean;
 	config: string | undefined;
 	command: string | undefined;
+	argumentList: string[];
 	usage: string;
 	failure: Failure | undefined;
 };
@@ -18,10 +20,6 @@ type Word = {
 	unknownList: string[];
 	givenList: Given[];
 };
-
-const commandList = [
-	{ group: "repository", action: "list", description: "List the repositories" },
-];
 
 const optionList = [
 	{ flag: "--config", value: "<file>", description: "Use this config file" },
@@ -42,12 +40,12 @@ const renderTable = (rowList: string[][]) => {
 };
 
 const usage = [
-	"Usage: kanthord [command] [option]",
+	"Usage: kanthord [command] [argument] [option]",
 	"",
 	"Commands:",
 	...renderTable(
-		commandList.map(({ group, action, description }) => [
-			`${group} ${action}`,
+		commandList.map(({ group, action, argumentNameList, description }) => [
+			[group, action, ...argumentNameList.map((name) => `<${name}>`)].join(" "),
 			description,
 		]),
 	),
@@ -131,14 +129,39 @@ const findFailure = ({
 	return undefined;
 };
 
-const findUnexpectedArgument = ([, , argument]: string[]):
+const findArgumentFailure = ([group, action, ...valueList]: string[]):
 	| Failure
 	| undefined => {
-	if (argument === undefined) return undefined;
+	const entry = commandList.find(
+		(command) => command.group === group && command.action === action,
+	);
+	if (entry === undefined) return undefined;
+	const { argumentNameList } = entry;
+	const missing = argumentNameList[valueList.length];
+	if (missing !== undefined) {
+		return {
+			code: "error.cli.argument.missing",
+			message: `Argument <${missing}> is missing.`,
+			detail: { argument: missing },
+		};
+	}
+	const extra = valueList[argumentNameList.length];
+	if (extra !== undefined) {
+		return {
+			code: "error.cli.argument.unexpected",
+			message: `Unexpected argument ${JSON.stringify(extra)}.`,
+			detail: { argument: extra },
+		};
+	}
+	const invalid = argumentNameList.find(
+		(name, index) =>
+			!schemaByArgument[name].safeParse(valueList[index]).success,
+	);
+	if (invalid === undefined) return undefined;
 	return {
-		code: "error.cli.argument.unexpected",
-		message: `Unexpected argument ${JSON.stringify(argument)}.`,
-		detail: { argument },
+		code: "error.cli.argument.invalid",
+		message: `Argument <${invalid}> has a wrong form.`,
+		detail: { argument: invalid },
 	};
 };
 
@@ -164,13 +187,14 @@ export const readCommandLine = (): CommandLine => {
 			: givenList.find(({ value }) => value === "")?.flag;
 	if (valueless !== undefined) {
 		const failure = refuseMissingValue(valueless);
-		return { ...read, command: undefined, failure };
+		return { ...read, command: undefined, argumentList: [], failure };
 	}
 	const { operands: operandList = [], unknown: unknownList = [] } = word ?? {};
-	const [group, action] = operandList;
+	const [group, action, ...argumentList] = operandList;
 	const command = action === undefined ? undefined : `${group} ${action}`;
-	const extra =
-		help || version ? undefined : findUnexpectedArgument(operandList);
-	const failure = findFailure({ operandList, unknownList, givenList }) ?? extra;
-	return { ...read, command, failure };
+	const argumentFailure =
+		help || version ? undefined : findArgumentFailure(operandList);
+	const failure =
+		findFailure({ operandList, unknownList, givenList }) ?? argumentFailure;
+	return { ...read, command, argumentList, failure };
 };

@@ -3,6 +3,7 @@ import manifest from "../package.json" with { type: "json" };
 import { readCommandLine } from "./command-line.ts";
 import { readConfig } from "./config/read.ts";
 import { exitCodeByErrorCode, type Failure } from "./error.ts";
+import { getRepository } from "./repository/get.ts";
 import { listRepository } from "./repository/list.ts";
 import type { RepositoryEntry } from "./repository/record.ts";
 
@@ -54,13 +55,31 @@ const runRepositoryList = async (
 	process.stdout.write(lineList.join(""));
 };
 
+type GetParams = { name: string; json: boolean };
+
+const runRepositoryGet = async (
+	configFile: string | undefined,
+	{ name, json }: GetParams,
+) => {
+	const read = await readConfig(configFile);
+	if ("failure" in read) return report(read.failure, json);
+	const entry = await getRepository(read.config.store, name);
+	if ("failure" in entry) return report(entry.failure, json);
+	const render = json ? renderJson : renderText;
+	process.stdout.write(`${render(entry)}\n`);
+};
+
 const run = async () => {
-	const { help, version, json, config, command, usage, failure } =
-		readCommandLine();
+	const commandLine = readCommandLine();
+	const { help, version, json, config, command, usage, failure } = commandLine;
+	const [name = ""] = commandLine.argumentList;
 	if (failure !== undefined) return report(failure, json);
 	if (help) return process.stdout.write(usage);
 	if (version) return process.stdout.write(`${manifest.version}\n`);
 	if (command === "repository list") return runRepositoryList(config, json);
+	if (command === "repository get") {
+		return runRepositoryGet(config, { name, json });
+	}
 	process.stderr.write(usage);
 	process.exitCode = 2;
 };
