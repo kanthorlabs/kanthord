@@ -17,9 +17,11 @@ const textSchema = z.string();
 
 const sourceSchema = z.strictObject({ key: z.string(), file: z.string() });
 
+export const repositoryNameSchema = z.string().regex(nameForm);
+
 const recordSchema = z.strictObject({
 	version: z.literal(1),
-	name: z.string().regex(nameForm),
+	name: repositoryNameSchema,
 	address: z.string(),
 	platform: z.enum(platformList),
 	template_branch: z.string(),

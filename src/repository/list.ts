@@ -1,7 +1,8 @@
 import { z } from "zod";
-import type { Failure, Refusal } from "../error.ts";
+import type { Refusal } from "../error.ts";
 import { open } from "../store/open.ts";
 import { notFound } from "../store/store.ts";
+import { refuseConnection } from "./connection.ts";
 import { parseRecord, type RepositoryEntry } from "./record.ts";
 
 const urlSchema = z.string().min(1);
@@ -25,14 +26,7 @@ export const listRepository = async (
 ): Promise<Listed | Refusal> => {
 	const checkedUrl = z.parse(urlSchema, url);
 	const storedList = await readStore(checkedUrl).catch(() => undefined);
-	if (storedList === undefined) {
-		const failure: Failure = {
-			code: "error.store.connection.failed",
-			message: "The store cannot be read.",
-			detail: { store: checkedUrl },
-		};
-		return { failure };
-	}
+	if (storedList === undefined) return refuseConnection(checkedUrl);
 	const entryList = storedList.flatMap(({ key, file, found }) =>
 		found === notFound ? [] : [parseRecord(found.text, { key, file })],
 	);
