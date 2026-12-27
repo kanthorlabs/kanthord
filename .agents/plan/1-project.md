@@ -46,6 +46,7 @@ The repository and project parts of `task create` become commands.
 | `project bind` does its whole work again when another process changed the project first: it reads, checks, applies and writes, up to 10 times. Only then it refuses with a conflict. | One command wins each round, so up to 10 commands at once all succeed. In a trial, 30 at once all succeeded in at most 5 rounds, and without a second try 16 to 20 of them had to be run again by hand. | `docs/reference/command.md` |
 | There is no `--store` option. The config file is the only place that names the store, and `store` takes only a URL. This epic accepts `file://` and refuses every other scheme. | A test names its store with its own config file, so nothing needs a second way. A plain path would be a second form of the same value. | `docs/reference/config.md` |
 | A config file is always required: the default file, or the one that `--config` names. It must exist, be readable and be valid, or the command is refused. | One instance is one config file. A command that runs without one would use a store that nobody named. | `docs/reference/config.md` |
+| The store is an `interface` with four methods: `list`, `get`, `upsert` and `locate`. `upsert` takes what the caller saw, a version or `"absent"`, so nothing is written without it. `open` gives the store of a URL, and `load` reads a file that a person gives to a command. No command knows a path. | Every later story calls it, and the S3 store of epic 8 implements it. The owner chose the names, which are the ones of an ORM, and the `interface`. | `docs/reference/store.md`, "The interface" |
 | A record has a version, as a document of Elasticsearch or a row of EF Core has: a read gives the record and its version, and a write is refused with a conflict when the version is not the one that was read. No caller takes a lock. The version is the hash of the text of the file, so no field is added, and `state.json` stays the one file that holds the state. The file store makes the check and the write one step with a lock file next to the record: it takes the lock, compares the hash, renames the new file over the old one and removes the lock. A command waits up to one second for a lock. A lock whose holder died stays: every later write of that record is refused with the name of the lock file, and a person deletes it. | Two writers must never lose a change, and a file system has no write that depends on a version. The owner chose one `state.json` over one file for each version, which needs no lock, to keep a single source of truth. An S3 store compares the version with `If-Match` and has no lock file. Recovery from a dead holder cost `kanthord-2026-12` two late fixes of 787 lines, and `kanthord-2026` dropped its lock after eight defects, so there is none. The locked step takes about a millisecond. | `docs/reference/command.md`, with the error of a lock |
 | An address is `git@github.com:<org>/<name>`, `ssh://git@github.com/<org>/<name>` or `https://github.com/<org>/<name>`, which give `github`, or `file://<path>/<name>`, which gives `local` and the name `local/<name>`. `.git` at the end is optional. Every other host and a plain path are refused. The refusals of `contracts/src/v1/repository.ts` of `kanthord-2026-12` apply. | The platform is known only for the exact host. `kanthord-2026` removed its reading of SSH aliases, 860 lines. | `docs/reference/entities/repository.md` |
 | The name of a repository is in lower case, and each of its two parts has letters, digits, `-`, `_` and `.`. A part is never empty, `.` or `..`. | macOS made two names collide in `kanthord-2026-12`, and GitHub compares names without case | `docs/reference/entities/repository.md` |
@@ -98,7 +99,7 @@ A value with a wrong form is wrong usage and ends with 2. Everything that needs 
 | `error.store.repository.unknown` | No repository has that name | `repository` | 1 |
 | `error.store.project.unknown` | No project has that id or name | `project` | 1 |
 | `error.store.project.conflict` | `project bind` lost 10 rounds | `file`: the path of `state.json` | 1 |
-| `error.store.project.locked` | A lock stays longer than one second | `file`: the path of the lock file | 1 |
+| `error.store.project.locked` | A lock stays longer than one second | `file`: the path of the file that is locked | 1 |
 | `error.repository.record.unreadable`, `error.project.record.unreadable` | A file is not in the form of a record at all: no frontmatter, YAML that cannot be read, no JSON object, or text below the frontmatter of a repository. Also a project without its `state.json`, and the file of `project create` when it does not exist. | `file`, always an absolute path | 1 |
 | `error.repository.record.invalid`, `error.project.record.invalid` | A property of a record breaks the format. Also in the file that `project create` reads. | `file`, `property` | 1 |
 | `error.repository.name.taken` | A repository with that name exists | `name` | 1 |
@@ -143,34 +144,46 @@ They run one at a time, in this order. Every story ends with: "Follow `AGENTS.md
 
 #### Requirement
 
-**Today:** `src/` has `command.ts`, `command-line.ts` and `error.ts`. No code reads or writes a record. `checks/test-place.json` is the empty list `[]`. `docs/reference/store.md` describes the store that this story builds.
+**Today:** `src/` has `command.ts`, `command-line.ts` and `error.ts`. No code reads or writes a record. `checks/test-place.json` is the empty list `[]`. `docs/reference/store.md` has the interface of the store, which the owner settled, and describes the file store that this story builds.
 
-**Build:** `src/store/`, the only folder that reads or writes a record. It has four operations on a file. Each is async, and none blocks.
+**Build:** `src/store/`, the only folder that reads or writes a record. `docs/reference/store.md` has its interface, and this story adds no name to it and changes none.
 
-| Operation | Does | Result |
+| File | Has |
+|---|---|
+| `src/store/store.ts` | The code block of "The interface" in `docs/reference/store.md`, character for character, and nothing else |
+| `src/store/file-store.ts` | `export class FileStore implements Store`. Its constructor takes the `file://` URL of the store. |
+| `src/store/open.ts` | `export const open = (url: string): Store`, which gives a `FileStore` |
+| `src/store/load.ts` | `export const load = async (path: string): Promise<string>` |
+
+Every method that reads or writes is async, and none blocks. This is what the file store does:
+
+| Call | Does | Result |
 |---|---|---|
-| Read | Reads a file | The text and its version, or "absent" when the file does not exist. The version is the SHA-256 hash of the text, in hex. |
-| List | Reads a folder | The names of the folders in it. An entry that is not a folder, such as a `.DS_Store`, is skipped. An empty list when the folder does not exist. |
-| Create if absent | Makes the folders above the file. Writes the whole text to a temporary file in the same folder, syncs it, and gives it its name with `link` of `node:fs/promises`, which fails when the name exists. Removes the temporary file in every case. | "created" or "exists" |
-| Replace if unchanged | Takes the text and the version that the caller read. Writes the text to a temporary file in the same folder and syncs it. Creates `<file>.lock` with the flag `wx`. Reads the file and compares its version. When it is the same, it renames the temporary file over the file. Removes the temporary file when it did not rename it, and the lock in every case. | "replaced", "conflict" or "locked" |
+| `list` | Reads `repository/<org>/<name>/` for the kind `repository`, where the key is `<org>/<name>`, and `project/<id>/` for the kind `project`, where the key is `<id>`. An entry that is not a folder, such as a `.DS_Store`, is skipped at each level. | The key of each folder that has a `record.md`, sorted by code unit. An empty list when the folder of the kind does not exist. |
+| `get` | Reads `record.md` for the file `record` and `state.json` for the file `state`, in the folder of the key | `{ text, version }`, or `"not_found"` when the file does not exist. The version is the SHA-256 hash of the text, in hex. |
+| `upsert` with the `seen` `"absent"` | Makes the folders above the file. Writes the whole text to a temporary file in the same folder, syncs it, and gives it its name with `link` of `node:fs/promises`, which fails when the name exists. Removes the temporary file in every case. | `"written"`, or `"conflict"` when the file exists |
+| `upsert` with a version | Writes the text to a temporary file in the same folder and syncs it. Creates `<file>.lock` with the flag `wx`. Reads the file and compares its version with `seen`. When it is the same, it renames the temporary file over the file. Removes the temporary file when it did not rename it, and the lock in every case. | `"written"`. `"conflict"` when the version is another one or the file does not exist. `"locked"`. |
+| `locate` | Reads nothing | The absolute path of the file, such as `/srv/kanthord/project/<id>/state.json` |
+| `load` | Reads the file of a path | Its text, or `"not_found"` when the file does not exist |
 
-- **A lock that exists:** the operation tries again every few milliseconds, for one second in total. Then the result is "locked". It never removes or repairs a lock that it did not create, and it changes nothing.
+- **A lock that exists:** `upsert` tries again every few milliseconds, for one second in total. Then the result is `"locked"`. It never removes or repairs a lock that it did not create, and it changes nothing.
 - **A temporary file** has a name that ends with `.tmp`.
-- **A result is a value** of a closed set, one constant. An exception is only for what none of these results covers, such as a folder without permission. The caller turns a result into an error code.
-- **Validate** the path, the text and the version of each call with `zod`, as the check `inputs` asks.
+- **A method throws** only for what none of its results covers, such as a folder without permission or a path that is a file. The caller turns a result into an error code.
+- **Validate** each parameter with `zod`, as the check `inputs` asks. `store.ts` has the schemas of a kind and of a record file.
 
-**Tests:** unit tests in `src/store/`, one file for each Criterion. Add each file to `checks/test-place.json` with the reason "the store operations, which no command reaches one by one". Each test works in a folder of `mkdtemp` and removes it. A test uses no sleep and no timer: the test of a lock makes the lock file itself and waits for the result.
+**Tests:** unit tests in `src/store/`, one file for each Criterion. Add each file to `checks/test-place.json` with the reason "the store operations, which no command reaches one by one". Each test makes its store with `open` in a folder of `mkdtemp` and removes the folder. A test uses no sleep and no timer: the test of a lock makes the lock file itself and waits for the result.
 
-**Not in this story:** a record, YAML, a command, an error code, and recovery from a lock that was left.
+**Not in this story:** the format of a record, YAML, a command, an error code, a `delete` method, and recovery from a lock that was left.
 
-**You may decide:** the names, the files, the shape of a result, and the time between two tries for a lock.
+**You may decide:** the time between two tries for a lock, and every name that is not exported. List such decisions in your last message.
 
 #### Criterion
 
-- **read-list**: Read gives the text and its version. The version is another one after the text changed, and the same for the same text. A file that does not exist gives "absent". List gives the folders of a folder, skips a file in it, and gives an empty list for a folder that does not exist. → `node --test src/store/read.test.ts`
-- **create**: Create if absent writes the file and the folders above it. A second call for the same file gives "exists" and leaves the first text. Of 10 calls for one file that start together, exactly one gives "created". No temporary file is left. → `node --test src/store/create.test.ts`
-- **replace**: Replace if unchanged with the version that was read replaces the text. With an older version it gives "conflict" and changes nothing. Of 10 calls with the same version that start together, exactly one gives "replaced". No temporary file and no lock is left. → `node --test src/store/replace.test.ts`
-- **lock**: While `<file>.lock` exists, Replace if unchanged gives "locked", leaves the file and the lock as they are, and leaves no temporary file. → `node --test src/store/lock.test.ts`
+- **contract**: The text of `src/store/store.ts` is the code block of "The interface" in `docs/reference/store.md`, character for character. `open` gives a store for a `file://` URL, and its `locate` gives the path of `record.md` and of `state.json` below the folder of that URL, for a repository and for a project. → `node --test src/store/contract.test.ts`
+- **get-list**: `get` gives the text and its version. The version is another one after the text changed, and the same for the same text. A file that does not exist gives `"not_found"`, and so does `load` for a path without a file. `list` gives the sorted keys of both kinds, skips a folder without a `record.md` and a file, and gives an empty list for a store folder that does not exist. → `node --test src/store/get.test.ts`
+- **absent**: `upsert` with `"absent"` writes the file and the folders above it. A second call for the same file gives `"conflict"` and leaves the first text. Of 10 calls for one file that start together, exactly one gives `"written"`. No temporary file is left. → `node --test src/store/absent.test.ts`
+- **version**: `upsert` with the version that `get` gave replaces the text. With an older version, and for a file that does not exist, it gives `"conflict"` and changes nothing. Of 10 calls with the same version that start together, exactly one gives `"written"`. No temporary file and no lock is left. → `node --test src/store/version.test.ts`
+- **lock**: While `<file>.lock` exists, `upsert` with a version gives `"locked"`, leaves the file and the lock as they are, and leaves no temporary file. → `node --test src/store/lock.test.ts`
 
 ### config-file
 
@@ -181,7 +194,7 @@ They run one at a time, in this order. Every story ends with: "Follow `AGENTS.md
 
 #### Requirement
 
-**Today:** `kanthord` has the options `--help`, `--version` and `--json`, and no command. `src/command-line.ts` reads the options with `parseOptions` of `commander` and finds the three errors of the command line itself. `--config` is an unknown option, and `e2e/command-error.test.ts` and `e2e/command-detail.test.ts` use `--config=config.json` as their example of one. `e2e/support/command.ts` starts the command with the environment of the developer. `src/store/` has the four operations. `docs/reference/config.md`, `store.md`, `command.md` and `entities/repository.md` describe what this story builds.
+**Today:** `kanthord` has the options `--help`, `--version` and `--json`, and no command. `src/command-line.ts` reads the options with `parseOptions` of `commander` and finds the three errors of the command line itself. `--config` is an unknown option, and `e2e/command-error.test.ts` and `e2e/command-detail.test.ts` use `--config=config.json` as their example of one. `e2e/support/command.ts` starts the command with the environment of the developer. `src/store/` has `open`, `load` and the `FileStore` of `docs/reference/store.md`, and nothing calls them. `docs/reference/config.md`, `store.md`, `command.md` and `entities/repository.md` describe what this story builds.
 
 **Build:**
 
@@ -195,7 +208,7 @@ They run one at a time, in this order. Every story ends with: "Follow `AGENTS.md
 3. **The first command, `repository list`.** A command has two words.
    - `kanthord repository` prints the usage on stderr and ends with 2. `kanthord repository nope` ends with `error.cli.command.unknown` and `command` `repository nope`. A word after `repository list` ends with `error.cli.argument.unexpected`, `argument` that word, and 2.
    - The usage of `--help` and of `kanthord` lists the command and the four options.
-   - It lists `repository/<org>/<name>/` of the store. A folder with a `record.md` is a repository. A store folder that does not exist is an empty list. A store that cannot be read, such as a path that is a file, ends with `error.store.connection.failed`, `store` its URL, and 1.
+   - It gets the store with `open` and the keys with `list` of the kind `repository`, then each record with `get`. A store folder that does not exist is an empty list. A method of the store that throws, such as for a store path that is a file, ends the command with `error.store.connection.failed`, `store` its URL, and 1. The `file` of a detail comes from `locate`.
    - A record is the frontmatter between two lines `---`, with no text below it. Read the YAML with `yaml` 2.9.0: add it as an exact dependency with `pnpm install --no-frozen-lockfile`, because `CI=1` is set here. A duplicate key and a warning of the parser are refused. The schema is strict, as `entities/repository.md` says: `version` 1, `name` `<org>/<name>` that is the same as its folders, `address` a text, `platform` `github` or `local`, and the two templates as text.
    - The output is in `docs/reference/command.md`: with `--json` one object for each repository on its own line, sorted by name, and nothing for an empty list. It ends with 0.
    - A broken record is one line of the list, `{"error": {"code", "message", "detail"}}`, and the command still ends with 0. The code is `error.repository.record.unreadable` with `file` when the file has no frontmatter, its YAML cannot be read, or it has text below its frontmatter. It is `error.repository.record.invalid` with `file` and `property` when a property breaks the format. `file` is an absolute path.
@@ -273,7 +286,7 @@ template_title: "{type}: {title}"
 
 #### Requirement
 
-**Today:** `kanthord` reads repositories with `repository list` and `repository get <repository>`. No command writes a record, and no command has an option of its own. No code starts git: `src/git/` does not exist. `src/store/` has "create if absent". `docs/reference/entities/repository.md` describes the record, the forms of an address, the platforms and the templates.
+**Today:** `kanthord` reads repositories with `repository list` and `repository get <repository>`. No command writes a record, and no command has an option of its own. No code starts git: `src/git/` does not exist. `upsert` of the store writes a file that is `"absent"`, and no command calls it. `docs/reference/entities/repository.md` describes the record, the forms of an address, the platforms and the templates.
 
 **Build:** `repository create <address> [--name <org>/<name>] [--template-branch <template>] [--template-title <template>]`.
 
@@ -284,7 +297,7 @@ template_title: "{type}: {title}"
 5. **An option of a command** is new. It is refused on another command as `error.cli.option.unknown`. Without its value it ends with `error.cli.option.value_missing`, and given twice with `error.cli.option.repeated`. `error.cli.argument.invalid` and then `error.cli.option.invalid` come after the other errors of the command line.
 6. **A name that has a record** ends with `error.repository.name.taken`, `name`, and 1, before git is asked.
 7. **git verifies the address,** in `src/git/`, the only folder that imports `node:child_process`. It runs `git ls-remote --heads -- <address>` once, without a shell and without blocking. git gets the environment of the command with `GIT_TERMINAL_PROMPT=0`, and no input. The ssh settings of the user stay as they are. The call ends after 30 seconds at the latest, so a question that nobody answers ends there. An exit code other than 0, and the limit, end with `error.repository.address.unreachable`, `address`, and 1. An empty repository is valid.
-8. **The record** is written with "create if absent", exactly as `entities/repository.md` shows it: the six properties in that order, the two templates in double quotes. The address is stored as it was given. A second command that was faster ends with `error.repository.name.taken`. The command validates the record with the schema that reads it.
+8. **The record** is written with `upsert` and the `seen` `"absent"`, exactly as `entities/repository.md` shows it: the six properties in that order, the two templates in double quotes. The address is stored as it was given. The result `"conflict"` means that a second command was faster, and the command ends with `error.repository.name.taken`. The command validates the record with the schema that reads it.
 9. **The output** is the repository as `repository get` prints it. It ends with 0.
 
 **Tests:** a helper makes a git repository on the disk with `git init --bare`. For an address of GitHub, it writes `.gitconfig` into the `HOME` of the test, with one `insteadOf` for each of the three forms, such as `[url "file://<folder>/"]` with `insteadOf = git@github.com:`. So real git runs and no test needs a network. The helper passes no `GIT_` variable of the developer to the command.
@@ -312,17 +325,17 @@ template_title: "{type}: {title}"
 
 #### Requirement
 
-**Today:** `kanthord` has `repository create`, `repository list` and `repository get`. No command reads or writes a project. `src/store/` has the four operations, and it is the only folder besides `src/config/` that may import `node:fs`. `yaml` 2.9.0 reads the frontmatter of a repository. `docs/reference/entities/project.md` describes the two files of a project, and `docs/reference/command.md` the JSON object of one.
+**Today:** `kanthord` has `repository create`, `repository list` and `repository get`. No command reads or writes a project. `src/store/` has `load`, which reads a file by its path, and it is the only folder besides `src/config/` that may import `node:fs`. `yaml` 2.9.0 reads the frontmatter of a repository. `docs/reference/entities/project.md` describes the two files of a project, and `docs/reference/command.md` the JSON object of one.
 
 **Build:** `project create <file>`.
 
-1. **The file** is `record.md` of `entities/project.md` without `id`. The store reads it, because the command may not import `node:fs`.
+1. **The file** is `record.md` of `entities/project.md` without `id`. The command reads it with `load` of `src/store/`, because the command may not import `node:fs`. `"not_found"` is a file that does not exist.
    - The frontmatter has `version` 1 and `name`, a key as `entities/task.md` defines it. An unknown property, also `id`, is refused.
    - The body has one heading of level 1, the title, then `## Objective` with Markdown below it, then `## Key Results` with one list of 1 or more items, and nothing else. A heading of level 3 or deeper can stand in the Objective. An item is one line: an item with a second line, with a list of its own or with a checkbox is refused. Read the body with `marked` 18.0.11: add it as an exact dependency with `pnpm install --no-frozen-lockfile`. A heading inside a code fence is text, not a part.
    - `objective` is the Markdown below its heading, without the empty lines around it. `key_results` has the text of each item, without its list mark and without a space at its start or end.
    - A file that does not exist, has no frontmatter, or has YAML that cannot be read ends with `error.project.record.unreadable`, `file` its path, and 1. A property that breaks the format ends with `error.project.record.invalid`, `file` and `property`, and 1. The property is `version`, `name`, an unknown property by its own name, `title`, `objective` or `key_results`. For the body: a missing or second heading of level 1 and text before `## Objective` are `title`. A missing or empty Objective and another heading of level 2 after it are `objective`. A missing list, an item that is refused, and everything after the list are `key_results`.
 2. **The name** is unique. The command reads the records of all projects and ends with `error.project.name.taken`, `name`, and 1 when one of them has it. It skips a broken record.
-3. **The project** gets the id `project_` and `crypto.randomUUIDv7()`. The command writes `project/<id>/state.json` first and `project/<id>/record.md` last, each with "create if absent". A folder without `record.md` is no project.
+3. **The project** gets the id `project_` and `crypto.randomUUIDv7()`. The command writes `project/<id>/state.json` first and `project/<id>/record.md` last, each with `upsert` and the `seen` `"absent"`. A folder without `record.md` is no project.
    - `state.json` is `{"status": "stopped", "bindings": {"repository": [], "llm": []}, "updated_at": <now in milliseconds>}`, with 2 spaces and a line end at its end, as the records of epic 0 are.
    - `record.md` is exactly the form of `entities/project.md`: the frontmatter with `version`, `id` and `name`, an empty line, `# <title>`, `## Objective` with the text, and `## Key Results` with one line `- <text>` for each item. An empty line stands before and after each heading.
    - The command validates both files with the schema that reads them, before it writes.
@@ -418,7 +431,7 @@ template_title: "{type}: {title}"
 
 #### Requirement
 
-**Today:** `project create` stores a project without a binding, and `project get` and `project list` read one. Nothing changes a `state.json`. `src/store/` has "replace if unchanged", with the results "replaced", "conflict" and "locked", and no command uses it. `src/git/` runs `git ls-remote --heads -- <address>` for `repository create`. `docs/reference/entities/project.md` describes `project bind`, and `docs/reference/store.md` two writers and the lock file.
+**Today:** `project create` stores a project without a binding, and `project get` and `project list` read one. Nothing changes a `state.json`. `upsert` of the store takes a version as `seen` and gives `"written"`, `"conflict"` or `"locked"`, and no command calls it with a version. `src/git/` runs `git ls-remote --heads -- <address>` for `repository create`. `docs/reference/entities/project.md` describes `project bind`, and `docs/reference/store.md` two writers and the lock file.
 
 **Build:** `project bind <project> repository <binding> <repository> [--ref-base <branch>] [--setup <command>]... [--regression <key>=<command>]...`.
 
@@ -432,9 +445,9 @@ template_title: "{type}: {title}"
    - A binding that is new needs `--ref-base`. Without it the command ends with `error.cli.option.missing`, `option` `--ref-base`, and 2. This error comes after every other error of the command line and after the checks of item 2, because only the store can tell that a binding is new. `setup` is `[]` and `regression` is `{}` without their options. The binding goes to the end of the list.
    - For a binding that exists, an option that is given replaces its whole property: `--ref-base` the branch, `--setup` the whole list, `--regression` the whole map. An option that is not given keeps the stored value. The binding keeps its place in the list.
 4. **git verifies the branch** when `--ref-base` is given, before the binding is stored. `src/git/` runs `git ls-remote --exit-code --heads -- <address> refs/heads/<branch>` with the address of the repository record, with the environment and the limit of `repository create`. The exit code 2 ends with `error.repository.branch.unknown`, `repository` and `branch`, and 1. Every other exit code than 0, and the limit, end with `error.repository.address.unreachable`.
-5. **The write.** The command reads `state.json` and its version, applies the binding, sets `updated_at`, validates the state and writes it with "replace if unchanged", with 2 spaces and a line end at its end.
+5. **The write.** The command reads `state.json` with `get`, applies the binding, sets `updated_at`, validates the state and writes it with `upsert` and the version that `get` gave, with 2 spaces and a line end at its end.
    - After "conflict" it does its work again from the read: it reads the new state, checks it and applies the binding. After 10 conflicts it ends with `error.store.project.conflict`, `file` the path of `state.json`, and 1.
-   - After "locked" it ends with `error.store.project.locked`, `file` the path of the lock file, and 1.
+   - After `"locked"` it ends with `error.store.project.locked`, `file` the path of `state.json` from `locate`, and 1.
 6. **The output** is the project as `project get` prints it. It ends with 0.
 
 **Tests:** the helper of `repository-create` makes the repositories, each with a commit on a branch, so that the branch exists. The test of the race starts 10 commands at the same moment, each as its own process and with its own binding name, and waits for all of them. It uses no sleep and no timer.
@@ -450,7 +463,7 @@ template_title: "{type}: {title}"
 - **refused**: Each wrong form of an argument and of an option, a `--regression` key that comes twice, and a new binding without `--ref-base` end with their code, their detail and 2. A project and a repository that do not exist, and a broken project, end with their code and 1. Nothing is stored. → `node --test e2e/bind-refused.test.ts`
 - **branch**: A `--ref-base` that the repository does not have ends with `error.repository.branch.unknown`, the `repository`, the `branch` and 1. A repository whose folder is gone ends with `error.repository.address.unreachable` and 1. Nothing is stored. → `node --test e2e/bind-branch.test.ts`
 - **race**: 10 `project bind` commands for one project that start at the same moment, each with its own binding, all end with 0, and `state.json` has all 10 bindings. → `node --test e2e/bind-race.test.ts`
-- **locked**: While `state.json.lock` exists, `project bind` ends with `error.store.project.locked`, the `file` of the lock and 1, and `state.json` and the lock are as before. → `node --test e2e/bind-locked.test.ts`
+- **locked**: While `state.json.lock` exists, `project bind` ends with `error.store.project.locked`, the `file` of `state.json` and 1, and `state.json` and the lock are as before. → `node --test e2e/bind-locked.test.ts`
 
 ### bind-llm
 
@@ -461,7 +474,7 @@ template_title: "{type}: {title}"
 
 #### Requirement
 
-**Today:** `project bind <project> repository <binding> <repository>` adds or changes a repository binding, verifies its branch with git, and writes `state.json` with "replace if unchanged" and up to 10 rounds. Every other kind than `repository` is refused with `error.cli.argument.invalid`. `@earendil-works/pi-coding-agent` 1.10.0 is a dependency, and nothing in `src/` imports it: `src/harness/` does not exist. `docs/reference/entities/project.md` describes the LLM binding and what `project bind` verifies.
+**Today:** `project bind <project> repository <binding> <repository>` adds or changes a repository binding, verifies its branch with git, and writes `state.json` with `upsert` and a version, in up to 10 rounds. Every other kind than `repository` is refused with `error.cli.argument.invalid`. `@earendil-works/pi-coding-agent` 1.10.0 is a dependency, and nothing in `src/` imports it: `src/harness/` does not exist. `docs/reference/entities/project.md` describes the LLM binding and what `project bind` verifies.
 
 **Build:** `project bind <project> llm <binding> <model>`.
 

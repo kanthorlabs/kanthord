@@ -146,7 +146,7 @@ They end with 1. `<entity>` is `repository` or `project`. A `file` is always an 
 | `error.store.repository.unknown` | No repository has that name | `repository`: the name |
 | `error.store.project.unknown` | No project has that id or name | `project`: the id or the name, as it was given |
 | `error.store.project.conflict` | Another command changed the project first, [10 times](store.md#two-writers) | `file`: the path of `state.json` |
-| `error.store.project.locked` | A [lock file](store.md#the-lock-file) stays longer than one second | `file`: the path of the lock file |
+| `error.store.project.locked` | A [lock file](store.md#the-lock-file) stays longer than one second | `file`: the path of the file that is locked. Its lock is `<file>.lock`. |
 | `error.<entity>.record.unreadable` | A file is not in the form of a record at all: it has no frontmatter, its YAML cannot be read, it is not a JSON object, or a repository record has text below its frontmatter. Also a project without its `state.json`, and the file that `project create` reads when it does not exist. | `file`: its path |
 | `error.<entity>.record.invalid` | A property of a record breaks the format. Also for the file that `project create` reads. | `file`, and `property`: the property, such as `key_results` or `bindings.repository.0.name` |
 
