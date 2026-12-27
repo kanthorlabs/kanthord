@@ -17,6 +17,7 @@
 - [Task](reference/entities/task.md): one unit of work, its record and its state
 - [Execution](reference/entities/execution.md): one claim of a task, its outcome and its error
 - [Config and directories](reference/config.md): one instance of KanthorD and where its files are
+- [Store](reference/store.md): where the records are, and how a command reads and changes one
 - [Command line](reference/command.md): the output, the exit codes and the errors of the `kanthord` command
 
 ## Explanation

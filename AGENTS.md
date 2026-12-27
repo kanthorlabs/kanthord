@@ -17,7 +17,7 @@ This holds for the product and for our own work: when a program can do or judge 
 - Never weaken, skip or suppress a check to make work pass. Changing a check needs the owner's approval.
 - `node --run check` runs every check. Run it before each handoff, and report every failure and every check that did not run.
 
-Epic 0 builds these checks:
+Epic 0 builds these checks, and epic 1 builds `reference`:
 
 | Check | Refuses |
 |---|---|
@@ -43,6 +43,7 @@ Epic 0 builds these checks:
 | `pull-request-body` | A body of a pull request without the four parts of section 5, or without a code block under `## Data structures` when it changes `docs/reference/` |
 | `ci` | A workflow with an action that is not pinned to a commit, without `permissions`, or with `corepack` on a line that is neither a comment nor the install of an exact version followed by `corepack enable` |
 | `skill-measure` | A skill with an `eval/` folder whose text changed after its last measurement |
+| `reference` | A `docs/reference/command.md` that differs from what the help text of `kanthord` renders |
 | `types` | A type error in strict mode |
 | `format` | Code that differs from Biome's format, or that breaks one of its recommended lint rules |
 
@@ -153,6 +154,8 @@ Two-way decisions, test evidence and everything else.
 - `docs/reference/` is a contract: the config and the record formats. Change the document first, in its own commit, then the code.
 - A contract is settled when the owner said yes to it in the planning. A story comes after its contract.
 - Tests fail when the program and a contract differ.
+- The reference of the command line, `docs/reference/command.md`, is rendered from the help text of the command. Nobody writes it by hand.
+- Only the JSON output of a command is a contract. The text for a person can change.
 - Use snake_case for every name outside the code: record fields, state values, error codes, config keys and JSON output. A record type in the code uses the same field names, so nothing is renamed on the way.
 - An error code is `error.<scope>.<subject>.<reason>`: exactly three parts after `error`, for example `error.execution.limit.time`. Values go in `detail`, never in the code.
 - Never shorten a field name in one place, for example `deps` for `dependencies`.

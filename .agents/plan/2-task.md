@@ -15,12 +15,12 @@ Every task is complete, correct and in the right status before anything runs.
 | Key | Goal | Without it |
 |---|---|---|
 | `create` | Check and create tasks, including criteria and dependencies | A wrong task costs a model run |
-| `show` | List and show tasks, and why one is waiting | You must open files to know what happens |
+| `show` | List and show tasks, also in `project list` and `project get`, and why one is waiting | You must open files to know what happens |
 | `status` | One set of status rules: pause, resume, block, unblock, discard | Each command invents its own rules |
 | `start` | `project start` and `project stop` make ready tasks `available` | The owner's approval has no effect |
-| `update` | Update a task, only in the parts that can change | Every mistake means creating it again |
+| `update` | Update a record, only in the parts that can change: `task update`, `project update` and `repository update` | Every mistake means creating it again |
 | `execution` | Show executions with errors and evidence | A blocked task can't be reviewed |
-| `in-use` | Refuse to remove anything in use | A task loses its project, binding or dependency |
+| `in-use` | Refuse to remove anything in use: `project delete`, `project unbind`, `repository delete`, and a task with dependents | A task loses its project, binding or dependency, and a binding its repository |
 
 ## Skill changes
 
