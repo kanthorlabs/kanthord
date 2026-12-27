@@ -13,6 +13,7 @@ export const exitCodeByErrorCode = {
 	"error.config.file.invalid": 1,
 	"error.store.connection.failed": 1,
 	"error.store.repository.unknown": 1,
+	"error.store.project.unknown": 1,
 	"error.repository.record.unreadable": 1,
 	"error.repository.record.invalid": 1,
 	"error.repository.platform.unsupported": 1,

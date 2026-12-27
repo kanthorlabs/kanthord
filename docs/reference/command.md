@@ -13,6 +13,8 @@ Commands:
   repository list                 List the repositories
   repository get <repository>     Show one repository
   project create <file>           Add a project from a Markdown file
+  project list                    List the projects
+  project get <project>           Show one project
 
 Options:
   --config <file>  Use this config file

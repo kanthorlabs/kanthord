@@ -1,0 +1,25 @@
+{
+  "status": "started",
+  "bindings": {
+    "repository": [
+      {
+        "name": "kanthord",
+        "repository": "kanthorlabs/kanthord",
+        "ref_base": "main",
+        "setup": [
+          "pnpm install --frozen-lockfile"
+        ],
+        "regression": {
+          "check": "node --run check"
+        }
+      }
+    ],
+    "llm": [
+      {
+        "name": "sonnet",
+        "model": "anthropic/claude-sonnet-5-6:high"
+      }
+    ]
+  },
+  "updated_at": 1798210783355
+}

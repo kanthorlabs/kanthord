@@ -1,10 +1,18 @@
 import { z } from "zod";
+import type { Refusal } from "../error.ts";
 import { renderFrontmatter, splitFrontmatter } from "../frontmatter.ts";
 import { keySchema } from "../key.ts";
 import { readProperty } from "../property.ts";
+import { bindingSchema } from "./binding.ts";
 import { type Body, readBody } from "./body.ts";
 
 const textSchema = z.string();
+
+const objectSchema = z.record(z.string(), z.unknown());
+
+export const projectIdSchema = z.templateLiteral(["project_", z.uuidv7()]);
+
+export const projectArgumentSchema = z.union([projectIdSchema, keySchema]);
 
 const draftSchema = z.strictObject({
 	version: z.literal(1),
@@ -12,7 +20,7 @@ const draftSchema = z.strictObject({
 });
 
 const storedSchema = draftSchema.extend({
-	id: z.templateLiteral(["project_", z.uuidv7()]),
+	id: projectIdSchema,
 });
 
 const recordSchema = storedSchema.extend({
@@ -23,23 +31,41 @@ const recordSchema = storedSchema.extend({
 
 export const stateSchema = z.strictObject({
 	status: z.enum(["stopped", "started"]),
-	bindings: z.strictObject({
-		repository: z.array(z.never()),
-		llm: z.array(z.never()),
-	}),
-	updated_at: z.int(),
+	bindings: bindingSchema,
+	updated_at: z.number(),
 });
 
 type ProjectRecord = z.infer<typeof recordSchema>;
 export type ProjectState = z.infer<typeof stateSchema>;
 type Stored = { state: ProjectState };
 export type Project = ProjectRecord & Stored;
+type Valid = { project: Project };
+export type ProjectEntry = Valid | Refusal;
 
 type Accepted<Frontmatter> = { record: Frontmatter & Body };
 
 type Rejected = { property: string | undefined };
 
 type Read<Frontmatter> = Accepted<Frontmatter> | Rejected;
+
+type StateRead = Stored | Rejected;
+
+const parseJson = (text: string): unknown => {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return undefined;
+	}
+};
+
+export const readState = (text: string): StateRead => {
+	const checkedText = z.parse(textSchema, text);
+	const value = parseJson(checkedText);
+	if (!objectSchema.safeParse(value).success) return { property: undefined };
+	const parsed = stateSchema.safeParse(value);
+	if (!parsed.success) return { property: readProperty(parsed.error) };
+	return { state: parsed.data };
+};
 
 const readDocument = <Frontmatter>(
 	text: string,

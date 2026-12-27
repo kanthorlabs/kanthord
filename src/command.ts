@@ -4,6 +4,9 @@ import { readCommandLine } from "./command-line.ts";
 import { readConfig } from "./config/read.ts";
 import { exitCodeByErrorCode, type Failure } from "./error.ts";
 import { createProject } from "./project/create.ts";
+import { getProject } from "./project/get.ts";
+import { listProject } from "./project/list.ts";
+import type { ProjectEntry } from "./project/record.ts";
 import { createRepository } from "./repository/create.ts";
 import { getRepository } from "./repository/get.ts";
 import { listRepository } from "./repository/list.ts";
@@ -35,13 +38,22 @@ const ignoreClosedPipe = (error: NodeJS.ErrnoException) => {
 const renderJson = (entry: RepositoryEntry) =>
 	JSON.stringify("failure" in entry ? { error: entry.failure } : entry.record);
 
+const renderBroken = ({ code, message, detail }: Failure) =>
+	`${code}: ${message} ${JSON.stringify(detail)}`;
+
 const renderText = (entry: RepositoryEntry) => {
-	if ("failure" in entry) {
-		const { code, message, detail } = entry.failure;
-		return `${code}: ${message} ${JSON.stringify(detail)}`;
-	}
+	if ("failure" in entry) return renderBroken(entry.failure);
 	const { name, platform, address } = entry.record;
 	return `${name}  ${platform}  ${address}`;
+};
+
+const renderProjectJson = (entry: ProjectEntry) =>
+	JSON.stringify("failure" in entry ? { error: entry.failure } : entry.project);
+
+const renderProjectText = (entry: ProjectEntry) => {
+	if ("failure" in entry) return renderBroken(entry.failure);
+	const { id, name, title, state } = entry.project;
+	return `${name}  ${state.status}  ${id}  ${title}`;
 };
 
 const runRepositoryList = async (
@@ -104,11 +116,35 @@ const runProjectCreate = async (
 	if ("failure" in read) return report(read.failure, json);
 	const created = await createProject(read.config.store, file);
 	if ("failure" in created) return report(created.failure, json);
-	const { id, name, title, state } = created.project;
-	const line = json
-		? JSON.stringify(created.project)
-		: `${name}  ${state.status}  ${id}  ${title}`;
-	process.stdout.write(`${line}\n`);
+	const render = json ? renderProjectJson : renderProjectText;
+	process.stdout.write(`${render(created)}\n`);
+};
+
+const runProjectList = async (
+	configFile: string | undefined,
+	json: boolean,
+) => {
+	const read = await readConfig(configFile);
+	if ("failure" in read) return report(read.failure, json);
+	const listed = await listProject(read.config.store);
+	if ("failure" in listed) return report(listed.failure, json);
+	const render = json ? renderProjectJson : renderProjectText;
+	const lineList = listed.entryList.map((entry) => `${render(entry)}\n`);
+	process.stdout.write(lineList.join(""));
+};
+
+type ProjectGetParams = { project: string; json: boolean };
+
+const runProjectGet = async (
+	configFile: string | undefined,
+	{ project, json }: ProjectGetParams,
+) => {
+	const read = await readConfig(configFile);
+	if ("failure" in read) return report(read.failure, json);
+	const entry = await getProject(read.config.store, project);
+	if ("failure" in entry) return report(entry.failure, json);
+	const render = json ? renderProjectJson : renderProjectText;
+	process.stdout.write(`${render(entry)}\n`);
 };
 
 const run = async () => {
@@ -132,6 +168,10 @@ const run = async () => {
 	}
 	if (command === "project create") {
 		return runProjectCreate(config, { file: argument, json });
+	}
+	if (command === "project list") return runProjectList(config, json);
+	if (command === "project get") {
+		return runProjectGet(config, { project: argument, json });
 	}
 	process.stderr.write(usage);
 	process.exitCode = 2;
