@@ -42,7 +42,14 @@ const irregularList = [
 	"women",
 ];
 
-const fieldList = ["bindings", "dependencies", "labels", "limits", "results"];
+const fieldList = [
+	"bindings",
+	"dependencies",
+	"labels",
+	"limits",
+	"params",
+	"results",
+];
 
 const schemaMethodList = [
 	"object",

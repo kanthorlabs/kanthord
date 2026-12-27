@@ -8,8 +8,10 @@ test("accepts three parameters with a named type, and more in a function passed 
 		"lib/sum.ts": [
 			"export type Pair = { left: number; right: number };",
 			"",
-			"export const sum = (pair: Pair, extra: number, factor: number) =>",
-			"\t(pair.left + pair.right + extra) * factor;",
+			"export type ScaleParams = { factor: number };",
+			"",
+			"export const sum = (pair: Pair, extra: number, params: ScaleParams) =>",
+			"\t(pair.left + pair.right + extra) * params.factor;",
 			"",
 			"export const totalList = [1].map(",
 			"\t(item, index, list, extra?: number) =>",
@@ -22,26 +24,30 @@ test("accepts three parameters with a named type, and more in a function passed 
 });
 
 test("edge: refuses a fourth parameter in every kind of function and in a function type", () => {
-	const parameterList = "a: number, b: number, c: number, d: number";
+	const parameterList = "a: number, b: number, params: CParams, d: number";
 	const result = runStaticCheck({
 		"lib/declaration.ts": `export function run(${parameterList}) {}\n`,
-		"lib/arrow.ts": `export const run = (${parameterList}) => [a, b, c, d];\n`,
+		"lib/arrow.ts": `export const run = (${parameterList}) => [a, b, params, d];\n`,
 		"lib/method.ts": `export const task = { run(${parameterList}) {} };\n`,
 		"lib/constructor.ts": `export class Task {\n\tconstructor(${parameterList}) {}\n}\n`,
 		"lib/type.ts": `type Run = (${parameterList}) => void;\n`,
-		"lib/property.ts": `export const task = Object.freeze({ run: (${parameterList}) => [a, b, c, d] });\n`,
+		"lib/property.ts": `export const task = Object.freeze({ run: (${parameterList}) => [a, b, params, d] });\n`,
 	});
 	assert.equal(result.status, 1, result.output);
+	const placeList = [
+		"lib/arrow.ts:1",
+		"lib/constructor.ts:2",
+		"lib/declaration.ts:1",
+		"lib/method.ts:1",
+		"lib/property.ts:1",
+		"lib/type.ts:1",
+	];
 	assert.deepEqual(
 		listPluginRefusal(result.output),
-		[
-			"lib/arrow.ts:1 parameters",
-			"lib/constructor.ts:2 parameters",
-			"lib/declaration.ts:1 parameters",
-			"lib/method.ts:1 parameters",
-			"lib/property.ts:1 parameters",
-			"lib/type.ts:1 parameters",
-		],
+		placeList.flatMap((place) => [
+			`${place} parameters`,
+			`${place} parameters`,
+		]),
 		result.output,
 	);
 });
