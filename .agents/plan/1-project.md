@@ -107,6 +107,432 @@ A value with a wrong form is wrong usage and ends with 2. Everything that needs 
 | `error.agent.model.unknown` | pi does not know the model | `model` | 1 |
 | `error.agent.login.missing` | pi has no login for the provider | `provider` | 1 |
 
+## Not verified by a task
+
+- Whether a test proves its task. The assistant reads the tests in each pull request.
+- The text that a command prints without `--json`. Only the JSON output is a contract.
+- The limit of 30 seconds for git, and that git and ssh ask no question. No test waits that long, and no test has a login.
+- The sync of a file before it becomes visible. No test can cut the power.
+- `error.store.project.conflict`. No test can make a command lose 10 rounds.
+- A lock that a killed command left. The test makes the lock file itself.
+- A model and a login of a real provider. The tests give pi a provider of their own.
+
+## By hand
+
+| Who | What | When |
+|---|---|---|
+| Owner | Merge the pull requests of the two rules for `AGENTS.md` and of this plan with its contracts | Before `store-files` |
+| Assistant | The records of this project, with the scripts of today | After the approval |
+| Assistant | `repository list`, `repository get`, `project list` and `project get` on the store of the owner, for Key Result 1 | After `project-read` |
+| Assistant | The project of epic 2 with `project create` and `project bind`, for Key Result 2 | When epic 2 is planned |
+
 ## Stories
 
-Not planned yet.
+They run one at a time, in this order. Every story ends with: "Follow `AGENTS.md`. Your last message lists every two-way decision that you took, also each error code and each key of a detail that this story does not name."
+
+### store-files
+
+- title: add the file store with a version for each file
+- goal: `store`
+- type: feat
+- dependencies: []
+
+#### Requirement
+
+**Today:** `src/` has `command.ts`, `command-line.ts` and `error.ts`. No code reads or writes a record. `checks/test-place.json` is the empty list `[]`. `docs/reference/store.md` describes the store that this story builds.
+
+**Build:** `src/store/`, the only folder that reads or writes a record. It has four operations on a file. Each is async, and none blocks.
+
+| Operation | Does | Result |
+|---|---|---|
+| Read | Reads a file | The text and its version, or "absent" when the file does not exist. The version is the SHA-256 hash of the text, in hex. |
+| List | Reads a folder | The names of its entries. An empty list when the folder does not exist. |
+| Create if absent | Makes the folders above the file. Writes the whole text to a temporary file in the same folder, syncs it, and gives it its name with `link` of `node:fs/promises`, which fails when the name exists. Removes the temporary file in every case. | "created" or "exists" |
+| Replace if unchanged | Takes the text and the version that the caller read. Writes the text to a temporary file in the same folder and syncs it. Creates `<file>.lock` with the flag `wx`. Reads the file and compares its version. When it is the same, it renames the temporary file over the file. Removes the temporary file when it did not rename it, and the lock in every case. | "replaced", "conflict" or "locked" |
+
+- **A lock that exists:** the operation tries again every few milliseconds, for one second in total. Then the result is "locked". It never removes or repairs a lock that it did not create, and it changes nothing.
+- **A temporary file** has a name that ends with `.tmp`.
+- **A result is a value** of a closed set, one constant. An exception is only for what none of these results covers, such as a folder without permission. The caller turns a result into an error code.
+- **Validate** the path, the text and the version of each call with `zod`, as the check `inputs` asks.
+
+**Tests:** unit tests in `src/store/`, one file for each Criterion. Add each file to `checks/test-place.json` with the reason "the store operations, which no command reaches one by one". Each test works in a folder of `mkdtemp` and removes it. A test uses no sleep and no timer: the test of a lock makes the lock file itself and waits for the result.
+
+**Not in this story:** a record, YAML, a command, an error code, and recovery from a lock that was left.
+
+**You may decide:** the names, the files, the shape of a result, and the time between two tries for a lock.
+
+#### Criterion
+
+- **read-list**: Read gives the text and its version. The version is another one after the text changed, and the same for the same text. A file that does not exist gives "absent". List gives the entries of a folder, and an empty list for a folder that does not exist. → `node --test src/store/read.test.ts`
+- **create**: Create if absent writes the file and the folders above it. A second call for the same file gives "exists" and leaves the first text. Of 10 calls for one file that start together, exactly one gives "created". No temporary file is left. → `node --test src/store/create.test.ts`
+- **replace**: Replace if unchanged with the version that was read replaces the text. With an older version it gives "conflict" and changes nothing. Of 10 calls with the same version that start together, exactly one gives "replaced". No temporary file and no lock is left. → `node --test src/store/replace.test.ts`
+- **lock**: While `<file>.lock` exists, Replace if unchanged gives "locked", leaves the file and the lock as they are, and leaves no temporary file. → `node --test src/store/lock.test.ts`
+
+### config-file
+
+- title: read the config file and list the repositories
+- goal: `config`
+- type: feat
+- dependencies: [store-files]
+
+#### Requirement
+
+**Today:** `kanthord` has the options `--help`, `--version` and `--json`, and no command. `src/command-line.ts` reads the options with `parseOptions` of `commander` and finds the three errors of the command line itself. `--config` is an unknown option, and `e2e/command-error.test.ts` and `e2e/command-detail.test.ts` use `--config=config.json` as their example of one. `e2e/support/command.ts` starts the command with the environment of the developer. `src/store/` has the four operations. `docs/reference/config.md`, `store.md`, `command.md` and `entities/repository.md` describe what this story builds.
+
+**Build:**
+
+1. **The option `--config <file>`,** the first option with a value. Without a value it ends with `error.cli.option.value_missing`, the detail `option` and 2: when nothing follows it, and when the value is empty, as in `--config=` and `--config ""`. A next word that starts with `-` is the value. `commander` 15.1.0 throws for the first case. This error comes before every other error of the command line.
+2. **The config,** in `src/config/`, as `docs/reference/config.md` says.
+   - The file is the one of `--config`, or `$XDG_CONFIG_HOME/kanthord/config.json`. When `XDG_CONFIG_HOME` is not set or is not an absolute path, it is `$HOME/.config`.
+   - The schema is strict: `version` is 1. `store` is optional. `worker` is optional, with `name` a key, `labels` a map of text to text with the default `{}`, and `parallel` a whole number from 1 with the default 1. A key has lowercase letters, digits and hyphens.
+   - `store` is a `file://` URL without a host and with an absolute path. Without it the store is `$XDG_DATA_HOME/kanthord`, and `$HOME/.local/share/kanthord` when `XDG_DATA_HOME` is not set or is not an absolute path.
+   - The three errors are in `docs/reference/command.md`: `error.config.file.missing`, `error.config.file.unreadable` and `error.config.file.invalid`, each with `file`, and the last one with `property`, such as `store` or `worker.name`. They end with 1.
+   - The config is read only when a command needs the store. `--version`, `--help` and an error of the command line need no config file.
+3. **The first command, `repository list`.** A command has two words.
+   - `kanthord repository` prints the usage on stderr and ends with 2. `kanthord repository nope` ends with `error.cli.command.unknown` and `command` `repository nope`. A word after `repository list` ends with `error.cli.argument.unexpected`, `argument` that word, and 2.
+   - The usage of `--help` and of `kanthord` lists the command and the four options.
+   - It lists `repository/<org>/<name>/` of the store. A folder with a `record.md` is a repository. A store folder that does not exist is an empty list. A store that cannot be read, such as a path that is a file, ends with `error.store.connection.failed`, `store` its URL, and 1.
+   - A record is the frontmatter between two lines `---`, with no text below it. Read the YAML with `yaml` 2.9.0: add it as an exact dependency with `pnpm install --no-frozen-lockfile`, because `CI=1` is set here. A duplicate key and a warning of the parser are refused. The schema is strict, as `entities/repository.md` says: `version` 1, `name` `<org>/<name>` that is the same as its folders, `address` a text, `platform` `github` or `local`, and the two templates as text.
+   - The output is in `docs/reference/command.md`: with `--json` one object for each repository on its own line, sorted by name, and nothing for an empty list. It ends with 0.
+   - A broken record is one line of the list, `{"error": {"code", "message", "detail"}}`, and the command still ends with 0. The code is `error.repository.record.unreadable` with `file` when the file has no frontmatter or its YAML cannot be read, and `error.repository.record.invalid` with `file` and `property` when a property breaks the format.
+4. **`--json`** now also prints a result as JSON.
+
+**Tests:** a helper in `e2e/support/` makes a temporary folder with its own `HOME`, `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, writes a config file, and starts the command with only these variables and `PATH`. No test of this epic reads a file of the developer. Later stories use this helper. This is the repository record of epic 0. Keep it byte for byte as text in a file of `e2e/support/`, and let the test write it into its store:
+
+```markdown
+---
+version: 1
+name: kanthorlabs/kanthord
+address: git@github.com:kanthorlabs/kanthord.git
+platform: github
+template_branch: "{type}/{project}/{task}"
+template_title: "{type}: {title}"
+---
+```
+
+**This story repairs:** `e2e/command-error.test.ts` and `e2e/command-detail.test.ts`. They take another unknown option in place of `--config=config.json`, such as `--port=8080`.
+
+**Not in this story:** a command with an argument, `repository get`, and every command that writes.
+
+**You may decide:** the text of the usage, of a message and of the output without `--json`, and the files inside `src/`.
+
+#### Criterion
+
+- **value**: `--config` without a value and with an empty value ends with `error.cli.option.value_missing` and 2, also with another error on the same command line. `--config` with a value is no longer an unknown option. → `node --test e2e/config-option.test.ts`
+- **file**: A config file that does not exist, one that is not JSON, and one for each property that breaks the format end with their code, their detail and 1. `--version` and `--help` work without a config file. → `node --test e2e/config-file.test.ts`
+- **default**: Without `--config`, the command reads `$XDG_CONFIG_HOME/kanthord/config.json`, and `$HOME/.config/kanthord/config.json` without that variable. Without `store`, it lists the store of `$XDG_DATA_HOME/kanthord`. → `node --test e2e/config-default.test.ts`
+- **list**: `repository list` prints the record of epic 0 as one JSON object with its six keys, sorts two repositories by name, prints nothing for an empty store, and ends with 0. → `node --test e2e/repository-list.test.ts`
+- **broken**: A record without frontmatter and one with a wrong property are each one line with `error`, their code and their detail, next to the line of a valid record, and the command ends with 0. A store that is a file ends with `error.store.connection.failed` and 1. → `node --test e2e/repository-broken.test.ts`
+- **words**: `kanthord repository` prints the usage on stderr and ends with 2. An unknown second word and a word after `repository list` end with their code, their detail and 2. → `node --test e2e/command-words.test.ts`
+
+### command-values
+
+- title: take a command with an argument and show one repository
+- goal: `command`
+- type: feat
+- dependencies: [config-file]
+
+#### Requirement
+
+**Today:** `kanthord` has one command, `repository list`, and the options `--config <file>`, `--json`, `--help` and `--version`. The command line knows these errors: `error.cli.option.value_missing`, `error.cli.command.unknown`, `error.cli.option.unknown`, `error.cli.option.repeated` and `error.cli.argument.unexpected`. A repository record is read and validated, and a broken one has its two error codes. The helper of `e2e/support/` gives each test its own folders and config.
+
+**Build:**
+
+1. **One list of the commands** in the code. Each entry has its two words, the names of its arguments and its options. The usage and the errors of the command line come from this list, so a later story adds a command by adding an entry.
+2. **`repository get <repository>`.**
+   - Without the argument it ends with `error.cli.argument.missing`, `argument` `repository`, and 2.
+   - An argument that is not `<org>/<name>`, each part in lowercase letters, digits, `-`, `_` and `.`, ends with `error.cli.argument.invalid`, `argument` `repository`, and 2.
+   - A name without a record ends with `error.store.repository.unknown`, `repository` the name, and 1.
+   - A broken record ends with the error that `repository list` shows for it, on stderr, and 1.
+   - A valid record is printed as one JSON object with `--json`, the same object as a line of `repository list`, and the command ends with 0.
+3. **The order of the errors of the command line,** as `docs/reference/command.md` has it. A command line with more than one prints the first of: `error.cli.option.value_missing`, `error.cli.command.unknown`, `error.cli.option.unknown`, `error.cli.option.repeated`, `error.cli.argument.missing`, `error.cli.argument.unexpected`.
+4. **`--help`** prints the usage and ends with 0 wherever it stands, also after a command. The usage lists both commands with their arguments.
+
+**Not in this story:** an option of one command, and every command that writes.
+
+**You may decide:** the shape of the list of commands, the text of the usage and of a message, and the output without `--json`.
+
+#### Criterion
+
+- **get**: `repository get kanthorlabs/kanthord` prints the record of epic 0 as one JSON object and ends with 0. → `node --test e2e/repository-get.test.ts`
+- **refused**: A name without a record ends with `error.store.repository.unknown` and 1. A broken record ends with its own code, its detail and 1, and nothing goes to stdout. → `node --test e2e/repository-unknown.test.ts`
+- **argument**: A missing argument, a second argument and an argument with a wrong form end with their code, the detail `argument` and 2. → `node --test e2e/command-argument.test.ts`
+- **order**: A command line with two errors prints the first one in the order of `docs/reference/command.md`, for each pair of neighbors in that order. → `node --test e2e/command-order.test.ts`
+- **help**: `--help` after a command prints the usage on stdout with both commands and ends with 0. → `node --test e2e/command-usage.test.ts`
+
+### repository-create
+
+- title: add a repository after git verified its address
+- goal: `repository`
+- type: feat
+- dependencies: [command-values]
+
+#### Requirement
+
+**Today:** `kanthord` reads repositories with `repository list` and `repository get <repository>`. No command writes a record, and no command has an option of its own. No code starts git: `src/git/` does not exist. `src/store/` has "create if absent". `docs/reference/entities/repository.md` describes the record, the forms of an address, the platforms and the templates.
+
+**Build:** `repository create <address> [--name <org>/<name>] [--template-branch <template>] [--template-title <template>]`.
+
+1. **The address** has one of the forms of `entities/repository.md`. Every refusal that the document lists ends with `error.cli.argument.invalid`, `argument` `address`, and 2. Check the text as it was given, not what a URL parser made of it. No output repeats an address that was refused.
+2. **The platform** is `github` for the host `github.com` and `local` for `file://`. Every other host ends with `error.repository.platform.unsupported`, `host` that host, and 1.
+3. **The name** is `<org>/<name>` of a GitHub address, and `local/<last part of the path>` of a `file://` address, each without `.git` at the end and in lower case. `--name` gives another name. A name whose parts have another character than a letter, a digit, `-`, `_` or `.` is refused: from the address as `error.cli.argument.invalid`, from `--name` as `error.cli.option.invalid` with `option` `--name`. Both end with 2.
+4. **The templates** have the defaults `{type}/{project}/{task}` and `{type}: {title}`. `--template-branch` and `--template-title` give others. A placeholder that is not allowed in that template, and a `--template-branch` without `{project}` or without `{task}`, end with `error.cli.option.invalid`, `option` that option, and 2.
+5. **An option of a command** is new. It is refused on another command as `error.cli.option.unknown`. Without its value it ends with `error.cli.option.value_missing`, and given twice with `error.cli.option.repeated`. `error.cli.option.invalid` comes last in the order of the errors of the command line, after `error.cli.argument.invalid`.
+6. **A name that has a record** ends with `error.repository.name.taken`, `name`, and 1, before git is asked.
+7. **git verifies the address,** in `src/git/`, the only folder that imports `node:child_process`. It runs `git ls-remote --heads -- <address>` once, without a shell and without blocking. git gets the environment of the command, with `GIT_TERMINAL_PROMPT=0`, and with `GIT_SSH_COMMAND` as `ssh -o BatchMode=yes` when that variable is not set. The call ends after 30 seconds at the latest. An exit code other than 0, and the limit, end with `error.repository.address.unreachable`, `address`, and 1. An empty repository is valid.
+8. **The record** is written with "create if absent", exactly as `entities/repository.md` shows it: the six properties in that order, the two templates in double quotes. The address is stored as it was given. A second command that was faster ends with `error.repository.name.taken`. The command validates the record with the schema that reads it.
+9. **The output** is the repository as `repository get` prints it. It ends with 0.
+
+**Tests:** a helper makes a git repository on the disk with `git init --bare`. For an address of GitHub, it writes `.gitconfig` into the `HOME` of the test, with one `insteadOf` for each of the three forms, such as `[url "file://<folder>/"]` with `insteadOf = git@github.com:`. So real git runs and no test needs a network. The helper passes no `GIT_` variable of the developer to the command.
+
+**Not in this story:** `repository update` and `repository delete`. A test of the limit of 30 seconds and of ssh.
+
+**You may decide:** the names and the files inside `src/git/`, the text of a message, and the output without `--json`.
+
+#### Criterion
+
+- **created**: `repository create` with the `file://` address of a repository on the disk stores `repository/local/<name>/record.md` with the six properties, prints it as one JSON object, ends with 0, and `repository get` shows it. An empty repository is accepted. → `node --test e2e/repository-create.test.ts`
+- **github**: Each of the three forms of a GitHub address gives the platform `github` and the name in lower case, and the address is stored as it was given. → `node --test e2e/repository-github.test.ts`
+- **address**: Each refusal of an address in `entities/repository.md` ends with `error.cli.argument.invalid` and 2, stores nothing, and never prints a credential. Another host ends with `error.repository.platform.unsupported`, its `host` and 1. → `node --test e2e/repository-address.test.ts`
+- **unreachable**: An address of a folder that is no repository, and one of a folder that does not exist, end with `error.repository.address.unreachable` and 1, and store nothing. → `node --test e2e/repository-unreachable.test.ts`
+- **name**: A second `repository create` for the same name ends with `error.repository.name.taken` and 1 and leaves the first record. `--name` stores the repository under that name, and a `--name` with a wrong form ends with `error.cli.option.invalid` and 2. → `node --test e2e/repository-name.test.ts`
+- **template**: `--template-branch` and `--template-title` are stored. Each refusal of a template ends with `error.cli.option.invalid`, its `option` and 2. → `node --test e2e/repository-template.test.ts`
+
+### project-create
+
+- title: add a project from a Markdown file
+- goal: `project`
+- type: feat
+- dependencies: [repository-create]
+
+#### Requirement
+
+**Today:** `kanthord` has `repository create`, `repository list` and `repository get`. No command reads or writes a project. `src/store/` has the four operations, and it is the only folder besides `src/config/` that may import `node:fs`. `yaml` 2.9.0 reads the frontmatter of a repository. `docs/reference/entities/project.md` describes the two files of a project, and `docs/reference/command.md` the JSON object of one.
+
+**Build:** `project create <file>`.
+
+1. **The file** is `record.md` of `entities/project.md` without `id`. The store reads it, because the command may not import `node:fs`.
+   - The frontmatter has `version` 1 and `name`, a key: lowercase letters, digits and hyphens, with no hyphen at its start or end. An unknown property, also `id`, is refused.
+   - The body has one heading of level 1, the title, then `## Objective` with Markdown below it, then `## Key Results` with one list of 1 or more items. Read the body with `marked` 18.0.11: add it as an exact dependency with `pnpm install --no-frozen-lockfile`. A heading inside a code fence is text, not a part.
+   - `objective` is the Markdown below its heading, without the empty lines around it. `key_results` has the text of each item, without its list mark.
+   - A file that does not exist, has no frontmatter, or has YAML that cannot be read ends with `error.project.record.unreadable`, `file` its path, and 1. A property that breaks the format ends with `error.project.record.invalid`, `file` and `property`, and 1. The property is `version`, `name`, an unknown property by its own name, `title`, `objective` or `key_results`. A part that the format does not have belongs to the property before it.
+2. **The name** is unique. The command reads the records of all projects and ends with `error.project.name.taken`, `name`, and 1 when one of them has it. It skips a broken record.
+3. **The project** gets the id `project_` and `crypto.randomUUIDv7()`. The command writes `project/<id>/state.json` first and `project/<id>/record.md` last, each with "create if absent". A folder without `record.md` is no project.
+   - `state.json` is `{"status": "stopped", "bindings": {"repository": [], "llm": []}, "updated_at": <now in milliseconds>}`, with 2 spaces and a line end at its end, as the records of epic 0 are.
+   - `record.md` is exactly the form of `entities/project.md`: the frontmatter with `version`, `id` and `name`, an empty line, `# <title>`, `## Objective` with the text, and `## Key Results` with one line `- <text>` for each item. An empty line stands before and after each heading.
+   - The command validates both files with the schema that reads them, before it writes.
+4. **The output** is the project as `docs/reference/command.md` has it: `version`, `id`, `name`, `title`, `objective`, `key_results`, and `state` with the stored state. It ends with 0.
+
+**Not in this story:** `project list`, `project get`, `project bind`, and a project name that two commands create in the same instant. Both can pass. That waits for epic 8.
+
+**You may decide:** the text of a message, the output without `--json`, and the files inside `src/`.
+
+#### Criterion
+
+- **created**: `project create` with a valid file stores the two files in the form of `entities/project.md`, with the status `stopped` and no binding, prints the project as one JSON object, and ends with 0. A heading inside a code fence of the Objective stays text. → `node --test e2e/project-create.test.ts`
+- **file**: A file that does not exist and one without frontmatter end with `error.project.record.unreadable`. A file for each property that breaks the format ends with `error.project.record.invalid` and that `property`. Each ends with 1 and stores nothing. → `node --test e2e/project-file.test.ts`
+- **name**: A second `project create` with the same name ends with `error.project.name.taken`, the `name` and 1, and stores no second project. → `node --test e2e/project-name.test.ts`
+
+### project-read
+
+- title: list the projects and show one
+- goal: `project`
+- type: feat
+- dependencies: [project-create]
+
+#### Requirement
+
+**Today:** `project create <file>` stores a project and prints it as one JSON object. No command reads a project that exists. `repository list` prints a broken record as a line with `error`. `docs/reference/entities/project.md` describes `record.md` and `state.json`.
+
+**Build:** `project list` and `project get <project>`.
+
+1. **A project is read strictly.** `record.md`: `version` 1, `id` that is the name of its folder, `name` a key, and the body as `project create` reads it. `state.json`: `status` is `stopped` or `started`, `bindings.repository` and `bindings.llm` are lists of the bindings of `entities/project.md`, each name once in its list, and `updated_at` is a number. An unknown property is refused, in both files.
+2. **A broken project.** A file that is missing, has no frontmatter or is not JSON gives `error.project.record.unreadable` with `file`, the path of that file. A property that breaks the format gives `error.project.record.invalid` with `file` and `property`. For `state.json` the property is its path, such as `bindings.repository.0.name`.
+3. **`project list`** prints one JSON object for each project on its own line, sorted by id, and nothing for a store without a project. A broken project is one line `{"error": {...}}`. It ends with 0.
+4. **`project get <project>`.** An argument that starts with `project_` is an id. Every other argument is a name and must be a key. Another form ends with `error.cli.argument.invalid`, `argument` `project`, and 2. A missing argument ends with `error.cli.argument.missing`.
+   - By its id, the command reads that folder. By its name, it reads the records and skips a broken one.
+   - No project ends with `error.store.project.unknown`, `project` the argument as it was given, and 1.
+   - A broken project that was asked for by its id ends with its error and 1.
+   - A valid project is printed as the object of `docs/reference/command.md`, and the command ends with 0.
+
+**Tests:** these are the two files of the project of epic 0. Keep them byte for byte as text in a file of `e2e/support/`, and let the test write them into `project/project_01a2adaa-de38-7bde-97ca-644fbfac73c2/` of its store.
+
+`record.md` is this text. It is written here as one JSON string, so that every line end is exact:
+
+```json
+"---\nversion: 1\nid: project_01a2adaa-de38-7bde-97ca-644fbfac73c2\nname: skeleton\n---\n\n# Skeleton\n\n## Objective\n\nA program refuses a bad change, so no reader has to find it.\n\n## Key Results\n\n- `kanthord --version` prints the version, and an unknown command ends with its error code and exit code.\n- Every check listed in section 2 of `AGENTS.md` refuses a bad example and accepts a good one.\n- A commit that breaks a check is refused without anyone starting the check.\n"
+```
+
+`state.json` is this text, with a line end at its end:
+
+```json
+{
+  "status": "started",
+  "bindings": {
+    "repository": [
+      {
+        "name": "kanthord",
+        "repository": "kanthorlabs/kanthord",
+        "ref_base": "main",
+        "setup": [
+          "pnpm install --frozen-lockfile"
+        ],
+        "regression": {
+          "check": "node --run check"
+        }
+      }
+    ],
+    "llm": [
+      {
+        "name": "sonnet",
+        "model": "anthropic/claude-sonnet-5-6:high"
+      }
+    ]
+  },
+  "updated_at": 1798210783355
+}
+```
+
+**Not in this story:** a task in the output of either command. The folder `task/` of a project is not read.
+
+**You may decide:** the text of a message and the output without `--json`.
+
+#### Criterion
+
+- **read**: `project get` finds a project by its id and by its name and prints the same JSON object that `project create` printed. `project list` prints two projects sorted by id, and nothing for an empty store. → `node --test e2e/project-read.test.ts`
+- **epic-0**: `project get skeleton` and `project list` print the project of epic 0 with its title, its Objective, its three Key Results, the status `started` and its two bindings. → `node --test e2e/project-epic-0.test.ts`
+- **broken**: A project with a wrong property, one without `state.json` and one with a `state.json` that is not JSON are each one line with `error`, their code and their detail in `project list`, next to a valid project, and the command ends with 0. `project get` by the id of each ends with that error and 1. `project get` by the name of the valid one still finds it. → `node --test e2e/project-broken.test.ts`
+- **unknown**: An id and a name without a project end with `error.store.project.unknown`, the `project` as it was given, and 1. A missing argument and one with a wrong form end with their code and 2. → `node --test e2e/project-unknown.test.ts`
+
+### bind-repository
+
+- title: bind a repository to a project
+- goal: `binding`
+- type: feat
+- dependencies: [project-read]
+
+#### Requirement
+
+**Today:** `project create` stores a project without a binding, and `project get` and `project list` read one. Nothing changes a `state.json`. `src/store/` has "replace if unchanged", with the results "replaced", "conflict" and "locked", and no command uses it. `src/git/` runs `git ls-remote --heads -- <address>` for `repository create`. `docs/reference/entities/project.md` describes `project bind`, and `docs/reference/store.md` two writers and the lock file.
+
+**Build:** `project bind <project> repository <binding> <repository> [--ref-base <branch>] [--setup <command>]... [--regression <key>=<command>]...`.
+
+1. **The command line.** These end with 2:
+   - A missing argument: `error.cli.argument.missing` with `argument` `project`, `kind`, `binding` or `repository`.
+   - A wrong form: `error.cli.argument.invalid`. `project` is an id or a key, as for `project get`. `kind` is `repository` here, and every other word is refused until `bind-llm`. `binding` is a key. `repository` is `<org>/<name>`, as for `repository get`.
+   - `--ref-base` is the name of a branch. It is refused as `error.cli.option.invalid` when it is empty, has a space or a control character, starts with `-`, ends with `.`, has one of `..`, `@{`, `~`, `^`, `:`, `?`, `*`, `[` and `\`, or has a part between two `/` that is empty, starts with `.` or ends with `.lock`.
+   - `--setup` and `--regression` can repeat. A `--setup` command is one line that is not empty. A `--regression` value is `<key>=<command>`, split at the first `=`, with a key and such a command. Another form, and a key that comes twice, end with `error.cli.option.invalid` and that `option`.
+2. **What the store must have.** These end with 1: no project, `error.store.project.unknown`. A broken project, its error. No record of the repository, `error.store.repository.unknown`. A binding with that name and another repository, `error.project.binding.immutable` with `binding`.
+3. **An upsert,** as `entities/project.md` says.
+   - A binding that is new needs `--ref-base`. Without it the command ends with `error.cli.option.missing`, `option` `--ref-base`, and 2. `setup` is `[]` and `regression` is `{}` without their options. The binding goes to the end of the list.
+   - For a binding that exists, an option that is given replaces its whole property: `--ref-base` the branch, `--setup` the whole list, `--regression` the whole map. An option that is not given keeps the stored value. The binding keeps its place in the list.
+4. **git verifies the branch** when `--ref-base` is given, before the binding is stored. `src/git/` runs `git ls-remote --exit-code --heads -- <address> refs/heads/<branch>` with the address of the repository record, with the environment and the limit of `repository create`. The exit code 2 ends with `error.repository.branch.unknown`, `repository` and `branch`, and 1. Every other exit code than 0, and the limit, end with `error.repository.address.unreachable`.
+5. **The write.** The command reads `state.json` and its version, applies the binding, sets `updated_at`, validates the state and writes it with "replace if unchanged", with 2 spaces and a line end at its end.
+   - After "conflict" it does its work again from the read: it reads the new state, checks it and applies the binding. After 10 conflicts it ends with `error.store.project.conflict`, `file` the path of `state.json`, and 1.
+   - After "locked" it ends with `error.store.project.locked`, `file` the path of the lock file, and 1.
+6. **The output** is the project as `project get` prints it. It ends with 0.
+
+**Tests:** the helper of `repository-create` makes the repositories, each with a commit on a branch, so that the branch exists. The test of the race starts 10 commands at the same moment, each as its own process and with its own binding name, and waits for all of them. It uses no sleep and no timer.
+
+**Not in this story:** the kind `llm`, `project unbind`, and a list that is emptied. `error.store.project.conflict` has no test, because no test can make a command lose 10 rounds.
+
+**You may decide:** the text of a message, the output without `--json`, and whether a round after a conflict asks git again.
+
+#### Criterion
+
+- **bound**: `project bind` with a new binding stores it in `state.json` with `name`, `repository`, `ref_base`, `setup` and `regression`, sets `updated_at`, prints the project as one JSON object, and ends with 0. `project get` shows it. → `node --test e2e/bind-repository.test.ts`
+- **upsert**: For a binding that exists, each of `--ref-base`, `--setup` and `--regression` replaces its whole property and leaves the two others. A second binding with the same repository is stored. Another repository for a binding that exists ends with `error.project.binding.immutable` and 1 and changes nothing. → `node --test e2e/bind-upsert.test.ts`
+- **refused**: Each wrong form of an argument and of an option, a `--regression` key that comes twice, and a new binding without `--ref-base` end with their code, their detail and 2. A project and a repository that do not exist end with their code and 1. Nothing is stored. → `node --test e2e/bind-refused.test.ts`
+- **branch**: A `--ref-base` that the repository does not have ends with `error.repository.branch.unknown`, the `repository`, the `branch` and 1. A repository whose folder is gone ends with `error.repository.address.unreachable` and 1. Nothing is stored. → `node --test e2e/bind-branch.test.ts`
+- **race**: 10 `project bind` commands for one project that start at the same moment, each with its own binding, all end with 0, and `state.json` has all 10 bindings. → `node --test e2e/bind-race.test.ts`
+- **locked**: While `state.json.lock` exists, `project bind` ends with `error.store.project.locked`, the `file` of the lock and 1, and `state.json` and the lock are as before. → `node --test e2e/bind-locked.test.ts`
+
+### bind-llm
+
+- title: bind a model to a project
+- goal: `binding`
+- type: feat
+- dependencies: [bind-repository]
+
+#### Requirement
+
+**Today:** `project bind <project> repository <binding> <repository>` adds or changes a repository binding, verifies its branch with git, and writes `state.json` with "replace if unchanged" and up to 10 rounds. Every other kind than `repository` is refused with `error.cli.argument.invalid`. `@earendil-works/pi-coding-agent` 1.10.0 is a dependency, and nothing in `src/` imports it: `src/harness/` does not exist. `docs/reference/entities/project.md` describes the LLM binding and what `project bind` verifies.
+
+**Build:** `project bind <project> llm <binding> <model>`.
+
+1. **The command line.** The kind `llm` is valid now, and every word except `repository` and `llm` stays refused. `project` and `binding` are as for a repository binding. A missing `model` ends with `error.cli.argument.missing`. The three options of a repository binding are refused for this kind with `error.cli.option.unknown`.
+2. **The form of the model** is `<provider>/<model>:<thinking>`, as `entities/project.md` says. `<provider>` ends at the first `/`. `<thinking>` starts after the last `:` and is `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. `<model>` is what is between them and can have a `/` and a `:` of its own. A part that is empty and another thinking level end with `error.cli.argument.invalid`, `argument` `model`, and 2.
+3. **pi verifies the model,** in `src/harness/`, the only folder that imports a package of pi. Load it only for this command, with an `import()` of the name as a plain string, because the import takes about half a second.
+   - `ModelRuntime.create()` gives the runtime. `getModel(<provider>, <model>)` gives nothing for a model that pi does not know: the command ends with `error.agent.model.unknown`, `model` `<provider>/<model>`, and 1.
+   - `hasConfiguredAuth(<provider>)` is false without a login: the command ends with `error.agent.login.missing`, `provider`, and 1.
+   - The command calls no provider and ends by itself.
+4. **An upsert.** A binding that is new goes to the end of `bindings.llm` with `name` and `model`. For one that exists, the model is replaced. The write, the rounds after a conflict, the two errors of the store and the output are those of a repository binding.
+
+**Tests:** the helper gives the command a folder of its own for pi, in the variable `PI_CODING_AGENT_DIR`, with this `models.json`. So pi knows `scripted/happy-path` with a login and `keyless/happy-path` without one, and no test needs a network or a login of the developer:
+
+```json
+{
+	"providers": {
+		"scripted": {
+			"baseUrl": "http://127.0.0.1:9/v1",
+			"api": "openai-completions",
+			"apiKey": "none",
+			"models": [{ "id": "happy-path" }]
+		},
+		"keyless": {
+			"baseUrl": "http://127.0.0.1:9/v1",
+			"api": "openai-completions",
+			"models": [{ "id": "happy-path" }]
+		}
+	}
+}
+```
+
+**Not in this story:** the same check when a worker claims a task, which is epic 3. A key that is stored and wrong: pi cannot tell.
+
+**You may decide:** the names and the files inside `src/harness/`, the text of a message, and the output without `--json`.
+
+#### Criterion
+
+- **bound**: `project bind` with `scripted/happy-path:high` stores the binding with `name` and `model`, prints the project as one JSON object, and ends with 0. A second call with `scripted/happy-path:low` replaces the model. → `node --test e2e/bind-llm.test.ts`
+- **verified**: A model that pi does not know ends with `error.agent.model.unknown` and its `model`. A provider without a login ends with `error.agent.login.missing` and its `provider`. Both end with 1 and store nothing. → `node --test e2e/bind-model.test.ts`
+- **form**: A model without a provider, without a thinking level and with an unknown thinking level, a missing `model`, an unknown kind and `--ref-base` for the kind `llm` end with their code, their detail and 2. A model with a `/` and a `:` of its own is read into its three parts. → `node --test e2e/bind-form.test.ts`
+
+### skill-project
+
+- title: let the scripts use the project commands
+- goal: `project`
+- type: chore
+- dependencies: [bind-llm]
+
+#### Requirement
+
+**Today:** `kanthord` creates a project and binds a repository and a model to it. `.agents/skills/kanthord/scripts/create.ts` does not use these commands: it writes the project record and its state itself, with the bindings `kanthord` and `sonnet` that it knows by heart, and then the tasks of a plan file. `--add` writes only the tasks that a project lacks, and `--replace` deletes the project and writes it again. `store.ts` in that folder loads `yaml` from the install folder of pi on the machine, so the scripts run only where pi is installed. `check.ts` reads the records and compares them with the plan, and it stays as it is. The part "`task create`" of `.agents/skills/managing-project/SKILL.md` describes these steps. `.agents/plan/README.md` has the format of a plan file.
+
+**Build:**
+
+1. **`store.ts`** imports `yaml` from the package, which is a dependency now.
+2. **`create.ts --project <plan file> <input file>`** prints the file of `project create` on stdout and writes nothing: the frontmatter with `version: 1` and the `name` of the input file, then the title, the Objective and the Key Results of the plan file, in the form of `docs/reference/entities/project.md`.
+3. **`create.ts <plan file> <input file>`** no longer writes a project or a binding.
+   - It refuses when no project has the name of the input file, and when the project lacks a binding that the input file names. It says which command is missing.
+   - It reads the binding of the repository from the state of the project, and no longer knows one by heart.
+   - It writes a task for each story, and refuses when the project has a task. `--add` and `--replace` keep their meaning for the tasks: `--add` writes the tasks that the project lacks, and `--replace` deletes the tasks of a `stopped` project whose tasks are all `pending` without an execution, and writes them again. Neither touches `record.md` or `state.json` of the project.
+4. **The skill.** In `.agents/skills/managing-project/SKILL.md`, the part "`task create`" gets these steps before the tasks are written, and loses the sentence that both scripts know the bindings and the one about the repository record:
+
+   ```sh
+   node .agents/skills/kanthord/scripts/create.ts --project <plan file> <input file> > .dev/<project>.md
+   kanthord project create .dev/<project>.md
+   kanthord project bind <project> repository kanthord kanthorlabs/kanthord --ref-base main --setup "pnpm install --frozen-lockfile" --regression "check=node --run check"
+   kanthord project bind <project> llm sonnet anthropic/claude-sonnet-5-6:high
+   ```
+
+**Tests:** one test starts the scripts as programs, with the helper of `e2e/support/` and a small plan file of its own with two stories. It imports no file of the scripts. The scripts read the config of `XDG_CONFIG_HOME`, and it needs a `worker` with a `name`.
+
+**Not in this story:** `task create` as a command, which is epic 2. `check.ts`, `run.ts`, `submit.mjs` and `complete.mjs`.
+
+**You may decide:** the words of a refusal of the scripts. The code rules skip this folder, except `types`, `format`, `suppressions` and `home-path`.
+
+#### Criterion
+
+- **project-file**: `create.ts --project` prints a file that `kanthord project create` accepts, and the stored project has the name of the input file and the title, the Objective and the Key Results of the plan file. → `node --test e2e/skill-project.test.ts`
+- **tasks**: `create.ts` refuses when the project does not exist and when a binding is missing. After `project create` and both `project bind`, it writes one task for each story, with the `ref_target` of the stored binding, and leaves `record.md` and `state.json` of the project byte for byte as they were. → `node --test e2e/skill-task.test.ts`
