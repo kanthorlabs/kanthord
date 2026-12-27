@@ -7,10 +7,10 @@ import {
 	renameSync,
 	writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
 
 export type Failure = {
 	code: string;
@@ -27,13 +27,6 @@ export type TaskState = {
 	available_at: number;
 	updated_at: number;
 };
-
-const install =
-	process.env.PI_MANAGED_INSTALL_ROOT ?? join(homedir(), ".pi/agent/install");
-const version = readFileSync(join(install, "current-version"), "utf8").trim();
-const yaml = createRequire(
-	join(install, "releases", version, "node_modules", "resolve.js"),
-)("yaml");
 
 const xdg = (name: string, fallback: string) =>
 	process.env[name] ?? join(homedir(), fallback);
@@ -69,7 +62,7 @@ export const readRecord = (file: string) => {
 		throw new Error(`${file} has no frontmatter`);
 	}
 	return {
-		...yaml.parse(text.slice(4, end)),
+		...parse(text.slice(4, end)),
 		body: text.slice(end + 4).trim(),
 	};
 };

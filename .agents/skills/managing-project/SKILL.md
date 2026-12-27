@@ -56,7 +56,16 @@ After the owner has seen the plan, a script writes the records and a second scri
 }
 ```
 
-2. **Write the records:**
+2. **Create the project and its bindings.** `<project>` is the name in the input file.
+
+```sh
+node .agents/skills/kanthord/scripts/create.ts --project <plan file> <input file> > .dev/<project>.md
+node src/command.ts project create .dev/<project>.md
+node src/command.ts project bind <project> repository kanthord kanthorlabs/kanthord --ref-base main --setup "pnpm install --frozen-lockfile" --regression "check=node --run check"
+node src/command.ts project bind <project> llm sonnet anthropic/claude-sonnet-5-6:high
+```
+
+3. **Write the tasks:**
 
 ```sh
 node .agents/skills/kanthord/scripts/create.ts <plan file> <input file>
@@ -64,11 +73,11 @@ node .agents/skills/kanthord/scripts/create.ts <plan file> <input file>
 
    - The project is `stopped` and every task is `pending`. A stored record has every property, with its default.
    - The title, the Requirement and each Criterion are copied from the plan, never reworded. The command of a Criterion goes to `verification`.
-   - It refuses a story that is not in the [format](../../plan/README.md#format), a dependency that is not an earlier story, a project name that exists, and a contract that is not settled: it runs `contracts.ts check` of `planning-story` first.
-   - `--replace` writes the project again. It works only while the project is `stopped` and every task is `pending` without an execution.
+   - It refuses a story that is not in the [format](../../plan/README.md#format), a dependency that is not an earlier story, a project that does not exist or lacks a binding, a project that has a task without `--replace` or `--add`, and a contract that is not settled: it runs `contracts.ts check` of `planning-story` first.
+   - `--replace` writes the tasks again. It works only while the project is `stopped` and every task is `pending` without an execution.
    - `--add` is for a project that has records. It writes a record for each story that has no task under its name, and changes nothing else. Append the stories to the plan file first, after the owner approved them: a task in a `started` project can run as soon as it exists.
 
-3. **Prove them:**
+4. **Prove them:**
 
 ```sh
 node .agents/skills/kanthord/scripts/check.ts <plan file> <input file>
@@ -81,9 +90,9 @@ node .agents/skills/kanthord/scripts/check.ts <plan file> <input file>
    - It clones the target branch, runs the setup, and runs every command there: each Criterion command of a task without an execution must fail, each regression command must pass, and none may change a file.
    - It must end with `0 differences`. Fix the plan or the input file, never a record, and run both scripts again.
 
-4. **Show the owner** the last lines of `check.ts`, the table that it prints, and the input file. The owner reviews these, not the records.
+5. **Show the owner** the last lines of `check.ts`, the table that it prints, and the input file. The owner reviews these, not the records.
 
-Both scripts know the bindings of this repository: `kanthord` with `ref_base: main`, the setup `pnpm install --frozen-lockfile` and the regression `check: node --run check`; `sonnet` with `anthropic/claude-sonnet-5-6:high`. `create.ts` refuses when `repository/<org>/<name>/record.md` of the binding does not exist. Write that record first, as [repository](../../../docs/reference/entities/repository.md) describes.
+`check.ts` knows the bindings of this repository: `kanthord` with `ref_base: main`, the setup `pnpm install --frozen-lockfile` and the regression `check: node --run check`; `sonnet` with `anthropic/claude-sonnet-5-6:high`. `create.ts` reads them from the project.
 
 ## `project start`
 
