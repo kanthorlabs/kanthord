@@ -75,7 +75,7 @@ Try to break each rule. Compare it with the goal that it serves, not with its ow
 
 ### 5. Decisions
 
-Look for what others will depend on and the plan does not settle: the keys of an output, the format of a file, an error code with the keys of its detail, the name of a config key, a limit, a new dependency, data that is deleted. An agent that chooses one of these takes a one-way decision, also when the plan allows the choice.
+Look for what others will depend on and the plan does not settle: the keys of an output, the format of a file, the name of a config key, a limit, a new dependency, data that is deleted. An agent that chooses one of these takes a one-way decision, also when the plan allows the choice. An error code and the keys of its detail are two-way: a plan that does not name them has a two-way finding.
 
 ### 6. Documents
 
