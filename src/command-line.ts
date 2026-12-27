@@ -1,7 +1,9 @@
 import { Command, CommanderError, Option } from "commander";
+import { z } from "zod";
 import {
 	type CommandEntry,
 	commandList,
+	configOption,
 	type OptionLine,
 	schemaByArgument,
 } from "./command-list.ts";
@@ -29,7 +31,7 @@ type Word = {
 };
 
 const optionList = [
-	{ flag: "--config", value: "<file>", description: "Use this config file" },
+	configOption,
 	{ flag: "--help", value: "", description: "Print this usage" },
 	{ flag: "--version", value: "", description: "Print the version" },
 	{
@@ -102,6 +104,13 @@ const usage = [
 	"",
 ].join("\n");
 
+// allow-regex: a refused word is printed only as a name, which cannot hold a credential with its address
+const nameForm = /^[A-Za-z0-9_./-]+$/;
+
+const nameSchema = z.string().regex(nameForm);
+
+const isName = (word: string) => nameSchema.safeParse(word).success;
+
 const ignore = () => {};
 
 const allowMissingValue = (error: unknown) => {
@@ -129,11 +138,59 @@ const refuseMissingValue = (option: string): Failure => ({
 const findUnknownCommand = ([group, action]: string[]) => {
 	if (group === undefined) return undefined;
 	const memberList = commandList.filter((command) => command.group === group);
-	if (memberList.length === 0) return group;
+	if (memberList.length === 0) return [group];
 	const isKnown =
 		action === undefined ||
 		memberList.some((command) => command.action === action);
-	return isKnown ? undefined : `${group} ${action}`;
+	return isKnown ? undefined : [group, action];
+};
+
+const refuseCommand = (wordList: string[]): Failure => {
+	const command = wordList.every(isName) ? wordList.join(" ") : "";
+	const message =
+		command === ""
+			? "Unknown command. It is not printed, because it is not a name."
+			: `Unknown command ${JSON.stringify(command)}.`;
+	return {
+		code: "error.cli.command.unknown",
+		message,
+		detail: { command },
+	};
+};
+
+const describeOption = (option: string, isCut: boolean) => {
+	if (option === "") {
+		return "Unknown option. It is not printed, because it is not a name.";
+	}
+	const isSwitch = optionList.some(
+		({ flag, value }) => flag === option && value === "",
+	);
+	return isCut && isSwitch
+		? `Option ${option} takes no value.`
+		: `Unknown option ${JSON.stringify(option)}.`;
+};
+
+const refuseOption = (word: string): Failure => {
+	const [head = ""] = word.split("=");
+	const option = isName(head) ? head : "";
+	return {
+		code: "error.cli.option.unknown",
+		message: describeOption(option, head !== word),
+		detail: { option },
+	};
+};
+
+const refuseExtra = (word: string): Failure => {
+	const argument = isName(word) ? word : "";
+	const message =
+		argument === ""
+			? "Unexpected argument. It is not printed, because it is not a name."
+			: `Unexpected argument ${JSON.stringify(argument)}.`;
+	return {
+		code: "error.cli.argument.unexpected",
+		message,
+		detail: { argument },
+	};
 };
 
 const findEntry = ([group, action, , kind]: string[]) => {
@@ -159,23 +216,11 @@ const findFailure = ({
 	unknownList,
 	givenList,
 }: Word): Failure | undefined => {
-	const command = findUnknownCommand(operandList);
-	if (command !== undefined) {
-		return {
-			code: "error.cli.command.unknown",
-			message: `Unknown command ${JSON.stringify(command)}.`,
-			detail: { command },
-		};
-	}
+	const wordList = findUnknownCommand(operandList);
+	if (wordList !== undefined) return refuseCommand(wordList);
 	const unknown =
 		unknownList[0] ?? findMisplaced({ operandList, unknownList, givenList });
-	if (unknown !== undefined) {
-		return {
-			code: "error.cli.option.unknown",
-			message: `Unknown option ${JSON.stringify(unknown)}.`,
-			detail: { option: unknown },
-		};
-	}
+	if (unknown !== undefined) return refuseOption(unknown);
 	const flagList = givenList
 		.map(({ flag }) => flag)
 		.filter((flag) => !repeatableSet.has(flag));
@@ -207,14 +252,7 @@ const findArgumentCount = (
 		};
 	}
 	const extra = valueList[argumentNameList.length];
-	if (extra !== undefined) {
-		return {
-			code: "error.cli.argument.unexpected",
-			message: `Unexpected argument ${JSON.stringify(extra)}.`,
-			detail: { argument: extra },
-		};
-	}
-	return undefined;
+	return extra === undefined ? undefined : refuseExtra(extra);
 };
 
 type ValueListByFlag = Record<string, string[]>;
@@ -246,10 +284,11 @@ const findArgumentForm = (
 };
 
 const findOptionForm = (
-	{ optionList }: CommandEntry,
+	entry: CommandEntry,
 	{ valueByFlag, valueListByFlag }: GivenValue,
 ): Failure | undefined => {
-	const invalid = optionList.find(({ flag, schema }) => {
+	const checkedList = [configOption, ...entry.optionList];
+	const invalid = checkedList.find(({ flag, schema }) => {
 		const value = valueListByFlag[flag] ?? valueByFlag[flag];
 		return value !== undefined && !schema.safeParse(value).success;
 	});

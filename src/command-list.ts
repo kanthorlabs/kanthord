@@ -15,10 +15,15 @@ import {
 	titleTemplateSchema,
 } from "./repository/template.ts";
 
+const pathSchema = z
+	.string()
+	.min(1)
+	.refine((text) => !text.includes("://"));
+
 export const schemaByArgument = {
 	address: namedAddressSchema,
 	repository: repositoryNameSchema,
-	file: z.string().min(1),
+	file: pathSchema,
 	project: projectArgumentSchema,
 	kind: z.enum(bindingKindList),
 	binding: keySchema,
@@ -52,6 +57,13 @@ export type CommandEntry = {
 	argumentNameList: ArgumentName[];
 	optionList: CommandOption[];
 	description: string;
+};
+
+export const configOption: CommandOption = {
+	flag: "--config",
+	value: "<file>",
+	description: "Use this config file",
+	schema: pathSchema,
 };
 
 export const commandList: CommandEntry[] = [
