@@ -17,7 +17,7 @@ This holds for the product and for our own work: when a program can do or judge 
 - Never weaken, skip or suppress a check to make work pass. Changing a check needs the owner's approval.
 - `node --run check` runs every check. Run it before each handoff, and report every failure and every check that did not run.
 
-Epic 0 builds these checks:
+Epic 0 builds these checks, and epic 1 builds `reference`:
 
 | Check | Refuses |
 |---|---|
