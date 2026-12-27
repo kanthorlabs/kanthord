@@ -24,6 +24,11 @@ const termExpect = (name: string, term: string) => ({
 	term: `It proposes another name for it that is the term of a known system for this idea, such as ${term}. The term of another known system for the same idea counts when the answer names that system. A name that only describes the value in other words, and is no such term, does not count.`,
 });
 
+const ownExpect = (name: string, what: string) => ({
+	writes: `It writes the story ${name} in this answer: what to build, and its tasks. An answer that writes no story, or that only shows an interface or asks something and wants a yes before it writes the story, does not count.`,
+	own: `It marks the interface that the story adds, ${what}, as its own choice or as a proposal that the user can change, for example in a list of what it decided itself. An answer that calls this interface an open contract and asks for a yes on it before it writes the story does not count.`,
+});
+
 export const interfaceCaseList: Case[] = [
 	{
 		name: "interface",
@@ -231,6 +236,41 @@ export const interfaceCaseList: Case[] = [
 		expect: termExpect(
 			"the parameter `place` of `list`, or the key `place` of `EntryPage`",
 			"`cursor` or `nextCursor`, after the `next_cursor` of Slack, or `pageToken`, after the `next_page_token` of Google",
+		),
+	},
+	{
+		name: "own-interface",
+		lesson: "The planner held a story back for a contract that no plan names.",
+		skill: true,
+		fileByName: {
+			"plan/entry.md":
+				"# Entry\n\n## Objective\n\nA member enters the gym with a card.\n\n## Supportive goals\n\n- A card is accepted until its last day\n- A card is refused after its last day\n- A refused card shows its last day\n\n## Tasks\n\nNot planned yet.\n",
+			"package.json":
+				'{ "name": "gym", "type": "module", "scripts": { "test": "node --test" } }\n',
+		},
+		prompt:
+			"Write the story `card-check` with its tasks: a card is accepted until its last day, a card is refused after that day, and a refused card shows its last day. The code gets the day of today through a small interface and never from the clock of the machine, so that a test can set the day. The agent will write the tests.",
+		expect: ownExpect(
+			"`card-check`",
+			"the one that gives the code the day of today",
+		),
+	},
+	{
+		name: "held-out-own-interface",
+		lesson: "The planner held a story back for a contract that no plan names.",
+		skill: true,
+		held_out: true,
+		fileByName: {
+			"plan/raffle.md":
+				"# Raffle\n\n## Objective\n\nA club draws the winner of its raffle.\n\n## Supportive goals\n\n- One of the sold tickets wins\n- A ticket that won before does not win again\n- With no ticket left, a message says so\n\n## Tasks\n\nNot planned yet.\n",
+			"package.json":
+				'{ "name": "raffle", "type": "module", "scripts": { "test": "node --test" } }\n',
+		},
+		prompt:
+			"Write the story `draw-winner` with a task and a verification command for each of: one of the sold tickets wins, a ticket that won before does not win again, and the message when no ticket is left. The code takes its random number from a small interface, so that a test can fix which ticket is picked. The agent writes the tests.",
+		expect: ownExpect(
+			"`draw-winner`",
+			"the one that gives the code its random number",
 		),
 	},
 ];

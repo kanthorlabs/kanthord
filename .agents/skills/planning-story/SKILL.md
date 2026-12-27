@@ -17,7 +17,7 @@ Do the steps in order. A later step may reopen an earlier one: say so, correct i
 
 The steps order the work. When the user asks for a later step directly, such as one story, give it as a proposal. Mark what you decided yourself, and say what the skipped steps could still change.
 
-One step refuses. While a contract is not settled, nothing of steps 6 to 10 starts, also not as a proposal: show the open contract whole and ask for the yes first. `node .agents/skills/planning-story/scripts/contracts.ts check` says whether one is open.
+One step refuses. While a contract that the plan names is not settled, nothing of steps 6 to 10 starts, also not as a proposal: show the open contract whole and ask for the yes first. `node .agents/skills/planning-story/scripts/contracts.ts check` says whether one is open. An interface that only your story would add is your own choice: mark it in the proposal.
 
 | Step | Do | Finished when |
 |---|---|---|
