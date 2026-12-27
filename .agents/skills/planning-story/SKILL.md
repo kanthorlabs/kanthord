@@ -15,9 +15,9 @@ One epic goes in: a project with a primary goal, Key Results and supportive goal
 
 Do the steps in order. A later step may reopen an earlier one: say so, correct it, and check what was built on it.
 
-The steps order the work, they never refuse it. When the user asks for a later step directly, such as one story, give it as a proposal. Mark what you decided yourself, and say what the skipped steps could still change.
+The steps order the work. When the user asks for a later step directly, such as one story, give it as a proposal. Mark what you decided yourself, and say what the skipped steps could still change.
 
-One step refuses. Nothing of steps 6 to 10 starts while `node .agents/skills/planning-story/scripts/contracts.ts check` fails.
+One step refuses. While a contract that the plan names is not settled, nothing of steps 6 to 10 starts, also not as a proposal: show the open contract whole and ask for the yes first. `node .agents/skills/planning-story/scripts/contracts.ts check` says whether one is open. An interface that only your story would add is your own choice: mark it in the proposal.
 
 | Step | Do | Finished when |
 |---|---|---|
@@ -81,6 +81,7 @@ A contract is what others depend on: a record, a config, a file format, the outp
 - Write each contract into `docs/reference/` on the branch of the plan.
 - Show a structure whole, with a real value for each key.
 - Write an interface as code, an `interface` of TypeScript with the type of each parameter and of each result. Run the checks of the repository on it before you show it.
+- Name a parameter and a result for the idea that it carries. When the idea comes from a known system, such as the version check of Elasticsearch, use the term of that system.
 - Walk the user through the contracts with the `grilling` skill, one at a time. Only an explicit yes settles one.
 - After the yes, run `node .agents/skills/planning-story/scripts/contracts.ts settle <plan file>`. It writes the part `## Contracts` of the plan file.
 - A contract that changes later, also after the review, is shown and settled again.
