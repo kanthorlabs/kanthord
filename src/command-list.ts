@@ -4,9 +4,13 @@ export const schemaByArgument = { repository: repositoryNameSchema };
 
 type ArgumentName = keyof typeof schemaByArgument;
 
-type CommandOption = { flag: string; value: string; description: string };
+export type CommandOption = {
+	flag: string;
+	value: string;
+	description: string;
+};
 
-type CommandEntry = {
+export type CommandEntry = {
 	group: string;
 	action: string;
 	argumentNameList: ArgumentName[];

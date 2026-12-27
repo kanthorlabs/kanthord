@@ -1,5 +1,10 @@
 import { Command, CommanderError, Option } from "commander";
-import { commandList, schemaByArgument } from "./command-list.ts";
+import {
+	type CommandEntry,
+	type CommandOption,
+	commandList,
+	schemaByArgument,
+} from "./command-list.ts";
 import type { Failure } from "./error.ts";
 
 type CommandLine = {
@@ -32,6 +37,17 @@ const optionList = [
 	},
 ];
 
+const exitCodeRowList = [
+	["0", "Done"],
+	["1", "Refused or failed"],
+	["2", "Wrong usage"],
+];
+
+const errorRowList = [
+	["<code>: <message>", "One line on stderr"],
+	["--json", "One JSON object with code, message and detail, on stderr"],
+];
+
 const renderTable = (rowList: string[][]) => {
 	const width = Math.max(...rowList.map(([label = ""]) => label.length));
 	return rowList.map(
@@ -39,24 +55,37 @@ const renderTable = (rowList: string[][]) => {
 	);
 };
 
+const renderOption = ({ flag, value, description }: CommandOption) => [
+	`${flag} ${value}`.trim(),
+	description,
+];
+
+const renderCommand = (entry: CommandEntry) => {
+	const { group, action, argumentNameList, description } = entry;
+	const argumentList = argumentNameList.map((name) => `<${name}>`);
+	const optionRowList = entry.optionList
+		.map(renderOption)
+		.map(([label, line = ""]) => [`  ${label}`, line]);
+	return [
+		[[group, action, ...argumentList].join(" "), description],
+		...optionRowList,
+	];
+};
+
 const usage = [
 	"Usage: kanthord [command] [argument] [option]",
 	"",
 	"Commands:",
-	...renderTable(
-		commandList.map(({ group, action, argumentNameList, description }) => [
-			[group, action, ...argumentNameList.map((name) => `<${name}>`)].join(" "),
-			description,
-		]),
-	),
+	...renderTable(commandList.flatMap(renderCommand)),
 	"",
 	"Options:",
-	...renderTable(
-		optionList.map(({ flag, value, description }) => [
-			`${flag} ${value}`.trim(),
-			description,
-		]),
-	),
+	...renderTable(optionList.map(renderOption)),
+	"",
+	"Exit codes:",
+	...renderTable(exitCodeRowList),
+	"",
+	"Errors:",
+	...renderTable(errorRowList),
 	"",
 ].join("\n");
 
