@@ -27,7 +27,7 @@ test("edge: names only the first of two unknown words", () => {
 	});
 });
 
-test("edge: names an unknown option as it was written", () => {
+test("edge: names an unknown option without its value", () => {
 	const code = "error.cli.option.unknown";
 	assertDetail(["--json", "--unknown"], {
 		code,
@@ -37,7 +37,7 @@ test("edge: names an unknown option as it was written", () => {
 	assertDetail(["--json", "--port=8080"], {
 		code,
 		detail: {
-			option: "--port=8080",
+			option: "--port",
 		},
 	});
 	assertDetail(["--json", "--store", "file:///tmp/store"], {
