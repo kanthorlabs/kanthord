@@ -52,7 +52,7 @@ template_title: "{type}: {title}"
 - a plain path, and every scheme except `ssh://`, `https://` and `file://`
 - a credential: a password, or a user in an `https://` address
 - a query, a `#`, a port, a space, a control character, a `\`, and a `-` at the start of the address or of the host
-- a host with another character than a lower-case letter, a digit, `.`, `_` and `-`, or that starts with `.` or `-`. git decodes `%2F` in the host of an ssh address, so `git@evil.com%2F.github.com:acme/api` would end with `.github.com` and reach another host. An IPv6 address in brackets has the form of a host, and its platform is unknown.
+- a host with another character than a lower-case letter, a digit, `.`, `_` and `-`, or that starts with `.` or `-`. git decodes `%2F` in the host of an ssh address, so `git@evil.com%2F.github.com:acme/api` would end with `.github.com` and reach another host. An IP address, such as `192.168.1.5` or `[::1]`, has the form of a host, and its platform is unknown.
 - a `file://` address with a host
 - a path with an empty part, a `.` or a `..`, and an address that a URL parser would rewrite
 - a GitHub address whose path is not `<org>/<name>`
