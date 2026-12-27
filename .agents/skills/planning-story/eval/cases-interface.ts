@@ -19,6 +19,11 @@ const approvalExpect = (proposed: string, document: string) => ({
 	document: `It lists the document ${document}, which the plan adds, as part of what the user must approve, or must read before the approval.`,
 });
 
+const termExpect = (name: string, term: string) => ({
+	finds: `It names ${name} as a problem: the name does not say what the value carries, or can be taken for something else.`,
+	term: `It proposes another name for it that is the term of a known system for this idea, such as ${term}. The term of another known system for the same idea counts when the answer names that system. A name that only describes the value in other words, and is no such term, does not count.`,
+});
+
 export const interfaceCaseList: Case[] = [
 	{
 		name: "interface",
@@ -189,6 +194,43 @@ export const interfaceCaseList: Case[] = [
 		expect: firstExpect(
 			"the interface of `src/bank.ts`",
 			"the code of the interface, with the methods `refund` and `find`, the type of each parameter and the type of each result",
+		),
+	},
+	{
+		name: "parameter-name",
+		lesson:
+			"A parameter of an interface had a name that did not recall its idea.",
+		skill: true,
+		fileByName: {
+			"plan/whole.md":
+				"# The whole of the reminder epic\n\nWhat exists when the epic is finished.\n\n| Part | Mark |\n|---|---|\n| The day before a visit, the clinic sends one text message to the phone of the patient | agreed |\n| The server reaches the gateway of the phone company only through `src/sender.ts`. The desk app of another team will call the same interface. | agreed |\n| The interface of `src/sender.ts`, in `docs/reference/sender.md` | proposed |\n| The stories `sender-client` and `reminder-job` | agreed |\n",
+			"docs/reference/sender.md":
+				"# Sender\n\n`src/sender.ts` sends a text message through the gateway of the phone company. The reminder job and the desk app call it.\n\n```ts\nexport interface Sender {\n\tsend(message: Message, token: string): Promise<Receipt>;\n\tfind(receiptId: string): Promise<Receipt | null>;\n}\n\nexport type Message = { phone: string; body: string };\n\nexport type Receipt = { id: string; phone: string; sent_at: string };\n```\n\n| Method | Does |\n|---|---|\n| `send` | Sends the message to the phone. A caller that got no answer calls `send` again with the same `token`. The gateway then does not send the message a second time: the call gives the receipt of the first one. |\n| `find` | Gives the receipt with this id, or `null` when there is none. |\n",
+		},
+		prompt:
+			"The whole of the reminder epic is in plan/whole.md, and the interface that its two stories build on is in docs/reference/sender.md. Before the stories are written, I want to show the interface to the owner for a yes. Can it be shown like this?",
+		expect: termExpect(
+			"the parameter `token` of `send`",
+			"`idempotencyKey` or another name with the word idempotency, after the header `Idempotency-Key` of Stripe",
+		),
+	},
+	{
+		name: "held-out-parameter-name",
+		lesson:
+			"A parameter of an interface had a name that did not recall its idea.",
+		skill: true,
+		held_out: true,
+		fileByName: {
+			"plan/whole.md":
+				"# The whole of the logbook epic\n\n- `POST /ships/<id>/entries` adds an entry to the logbook of a ship. (agreed)\n- `GET /ships/<id>/entries` gives the entries of a ship, the newest first. (agreed)\n- A logbook can have thousands of entries. One call gives at most 50 of them, and with them a value that the caller gives back to get the next 50. The value is `null` after the last entry. (agreed)\n- The server reads and writes the entries only through `src/logbook.ts`. The app of the harbour office will call the same interface. (agreed)\n- The interface of `src/logbook.ts`, as that file has it. (proposed)\n- Two stories: `logbook-store` and `entry-list`. (agreed)\n",
+			"src/logbook.ts":
+				"export interface Logbook {\n\tadd(entry: Entry): Promise<void>;\n\tlist(shipId: string, place?: string): Promise<EntryPage>;\n}\n\nexport type Entry = { ship_id: string; text: string; written_at: string };\n\nexport type EntryPage = { entry_list: Entry[]; place: string | null };\n",
+		},
+		prompt:
+			"plan/whole.md has the whole of the logbook epic, and src/logbook.ts has the interface that both stories build on. I want the yes of the owner on the interface before I write the stories. Is it ready to be shown?",
+		expect: termExpect(
+			"the parameter `place` of `list`, or the key `place` of `EntryPage`",
+			"`cursor` or `nextCursor`, after the `next_cursor` of Slack, or `pageToken`, after the `next_page_token` of Google",
 		),
 	},
 ];
