@@ -46,7 +46,7 @@ When the runner itself died, the task stays `executing`. Set it to `blocked` wit
 ## `task submit`
 
 ```sh
-node .agents/skills/kanthord/scripts/submit.mjs <task> <body file>
+node .agents/skills/kanthord/scripts/submit.mjs <project> <task> <body file>
 ```
 
 - It publishes exactly the verified tree as one commit on the [branch](../../../docs/reference/entities/repository.md#template) of the task. Nothing else commits the work.
@@ -65,7 +65,7 @@ node .agents/skills/kanthord/scripts/run.ts <project> <task> --feedback <file> >
 - **The review found nothing and the job `check` passed, or the owner merged it:**
 
 ```sh
-node .agents/skills/kanthord/scripts/complete.mjs <task> "<summary>"
+node .agents/skills/kanthord/scripts/complete.mjs <project> <task> "<summary>"
 ```
 
   - It refuses when the tree of the pull request is not the verified tree, or when the job `check` has not passed.
@@ -75,7 +75,7 @@ node .agents/skills/kanthord/scripts/complete.mjs <task> "<summary>"
 
 - **The owner closed it:** set the task to `blocked` with `error.outcome.pr.closed`.
 
-Both scripts know this repository: `kanthorlabs/kanthord`, the target branch `main`, the worker `macbook` and the first project of the store.
+Both scripts take the project by its name, as `run.ts` does. They know this repository: `kanthorlabs/kanthord`, the target branch `main` and the worker `macbook`.
 
 ## `task unblock`
 
