@@ -132,6 +132,14 @@ A value with a wrong form is wrong usage and ends with 2. Everything that needs 
 | Assistant | `repository list`, `repository get`, `project list` and `project get` on the store of the owner, for Key Result 1 | After `project-read` |
 | Assistant | The project of epic 2 with `project create` and `project bind`, for Key Result 2 | When epic 2 is planned |
 
+## Contracts
+
+- `docs/reference/config.md`: `939179d8934e72e7dd48407ca6e886df956b9826ffee3fa9a7617b7ef0ead533`
+- `docs/reference/entities/project.md`: `291e4b4746632e06735e6b29a2ba29af91cb6766d85090eaa163c4c441301bdb`
+- `docs/reference/entities/repository.md`: `eb81e817e275ffc052f59e4b88d28ef2400a9f9bd1ae13494eea2c818f835b76`
+- `docs/reference/entities/task.md`: `ac14999a3e2284be0ae47cd758bb4b3cfbc6e568fd35809c30dbf2dc1a34c5eb`
+- `docs/reference/store.md`: `a2c23fc35fa14d820295aa36b9d5494e81edbcf23f8dcb2e58cac74a96856a18`
+
 ## Stories
 
 They run one at a time, in this order. Every story ends with: "Follow `AGENTS.md`. Your last message lists every two-way decision that you took, also each error code and each key of a detail that this story does not name."
