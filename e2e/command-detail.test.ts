@@ -34,10 +34,10 @@ test("edge: names an unknown option as it was written", () => {
 		detail: { option: "--unknown" },
 	});
 	assertDetail(["--json", "-x"], { code, detail: { option: "-x" } });
-	assertDetail(["--json", "--config=config.json"], {
+	assertDetail(["--json", "--port=8080"], {
 		code,
 		detail: {
-			option: "--config=config.json",
+			option: "--port=8080",
 		},
 	});
 	assertDetail(["--json", "--store", "file:///tmp/store"], {

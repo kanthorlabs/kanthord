@@ -1,50 +1,107 @@
-import { Command, Option } from "commander";
+import { Command, CommanderError, Option } from "commander";
 import type { Failure } from "./error.ts";
 
 type CommandLine = {
 	help: boolean;
 	version: boolean;
 	json: boolean;
+	config: string | undefined;
+	command: string | undefined;
 	usage: string;
 	failure: Failure | undefined;
 };
 
-type Given = {
+type Given = { flag: string; value: string | undefined };
+
+type Word = {
 	operandList: string[];
 	unknownList: string[];
-	flagList: string[];
+	givenList: Given[];
 };
 
+const commandList = [
+	{ group: "repository", action: "list", description: "List the repositories" },
+];
+
 const optionList = [
-	{ flag: "--help", description: "Print this usage", repeatable: false },
-	{ flag: "--version", description: "Print the version", repeatable: false },
+	{ flag: "--config", value: "<file>", description: "Use this config file" },
+	{ flag: "--help", value: "", description: "Print this usage" },
+	{ flag: "--version", value: "", description: "Print the version" },
 	{
 		flag: "--json",
-		description: "Print an error as one JSON object",
-		repeatable: false,
+		value: "",
+		description: "Print a result or an error as JSON",
 	},
 ];
 
-const flagWidth = Math.max(...optionList.map(({ flag }) => flag.length));
+const renderTable = (rowList: string[][]) => {
+	const width = Math.max(...rowList.map(([label = ""]) => label.length));
+	return rowList.map(
+		([label = "", description]) => `  ${label.padEnd(width)}  ${description}`,
+	);
+};
 
 const usage = [
-	"Usage: kanthord [option]",
+	"Usage: kanthord [command] [option]",
+	"",
+	"Commands:",
+	...renderTable(
+		commandList.map(({ group, action, description }) => [
+			`${group} ${action}`,
+			description,
+		]),
+	),
 	"",
 	"Options:",
-	...optionList.map(
-		({ flag, description }) => `  ${flag.padEnd(flagWidth)}  ${description}`,
+	...renderTable(
+		optionList.map(({ flag, value, description }) => [
+			`${flag} ${value}`.trim(),
+			description,
+		]),
 	),
 	"",
 ].join("\n");
 
 const ignore = () => {};
 
+const allowMissingValue = (error: unknown) => {
+	const isMissing =
+		error instanceof CommanderError &&
+		error.code === "commander.optionMissingArgument";
+	if (!isMissing) throw error;
+	return undefined;
+};
+
+const parseWord = (parser: Command) => {
+	try {
+		return parser.parseOptions(process.argv.slice(2));
+	} catch (error) {
+		return allowMissingValue(error);
+	}
+};
+
+const refuseMissingValue = (option: string): Failure => ({
+	code: "error.cli.option.value_missing",
+	message: `Option ${option} has no value.`,
+	detail: { option },
+});
+
+const findUnknownCommand = ([group, action]: string[]) => {
+	if (group === undefined) return undefined;
+	const memberList = commandList.filter((command) => command.group === group);
+	if (memberList.length === 0) return group;
+	const isKnown =
+		action === undefined ||
+		memberList.some((command) => command.action === action);
+	return isKnown ? undefined : `${group} ${action}`;
+};
+
 const findFailure = ({
 	operandList,
 	unknownList,
-	flagList,
-}: Given): Failure | undefined => {
-	const [command] = operandList;
+	givenList,
+}: Word): Failure | undefined => {
+	const command = findUnknownCommand(operandList);
 	if (command !== undefined) {
 		return {
 			code: "error.cli.command.unknown",
@@ -60,18 +117,29 @@ const findFailure = ({
 			detail: { option: unknown },
 		};
 	}
-	const repeated = optionList.find(
-		({ flag, repeatable }) =>
-			!repeatable && flagList.indexOf(flag) !== flagList.lastIndexOf(flag),
+	const flagList = givenList.map(({ flag }) => flag);
+	const repeated = flagList.find(
+		(flag, index) => flagList.indexOf(flag) !== index,
 	);
 	if (repeated !== undefined) {
 		return {
 			code: "error.cli.option.repeated",
-			message: `Option ${repeated.flag} is given more than once.`,
-			detail: { option: repeated.flag },
+			message: `Option ${repeated} is given more than once.`,
+			detail: { option: repeated },
 		};
 	}
 	return undefined;
+};
+
+const findUnexpectedArgument = ([, , argument]: string[]):
+	| Failure
+	| undefined => {
+	if (argument === undefined) return undefined;
+	return {
+		code: "error.cli.argument.unexpected",
+		message: `Unexpected argument ${JSON.stringify(argument)}.`,
+		detail: { argument },
+	};
 };
 
 export const readCommandLine = (): CommandLine => {
@@ -79,16 +147,30 @@ export const readCommandLine = (): CommandLine => {
 		.helpOption(false)
 		.exitOverride()
 		.configureOutput({ writeOut: ignore, writeErr: ignore });
-	const flagList: string[] = [];
-	for (const { flag, description } of optionList) {
-		const option = new Option(flag, description);
+	const givenList: Given[] = [];
+	for (const { flag, value, description } of optionList) {
+		const option = new Option(`${flag} ${value}`.trim(), description);
 		parser.addOption(option);
-		parser.on(`option:${option.name()}`, () => flagList.push(flag));
+		parser.on(`option:${option.name()}`, (given?: string) =>
+			givenList.push({ flag, value: given }),
+		);
 	}
-	const { operands: operandList, unknown: unknownList } = parser.parseOptions(
-		process.argv.slice(2),
-	);
-	const { help = false, version = false, json = false } = parser.opts();
-	const failure = findFailure({ operandList, unknownList, flagList });
-	return { help, version, json, usage, failure };
+	const word = parseWord(parser);
+	const { help = false, version = false, json = false, config } = parser.opts();
+	const read = { help, version, json, config, usage };
+	const valueless =
+		word === undefined
+			? process.argv.at(-1)
+			: givenList.find(({ value }) => value === "")?.flag;
+	if (valueless !== undefined) {
+		const failure = refuseMissingValue(valueless);
+		return { ...read, command: undefined, failure };
+	}
+	const { operands: operandList = [], unknown: unknownList = [] } = word ?? {};
+	const [group, action] = operandList;
+	const command = action === undefined ? undefined : `${group} ${action}`;
+	const extra =
+		help || version ? undefined : findUnexpectedArgument(operandList);
+	const failure = findFailure({ operandList, unknownList, givenList }) ?? extra;
+	return { ...read, command, failure };
 };

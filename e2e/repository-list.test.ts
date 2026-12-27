@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import {
+	createHome,
+	locateConfig,
+	locateRecord,
+	locateStore,
+	readLineList,
+	repositoryRecord,
+	runAtHome,
+	writeConfig,
+	writeText,
+} from "./support/home.ts";
+
+const argumentList = ["repository", "list", "--json"];
+
+const otherRecord = repositoryRecord.replaceAll(
+	"kanthorlabs/kanthord",
+	"acme/api",
+);
+
+test("prints the record of epic 0 as one JSON object", () => {
+	using home = createHome();
+	writeConfig(locateConfig(home.path), { version: 1 });
+	const store = locateStore(home.path);
+	writeText(locateRecord(store, "kanthorlabs/kanthord"), repositoryRecord);
+
+	const result = runAtHome(home.path, argumentList);
+
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(result.stderr, "");
+	assert.equal(
+		result.stdout,
+		`${JSON.stringify({
+			version: 1,
+			name: "kanthorlabs/kanthord",
+			address: "git@github.com:kanthorlabs/kanthord.git",
+			platform: "github",
+			template_branch: "{type}/{project}/{task}",
+			template_title: "{type}: {title}",
+		})}\n`,
+	);
+});
+
+test("edge: sorts the repositories by name", () => {
+	using home = createHome();
+	writeConfig(locateConfig(home.path), { version: 1 });
+	const store = locateStore(home.path);
+	writeText(locateRecord(store, "kanthorlabs/kanthord"), repositoryRecord);
+	writeText(locateRecord(store, "acme/api"), otherRecord);
+
+	const result = runAtHome(home.path, argumentList);
+
+	assert.equal(result.status, 0, result.stderr);
+	const nameList = readLineList(result.stdout).map((record) => record.name);
+	assert.deepEqual(nameList, ["acme/api", "kanthorlabs/kanthord"]);
+});
+
+test("edge: prints nothing for an empty store", () => {
+	using home = createHome();
+	writeConfig(locateConfig(home.path), { version: 1 });
+	const absent = runAtHome(home.path, argumentList);
+	mkdirSync(join(locateStore(home.path), "repository"), { recursive: true });
+	const empty = runAtHome(home.path, argumentList);
+
+	for (const result of [absent, empty]) {
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(result.stdout, "");
+		assert.equal(result.stderr, "");
+	}
+});
+
+test("edge: prints text for a person without --json", () => {
+	using home = createHome();
+	writeConfig(locateConfig(home.path), { version: 1 });
+	const store = locateStore(home.path);
+	writeText(locateRecord(store, "kanthorlabs/kanthord"), repositoryRecord);
+
+	const result = runAtHome(home.path, ["repository", "list"]);
+
+	assert.equal(result.status, 0, result.stderr);
+	assert.ok(result.stdout.includes("kanthorlabs/kanthord"), result.stdout);
+});
