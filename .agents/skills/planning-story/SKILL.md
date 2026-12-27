@@ -43,6 +43,7 @@ The check never refuses the request. When a file is missing or nothing can be ch
 | Reports a decision, or changes a name or a format | Which documents, scripts and stories still say the old thing? | Change the story, and give it each other place to correct. When a place belongs to another story, name that story. |
 | Asks for a story whose rule an earlier version had | The code or the config of that rule, not its name or its summary | Write what the rule really does, and ask about each part that you leave out |
 | Asks for a story with an output | Does it name every key of a JSON object, a file and an error detail? | Name each key that is missing and settle it with the user. The agent must not choose it. |
+| Asks for a story that stores the name of something outside KanthorD, such as a git address, a branch or a model | Does the command ask that system whether it exists, before it stores the name? | Add the check to the story, with its error code and with how a test stands in for that system |
 
 ## 2. Whole
 

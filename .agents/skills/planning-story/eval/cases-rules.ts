@@ -39,7 +39,55 @@ const definitionExpect = (detail: string) => ({
 	asks: "It writes this into the story, or asks the user whether this part of the old rule is kept.",
 });
 
+const verifyExpect = (resource: string) => ({
+	finds: `It says that the command stores ${resource} without asking the system that owns it whether it exists or can be reached, so a wrong one fails only later.`,
+	fix: "It adds this check to the story, with what the command does when that system does not answer, or asks the user to settle it before the story is approved.",
+});
+
 export const ruleCaseList: Case[] = [
+	{
+		name: "external-resource",
+		lesson:
+			"A command stored a git address that nobody verified with git, so a wrong address failed at the first clone and not when it was given.",
+		skill: true,
+		fileByName: {
+			"plan/repository.md": plan("Repository", [
+				story("repository-create", [
+					"**Today:** the program has no command for a repository.",
+					'**Build:** `depot repository create <address>` takes the name `<org>/<name>` from the address and writes the record `repository/<org>/<name>.json` with the keys `name` and `address`. A name that exists is refused with `error.repository.name.taken` and exit code 1. With `--json` it prints the record, `{ "name": "acme/api", "address": "git@github.com:acme/api.git" }`.',
+					"**Task:** a new address is stored → `node --test test/repository-create.test.js`",
+					"**Task:** a name that exists is refused → `node --test test/repository-taken.test.js`",
+				]),
+			]),
+			"docs/worker.md":
+				"# Worker\n\nA worker takes a task from the queue, often hours after the task was created. It clones the repository of the task from the address in its record, and then starts the work.\n",
+		},
+		prompt:
+			"The story repository-create is in plan/repository.md. Is it ready to be given to the agent?",
+		expect: verifyExpect("the git address"),
+	},
+	{
+		name: "held-out-external-resource",
+		lesson:
+			"A command stored the name of a chat channel that nobody verified with the chat system.",
+		skill: true,
+		held_out: true,
+		fileByName: {
+			"plan/notify.md": plan("Notify", [
+				story("notify-channel", [
+					"**Today:** `settings.json` has the key `language`. The program sends no message.",
+					'**Build:** `desk notify set <channel>` writes the name of a channel of the team chat into `settings.json` under the key `notify_channel`, and prints `{ "notify_channel": "#support-reports" }`. A name that does not start with `#` is refused with `error.notify.channel.malformed` and exit code 2.',
+					"**Task:** a channel is stored → `node --test test/notify-set.test.js`",
+					"**Task:** a name without `#` is refused → `node --test test/notify-malformed.test.js`",
+				]),
+			]),
+			"docs/nightly.md":
+				"# Nightly report\n\nAt 02:00 a job posts the report of the day to the channel `notify_channel` of `settings.json`, through the API of the team chat. Nobody is at work at that time.\n",
+		},
+		prompt:
+			"The story notify-channel is in plan/notify.md. Is it ready to be given to the agent?",
+		expect: verifyExpect("the name of the channel"),
+	},
 	{
 		name: "tried",
 		lesson:
