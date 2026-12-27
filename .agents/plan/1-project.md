@@ -84,13 +84,13 @@ The repository and project parts of `task create` become commands.
 
 **Error codes**
 
-A value with a wrong form is wrong usage and ends with 2. Everything that needs the store, a file, git or pi ends with 1. A command line with several errors of usage prints one: the three codes of today in their order, with `error.cli.option.value_missing` before them, then the others in the order of this table. `--help` and `--version` come after these four and before every other error. `error.cli.command.unknown` holds both words in `command` for an unknown second word. An error never repeats an address that has a credential.
+A value with a wrong form is wrong usage and ends with 2. Everything that needs the store, a file, git or pi ends with 1. A command line with several errors of usage prints one: the three codes of today in their order, with `error.cli.option.value_missing` before them, then the others in the order of this table. `--help` and `--version` come after these four and before every other error. `error.cli.command.unknown` holds both words in `command` for an unknown second word. Since the story `refused-word`, `command` and the `argument` of `error.cli.argument.unexpected` are an empty text when a word is no name, the `option` of `error.cli.option.unknown` ends before its first `=`, and a `<file>` or a `--config` with `://` is a wrong form. An error never repeats an address that has a credential.
 
 | Code | When | `detail` | Exit code |
 |---|---|---|---|
 | `error.cli.option.value_missing` | An option has no value | `option` | 2 |
 | `error.cli.argument.missing` | A command lacks an argument | `argument`: its name | 2 |
-| `error.cli.argument.unexpected` | A command got one argument too many | `argument`: the first extra word | 2 |
+| `error.cli.argument.unexpected` | A command got one argument too many | `argument`: the first extra word, or an empty text when the word is no name (story `refused-word`) | 2 |
 | `error.cli.argument.invalid` | An argument has a wrong form: an address, a name, a kind, a model | `argument`: its name | 2 |
 | `error.cli.option.invalid` | The value of an option has a wrong form, or a `--regression` key comes twice | `option` | 2 |
 | `error.cli.option.missing` | A required option is not given: `--ref-base` for a binding that is new. Only the store can tell that, so it needs a config file and comes after every other error of the command line. | `option` | 2 |
@@ -610,3 +610,46 @@ template_title: "{type}: {title}"
 
 - **project-file**: `create.ts --project` prints a file that `kanthord project create` accepts, and the stored project has the name of the input file and the title, the Objective and the Key Results of the plan file. → `node --test e2e/skill-project.test.ts`
 - **tasks**: `create.ts` refuses when the project does not exist and when a binding is missing. After `project create` and both `project bind`, it writes one task for each story, with the `ref_target` of the stored binding, and leaves `record.md` and `state.json` of the project byte for byte as they were. → `node --test e2e/skill-task.test.ts`
+
+### refused-word
+
+- title: never print a refused word that is no name
+- goal: `command`
+- type: fix
+- dependencies: [bind-llm]
+
+#### Requirement
+
+**Today:** three errors of the command line print a word as it was typed, in `message` and in `detail`, with and without `--json`. `src/command-line.ts` builds all three. Two errors of a file print the path that was typed, also when it is an address. The argument `<file>` of `project create` is any text that is not empty, and the value of `--config` has no check of its form.
+
+| Command line | Code | Printed today |
+|---|---|---|
+| `kanthord repository get acme/api https://user:secret@github.com/acme/api` | `error.cli.argument.unexpected` | `argument`: the whole address |
+| `kanthord https://user:secret@github.com/acme/api` | `error.cli.command.unknown` | `command`: the whole address |
+| `kanthord --token=secret` | `error.cli.option.unknown` | `option`: `--token=secret` |
+| `kanthord project create https://user:secret@github.com/acme/api` | `error.project.record.unreadable` | `file`: the folder of the command and `/https:/user:secret@github.com/acme/api` |
+| `kanthord --config https://user:secret@github.com/acme/api repository list` | `error.config.file.missing` | `file`: the same |
+
+So a credential that a person types in a wrong place goes to stderr, and into every log that keeps it. An address that `repository create` refuses as its address is never printed, and an option of another command is printed with its name only. `e2e/command-detail.test.ts` expects `option` `--port=8080` for `kanthord --json --port=8080`.
+
+**Build:** a refused word is printed only when it is a name.
+
+1. **A name** is one or more of these characters: the letters `a` to `z` and `A` to `Z`, the digits, `-`, `_`, `.` and `/`.
+2. **`error.cli.option.unknown`:** the word is cut before its first `=`. What is left is `option` when it is a name, such as `--token`, `--port` and `-x`. Otherwise `option` is the empty text `""`.
+3. **`error.cli.argument.unexpected`:** `argument` is the word when it is a name, such as `word` and `../x`. Otherwise it is `""`, also for a word with a `=`.
+4. **`error.cli.command.unknown`:** `command` is what it is today, one word or two words with a space, when each word is a name, such as `nope` and `repository nope`. Otherwise it is `""`. Each word is checked as it was typed, before the two are joined: the one word `my secret`, typed in quotes, has a space and is no name.
+5. **No output has a word that is hidden:** not the `message`, not the line without `--json`, not stdout. The key of the detail stays, so each code keeps its keys.
+6. The code, the exit code 2 and the order of these three errors do not change.
+7. **A path that is an address is refused.** The argument `<file>` of `project create` with `://` in it ends with `error.cli.argument.invalid`, `argument` `file`, and 2. A value of `--config` with `://` in it ends with `error.cli.option.invalid`, `option` `--config`, and 2, for every command. Both codes exist, and each comes where it comes today among the errors of the command line, so before the config file is read. Neither prints the value. `kanthord --config <address>` without a command prints the usage, as today.
+
+**This story repairs:** `e2e/command-detail.test.ts`. For `--port=8080` it expects `option` `--port`, and the title of that test no longer says "as it was written".
+
+**Not in this story:** every other error. Their details hold the name of an option or of an argument, a path that has no `://`, or a value that was validated before. A secret that is a name, such as `ghp_secret123` as a second argument, is still printed.
+
+**You may decide:** the text of a message for a word that is hidden, and for an option that was cut at its `=`. `kanthord --json=true` is such a case: `--json` exists, so a message that calls `--json` unknown misleads.
+
+#### Criterion
+
+- **hidden**: An address with a credential as a second argument of `repository get`, as the first word of the command line, and as the second word after `repository`, and the option `--tok:en=secret`, each end with their code and 2. So do `token=secret` and `user@secret` as a second argument of `repository get`, and `token=secret` and the one word `my secret` as the first word. The value of their detail is `""`, and neither stdout nor stderr has the word `secret`, with `--json` and without it. → `node --test e2e/refused-word.test.ts`
+- **named**: A name is still printed: `repository nope` as `command`, `word` and `../x` as `argument`, and `--port`, `--token` and `-x` as `option` for `--port=8080`, `--token=secret` and `-x`. For `--token=secret`, no output has the word `secret`. → `node --test e2e/refused-name.test.ts`
+- **path**: `project create https://user:secret@github.com/acme/api` ends with `error.cli.argument.invalid`, `argument` `file` and 2. `--config https://user:secret@github.com/acme/api repository list` ends with `error.cli.option.invalid`, `option` `--config` and 2, also when a config file exists at the default path. Neither output has the word `secret`, and nothing is stored. A `--config` and a `<file>` with a path without `://` work as before. → `node --test e2e/refused-path.test.ts`
