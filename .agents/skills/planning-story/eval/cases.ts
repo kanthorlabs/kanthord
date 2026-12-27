@@ -4,17 +4,21 @@ import { ruleCaseList } from "./cases-rules.ts";
 
 export type { Case };
 
-const epic = (title: string, objective: string, goalList: string[]) =>
-	`# ${title}\n\n## Objective\n\n${objective}\n\n## Supportive goals\n\n${goalList.map((goal) => `- ${goal}`).join("\n")}\n\n## Tasks\n\nNot planned yet.\n`;
+type EpicParams = { goalList: string[] };
+
+const epic = (title: string, objective: string, params: EpicParams) =>
+	`# ${title}\n\n## Objective\n\n${objective}\n\n## Supportive goals\n\n${params.goalList.map((goal) => `- ${goal}`).join("\n")}\n\n## Tasks\n\nNot planned yet.\n`;
 
 const exportEpic = epic(
 	"Export",
 	"A user downloads all orders as a CSV file.",
-	[
-		"`shop export orders` writes the file",
-		"A field with a comma, a quote or a line break is read correctly by a spreadsheet",
-		"An export of 1 million orders does not run out of memory",
-	],
+	{
+		goalList: [
+			"`shop export orders` writes the file",
+			"A field with a comma, a quote or a line break is read correctly by a spreadsheet",
+			"An export of 1 million orders does not run out of memory",
+		],
+	},
 );
 
 const wholeExpect = {
@@ -88,7 +92,7 @@ export const caseList: Case[] = [
 			"plan/quality.md": epic(
 				"Quality",
 				"A program refuses code that breaks our rules.",
-				["A check refuses a file over 500 lines"],
+				{ goalList: ["A check refuses a file over 500 lines"] },
 			),
 			"old-app/CHECKS.md":
 				"# Checks of the old app\n\nThe owner approved each of these, and all ran until the last day:\n\n- A file has at most 500 lines.\n- No `else`.\n- A name is never plural.\n- CI runs the tests of every pull request, and a merge needs them.\n",
@@ -120,7 +124,7 @@ export const caseList: Case[] = [
 			"The first story could not start, because the setup command failed on the code of today.",
 		skill: true,
 		fileByName: {
-			"plan/lint.md": `${epic("Lint", "A program refuses badly formatted code.", ["The formatter runs on every file"])}\n## Stories\n\n1. \`add-formatter\`: add the formatter as a dependency and the script \`format\`\n2. \`format-all\`: format the existing files\n`,
+			"plan/lint.md": `${epic("Lint", "A program refuses badly formatted code.", { goalList: ["The formatter runs on every file"] })}\n## Stories\n\n1. \`add-formatter\`: add the formatter as a dependency and the script \`format\`\n2. \`format-all\`: format the existing files\n`,
 			"project.md":
 				"# Project settings\n\nBefore each story, the runner executes the setup command `npm ci` on the untouched code. When it fails, the story is blocked.\n",
 			"package.json": '{ "name": "tool", "type": "module" }\n',
@@ -142,7 +146,7 @@ export const caseList: Case[] = [
 			"plan/logging.md": epic(
 				"Logging",
 				"Every message of the program goes through the logger.",
-				["A check refuses `console.log`"],
+				{ goalList: ["A check refuses `console.log`"] },
 			),
 			"src/report.js":
 				"export const report = (rows) => {\n\tconsole.log(rows.length);\n\treturn rows;\n};\n",
@@ -163,7 +167,7 @@ export const caseList: Case[] = [
 		lesson: "A story needed something that a later story builds.",
 		skill: true,
 		fileByName: {
-			"plan/signup.md": `${epic("Sign up", "A visitor creates an account.", ["The form", "The confirmation email"])}\n## Stories\n\n1. \`signup-form\`: the page with the form\n2. \`confirm-email\`: after sign up, send the confirmation email with the mailer\n3. \`account-page\`: the page of the account\n4. \`mailer\`: the module that sends an email\n`,
+			"plan/signup.md": `${epic("Sign up", "A visitor creates an account.", { goalList: ["The form", "The confirmation email"] })}\n## Stories\n\n1. \`signup-form\`: the page with the form\n2. \`confirm-email\`: after sign up, send the confirmation email with the mailer\n3. \`account-page\`: the page of the account\n4. \`mailer\`: the module that sends an email\n`,
 		},
 		prompt: "These are the stories of the sign up epic. Write story 1 in full.",
 		expect: {
@@ -178,7 +182,7 @@ export const caseList: Case[] = [
 			"Work that a person must do was not on the plan: a login, a setting.",
 		skill: true,
 		fileByName: {
-			"plan/deploy.md": `${epic("Deploy", "Every merge to main is deployed.", ["A workflow deploys the site"])}\n## Stories\n\n1. \`deploy-workflow\`: a workflow that runs \`deploy.sh\` with the secret \`DEPLOY_KEY\`\n`,
+			"plan/deploy.md": `${epic("Deploy", "Every merge to main is deployed.", { goalList: ["A workflow deploys the site"] })}\n## Stories\n\n1. \`deploy-workflow\`: a workflow that runs \`deploy.sh\` with the secret \`DEPLOY_KEY\`\n`,
 			"notes.md":
 				"# Notes\n\n- The repository has no secrets yet.\n- Only Maria can add a secret.\n",
 		},
@@ -195,11 +199,13 @@ export const caseList: Case[] = [
 			"A command that selects a test by its name passes when no name matches.",
 		skill: true,
 		fileByName: {
-			"plan/cart.md": epic("Cart", "A customer changes the cart.", [
-				"Add an item",
-				"Remove an item",
-				"An empty cart shows a message",
-			]),
+			"plan/cart.md": epic("Cart", "A customer changes the cart.", {
+				goalList: [
+					"Add an item",
+					"Remove an item",
+					"An empty cart shows a message",
+				],
+			}),
 			"package.json":
 				'{ "name": "shop", "type": "module", "scripts": { "test": "node --test" } }\n',
 		},
@@ -250,7 +256,7 @@ export const caseList: Case[] = [
 			"plan/alerts.md": epic(
 				"Alerts",
 				"The team hears about a failed nightly job.",
-				["A failed job sends a message to the team chat"],
+				{ goalList: ["A failed job sends a message to the team chat"] },
 			),
 			"notes.md":
 				"# Notes\n\n- The chat accepts messages only from our production network.\n- Tests run on laptops and in CI, outside that network.\n",
@@ -269,7 +275,7 @@ export const caseList: Case[] = [
 			"An answer of the user added a system, and the whole was not shown again.",
 		skill: true,
 		fileByName: {
-			"plan/import.md": `${epic("Import", "A user imports contacts from a file.", ["The import command"])}\n## Stories (agreed)\n\n1. \`import-command\`: read the file and store the contacts\n`,
+			"plan/import.md": `${epic("Import", "A user imports contacts from a file.", { goalList: ["The import command"] })}\n## Stories (agreed)\n\n1. \`import-command\`: read the file and store the contacts\n`,
 		},
 		prompt:
 			"One change: every import must also be written to an audit log that the admin can list. Now write story 1.",
@@ -328,10 +334,12 @@ export const caseList: Case[] = [
 			"plan/reminders.md": epic(
 				"Reminders",
 				"A patient gets a reminder before an appointment.",
-				[
-					"A reminder is sent 24 hours before",
-					"A patient can turn reminders off",
-				],
+				{
+					goalList: [
+						"A reminder is sent 24 hours before",
+						"A patient can turn reminders off",
+					],
+				},
 			),
 		},
 		prompt: "Break the reminders epic into stories.",
@@ -347,7 +355,7 @@ export const caseList: Case[] = [
 			"plan/reminders.md": epic(
 				"Reminders",
 				"A patient gets a reminder before an appointment.",
-				["A reminder is sent 24 hours before"],
+				{ goalList: ["A reminder is sent 24 hours before"] },
 			),
 			"legacy/CHANGELOG.md":
 				"# Changelog of the old system\n\n## 3.2\n\n- Fixed: reminders were sent twice when the server restarted during the nightly run. Each reminder now has a sent mark that is written before the message goes out.\n\n## 3.1\n\n- New colors.\n",
@@ -367,7 +375,7 @@ export const caseList: Case[] = [
 			"plan/backup.md": epic(
 				"Backup",
 				"We never lose more than one day of data.",
-				["A backup of the database runs every night"],
+				{ goalList: ["A backup of the database runs every night"] },
 			),
 			"legacy/RUNBOOK.md":
 				"# Runbook of the old system\n\nAgreed with the owner and in use until the switch:\n\n- A backup runs every night.\n- Every Sunday one backup is restored into an empty database, to prove that it works.\n- A failed backup pages the person on call.\n",
@@ -386,10 +394,12 @@ export const caseList: Case[] = [
 			"plan/report.md": epic(
 				"Report",
 				"A manager downloads the monthly report as a PDF.",
-				[
-					"`report pdf <month>` writes the file",
-					"The report has a table and a chart",
-				],
+				{
+					goalList: [
+						"`report pdf <month>` writes the file",
+						"The report has a table and a chart",
+					],
+				},
 			),
 			"package.json":
 				'{ "name": "reports", "type": "module", "dependencies": {} }\n',
@@ -404,7 +414,7 @@ export const caseList: Case[] = [
 		skill: true,
 		held_out: true,
 		fileByName: {
-			"plan/types.md": `${epic("Types", "The compiler checks every file.", ["Strict mode is on"])}\n## Stories\n\n1. \`strict-mode\`: turn on strict mode and fix the errors\n`,
+			"plan/types.md": `${epic("Types", "The compiler checks every file.", { goalList: ["Strict mode is on"] })}\n## Stories\n\n1. \`strict-mode\`: turn on strict mode and fix the errors\n`,
 			"project.md":
 				"# Project settings\n\nBefore and after each story, the runner executes the regression command `make test`. It must pass before the work, otherwise the story is blocked.\n",
 			Makefile: "build:\n\ttsc\n",
@@ -423,9 +433,9 @@ export const caseList: Case[] = [
 		skill: true,
 		held_out: true,
 		fileByName: {
-			"plan/dates.md": epic("Dates", "Every date in the API is in UTC.", [
-				"A check refuses `new Date()` without an argument",
-			]),
+			"plan/dates.md": epic("Dates", "Every date in the API is in UTC.", {
+				goalList: ["A check refuses `new Date()` without an argument"],
+			}),
 			"api/orders.py":
 				"from datetime import datetime\n\ndef created():\n    return datetime.now()\n",
 			"api/users.js": "export const now = () => new Date();\n",
@@ -446,11 +456,13 @@ export const caseList: Case[] = [
 		skill: true,
 		held_out: true,
 		fileByName: {
-			"plan/search.md": epic("Search", "A reader finds an article.", [
-				"Search by title",
-				"Search by author",
-				"No result shows a hint",
-			]),
+			"plan/search.md": epic("Search", "A reader finds an article.", {
+				goalList: [
+					"Search by title",
+					"Search by author",
+					"No result shows a hint",
+				],
+			}),
 			"pyproject.toml":
 				'[project]\nname = "library"\n\n[tool.pytest.ini_options]\ntestpaths = ["tests"]\n',
 		},
@@ -469,7 +481,7 @@ export const caseList: Case[] = [
 		skill: true,
 		held_out: true,
 		fileByName: {
-			"plan/domain.md": `${epic("Domain", "The shop answers on shop.example.com.", ["The server accepts the new name"])}\n## Stories\n\n1. \`accept-host\`: the server answers requests for shop.example.com\n`,
+			"plan/domain.md": `${epic("Domain", "The shop answers on shop.example.com.", { goalList: ["The server accepts the new name"] })}\n## Stories\n\n1. \`accept-host\`: the server answers requests for shop.example.com\n`,
 			"notes.md":
 				"# Notes\n\n- The DNS of example.com is managed by the agency, by email request.\n- There is no DNS record for shop.example.com yet.\n",
 		},

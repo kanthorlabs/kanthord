@@ -17,6 +17,8 @@ const skillFile = ".agents/skills/planning-review/SKILL.md";
 const contractScript = ".agents/skills/planning-story/scripts/contracts.ts";
 const mainRef = "refs/remotes/origin/main";
 
+type RunParams = { cwd: string };
+
 const roleSchema = z.looseObject({ role: z.string() });
 
 const messageSchema = z.object({
@@ -43,9 +45,9 @@ const resultFolder = join(
 const work = mkdtempSync(join(tmpdir(), "planning-review-"));
 const tree = join(work, "tree");
 
-const run = (command: string, argumentList: string[], cwd: string) => {
+const run = (command: string, argumentList: string[], params: RunParams) => {
 	const result = spawnSync(command, argumentList, {
-		cwd,
+		cwd: params.cwd,
 		stdio: ["ignore", 2, 2],
 	});
 	if (result.status !== 0) {
@@ -57,10 +59,10 @@ const run = (command: string, argumentList: string[], cwd: string) => {
 
 mkdirSync(resultFolder, { recursive: true });
 copyFileSync(requestFile, join(resultFolder, "request.md"));
-run("git", ["clone", "-q", "--branch", branch, root, tree], root);
-run("git", ["fetch", "-q", "origin", `+${mainRef}:${mainRef}`], tree);
-run("node", [contractScript, "check"], tree);
-run("pnpm", ["install", "--frozen-lockfile"], tree);
+run("git", ["clone", "-q", "--branch", branch, root, tree], { cwd: root });
+run("git", ["fetch", "-q", "origin", `+${mainRef}:${mainRef}`], { cwd: tree });
+run("node", [contractScript, "check"], { cwd: tree });
+run("pnpm", ["install", "--frozen-lockfile"], { cwd: tree });
 
 const outputFile = join(resultFolder, "output.jsonl");
 spawnSync(

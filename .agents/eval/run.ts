@@ -18,6 +18,9 @@ import type { Case, CaseModule } from "./case.ts";
 
 type Arm = "with" | "without";
 type Reply = { text: string; cost: number; readList: string[] };
+type PiParams = { cwd: string; model: string; argumentList: string[] };
+type GradeParams = { answer: string; model: string };
+type AttemptParams = { item: Case; arm: Arm; round: number };
 type Run = {
 	case: Case;
 	arm: Arm;
@@ -91,7 +94,8 @@ if (madeWith !== undefined) {
 	writeFileSync(join(answerDirectory, hashName), `${madeWith}\n`);
 }
 
-const pi = async (cwd: string, model: string, argumentList: string[]) => {
+const pi = async (params: PiParams) => {
+	const { cwd, model, argumentList } = params;
 	const child = spawn(
 		"pi",
 		[
@@ -157,11 +161,12 @@ ${statementText}
 Reply with only one JSON object: a key for each statement, and as its value an object with "quote" (the shortest exact part of the answer that decides it, or "" when there is none) and "pass" (true or false).`;
 };
 
-const grade = async (item: Case, answer: string, model = valueByName.judge) => {
-	const reply = await pi(temp, model, [
-		"--no-tools",
-		judgePrompt(item, answer),
-	]);
+const grade = async (item: Case, params: GradeParams) => {
+	const reply = await pi({
+		cwd: temp,
+		model: params.model,
+		argumentList: ["--no-tools", judgePrompt(item, params.answer)],
+	});
 	const json = reply.text.slice(
 		reply.text.indexOf("{"),
 		reply.text.lastIndexOf("}") + 1,
@@ -190,7 +195,8 @@ const storedReply = (file: string): Reply => {
 	};
 };
 
-const evaluate = async (item: Case, arm: Arm, round: number): Promise<Run> => {
+const evaluate = async (params: AttemptParams): Promise<Run> => {
+	const { item, arm, round } = params;
 	const root = join(temp, `${item.name}-${arm}-${round}`);
 	const work = join(root, "work");
 	mkdirSync(work, { recursive: true });
@@ -203,14 +209,24 @@ const evaluate = async (item: Case, arm: Arm, round: number): Promise<Run> => {
 	copyFileSync(skillFile, join(skill, "SKILL.md"));
 	const reply = valueByName.answers
 		? storedReply(join(valueByName.answers, `${item.name}-${arm}-${round}.md`))
-		: await pi(work, valueByName.model, [
-				...["--tools", "read,grep,find,ls"],
-				...(arm === "with" ? ["--skill", skill] : []),
-				`${item.prompt}\n\nAnswer here in the chat. Do not change any file.`,
-			]);
-	const { pass, verdict, cost } = await grade(item, reply.text);
+		: await pi({
+				cwd: work,
+				model: valueByName.model,
+				argumentList: [
+					...["--tools", "read,grep,find,ls"],
+					...(arm === "with" ? ["--skill", skill] : []),
+					`${item.prompt}\n\nAnswer here in the chat. Do not change any file.`,
+				],
+			});
+	const { pass, verdict, cost } = await grade(item, {
+		answer: reply.text,
+		model: valueByName.judge,
+	});
 	const second = valueByName["second-judge"]
-		? await grade(item, reply.text, valueByName["second-judge"])
+		? await grade(item, {
+				answer: reply.text,
+				model: valueByName["second-judge"],
+			})
 		: null;
 	const skillRead = reply.readList.some((path) => path.endsWith("SKILL.md"));
 	writeFileSync(
@@ -228,17 +244,18 @@ const evaluate = async (item: Case, arm: Arm, round: number): Promise<Run> => {
 	};
 };
 
-const tryEvaluate = async (item: Case, arm: Arm, round: number) => {
+const tryEvaluate = async (params: AttemptParams) => {
 	try {
-		return await evaluate(item, arm, round);
+		return await evaluate(params);
 	} catch (error) {
+		const { item, arm, round } = params;
 		console.error(`${item.name} ${arm} ${round}: ${error}`);
 		return null;
 	}
 };
 
-const attempt = async (item: Case, arm: Arm, round: number) =>
-	(await tryEvaluate(item, arm, round)) ?? tryEvaluate(item, arm, round);
+const attempt = async (params: AttemptParams) =>
+	(await tryEvaluate(params)) ?? tryEvaluate(params);
 
 const chosen = caseList.filter(
 	(c) => !valueByName.case || c.name === valueByName.case,
@@ -257,7 +274,7 @@ const total = queue.length;
 const runList: Run[] = [];
 const work = async () => {
 	for (let next = queue.shift(); next; next = queue.shift()) {
-		const run = await attempt(next.item, next.arm, next.round);
+		const run = await attempt(next);
 		if (run) runList.push(run);
 	}
 };
