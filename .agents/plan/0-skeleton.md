@@ -919,3 +919,49 @@ No code file of the repository has an escape that this story refuses. `checks/fi
 
 - **name**: A name that is written with `\u0065` or with `\u{65}` is refused in each place where a name is written, in `src/`, in `checks/` and in a test file. The same names without the escape are accepted. → `node --test e2e/escapes-name.test.ts`
 - **string**: Every escape that is not on the list is refused: `\u`, `\x`, `\e`, and a `\` before a line feed and before U+2028. It is refused in a value, a key, a module name, a quoted name of an import, a template with and without a tag, and a type. The escapes of the list, `"\\u0065"` and `/\u0061/` in a regular expression literal are accepted, and `"\\\u0065"` is refused. → `node --test e2e/escapes-string.test.ts`
+
+### interface-method
+
+- title: accept a method of an interface
+- goal: `code-checks`
+- type: fix
+- dependencies: [escapes]
+
+#### Requirement
+
+**Today:** `callbacks` counts a method of an interface as a function that the interface holds. So it refuses the interface of the first file, and the parameter of the second:
+
+```ts
+// lib/store.ts
+export interface Store {
+	list(kind: string): Promise<string[]>;
+}
+```
+
+```ts
+// lib/use.ts
+interface Store {
+	list(kind: string): Promise<string[]>;
+}
+
+export const show = (store: Store) => store.list("repository");
+```
+
+It accepts a class with the same method, as an export and as the type of a parameter. Section 7 of `AGENTS.md` says that the contract of code that other code calls is an `interface`, and section 2 says that a method of an interface is not refused. Nothing in the check does that. No code file of the repository declares an interface with a method.
+
+**Build:** `callbacks` no longer counts a method of an interface as a function. Only this changes:
+
+- The method is written as a method in the body of an `interface`: `list(kind: string): Promise<string[]>`, and the optional form `list?(kind: string): Promise<string[]>`.
+- Such an interface is accepted where it is refused today: as an export, with `declare`, as the default export, when it is exported later in the file, also under another name, and as the type of a parameter.
+- What is inside the method is judged as today. A method that takes a function, `watch(handler: () => void): void`, and a method that returns one, `reader(): () => string`, are refused.
+- Everything else is refused as today: a property whose type is a function, `done: () => void`, in an interface, a class and a type. A method in an object type, `type Option = { done(): void }` and `(option: { done(): void })`. A call signature and a construct signature in an interface. An interface that reaches a function through `extends`.
+- The two messages stay as they are.
+- The test "edge: refuses an exported type, interface or class that holds a function" in `e2e/callbacks-type.test.ts` has five examples that the new rule accepts: `lib/method.ts`, `lib/declared-interface.ts`, `lib/default-interface.ts`, `lib/later-name.ts` and `lib/later-default.ts`. Each has an interface with the method `done(): void`. Write it as the property `done: () => void`, so that the test still shows what its title says. `node --run check` shows whether another test needs the same.
+
+**Not in this story:** `parameters` and `inputs`. A method of an interface with a fourth parameter stays refused, and a public method of a class validates its parameters as today.
+
+**You may decide:** how the check tells a method of an interface from another function. List such decisions in your last message.
+
+#### Criterion
+
+- **interface-method**: An interface with a method is accepted: as an export, with `declare`, as the default export, exported later in the file, with an optional method, and as the type of a parameter. An interface is still refused for a method that takes a function or returns one, for a property whose type is a function, for a call signature, for a construct signature, and for a function that it reaches through `extends`. A method in an object type is still refused. → `node --test e2e/callbacks-interface.test.ts`
