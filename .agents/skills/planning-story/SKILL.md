@@ -88,6 +88,7 @@ A contract is what others depend on: a record, a config, a file format, the outp
 - Write each contract into `docs/reference/` on the branch of the plan.
 - Show a structure whole, with a real value for each key.
 - Write an interface as code, an `interface` of TypeScript with the type of each parameter and of each result. Run the checks of the repository on it before you show it.
+- Name every system that must implement an interface, also one that a later epic builds, such as the S3 store. For each operation, name what that system does it with, from its documents, and what an interrupted call leaves there. Show this with the interface.
 - Name a parameter and a result for the idea that it carries. When the idea comes from a known system, such as the version check of Elasticsearch, use the term of that system.
 - Walk the user through the contracts with the `grilling` skill, one at a time. Only an explicit yes settles one.
 - After the yes, run `node .agents/skills/planning-story/scripts/contracts.ts settle <plan file>`. It writes the part `## Contracts` of the plan file.
