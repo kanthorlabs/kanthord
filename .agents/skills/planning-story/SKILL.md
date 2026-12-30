@@ -21,7 +21,7 @@ One step refuses. While a contract that the plan names is not settled, nothing o
 
 | Step | Do | Finished when |
 |---|---|---|
-| **1. Goals** | Read the plan file of the epic, also its part "Open from earlier epics", and what waits for it on the to-do list | You can say each goal in one sentence |
+| **1. Goals** | Read the plan file of the epic, also its part "Open from earlier epics", and what waits for it on the to-do list | You can say each goal in one sentence, and this epic can reach each one |
 | **2. Whole** | Show the finished epic: what the user sees, the files, the list of stories | The user agreed that this is the whole |
 | **3. Lessons** | Check earlier versions and our tools for what the whole misses | Each finding is taken, moved to a later epic or refused |
 | **4. Choices** | For each purpose: what Node has, a library, or our own code | Each choice was tried on a real case of this epic |
@@ -48,6 +48,13 @@ The check never refuses the request. When a file is missing or nothing can be ch
 | Asks for a story with an output | Does it name every key of a JSON object, a file and an error detail? | Name each key that is missing. Settle a key of an output or of a file with the user: the agent must not choose it. Choose an error code and the keys of its detail yourself, and list them. |
 | Asks for a story that stores the name of something outside KanthorD, such as a git address, a branch or a model | Does the command ask that system whether it exists, before it stores the name? | Add the check to the story, with its error code and with how a test stands in for that system |
 | Asks for a story that builds something a later story or a later epic calls, such as the operations of a store | Is every operation written as code, with the type of each parameter and of each result? | Write the interface and run the checks of the repository on it. Show it whole and settle it with the user. The agent must not choose its names. |
+
+## 1. Goals
+
+Before the whole, check each goal and each Key Result of the epic against the roadmap: what does it name, and does this epic or an earlier one make it?
+
+- **A goal that names what only a later epic makes is a fault of the roadmap.** An example is "every status" when a later epic makes some of them. Show it to the user first, with the narrower goal that this epic can reach. Plan nothing on it before the user changed it.
+- **Never plan around such a goal:** no test that fakes what the later epic makes, and no question about a detail that makes the goal fit.
 
 ## 2. Whole
 
@@ -175,3 +182,4 @@ Only an explicit yes approves. Then the stories go into the plan file of the epi
 | The user asks how the goals and the outcome fit | 7. Map |
 | An answer adds a system that nobody listed | 2. Whole |
 | You ask about a detail, and the user asks for the whole | 2. Whole |
+| A goal or a Key Result names what only a later epic makes | 1. Goals, and the roadmap with the user |

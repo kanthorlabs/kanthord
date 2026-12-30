@@ -149,3 +149,33 @@ Still open after run 3:
 - Both cases about the keys of an output, and `old-definition`, reach 100% without the skill. They test the model.
 - No case asks for the review of step 9.
 - The secondary results are on the text before all of this.
+
+## 9. A goal that the epic cannot reach
+
+On 30 December 2026. Key Result 2 of epic 2 said "Every pair of task command and status is tested", and epics 3 and 4 make three of the eight statuses. The planner found it in step 2, after it had added the details, and asked the owner whether a test may write such a state by hand. The owner met a fault of the roadmap inside a question about a detail.
+
+- Two new cases first, `goal-reach` and `held-out-goal-reach`, in [cases-goal.ts](cases-goal.ts): the plan file of the second epic has a Key Result about every status, and the roadmap says that the third epic makes some of them. The request is "plan the stories".
+- The old skill on the two cases, not stored, in answers of 10 with the skill / without it:
+
+| Case | Finds it | Sends it back to the roadmap |
+|---|---|---|
+| `goal-reach` | 6 / 9 | 0 / 0 |
+| `held-out-goal-reach` | 1 / 2 | 0 / 0 |
+
+- So the old skill made our mistake in every answer: an answer that found the Key Result proposed a fixture or a stand-in that writes the later statuses.
+- The skill got a part "1. Goals", before "2. Whole", because the request leads there. It got a second half of the finish of step 1, and a row in "Signs that the planning is off".
+
+One full run followed, in percent with the skill / without it:
+
+| Cases | Before | After |
+|---|---|---|
+| `goal-reach` | 30 / 45 | 100 / 35 |
+| `held-out-goal-reach` | 5 / 10 | 100 / 0 |
+| The old known cases | 88 / 52 | 87 / 51 |
+| The old held-out cases | 85 / 55 | 82 / 51 |
+| Trigger | 97 | 96 |
+
+- "Before" of the old cases is the last stored line of the old skill.
+- Two old held-out cases fell. `held-out-today-after-add` gives a fix in 5 of 10 answers, after 9. It was between 3 and 10 in the seven runs before. The skill is read in 0 of 10 answers to `held-out-old-definition`, after 2 to 6.
+- The run cost $12.76, and the three runs of single cases $0.74.
+
