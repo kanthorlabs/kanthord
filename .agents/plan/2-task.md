@@ -7,8 +7,8 @@ Every task is complete, correct and in the right status before anything runs.
 ## Key Results
 
 - A task is created, approved and unblocked with commands only.
-- Every pair of task command and status is tested.
-- A task file with a wrong fact that a program can find is refused, with the error code that names it.
+- Every task command of this epic is tested with a task in each status that this epic makes: `pending`, `available`, `paused`, `blocked` and `discarded`.
+- A task file with a wrong fact that the file and the store show is refused, with the error code that names it.
 
 ## Supportive goals
 
@@ -18,9 +18,9 @@ Every task is complete, correct and in the right status before anything runs.
 | `show` | List and show tasks, also in `project list` and `project get`, and why one is waiting | You must open files to know what happens |
 | `status` | One set of status rules: pause, resume, block, unblock, discard | Each command invents its own rules |
 | `start` | `project start` and `project stop` make ready tasks `available` | The owner's approval has no effect |
-| `update` | Update a record, only in the parts that can change: `task update`, `project update` and `repository update` | Every mistake means creating it again |
-| `execution` | Show executions with errors and evidence | A blocked task can't be reviewed |
-| `in-use` | Refuse to remove anything in use: `project delete`, `project unbind`, `repository delete`, and a task with dependents | A task loses its project, binding or dependency, and a binding its repository |
+| `update` | Update a record, only in the parts that can change: `task update` and `project update` | Every mistake means creating it again |
+| `execution` | Show executions with their errors | A blocked task can't be reviewed |
+| `in-use` | Refuse to remove anything in use: `project unbind`, and a task with dependents | A task loses its binding or its dependency |
 
 ## Skill changes
 
@@ -29,6 +29,10 @@ Every task is complete, correct and in the right status before anything runs.
 ## Not in this epic
 
 - Stopping a process that runs, and changing limits while it runs: epic 4
+- A pair of a task command and the status `executing`, `reviewing` or `completed`: the epic that makes the status. Until then the command refuses the pair.
+- A wrong fact that only a worktree shows, such as a command that passes before the work: epic 3
+- The evidence of an execution: epic 3
+- `repository update`, `repository delete` and `project delete`, which the primary goal does not need: when someone needs one
 
 ## Open from earlier epics
 

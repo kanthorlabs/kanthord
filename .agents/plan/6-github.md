@@ -22,7 +22,7 @@ The owner only reviews and merges.
 
 ## Skill changes
 
-`task submit` and `task review` become commands, so `task run` does a whole task.
+`task submit` and `task review` become commands, so `task run` does a whole task. `submit.mjs` and `complete.mjs` are deleted.
 
 ## Not in this epic
 
