@@ -8,7 +8,7 @@ Every task is complete, correct and in the right status before anything runs.
 
 - A task is created, approved and unblocked with commands only.
 - Every task command of this epic is tested with a task in each status that this epic makes: `pending`, `available`, `paused`, `blocked` and `discarded`.
-- A task file with a wrong fact that the file and the store show is refused, with the error code that names it.
+- A task file with a wrong fact that the file, the store or git shows is refused, with the error code that names it.
 
 ## Supportive goals
 
@@ -29,9 +29,9 @@ Every task is complete, correct and in the right status before anything runs.
 ## Not in this epic
 
 - Stopping a process that runs, and changing limits while it runs: epic 4
-- A pair of a task command and the status `executing`, `reviewing` or `completed`: the epic that makes the status. Until then the command refuses the pair.
+- The test of a task command with a task that is `executing`, `reviewing` or `completed`: the epic that has the first command for that status. Until then a command that changes a task refuses such a task. A command that only reads accepts every status and prints what is stored. The rule for a task that is ready is built whole.
 - A wrong fact that only a worktree shows, such as a command that passes before the work: epic 3
-- The evidence of an execution: epic 3
+- The test of the evidence that `execution get` prints: epic 3
 - `repository update`, `repository delete` and `project delete`, which the primary goal does not need: when someone needs one
 - Closing the pull request and deleting the remote branch of a task that is unblocked: by hand until epic 6
 
