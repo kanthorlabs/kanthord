@@ -105,7 +105,7 @@ What exists now, what to build, and what must not change.
 - **A dependency** is a task of the same command or of the project. `task create` refuses one that does not exist, is `discarded`, creates a cycle, or uses the same repository with another [ref_target](#bindings.repository.ref_target). The work of such a dependency would not be in the branch the task starts from.
 - **The branch of `ref_target`** exists: `git ls-remote` finds it at the [address](repository.md#address) of the repository.
 - **A name that the project has** is skipped when the stored task has the same content, and refused when it has another: change that task with `task update`. The content is what the file says. `--worker` and `--available-at` are not content.
-- **A file that is skipped is not checked further.** Its bindings, its branch and its dependencies are those of the stored task. So a second run passes after a task was discarded or a binding was removed.
+- **A file whose task is stored with the same content is not new.** `task create` prints the stored task and does nothing else with the file: it checks and stores only the new files. No status decides this.
 - **`ref_target: null`** is compared as the stored branch for a task that exists, in `task create` and in `task update`. So a later change of `ref_base` does not make the file another one.
 - **A dependency is stored before the task that names it.** A command that was interrupted leaves no task without its dependency, and a second run stores the rest.
 
