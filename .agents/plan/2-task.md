@@ -136,6 +136,7 @@ Every code of this table ends with 1. An error of a task file has `file`, the ab
 - An outcome and evidence in the output of an execution. No command of this epic writes them.
 - An execution that `task block` wrote before it lost a round and was refused. It stays without a task that names it.
 - A status that changes between the check of `task update` and its write of `record.md`, and a `task create` that names a binding in the instant in which `project unbind` removes it. The store has no write over two records.
+- Two `task create` commands that store the same name in one project in the same instant. Both can pass, as two `project create` commands can, and epic 8 has the open entry for both.
 - A `project start` and a `project stop` of one project at the same moment. They can leave an `available` task in a `stopped` project, and a second `project stop` repairs it.
 - The 34 task records and the 34 executions that the scripts wrote. The assistant runs `task list` and `execution list` on the store of the owner once, after the stories `task-read` and `execution-read`.
 
