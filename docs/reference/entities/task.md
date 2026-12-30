@@ -92,6 +92,7 @@ What exists now, what to build, and what must not change.
 - **A command** is one line. It runs in a shell at the root of the repository and passes when it exits with 0.
 - **A task names every binding it uses.** There is no project default.
 - **An unknown property is refused.**
+- **A stored task whose dependency cannot be found is invalid** at `dependencies`: the dependency was removed by hand, or its record cannot be read.
 - **A comment stands on a line of its own.** A `#` after a value on the same line is refused, because YAML ends the value there: `fresh-link: node --test x #12` would lose `#12`. A stored file has no comment.
 - **The body** has the title, `## Requirement` and `## Criterion`, in this order, and nothing else. Another heading of level 1 or 2 is refused, and a heading of level 3 or deeper can stand in the Requirement. The Criterion is one list, and each item is one line, `**key**: text`. A key comes once.
 
@@ -166,6 +167,8 @@ A task that was just created:
 | `blocked` | It cannot continue without you |
 | `completed` | Verified and finalized. Terminal. |
 | `discarded` | Given up. Terminal. |
+
+A task is finished when it is `completed` or `discarded`. Every other task is unfinished.
 
 The result of a `completed` or `blocked` task is in its latest [execution](execution.md#statejson), named by [execution_id](#state.execution_id).
 

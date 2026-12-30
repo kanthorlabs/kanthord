@@ -49,7 +49,7 @@ A name that YAML does not read as text, such as `2026` or `true`, stands in doub
 
 `project create <file>` reads this file without `id`, and stores the project as `stopped` and without a binding. It refuses a name that another project has.
 
-`project update` changes the title, the Objective and the Key Results. The name never changes, because the branch of a task contains it.
+`project update` changes the title, the Objective and the Key Results. The name never changes, because the branch of a task contains it. `project update <project> <file>` takes a whole project file, as `project create` does, and its `name` must be the stored one.
 
 ## `state.json`
 
