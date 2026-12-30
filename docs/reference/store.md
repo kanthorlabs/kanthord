@@ -85,6 +85,8 @@ Three functions stand beside the interface:
 | `load(path: string): Promise<string>` | Reads a file that a person gives to a command, such as the file of `project create`. Gives its text, or `"not_found"`. |
 | `loadFolder(path: string): Promise<string[] \| "not_found">` | Lists a folder that a person gives to a command, such as the folder of `task create`. Gives the path of each file that is directly in the folder, sorted, or `"not_found"` when the path is not a folder. |
 
+`load` and `loadFolder` never read the store. They read the disk of the machine where the command runs, with every kind of store.
+
 ## Reading
 
 - **The version is not stored.** It is the hash of the text, so a change that a person makes by hand gives a new version too.
