@@ -8,7 +8,7 @@ A task is checked in a clean and safe place before a model runs.
 
 - A task is claimed and prepared with commands only.
 - Two workers that claim the same task at the same time: exactly one gets it.
-- The sandbox refuses every escape that we know, each one shown by a test.
+- The sandbox refuses each escape on the list that this epic settles, each one shown by a test.
 - Each kind of wrong task or broken setup ends with its own error code, and no model ran.
 
 ## Supportive goals
@@ -23,20 +23,22 @@ A task is checked in a clean and safe place before a model runs.
 
 ## Skill changes
 
-The claim and prepare parts of `task run` become commands. The script keeps only execute.
+The claim and prepare parts of `task run` become commands. `run.ts` keeps only execute.
 
 ## Not in this epic
 
 - The sandbox on Linux: epic 8
-- Containers during verification
+- Containers during verification: when a task needs one
 
 ## Open from earlier epics
 
 | Problem | Why it waits for this epic |
 |---|---|
 | macOS refuses a sandbox inside a sandbox, so a task cannot verify code that starts KanthorD's own sandbox | No task starts a sandbox yet |
-| Containers during verification, and testing on Linux | No task needs either yet |
-| A task that crashed must find where it stopped. Running `prepare` again on half-finished work would block it wrongly. | We removed `phase` from the state, because nothing used it yet |
+| No list says which escapes the sandbox must refuse. Known so far: a write outside the worktree, the temporary folder and the package caches; reading a credential of the owner, such as SSH keys, AWS keys, the login of `gh` and the keychain; reading the config or the store of KanthorD, or another project of the owner; changing the git data of the worktree, or deleting the worktree; running code outside the sandbox through a git hook or a git setting that the agent can change; reaching a local socket; reading the pi sessions of other tasks. | Key Result 3 needs the list, and this epic settles it |
+| The tests of the sandbox have no place to run in CI: every job runs on Linux, and this epic builds the sandbox for macOS. The ways out are a macOS job in CI, or the sandbox on Linux in this epic. The owner provides `homelab`, a machine with Debian, when this epic is reached. | No test starts a sandbox before this epic |
+| `execution get` prints the evidence of an execution as it is stored, and no test shows it. Epic 2 tests only an execution that `task block` wrote, which has an error and no evidence. | Prepare is the first command that writes evidence |
+| A command of epic 2 that changes a task refuses one that is `executing`, and no pair with that status has a test. This epic gives each pair its result and its test. Epic 4 makes the running work stop. | `task claim` is the first command that makes a task `executing` |
 | `project bind` verifies a model and the login of its provider on the machine where it runs. A claim must check both again, each with its own error code and before anything runs. pi 1.10.0 answers both without a call to the model: `getModel` and `hasConfiguredAuth` of its `ModelRuntime`. It cannot tell whether a stored key is right or has credit. | A login can be removed after `project bind`, the worker can be another machine, and no worker claims a task before this epic |
 | Nothing separates the branch of a task from a branch of a person since the prefix `kanthord/` is gone. A task builds on a branch that exists under its name, also when a person made it. | It needs a person who names a branch `<type>/<project>/<task>` |
 

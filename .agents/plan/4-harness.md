@@ -7,7 +7,7 @@ A task goes from `pending` to `completed` in a local repository, without a perso
 ## Key Results
 
 - One command takes a task in a local repository from `pending` to `completed`.
-- The script is deleted.
+- `run.ts` is deleted.
 - The published commit has exactly the files that were verified.
 
 ## Supportive goals
@@ -18,13 +18,13 @@ A task goes from `pending` to `completed` in a local repository, without a perso
 | `login` | Keep pi's login out of the agent's reach | The agent can read it |
 | `verify` | Verify read-only, and publish only the verified work | Unchecked work gets published |
 | `repair` | Send failures back, within the time and retry limits | One small mistake ends the task, or it never ends |
-| `control` | Pause, block or change limits while a task runs | The owner can't stop a running task |
+| `control` | Stop the running work when a task is paused or blocked, and change limits while it runs | The owner can't stop a running task |
 | `local` | Submit and merge in a local repository, then clean up | No task reaches `completed` |
 | `scripted-model` | Test all of this with a scripted model | Every test costs money and can change its result |
 
 ## Skill changes
 
-The execute part of `task run` becomes a command, and `scripts/` is deleted. Submit and review stay, because this repository is on GitHub.
+The execute part of `task run` becomes a command, and `run.ts` is deleted with its `sandbox.sb`. `submit.mjs` and `complete.mjs` stay until epic 6, because this repository is on GitHub.
 
 ## Not in this epic
 
@@ -37,6 +37,9 @@ The execute part of `task run` becomes a command, and `scripts/` is deleted. Sub
 |---|---|
 | The agent can read the login of pi, because the whole pi process runs in the sandbox | The runner is temporary. The harness can run only `bash` in the sandbox. |
 | An agent that lacks information cannot ask. Its task ends with a limit error, which hides the real reason. | pi has no built-in way to ask |
+| A task whose dependencies are all `completed` becomes `available`. Epic 2 builds the rule, and tests only a task without a dependency and a task with an unfinished dependency. | No command makes a task `completed` before this epic |
+| A command that changes a task refuses one that is `reviewing` or `completed`, and no pair with these statuses has a test. This epic gives each pair its result and its test. | This epic has the first commands that make these statuses |
+| `submit.mjs` and `complete.mjs` read the last line of the log that `run.ts` writes, and feedback reaches a task only through `run.ts --feedback`. Without `run.ts`, neither works. | The two scripts stay until epic 6, and this epic deletes `run.ts` |
 
 ## One-way decisions
 

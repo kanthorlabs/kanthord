@@ -29,6 +29,7 @@ Nothing is left to replace. Only the plan remains.
 |---|---|
 | The `store` of the config takes only a URL, and epic 1 refuses every scheme except `file://`. The S3 store needs its schemes, such as `s3://` and `r2://`. | Epic 1 has only the file store |
 | `project create` reads the records and refuses a name that one of them has. Two creates in the same instant can both pass, and the store then has two projects under one name. A name needs one place where only one writer wins, such as a file under the name that is created if absent. | The owner decided that uniqueness between writers waits for the store that machines share |
+| The sandbox, and a task that runs in it, are tested only on macOS | No task needs Linux before the sandbox on Linux |
 | Node refuses to run TypeScript from an installed npm package, so the install needs a build step or a git checkout | One machine with a checkout is enough now |
 
 ## One-way decisions

@@ -49,7 +49,7 @@ No step is replaced. Every later task is verified by all the checks.
 | `main` needs a pull request, a passed `check` and a branch that is up to date. Only squash merges. This holds for the owner too. | Nothing else checks what lands on `main` | The settings of the repository |
 | The settings of the repository are those of `kanthord-2026-12`: squash only, the title of the pull request as the subject, the branch deleted after the merge, actions pinned to commits, read permission, no wiki | The owner approved them there | The settings of the repository |
 | Hooks are turned on once in each clone with `git config core.hooksPath .githooks` | An install script cannot do it: the sandbox of the agent refuses the change, and the install would fail | A how-to document, after `git-hooks` |
-| The temporary runner in `.agents/skills/kanthord/scripts/` is skipped by the code rules, but not by `types`, `format`, `suppressions` and `home-path` | It runs these very tasks and epic 4 deletes it | Section 2 of `AGENTS.md` |
+| The temporary runner in `.agents/skills/kanthord/scripts/` is skipped by the code rules, but not by `types`, `format`, `suppressions` and `home-path` | It runs these very tasks, and epics 4 and 6 delete it | Section 2 of `AGENTS.md` |
 | A test file without a test is refused | `node --test` ends with 0 for it | `test-rules` |
 | A closed set of values is one constant, not an `enum` | Node does not run an `enum`, and `erasableSyntaxOnly` refuses it | Section 8 of `AGENTS.md` |
 | The keys of `detail` for each error of the command line: `command`, `option`, and `{}` for an unexpected failure | The agent of `kanthord-command` chose them, and the owner approved them after the run | `docs/reference/command.md` |

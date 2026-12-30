@@ -28,9 +28,9 @@ The repository and project parts of `task create` become commands.
 ## Not in this epic
 
 - `project start` and `project stop`, which do nothing without tasks: epic 2
-- `project delete` and `project unbind`, which must refuse while a task uses them: epic 2
-- `repository delete`, which must refuse while a project binds it: epic 2, with the other two
-- `repository update` and `project update`, which no Key Result needs: epic 2, with `task update`
+- `project unbind`, which must refuse while a task uses the binding: epic 2
+- `project update`, which no Key Result needs: epic 2, with `task update`
+- `project delete`, `repository delete` and `repository update`, which no Key Result needs: when someone needs one
 - Tasks in the output of `project list` and `project get`: epic 2
 - The check of a model and its login when a worker claims a task: epic 3. `project bind` does the same check when the binding is made.
 - A project name that stays unique when two processes create it in the same instant: epic 8, with the store that machines share. `project create` refuses a name that a record has.
