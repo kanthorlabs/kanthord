@@ -19,7 +19,7 @@ project/<id>/task/<id>/
 
 ## `record.md`
 
-In the file you write, leave an optional property out and never write `null`. In the stored file every property is present: `task create` sets `id` and `project_id` and fills in the defaults.
+The file you write has every property except `id` and `project_id`, which `task create` sets. No property is left out: a map or a list without an entry is written as `{}` or `[]`, and a `ref_target` without a branch of its own is written as `null`. The stored file has `id`, `project_id` and the branch of `ref_target`.
 
 ```markdown
 ---
@@ -75,13 +75,13 @@ What exists now, what to build, and what must not change.
 | <a id="project_id"></a>`project_id` | `project_<uuidv7>` | set by KanthorD | The [project](project.md#id) it belongs to, from `--project` | Bindings, dependencies |
 | <a id="name"></a>`name` | key | required | Unique in the project | Dependencies, commands, [branch name](repository.md#template) |
 | <a id="kind"></a>`kind` | `coding` | required | The kind of work | Phases, output, `dispose` |
-| <a id="labels"></a>`labels` | map of text to text | optional, `{}` | Where the task can run. The worker must have each one in its [labels](../config.md#worker.labels), with the same value. | Claiming |
-| <a id="dependencies"></a>`dependencies` | list of [task names](#name) | optional, `[]` | Tasks of the same project that must be `completed` first | Claiming |
+| <a id="labels"></a>`labels` | map of text to text | required, `{}` when it has none | Where the task can run. The worker must have each one in its [labels](../config.md#worker.labels), with the same value. | Claiming |
+| <a id="dependencies"></a>`dependencies` | list of [task names](#name) | required, `[]` when it has none | Tasks of the same project that must be `completed` first | Claiming |
 | <a id="bindings.repository.name"></a>`bindings.repository.name` | key | required for `coding` | A [repository binding](project.md#state.bindings.repository.name) of the project | Prepare, submit, review |
-| <a id="bindings.repository.ref_target"></a>`bindings.repository.ref_target` | branch name | optional, [ref_base](project.md#state.bindings.repository.ref_base) of the binding | The branch the work starts from and merges into | Prepare, submit, review |
+| <a id="bindings.repository.ref_target"></a>`bindings.repository.ref_target` | branch name | required, a branch or `null` | The branch the work starts from and merges into. `null` in your file means the [ref_base](project.md#state.bindings.repository.ref_base) of the binding when the task is created, and the stored branch afterwards. | Prepare, submit, review |
 | <a id="bindings.llm.name"></a>`bindings.llm.name` | key | required for `coding` | An [LLM binding](project.md#state.bindings.llm.name) of the project | Claiming, execute |
-| <a id="limits_time"></a>`limits_time` | minutes or hours, `60m` or `2h` | optional, `60m` | The time for one round of work | Every phase |
-| <a id="limits_retry"></a>`limits_retry` | number, 0 or more | optional, `3` | How often the work goes back to the agent after the first try, because verification, a platform check or a merge failed | Execute, review |
+| <a id="limits_time"></a>`limits_time` | minutes or hours, `60m` or `2h` | required, usually `60m` | The time for one round of work | Every phase |
+| <a id="limits_retry"></a>`limits_retry` | number, 0 or more | required, usually `3` | How often the work goes back to the agent after the first try, because verification, a platform check or a merge failed | Execute, review |
 | <a id="coding.type"></a>`coding.type` | `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore` | required for `coding` | The type of the change | Branch, commit and pull request title, through the [templates](repository.md#template) of the repository |
 | <a id="verification"></a>`verification` | map of [Criterion](#criterion) key to command | required, 1 or more | One command for each Criterion | Prepare, execute |
 | <a id="title"></a>`title` | text, the H1 | required | What the task does, in one line | Commit and pull request title, through the [template](repository.md#template_title) of the repository |
@@ -104,9 +104,9 @@ What exists now, what to build, and what must not change.
 - **The project** has each binding that the task names.
 - **A dependency** is a task of the same command or of the project. `task create` refuses one that does not exist, is `discarded`, creates a cycle, or uses the same repository with another [ref_target](#bindings.repository.ref_target). The work of such a dependency would not be in the branch the task starts from.
 - **The branch of `ref_target`** exists: `git ls-remote` finds it at the [address](repository.md#address) of the repository.
-- **A name that the project has** is skipped when the stored task has the same content, and refused when it has another: change that task with `task update`. The content is what the file says, with the defaults filled in. `--worker` and `--available-at` are not content.
+- **A name that the project has** is skipped when the stored task has the same content, and refused when it has another: change that task with `task update`. The content is what the file says. `--worker` and `--available-at` are not content.
 - **A file that is skipped is not checked further.** Its bindings, its branch and its dependencies are those of the stored task. So a second run passes after a task was discarded or a binding was removed.
-- **A file without `ref_target`** means the [ref_base](project.md#state.bindings.repository.ref_base) of the binding for a new task, and the stored branch for a task that exists, in `task create` and in `task update`.
+- **`ref_target: null`** is compared as the stored branch for a task that exists, in `task create` and in `task update`. So a later change of `ref_base` does not make the file another one.
 - **A dependency is stored before the task that names it.** A command that was interrupted leaves no task without its dependency, and a second run stores the rest.
 
 ### What can change
