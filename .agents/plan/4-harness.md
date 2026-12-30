@@ -24,7 +24,7 @@ A task goes from `pending` to `completed` in a local repository, without a perso
 
 ## Skill changes
 
-The execute part of `task run` becomes a command, and `run.ts` is deleted. `submit.mjs` and `complete.mjs` stay until epic 6, because this repository is on GitHub.
+The execute part of `task run` becomes a command, and `run.ts` is deleted with its `sandbox.sb`. `submit.mjs` and `complete.mjs` stay until epic 6, because this repository is on GitHub.
 
 ## Not in this epic
 
@@ -37,8 +37,9 @@ The execute part of `task run` becomes a command, and `run.ts` is deleted. `subm
 |---|---|
 | The agent can read the login of pi, because the whole pi process runs in the sandbox | The runner is temporary. The harness can run only `bash` in the sandbox. |
 | An agent that lacks information cannot ask. Its task ends with a limit error, which hides the real reason. | pi has no built-in way to ask |
-| A task whose dependencies are all `completed` becomes `available`. Epic 2 tests only a task without a dependency, and a task with an unfinished dependency. | No task becomes `completed` before this epic |
-| Each pair of a task command and the status `reviewing` or `completed` is refused and has no test | This epic makes the first task of each status |
+| A task whose dependencies are all `completed` becomes `available`. Epic 2 tests only a task without a dependency, and a task with an unfinished dependency. | No command makes a task `completed` before this epic |
+| Each pair of a task command and the status `reviewing` or `completed` is refused and has no test | This epic has the first commands that make these statuses |
+| `submit.mjs` and `complete.mjs` read the last line of the log that `run.ts` writes, and feedback reaches a task only through `run.ts --feedback`. Without `run.ts`, neither works. | The two scripts stay until epic 6, and this epic deletes `run.ts` |
 
 ## One-way decisions
 

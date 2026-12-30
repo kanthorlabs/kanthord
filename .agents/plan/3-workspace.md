@@ -28,15 +28,15 @@ The claim and prepare parts of `task run` become commands. `run.ts` keeps only e
 ## Not in this epic
 
 - The sandbox on Linux: epic 8
-- Containers during verification
+- Containers during verification: when a task needs one
 
 ## Open from earlier epics
 
 | Problem | Why it waits for this epic |
 |---|---|
 | macOS refuses a sandbox inside a sandbox, so a task cannot verify code that starts KanthorD's own sandbox | No task starts a sandbox yet |
-| `execution get` shows the evidence of an execution. Epic 2 tests only an execution that `task block` wrote, which has an error and no evidence. | Prepare writes the first evidence |
-| Each pair of a task command of epic 2 and the status `executing` is refused and has no test | `task claim` makes the first `executing` task |
+| `execution get` shows the evidence of an execution. Epic 2 tests only an execution that `task block` wrote, which has an error and no evidence. | Prepare is the first command that writes evidence |
+| Each pair of a task command of epic 2 and the status `executing` is refused and has no test | `task claim` is the first command that makes a task `executing` |
 | `project bind` verifies a model and the login of its provider on the machine where it runs. A claim must check both again, each with its own error code and before anything runs. pi 1.10.0 answers both without a call to the model: `getModel` and `hasConfiguredAuth` of its `ModelRuntime`. It cannot tell whether a stored key is right or has credit. | A login can be removed after `project bind`, the worker can be another machine, and no worker claims a task before this epic |
 | Nothing separates the branch of a task from a branch of a person since the prefix `kanthord/` is gone. A task builds on a branch that exists under its name, also when a person made it. | It needs a person who names a branch `<type>/<project>/<task>` |
 

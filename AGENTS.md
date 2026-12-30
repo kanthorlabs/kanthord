@@ -115,7 +115,7 @@ Two-way decisions, test evidence and everything else.
 - **Unit tests** are few, only for what neither of the others can reach.
 - **One happy case** per capability comes first and covers as much of the normal path as it can.
 - **An edge case is added when it appears.** Before you fix a bug, write a test that reproduces it and see it fail. Start its title with `edge:`.
-- Two things are tested completely, because everything depends on them: every pair of task command and [status](docs/reference/entities/task.md#status), from the epic in which both exist, and the store operations, including two writers that race. Each is one test that loops over its cases.
+- Two things are tested completely, because everything depends on them: every pair of task command and [status](docs/reference/entities/task.md#status), from the epic in which both exist, and the store operations, from the start, including two writers that race. Each is one test that loops over its cases.
 - Assert the observed result and the error code. Do not assert message text.
 - Do not test each field of a schema. One test shows that invalid input is refused.
 

@@ -22,7 +22,7 @@ The owner only reviews and merges.
 
 ## Skill changes
 
-`task submit` and `task review` become commands, so `task run` does a whole task. `submit.mjs` and `complete.mjs` are deleted.
+`task submit` and `task review` become commands, so `task run` does a whole task. `submit.mjs` and `complete.mjs` are deleted, and with them the folder `scripts/` and its exceptions in the checks.
 
 ## Not in this epic
 
@@ -32,6 +32,7 @@ The owner only reviews and merges.
 
 | Problem | Why it waits for this epic |
 |---|---|
+| `task unblock` changes only the records. Closing the pull request and deleting the remote branch of the task are done by hand. | No command calls GitHub before this epic |
 | Who must approve before a merge, and whose feedback reaches the agent | The assistant reviews and merges the pull request of a task, and the owner reviews after it |
 
 ## One-way decisions

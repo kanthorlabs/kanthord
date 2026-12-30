@@ -33,11 +33,13 @@ Every task is complete, correct and in the right status before anything runs.
 - A wrong fact that only a worktree shows, such as a command that passes before the work: epic 3
 - The evidence of an execution: epic 3
 - `repository update`, `repository delete` and `project delete`, which the primary goal does not need: when someone needs one
+- Closing the pull request and deleting the remote branch of a task that is unblocked: by hand until epic 6
 
 ## Open from earlier epics
 
 | Problem | Why it waits for this epic |
 |---|---|
+| `create.ts`, `check.ts` and `store.ts` stand in `scripts/` of the `kanthord` skill, which epic 6 deletes. What each one becomes is open. | `task create` becomes a command in this epic |
 | Key Result 2 of epic 1 names this epic: "The project of epic 2 is created with commands only." Its new text is "A project and its bindings are created from a plan file with commands only." The record of the project `project` and the plan file of epic 1 get it. | The project has its record, and only `project update` changes it |
 
 ## One-way decisions
