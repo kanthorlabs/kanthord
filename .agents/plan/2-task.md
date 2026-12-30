@@ -52,7 +52,7 @@ Not planned yet.
 
 ## Contracts
 
-- `docs/reference/entities/repository.md`: `a9418118507f8de5e9948288802585fe25b6577f1503bcd1560c536a28a757f7`
+- `docs/reference/entities/task.md`: `c405a0f848757be87d1d3a0a1a6674160f1adf5e51428f60e30401787fb36796`
 
 ## Stories
 
