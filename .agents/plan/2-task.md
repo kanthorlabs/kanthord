@@ -50,6 +50,10 @@ Not planned yet.
 
 Not planned yet.
 
+## Contracts
+
+- `docs/reference/entities/repository.md`: `a9418118507f8de5e9948288802585fe25b6577f1503bcd1560c536a28a757f7`
+
 ## Stories
 
 Not planned yet.
