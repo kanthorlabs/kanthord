@@ -77,15 +77,12 @@ export interface Store {
 | `upsert` | `"written"`, `"conflict"` or `"locked"`. See [Writing](#writing). |
 | `locate` | Where a file is, for the detail of an error: a path in a file store, such as `/srv/kanthord/project/project_01a2a0a9-8db5-7000-8000-000000000001/state.json` |
 
-Three functions stand beside the interface:
+Two functions stand beside the interface:
 
 | Function | Does |
 |---|---|
 | `open(url: string): Store` | Gives the store of the `store` URL of the [config](config.md#store) |
 | `load(path: string): Promise<string>` | Reads a file that a person gives to a command, such as the file of `project create`. Gives its text, or `"not_found"`. |
-| `loadFolder(path: string): Promise<string[] \| "not_found">` | Lists a folder that a person gives to a command, such as the folder of `task create`. Gives the path of each file that is directly in the folder, sorted, or `"not_found"` when the path is not a folder. |
-
-`load` and `loadFolder` never read the store. They read the disk of the machine where the command runs, with every kind of store.
 
 ## Reading
 

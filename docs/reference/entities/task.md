@@ -98,11 +98,11 @@ What exists now, what to build, and what must not change.
 
 ### `task create`
 
-`task create <file> --project <project>` reads one file. `task create <folder> --project <project>` reads every file of the folder whose name ends with `.md`, and no folder below it.
+`task create <file>... --project <project>` reads one or more files. The shell lists the files of a folder: `task create plan/*.md --project <project>`.
 
 - **It checks every file before it stores one.**
 - **The project** has each binding that the task names.
-- **A dependency** is a task of the folder or of the project. `task create` refuses one that does not exist, is `discarded`, creates a cycle, or uses the same repository with another [ref_target](#bindings.repository.ref_target). The work of such a dependency would not be in the branch the task starts from.
+- **A dependency** is a task of the same command or of the project. `task create` refuses one that does not exist, is `discarded`, creates a cycle, or uses the same repository with another [ref_target](#bindings.repository.ref_target). The work of such a dependency would not be in the branch the task starts from.
 - **The branch of `ref_target`** exists: `git ls-remote` finds it at the [address](repository.md#address) of the repository.
 - **A name that the project has** is skipped when the stored task has the same content, and refused when it has another: change that task with `task update`. The content is what the file says, with the defaults filled in. `--worker` and `--available-at` are not content.
 - **A dependency is stored before the task that names it.** A command that was interrupted leaves no task without its dependency, and a second run stores the rest.
