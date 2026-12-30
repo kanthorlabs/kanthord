@@ -117,6 +117,7 @@ What exists now, what to build, and what must not change.
 | Everything else | No. Delete the task and create it again. |
 
 - **`task update`** replaces these parts while the task is `pending`, `paused` or `blocked`. It refuses a new `coding.type` once the task has an execution, because the [branch](repository.md#template_branch) of the task can contain the type, and the task finds its pull request by its branch.
+- **`task update <task> <file>`** takes a whole task file and checks it as `task create` does. A part that cannot change must be the one that is stored.
 - **`task limit`** raises or lowers a limit by an amount, for example `--time +30m` or `--retry -1`. It also works while the task runs, and the worker uses the new limit within a minute. A limit below what is already used ends the work with the [error](execution.md#error) `error.execution.limit.time` or `error.execution.limit.retry`.
 
 ### Checks
@@ -176,6 +177,8 @@ A `pending` task becomes `available` when all of these hold:
 
 `project start` moves every task that is ready. After that, a worker that looks for work moves each task that becomes ready, also one that was created after the start. `project stop` moves every `available` task back to `pending`.
 
+Both can run again. `project start` on a project that is `started` moves the tasks that became ready since, and a second run finishes a command that was interrupted.
+
 ### What each change writes
 
 Every row also sets `updated_at`. A property that is not named keeps its value.
@@ -201,6 +204,8 @@ Every row also sets `updated_at`. A property that is not named keeps its value.
 | `discard` | `discarded` | none |
 | `update --worker`, `--available-at` | same | `worker_id`, `available_at` |
 
+`--available-at` takes a time with its offset, such as `2026-12-31T08:00:00Z` or `2026-12-31T15:00:00+07:00`. A time without an offset, such as `2026-12-31`, is refused. `--worker` takes a key.
+
 **A round** starts with the first claim, with feedback from a reviewer and with `unblock`. Only these set the used limits back to 0.
 
 **A claim starts fresh when `worker_id` is `null`.** The worker then ignores work it still has from before. When `worker_id` is its own, it resumes that work if it can.
@@ -214,6 +219,24 @@ The dependents of a task are the tasks that name it in [dependencies](#dependenc
 - **Without `--force`,** `discard` is refused while the task has an unfinished dependent, and `delete` while it has any dependent. The refusal lists all of them.
 - **With `--force`,** the command does the same to every task in that list. It starts with the tasks that nothing depends on and ends with the named task, so an interrupted command leaves a valid graph and can run again.
 - **`delete` is refused, also with `--force`,** while one of the tasks is `executing` or `reviewing`.
+
+### Which command is allowed in which status
+
+| Command | From | To | Condition |
+|---|---|---|---|
+| `task create` | (new) | `pending` | |
+| `project start` | `pending` | `available` | The task is [ready](#status) |
+| `project stop` | `available` | `pending` | |
+| `task pause` | `pending`, `available`, `executing`, `reviewing` | `paused` | |
+| `task resume` | `paused` | `pending` | |
+| `task block` | `pending`, `available`, `executing`, `reviewing` | `blocked` | |
+| `task unblock` | `blocked` | `pending` | |
+| `task discard` | Every status except `completed` and `discarded` | `discarded` | No unfinished dependent, or `--force` |
+| `task update` | `pending`, `paused`, `blocked` | no change | |
+| `task delete` | Every status except `executing` and `reviewing` | (removed) | No dependent, or `--force` |
+| `task list`, `task get` | Every status | no change | |
+
+Every other pair is refused, and nothing is written. So a command that is given twice is refused the second time.
 
 ## `execution/`
 
