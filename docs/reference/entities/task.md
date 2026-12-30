@@ -92,10 +92,21 @@ What exists now, what to build, and what must not change.
 - **A command** is one line. It runs in a shell at the root of the repository and passes when it exits with 0.
 - **A task names every binding it uses.** There is no project default.
 - **An unknown property is refused.**
+- **A comment stands on a line of its own.** A `#` after a value on the same line is refused, because YAML ends the value there: `fresh-link: node --test x #12` would lose `#12`. A stored file has no comment.
+- **The body** has the title, `## Requirement` and `## Criterion`, in this order, and nothing else. Another heading of level 1 or 2 is refused, and a heading of level 3 or deeper can stand in the Requirement. The Criterion is one list, and each item is one line, `**key**: text`. A key comes once.
+
+### `task create`
+
+`task create <file> --project <project>` reads one file. `task create <folder> --project <project>` reads every file of the folder whose name ends with `.md`, and no folder below it.
+
+- **It checks every file before it stores one.**
+- **The project** has each binding that the task names.
+- **A dependency** is a task of the folder or of the project. `task create` refuses one that does not exist, is `discarded`, creates a cycle, or uses the same repository with another [ref_target](#bindings.repository.ref_target). The work of such a dependency would not be in the branch the task starts from.
+- **The branch of `ref_target`** exists: `git ls-remote` finds it at the [address](repository.md#address) of the repository.
+- **A name that the project has** is skipped when the stored task has the same content, and refused when it has another: change that task with `task update`. The content is what the file says, with the defaults filled in. `--worker` and `--available-at` are not content.
+- **A dependency is stored before the task that names it.** A command that was interrupted leaves no task without its dependency, and a second run stores the rest.
 
 ### What can change
-
-`task create` refuses a dependency that does not exist, is `discarded`, creates a cycle, or uses the same repository with another [ref_target](#bindings.repository.ref_target). The work of such a dependency would not be in the branch the task starts from.
 
 | Part | Can it change |
 |---|---|
@@ -207,3 +218,31 @@ The dependents of a task are the tasks that name it in [dependencies](#dependenc
 ## `execution/`
 
 One record for each claim, with its outcome, its error and the result of each verification command. See [execution](execution.md).
+
+## Output
+
+With `--json`, a command prints a task as one JSON object on one line.
+
+```json
+{"version":1,"id":"task_01a2a0a9-8db5-7000-8000-000000000002","project_id":"project_01a2a0a9-8db5-7000-8000-000000000001","name":"password-reset-endpoint","kind":"coding","labels":{"os":"linux"},"dependencies":["password-reset-table"],"bindings":{"repository":{"name":"api","ref_target":"main"},"llm":{"name":"luna"}},"limits_time":"60m","limits_retry":3,"coding":{"type":"feat"},"verification":{"fresh-link":"node --test e2e/reset-fresh.test.ts","used-link":"node --test e2e/reset-used.test.ts"},"title":"Add the password reset endpoint","requirement":"What exists now, what to build, and what must not change.","criterion":{"fresh-link":"A fresh link changes the password.","used-link":"A used link is refused with 410."},"state":{"status":"pending","worker_id":null,"execution_id":null,"used_time":0,"used_retry":0,"available_at":1798000000000,"updated_at":1798000000000},"waiting":[{"reason":"dependency_unfinished","dependency":"password-reset-table","status":"pending"}]}
+```
+
+| Key | Holds |
+|---|---|
+| `version` to `verification` | The properties of [`record.md`](#recordmd), under their names |
+| `title`, `requirement`, `criterion` | The body. `requirement` is the Markdown text below its heading, and `criterion` has the text of each item under its key. |
+| `state` | [`state.json`](#statejson), as it is stored |
+| `waiting` | Why a `pending` task is not `available`: one item for each [condition](#status) that does not hold. It is empty for a task that is ready, and for every other status. |
+
+| `reason` | Other keys | The condition that does not hold |
+|---|---|---|
+| `project_stopped` | none | Its project is `started` |
+| `dependency_unfinished` | `dependency`: the name of the task, and `status`: its status | Every dependency is `completed`. One item for each dependency that is not. |
+| `available_at_ahead` | `available_at` | `available_at` has passed |
+
+- **Every command that reads or changes one task** prints this object: the task as it is stored now.
+- **`task create`** prints one object on each line, for each file that it read, in the order in which it stored them.
+- **`task discard` and `task delete`** print one object for each task that they changed or removed, in their order.
+- **`task list`** prints one object on each line, sorted by project and then by id, and nothing when there is no task. A task that cannot be read is a line with [`error`](../store.md#a-broken-record).
+- **Nothing is stored for `waiting`.** It is computed from the project and the dependencies when the task is printed.
+- **Without `--json`** the output is text for a person. Its words and its layout can change.
