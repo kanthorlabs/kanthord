@@ -54,7 +54,7 @@ Not planned yet.
 
 - `docs/reference/entities/execution.md`: `3c0b8c944b9d2538e810eafae0ea82f212fd9887967a6e3b105006c7bc2defcd`
 - `docs/reference/entities/project.md`: `a39155279e7c83e0f6324f5904cfb133a837b25cb4eee9f87eaa3ccd14eff60a`
-- `docs/reference/entities/task.md`: `c405a0f848757be87d1d3a0a1a6674160f1adf5e51428f60e30401787fb36796`
+- `docs/reference/entities/task.md`: `794f66f19b52ab748366819f8c4d3c61cb3614d44661319a870eeb9d202a56d5`
 
 ## Stories
 
