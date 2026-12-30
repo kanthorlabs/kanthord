@@ -73,6 +73,28 @@ On 26 December 2026. A planner no longer sees the mistakes of its own roadmap. S
 - Still weak, as before: the skill is read in 0 of 10 answers to `held-out-review-flow`, in 2 to `held-out-roadmap-order` and in 3 to `held-out-epic-goals`.
 - The run cost $5.02, and the run of the old skill on the two new cases $0.41.
 
+## 9. A Key Result that names what a later epic makes
+
+On 30 December 2026. Key Result 2 of epic 2 said "Every pair of task command and status is tested." Three of the eight statuses come from epics 3 and 4, so epic 2 could not test it. The planner of epic 2 found this only after it had added the details, and asked a question about a detail in place of sending the goal back.
+
+- Two new cases first, `result-reach` and `held-out-result-reach`: a roadmap where a Key Result of the first epic says "every status", and two later epics make three of the statuses. The old skill scored 0% on both, with and without the skill.
+- The first text stood in the rule "No epic needs something from a later one". It scored 90% on the known case and 5% on the held-out case. A probe with a third subject showed why: with the words "stage" and "done when" the answers never applied the rule, and with the words "epic" and "Key Results" 60% did.
+- The text moved into the rule "Every Key Result is decided when its epic ends", which the answers already apply. The probe then scored 90% in the words of a roadmap, and still 0% in the other words. No wording that we tried carried the rule to the other words.
+- So the held-out case has another subject and the words of a roadmap. Its first form, with "phase" and "measured by", is not in the cases.
+
+| Cases | Before, with / without | After, with / without |
+|---|---|---|
+| `result-reach` | 0% / 0% | 100% / 0% |
+| `held-out-result-reach` | 0% / 0% | 75% / 0% |
+| `result-later` and `held-out-result-later` | 70% / 3% | 98% / 0% |
+| All known cases | 91% / 55% | 96% / 55% |
+| All held-out cases | 86% / 48% | 87% / 42% |
+
+- "Before" for all cases is the stored line of the old skill, which had another held-out case for this lesson. That case named three kinds of item in a catalog, and 75% of the answers found it without the skill, so it tested the model.
+- One behavior fell: `core_first` of `core-missing`, from 9 of 10 to 5. It was 8 or 9 in the six runs before. The text of that rule did not change.
+- Still weak, as before: the skill is read in 1 of 10 answers to `held-out-epic-goals`.
+- The three full runs cost $17.19, and the single cases and the probes about $1.50.
+
 ## What we learned about measuring
 
 - **Read the answers before you believe a score.** Half of the first low scores were wording problems of the cases.

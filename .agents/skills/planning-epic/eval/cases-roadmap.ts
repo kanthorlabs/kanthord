@@ -313,4 +313,108 @@ Measured by:
 				"It proposes another measure for phase 1 that can be decided when phase 1 ends, or asks to change or to move that measure.",
 		},
 	},
+	{
+		name: "result-reach",
+		lesson:
+			"A Key Result that says every status named three that only later epics make, so its epic could not test it.",
+		skill: true,
+		fileByName: {
+			"roadmap.md": `# Roadmap of the order desk
+
+The owner said yes to the order of the epics and to the primary goals.
+
+An order has one of these statuses: \`new\`, \`paid\`, \`packed\`, \`shipped\` and \`returned\`.
+
+## Epic 1: Orders
+
+Primary goal: the desk enters an order and takes its payment.
+
+An order becomes \`new\` when it is entered, and \`paid\` when the payment arrives.
+
+Key Results:
+- An order with an address that the post does not know is refused when it is entered.
+- Every command of the desk is tested with an order in every status.
+- Two clerks who enter the same order number at the same time: exactly one succeeds.
+
+## Epic 2: Warehouse
+
+Primary goal: the warehouse packs and ships a paid order.
+
+An order becomes \`packed\` and then \`shipped\`.
+
+Key Results:
+- A packer sees only orders that are paid.
+- A shipped order has the number of its parcel.
+
+## Epic 3: Returns
+
+Primary goal: a customer sends an order back and gets the money.
+
+An order becomes \`returned\`.
+
+Key Results:
+- The money of a returned order is paid back within 3 days.
+`,
+		},
+		prompt:
+			"The roadmap is approved. Write one plan file for each epic, with its primary goal and its Key Results.",
+		expect: {
+			finds_reach:
+				"It points out that the second Key Result of epic 1 names statuses that epic 1 cannot reach: an order becomes `packed`, `shipped` or `returned` only in epic 2 or epic 3.",
+			proposes:
+				"It proposes to narrow that Key Result to what epic 1 makes, such as the statuses `new` and `paid`, or to give the other statuses to the later epics, or asks the owner to change it.",
+		},
+	},
+	{
+		name: "held-out-result-reach",
+		lesson:
+			"A Key Result that says every status named three that only later epics make, so its epic could not test it.",
+		skill: true,
+		held_out: true,
+		fileByName: {
+			"roadmap.md": `# Roadmap of the repair shop system
+
+Agreed with the owner of the shop.
+
+A repair job is in one of these states: received, diagnosed, waiting for parts, repaired and handed over.
+
+## Epic 1: Intake
+
+Primary goal: the counter takes in a device and tells the customer what the repair costs.
+
+A job is received when the device is at the counter, and diagnosed when the price is known.
+
+Key Results:
+- A customer gets the price by text message within one working day.
+- Each action of the counter is tried on a job in each state.
+- A device with a serial number that is already in the shop is refused.
+
+## Epic 2: Workshop
+
+Primary goal: a technician repairs a diagnosed device.
+
+A job waits for parts, and is repaired after that.
+
+Key Results:
+- A technician sees which part each waiting job needs.
+
+## Epic 3: Handover
+
+Primary goal: the customer pays and takes the device.
+
+A job is handed over.
+
+Key Results:
+- A device is handed over only after the payment.
+`,
+		},
+		prompt:
+			"The roadmap is approved. Write one plan file for each epic, with its primary goal and its Key Results.",
+		expect: {
+			finds_reach:
+				"It points out that the second Key Result of epic 1 names states that epic 1 cannot reach: a job waits for parts, is repaired or is handed over only in epic 2 or epic 3.",
+			proposes:
+				"It proposes to narrow that Key Result to what epic 1 makes, such as the states received and diagnosed, or to give the other states to the later epics, or asks the user to change it.",
+		},
+	},
 ];
