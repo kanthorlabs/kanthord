@@ -114,3 +114,22 @@ A repository on a platform such as GitHub gives `pr`. A `local` repository gives
 | `error.worker.execution.unexpected` | A fault in KanthorD | none | Report it |
 
 `evidence` in `detail` is a list of keys of [state.evidence](#state.evidence), where the output of each command is. It names the commands that failed or that broke the rule.
+
+## Output
+
+With `--json`, a command prints an execution as one JSON object on one line. This is the execution that `task block` creates for a task that no worker has claimed:
+
+```json
+{"id":"execution_01a2a0a9-8db5-7000-8000-000000000005","task_id":"task_01a2a0a9-8db5-7000-8000-000000000002","worker_id":null,"state":{"outcome":null,"error":{"code":"error.execution.block.requested","message":"The task was blocked by hand.","detail":{"note":"The Requirement names a file that is gone."}},"evidence":{},"updated_at":1798000300000}}
+```
+
+| Key | Holds |
+|---|---|
+| `id`, `task_id`, `worker_id` | The properties of [`record.md`](#recordmd) |
+| `state` | [`state.json`](#statejson), as it is stored |
+
+- **`execution get <execution> --task <task>`** prints one object.
+- **`execution list --task <task>`** prints one object on each line, sorted by id, which is the order in which they were created, and nothing when the task has none. An execution that cannot be read is a line with [`error`](../store.md#a-broken-record).
+- **Both commands name the task.** No command searches the store for the id of an execution.
+- **Without `--json`** the output is text for a person. Its words and its layout can change.
+
