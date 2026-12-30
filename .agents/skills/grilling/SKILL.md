@@ -10,18 +10,24 @@ Work the tree in **rounds**. The **frontier** is every decision whose prerequisi
 Format a round like so:
 
 ```
-❓ **Q1** - **<question title>**: <question body, might be multiple paragraphs, including multiple choices>
+❓ **Q1** - **<question title>**: <what the question is about, might be multiple paragraphs, including the choices>
 
-➡️ <your recommended answer>
+<the question, in one sentence that "yes" answers>
+
+➡️ <your recommended answer and its reason>
 
 ---
 
-❓ **Q2** - **<question title>**: <question body, might be multiple paragraphs, including multiple choices>
+❓ **Q2** - **<question title>**: <what the question is about, might be multiple paragraphs, including the choices>
 
-➡️ <your recommended answer>
+<the question, in one sentence that "yes" answers>
+
+➡️ <your recommended answer and its reason>
 ```
 
 Word each question so "yes" accepts your recommended answer.
+
+Each question stands alone, because the user may read it days after the plan. When it mentions something by a name, a label or a number, such as a goal or a decision, quote its text or say in one line what it is.
 
 Each round the user answers reshapes the tree: settled decisions push the frontier outward and unblock questions that depended on them. Recompute the frontier and ask the next round. A question whose answer depends on another question still open in this round belongs to a _later_ round, not this one.
 
