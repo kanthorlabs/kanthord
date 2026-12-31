@@ -1,9 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { randomUUIDv7 } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stringify } from "yaml";
-import { projectList, taskList, writeJson } from "./store.ts";
 
 type TaskInput = { limits_time?: string; limits_retry?: number };
 type Input = {
@@ -20,21 +18,8 @@ type Story = {
 	requirement: string;
 	criterionList: Criterion[];
 };
-type Bindings = {
-	repository: { name: string; ref_base: string }[];
-	llm: { name: string }[];
-};
-type Row = ReturnType<typeof taskList>[number];
-
 const typeList = ["feat", "fix", "docs", "style", "refactor", "test", "chore"];
 const key = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const optionList = ["--project", "--replace", "--add"];
-const command = "node src/command.ts";
-const bindingForm = {
-	repository: "<org>/<name> --ref-base <branch>",
-	llm: "<provider>/<model>:<thinking>",
-};
-
 const refuse = (reason: string): never => {
 	console.error(`Refused: ${reason}`);
 	process.exit(2);
@@ -110,36 +95,29 @@ const checkStory = (story: Story, earlier: string[]) => {
 	}
 };
 
-const scalar = (text: string) => stringify(text).trimEnd();
-
-type TaskParams = { id: string; projectId: string; refTarget: string };
-
-const taskRecord = (story: Story, params: TaskParams) => {
-	const { id, projectId, refTarget } = params;
-	const taskInput = input.task?.[story.name] ?? {};
+const taskFile = (story: Story) => {
+	const limit = input.task?.[story.name] ?? {};
+	const { repository, llm } = input.bindings;
+	const frontmatter = {
+		version: 1,
+		name: story.name,
+		kind: "coding",
+		labels: {},
+		dependencies: story.dependencies,
+		bindings: {
+			repository: { name: repository, ref_target: null },
+			llm: { name: llm },
+		},
+		limits_time: limit.limits_time ?? "60m",
+		limits_retry: limit.limits_retry ?? 3,
+		coding: { type: story.type },
+		verification: Object.fromEntries(
+			story.criterionList.map(({ key, command }) => [key, command]),
+		),
+	};
 	return [
 		"---",
-		"version: 1",
-		`id: ${id}`,
-		`project_id: ${projectId}`,
-		`name: ${story.name}`,
-		"kind: coding",
-		"labels: {}",
-		`dependencies: [${story.dependencies.join(", ")}]`,
-		"bindings:",
-		"  repository:",
-		`    name: ${scalar(input.bindings.repository)}`,
-		`    ref_target: ${scalar(refTarget)}`,
-		"  llm:",
-		`    name: ${scalar(input.bindings.llm)}`,
-		`limits_time: ${taskInput.limits_time ?? "60m"}`,
-		`limits_retry: ${taskInput.limits_retry ?? 3}`,
-		"coding:",
-		`  type: ${story.type}`,
-		"verification:",
-		...story.criterionList.map(
-			(criterion) => `  ${criterion.key}: ${JSON.stringify(criterion.command)}`,
-		),
+		stringify(frontmatter, { lineWidth: 0 }).trimEnd(),
 		"---",
 		"",
 		`# ${story.title}`,
@@ -175,87 +153,26 @@ const projectFile = () =>
 		"",
 	].join("\n");
 
-const findProject = () =>
-	projectList().find(({ record }) => record.name === input.name) ??
-	refuse(
-		`project ${input.name} does not exist. Write its file with create.ts --project, and run: ${command} project create <file>`,
-	);
-
-const findBinding = <Kind extends keyof Bindings>(
-	bindings: Bindings,
-	kind: Kind,
-): Bindings[Kind][number] => {
-	const name = input.bindings[kind];
-	return (
-		bindings[kind].find((binding) => binding.name === name) ??
-		refuse(
-			`project ${input.name} has no ${kind} binding ${name}. Run: ${command} project bind ${input.name} ${kind} ${name} ${bindingForm[kind]}`,
-		)
-	);
-};
-
-const removeTaskList = (status: string, oldList: Row[]) => {
-	if (status !== "stopped") refuse(`project ${input.name} is started`);
-	for (const task of oldList) {
-		const { status, execution_id } = task.state;
-		if (status === "pending" && execution_id === null) continue;
-		refuse(`task ${task.record.name} is ${status} or has an execution`);
+const writeTaskList = (folder: string) => {
+	for (const kind of ["repository", "llm"] as const) {
+		if (!input.bindings?.[kind]) refuse(`the input has no ${kind} binding`);
 	}
-	for (const task of oldList) rmSync(task.path, { recursive: true });
-};
-
-const writeTaskList = () => {
-	const project = findProject();
-	const { bindings, status } = project.state;
-	const { ref_base: refTarget } = findBinding(bindings, "repository");
-	findBinding(bindings, "llm");
-	const oldList = taskList(project.path);
-	if (!add && !replace && oldList.length > 0) {
-		refuse(`project ${input.name} has a task. Use --add or --replace.`);
+	mkdirSync(folder, { recursive: true });
+	if (readdirSync(folder).length > 0) refuse(`${folder} is not empty`);
+	for (const story of storyList) {
+		writeFileSync(join(folder, `${story.name}.md`), taskFile(story));
 	}
-	if (replace) removeTaskList(status, oldList);
-	const keptList = add ? oldList.map(({ record }): string => record.name) : [];
-	const newList = storyList.filter(({ name }) => !keptList.includes(name));
-	const projectId: string = project.record.id;
-	const now = Date.now();
-	for (const story of newList) {
-		const id = `task_${randomUUIDv7()}`;
-		const taskPath = join(project.path, "task", id);
-		mkdirSync(join(taskPath, "execution"), { recursive: true });
-		writeFileSync(
-			join(taskPath, "record.md"),
-			taskRecord(story, { id, projectId, refTarget }),
-		);
-		writeJson(join(taskPath, "state.json"), {
-			status: "pending",
-			worker_id: null,
-			execution_id: null,
-			used_time: 0,
-			used_retry: 0,
-			available_at: now,
-			updated_at: now,
-		});
-	}
-	console.log(
-		`${project.path}: ${input.name} with ${newList.length} new tasks, ${storyList.length - newList.length} kept`,
-	);
+	console.log(`${folder}: ${storyList.length} task files`);
 };
 
 const argumentList = process.argv.slice(2);
-const print = argumentList.includes("--project");
-const replace = argumentList.includes("--replace");
-const add = argumentList.includes("--add");
-const [planFile, inputFile] = argumentList.filter(
-	(argument) => !optionList.includes(argument),
-);
-const optionCount = Number(print) + Number(replace) + Number(add);
-if (!planFile || !inputFile || argumentList.length > 2 + optionCount) {
+const [mode, planFile, inputFile, folder] = argumentList;
+const countByMode: Record<string, number> = { "--project": 3, "--task": 4 };
+if (argumentList.length !== countByMode[mode ?? ""]) {
 	refuse(
-		"use create.ts --project <plan file> <input file>, or create.ts <plan file> <input file> [--replace | --add]",
+		"use create.ts --project <plan file> <input file>, or create.ts --task <plan file> <input file> <folder>",
 	);
 }
-if (optionCount > 1)
-	refuse("--project, --replace and --add exclude each other");
 const contractCheck = spawnSync(
 	process.execPath,
 	[
@@ -306,5 +223,5 @@ for (const name of Object.keys(input.task ?? {})) {
 }
 
 if (!key.test(input.name)) refuse(`project name ${input.name} is not a key`);
-if (print) process.stdout.write(projectFile());
-if (!print) writeTaskList();
+if (mode === "--project") process.stdout.write(projectFile());
+if (mode === "--task") writeTaskList(folder as string);

@@ -10,7 +10,7 @@ Every step that needs a judgment or the yes of the owner. The [`kanthord`](../ka
 | Step | Done by | Then |
 |---|---|---|
 | [Plan](#plan) | You and the owner | |
-| [`task create`](#task-create) | [create.ts](../kanthord/scripts/create.ts), then [check.ts](../kanthord/scripts/check.ts) | |
+| [`task create`](#task-create) | [create.ts](../kanthord/scripts/create.ts) `--task` and `node src/command.ts task create`, then [check.ts](../kanthord/scripts/check.ts) | |
 | [`project start`](#project-start) | You, on the word of the owner | `task run` of `kanthord` |
 | [Review](#review) | You | `task submit` and `task review` of `kanthord` |
 | [A blocked task](#a-blocked-task) | You and the owner | `task unblock` of `kanthord` |
@@ -44,7 +44,7 @@ One epic is one project, with one file in [.agents/plan](../../plan/README.md) t
 
 ## `task create`
 
-After the owner has seen the plan, a script writes the records and a second script proves them. No step here needs judgment: a judgment belongs in the plan.
+After the owner has seen the plan, a script writes the task files, a command stores them, and a second script proves the stored tasks. No step here needs judgment: a judgment belongs in the plan.
 
 1. **Write the input file.** It holds only what the plan does not: the name of the project, the names of the bindings, and a limit that differs from the default of 60 minutes and 3 retries. Keep it in `.dev/`.
 
@@ -65,17 +65,19 @@ node src/command.ts project bind <project> repository kanthord kanthorlabs/kanth
 node src/command.ts project bind <project> llm sonnet anthropic/claude-sonnet-5-6:high
 ```
 
-3. **Write the tasks:**
+3. **Write the task files and store them.** `.dev/<project>` is a folder that is new or empty.
 
 ```sh
-node .agents/skills/kanthord/scripts/create.ts <plan file> <input file>
+node .agents/skills/kanthord/scripts/create.ts --task <plan file> <input file> .dev/<project>
+node src/command.ts task create .dev/<project>/*.md --project <project>
 ```
 
-   - The project is `stopped` and every task is `pending`. A stored record has every property, with its default.
+   - The project is `stopped` and every task is `pending`. A task file has every property, with its default.
    - The title, the Requirement and each Criterion are copied from the plan, never reworded. The command of a Criterion goes to `verification`.
-   - It refuses a story that is not in the [format](../../plan/README.md#format), a dependency that is not an earlier story, a project that does not exist or lacks a binding, a project that has a task without `--replace` or `--add`, and a contract that is not settled: it runs `contracts.ts check` of `planning-story` first.
-   - `--replace` writes the tasks again. It works only while the project is `stopped` and every task is `pending` without an execution.
-   - `--add` is for a project that has records. It writes a record for each story that has no task under its name, and changes nothing else. Append the stories to the plan file first, after the owner approved them: a task in a `started` project can run as soon as it exists.
+   - `create.ts` refuses a story that is not in the [format](../../plan/README.md#format), a dependency that is not an earlier story, a folder that has an entry, and a contract that is not settled: it runs `contracts.ts check` of `planning-story` first.
+   - `task create` refuses a project that does not exist or lacks a binding.
+   - **A story that is added later:** append it to the plan file first, after the owner approved it: a task in a `started` project can run as soon as it exists. `create.ts --task` writes the files into a new folder, and only the files of the new stories are given to `task create`.
+   - **A task whose story changed** is given to `node src/command.ts task update <project>/<name> <file>`, with its new file.
 
 4. **Prove them:**
 
@@ -83,20 +85,27 @@ node .agents/skills/kanthord/scripts/create.ts <plan file> <input file>
 node .agents/skills/kanthord/scripts/check.ts <plan file> <input file>
 ```
 
-   - It does not use the code of `create.ts`. It builds the text of each story again from the record and compares it with the lines of the plan.
-   - It compares every property of every record and state with the format and its defaults, and reports a missing or unknown one.
+   - It reads the project, the tasks and the repository with `project get`, `task get` and `repository get`.
+   - It does not use the code of `create.ts`. It builds the text of each story again from the stored task and compares it with the lines of the plan.
+   - It compares every property of every record and state with the format and its defaults, and reports a missing or unknown one. A task without an execution is `pending` or `available`.
    - A task that has an execution is compared with the plan only: its state is not read, and its commands do not run.
    - It reports a dependency that does not exist, a cycle, a supportive goal without a task, a command that two Criteria share, and a Criterion key that the runner reads differently.
    - It clones the target branch, runs the setup, and runs every command there: each Criterion command of a task without an execution must fail, each regression command must pass, and none may change a file.
-   - It must end with `0 differences`. Fix the plan or the input file, never a record, and run both scripts again.
+   - It must end with `0 differences`. Fix the plan or the input file, never a record. Then write the task files again into a new folder, give each task whose story changed to `task update`, and run `check.ts` again.
 
 5. **Show the owner** the last lines of `check.ts`, the table that it prints, and the input file. The owner reviews these, not the records.
 
-`check.ts` knows the bindings of this repository: `kanthord` with `ref_base: main`, the setup `pnpm install --frozen-lockfile` and the regression `check: node --run check`; `sonnet` with `anthropic/claude-sonnet-5-6:high`. `create.ts` reads them from the project.
+`check.ts` knows the bindings of this repository: `kanthord` with `ref_base: main`, the setup `pnpm install --frozen-lockfile` and the regression `check: node --run check`; `sonnet` with `anthropic/claude-sonnet-5-6:high`.
 
 ## `project start`
 
-Only the approval of the owner starts a project. Set its `status` to `started`, as [Formats](../kanthord/SKILL.md#formats) says.
+Only the approval of the owner starts a project. On the word of the owner, run:
+
+```sh
+node src/command.ts project start <project>
+```
+
+Run it again after a task was created, resumed or unblocked, and after a dependency was completed.
 
 - **A project stays `started`,** also when every task is finished. Stop it only on the word of the owner.
 - **A story that is added to a started project** needs the approval of the owner before its record is written.
