@@ -9,6 +9,7 @@ import {
 	writeConfig,
 	writeText,
 } from "./home.ts";
+import { childLimit } from "./limit.ts";
 import { createProject } from "./project.ts";
 import { runTask } from "./task.ts";
 
@@ -108,7 +109,11 @@ const createScriptRepository = (folder: string) => {
 		["update-ref", "refs/remotes/origin/main", "HEAD"],
 	];
 	for (const argumentList of argumentListList) {
-		execFileSync("git", argumentList, { cwd: repository, env: environment });
+		execFileSync("git", argumentList, {
+			cwd: repository,
+			env: environment,
+			timeout: childLimit,
+		});
 	}
 	for (const name of linkedList) {
 		symlinkSync(join(root, name), join(repository, name), "dir");
@@ -130,6 +135,7 @@ const runScript = (folder: string, argumentList: string[]) =>
 		cwd: folder,
 		env: { ...homeEnvironment(folder), TMPDIR: folder },
 		encoding: "utf8",
+		timeout: childLimit,
 	});
 
 const listScriptArgument = (folder: string, script: string) => ({

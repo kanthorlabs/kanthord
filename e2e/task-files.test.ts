@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { addBranch, locateRemote, projectName } from "./support/bind.ts";
 import { runCommand } from "./support/command.ts";
 import { readLineList, runAtHome, writeText } from "./support/home.ts";
+import { childLimit } from "./support/limit.ts";
 import {
 	createTaskHome,
 	createTaskList,
@@ -30,7 +31,10 @@ const nameList = [
 ];
 
 const writeShim = (home: string) => {
-	const found = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" });
+	const found = spawnSync("sh", ["-c", "command -v git"], {
+		encoding: "utf8",
+		timeout: childLimit,
+	});
 	assert.equal(found.status, 0, found.stderr);
 	const folder = join(home, "shim");
 	const log = join(home, "git.log");

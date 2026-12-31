@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { runCommand } from "./support/command.ts";
+import { childLimit } from "./support/limit.ts";
 
 const root = resolve(import.meta.dirname, "..");
 
@@ -23,6 +24,7 @@ const runCheck = (folder: string, argumentList: string[] = []) =>
 	spawnSync("node", ["checks/reference.ts", ...argumentList], {
 		cwd: folder,
 		encoding: "utf8",
+		timeout: childLimit,
 	});
 
 const copyProgram = () => {

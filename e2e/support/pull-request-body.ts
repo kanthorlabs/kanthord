@@ -3,6 +3,7 @@ import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { childLimit } from "./limit.ts";
 
 const check = resolve(
 	import.meta.dirname,
@@ -32,7 +33,10 @@ export const writeBody = (textByHeading: Record<string, string> = {}) =>
 		.join("\n");
 
 export const runBodyCheck = (argumentList: string[]) =>
-	spawnSync("node", [check, ...argumentList], { encoding: "utf8" });
+	spawnSync("node", [check, ...argumentList], {
+		encoding: "utf8",
+		timeout: childLimit,
+	});
 
 export const checkBody = (body: string, pathText = "src/command.ts\n") => {
 	using directory = mkdtempDisposableSync(join(tmpdir(), "body-"));
