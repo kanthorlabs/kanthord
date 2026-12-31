@@ -17,6 +17,7 @@ export const exitCodeByErrorCode = {
 	"error.store.project.unknown": 1,
 	"error.store.project.conflict": 1,
 	"error.store.project.locked": 1,
+	"error.store.task.unknown": 1,
 	"error.repository.record.unreadable": 1,
 	"error.repository.record.invalid": 1,
 	"error.repository.platform.unsupported": 1,

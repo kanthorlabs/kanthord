@@ -11,7 +11,8 @@ import { type Project, projectArgumentSchema } from "../project/record.ts";
 import { load } from "../store/load.ts";
 import { open } from "../store/open.ts";
 import { absent, notFound, type Store } from "../store/store.ts";
-import { listWaiting, type Waiting } from "./ready.ts";
+import type { Task } from "./read.ts";
+import { listWaiting } from "./ready.ts";
 import {
 	readDraft,
 	readStored,
@@ -19,7 +20,6 @@ import {
 	stateSchema,
 	type TaskDraft,
 	type TaskRecord,
-	type TaskState,
 } from "./record.ts";
 import {
 	refuseBinding,
@@ -56,14 +56,6 @@ const comparedList = [
 	"requirement",
 	"criterion",
 ] as const;
-
-type Printed = {
-	criterion: Record<string, string>;
-	state: TaskState;
-	waiting: Waiting[];
-};
-
-export type Task = Omit<TaskRecord, "criterion"> & Printed;
 
 type Created = { task: Task };
 

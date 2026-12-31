@@ -3,11 +3,22 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { bindApi, createBindable, mustBind, projectName } from "./bind.ts";
 import { runAtHome, writeText } from "./home.ts";
-import { locateProject } from "./project.ts";
+import {
+	createProject,
+	locateProject,
+	projectText,
+	writeProjectFile,
+} from "./project.ts";
 
 type Place = { path: string; id: string };
 
 type CreateTaskParams = { optionList: string[] };
+
+type Named = { name: string; project: string };
+
+type ChangeParams = { from: string; to: string };
+
+export const secondProjectName = "billing";
 
 export const storedTaskId = "task_01a2a0a9-8db5-7000-8000-000000000002";
 
@@ -63,3 +74,45 @@ export const locateTask = ({ path, id }: Place, taskId: string) =>
 
 export const readTaskFile = (folder: string, name: string) =>
 	readFileSync(join(folder, name), "utf8");
+
+export const createSecondProject = (home: string): string => {
+	const text = projectText.replace(projectName, secondProjectName);
+	const result = createProject(home, writeProjectFile(home, text));
+	assert.equal(result.status, 0, result.stderr);
+	const bindList = [
+		["repository", "api", "local/api", "--ref-base", "main"],
+		["llm", "luna", "scripted/happy-path:high"],
+	];
+	for (const argumentList of bindList) {
+		mustBind(home, [secondProjectName, ...argumentList]);
+	}
+	return JSON.parse(result.stdout).id;
+};
+
+export const runTask = (home: string, argumentList: string[]) =>
+	runAtHome(home, ["--json", "task", ...argumentList]);
+
+export const mustCreateTask = (home: string, { name, project }: Named) => {
+	const text = taskText.replace("password-reset-endpoint", name);
+	const file = writeTaskFile(home, text);
+	const result = runTask(home, ["create", file, "--project", project]);
+	assert.equal(result.status, 0, result.stderr);
+	const id: string = JSON.parse(result.stdout).id;
+	return { id, name, line: result.stdout };
+};
+
+export const mustRunTask = (home: string, argumentList: string[]) => {
+	const result = runTask(home, argumentList);
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(result.stderr, "");
+	return result.stdout;
+};
+
+export const changeFile = (path: string, { from, to }: ChangeParams) => {
+	const text = readFileSync(path, "utf8");
+	assert.ok(text.includes(from), `${path}: ${from}`);
+	writeText(
+		path,
+		text.replace(from, () => to),
+	);
+};

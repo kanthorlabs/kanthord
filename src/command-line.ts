@@ -43,6 +43,15 @@ const optionList = [
 
 const commandOptionList = commandList.flatMap((entry) => entry.optionList);
 
+const parsedOptionList = [
+	...new Map(
+		[...optionList, ...commandOptionList].map((option) => [
+			option.flag,
+			option,
+		]),
+	).values(),
+];
+
 const repeatableSet = new Set(
 	commandOptionList
 		.filter(({ isRepeatable }) => isRepeatable)
@@ -350,10 +359,7 @@ export const readCommandLine = (): CommandLine => {
 		.exitOverride()
 		.configureOutput({ writeOut: ignore, writeErr: ignore });
 	const givenList: Given[] = [];
-	for (const { flag, value, description } of [
-		...optionList,
-		...commandOptionList,
-	]) {
+	for (const { flag, value, description } of parsedOptionList) {
 		const option = new Option(`${flag} ${value}`.trim(), description);
 		parser.addOption(option);
 		parser.on(`option:${option.name()}`, (given?: string) =>
