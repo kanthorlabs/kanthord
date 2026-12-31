@@ -14,7 +14,7 @@ project/<id>/task/<id>/execution/<id>/state.json
 
 Each entity has its own document: [repository](entities/repository.md), [project](entities/project.md), [task](entities/task.md) and [execution](entities/execution.md).
 
-- **A record is a folder with a `record.md`.** A folder without one is not a record: `list` does not give its key. A folder whose name ends with `.tmp` is never a record. An entry that is not a folder, such as a `.DS_Store`, is skipped.
+- **A record is a folder with a `record.md`.** A folder without one is not a record: `list` does not give its key. An entry that is not a folder, such as a `.DS_Store`, is skipped.
 - **A file whose name ends with `.lock` or `.tmp` is not part of a record.**
 - **The store runs no code.** Every rule is in the command that reads or writes.
 
@@ -170,6 +170,7 @@ A command gives up after 10 conflicts, with `error.store.project.conflict` for a
 A file system cannot compare a version and replace a file in one step. So the file store creates the file `<name>.lock` next to the file, such as `state.json.lock`, compares the version, replaces the file and removes the lock. The lock exists for about a millisecond.
 
 - **`delete` takes the same lock** as a write of `state.json`. The file store removes `record.md` first and then renames the folder of the task to a name that ends with `.tmp`, so an interrupted delete leaves a folder that is no record.
+- **A folder below `task/` whose name ends with `.tmp` is never a task.** `list` of the tasks of a project does not give it. This holds only there, and only in the file store: a repository, a project and an execution whose folder has that ending are records as any other. So a repository with the name `acme/api.tmp` or `acme.tmp/api` is listed and read as it was written.
 - **A command waits up to one second for a lock.**
 - **A lock whose command died stays.** Every later write of that file is refused with `error.store.project.locked` for a project and `error.store.task.locked` for a task, which names the file. Reading still works. Delete the lock file when no command runs.
 
