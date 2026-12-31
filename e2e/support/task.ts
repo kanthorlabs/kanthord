@@ -1,16 +1,12 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { text } from "node:stream/consumers";
 import { bindApi, createBindable, mustBind, projectName } from "./bind.ts";
-import { commandPath } from "./command.ts";
 import {
-	homeEnvironment,
 	locateStore,
 	readLineList,
 	runAtHome,
+	startAtHome,
 	writeText,
 } from "./home.ts";
 import {
@@ -183,18 +179,8 @@ export const mustRunTask = (home: string, argumentList: string[]) => {
 	return result.stdout;
 };
 
-export const startTask = async (home: string, argumentList: string[]) => {
-	const child = spawn(commandPath, ["--json", "task", ...argumentList], {
-		cwd: home,
-		env: homeEnvironment(home),
-	});
-	const [stderr, [status]] = await Promise.all([
-		text(child.stderr),
-		once(child, "close"),
-		text(child.stdout),
-	]);
-	return { status, stderr };
-};
+export const startTask = (home: string, argumentList: string[]) =>
+	startAtHome(home, ["--json", "task", ...argumentList]);
 
 export const changeFile = (path: string, { from, to }: ChangeParams) => {
 	const text = readFileSync(path, "utf8");
