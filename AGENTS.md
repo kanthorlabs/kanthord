@@ -24,7 +24,7 @@ Epic 0 builds these checks, and epic 1 builds `reference`:
 | `test-place` | A test outside `e2e/` that is not on the list of exceptions with a reason |
 | `test-order` | A test file whose first test is not its happy case, or that has two. A file that is not a test file and imports `node:test`, and a code file that imports a test file. |
 | `test-fake` | A mock of our own code, or an import of our source inside `e2e/` |
-| `test-clock` | A sleep or a timer in a test |
+| `test-clock` | A sleep or a timer in a test. In a test and in `e2e/`: a call of `spawnSync`, `execFileSync` or `execSync` without a `timeout`, a use of one of them that is no direct call, and a reference to `node:child_process` that is no named import. |
 | `parameters` | More than 3 parameters, or an object type written inline. A third parameter that is not named `params`. A parameter `params` that is not the last one, or whose type is not a name that ends with `Params`. |
 | `callbacks` | A parameter that is a function, unless the function is passed directly to a call. An exported type, interface or class that would be refused as the type of a parameter. A method of an interface is not refused. A parameter or an exported type that reaches an imported value, through `typeof` or a default value, except below `keyof`, in an index, in `z.infer` and in a derived type such as `ReturnType`. |
 | `inputs` | An exported function that does not start with one statement for each parameter that validates it with `zod`, or that has another reference to a parameter, except in a type |
@@ -34,7 +34,7 @@ Epic 0 builds these checks, and epic 1 builds `reference`:
 | `regex` | A regular expression without the comment `// allow-regex: <reason>` above it, and every one in a test. A string given to `match` or `search` is one. `RegExp` gets no other name. |
 | `comments` | A code comment, except that one above a regular expression |
 | `escapes` | A name that is written with an escape. In a string, a template or a type of either, every escape except `\\`, `\n`, `\r`, `\t`, `\0`, a quote, a backtick and `\$`. |
-| `suppressions` | A lint or type suppression |
+| `suppressions` | A lint or type suppression. A config file of Biome other than `biome.json` at the root. A file named `.ignore`. A file that git tracks and an ignore file names. |
 | `file-size` | A file over 500 lines, or a test file over 1,000 |
 | `blocking` | A blocking call in the program |
 | `boundaries` | An import that breaks section 7 |
@@ -44,7 +44,7 @@ Epic 0 builds these checks, and epic 1 builds `reference`:
 | `ci` | A workflow with an action that is not pinned to a commit, without `permissions`, or with `corepack` on a line that is neither a comment nor the install of an exact version followed by `corepack enable` |
 | `skill-measure` | A skill with an `eval/` folder whose text changed after its last measurement |
 | `reference` | A `docs/reference/command.md` that differs from what the help text of `kanthord` renders |
-| `types` | A type error in strict mode |
+| `types` | A type error in strict mode, in a `.ts`, `.mts` or `.cts` file |
 | `format` | Code that differs from Biome's format, or that breaks one of its recommended lint rules |
 
 - `blocking`, `boundaries` and `inputs` apply to `src/`, which is the program. Every other rule applies to every code file.

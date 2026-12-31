@@ -56,6 +56,10 @@ No step is replaced. Every later task is verified by all the checks.
 | A report and a pull request have a part `## Data structures`, and CI refuses a body of a pull request without the four parts | The owner had to ask for a structure that a report described in words | Section 5 of `AGENTS.md`, `pull-request-body` |
 | In `src/`, nothing imports `node:module`, `require` and `getBuiltinModule` keep their names, and no folder `src` is inside `src/` | `blocking` and `boundaries` read a module where its name is written. A loader under another name is not seen. | Section 7 of `AGENTS.md`, `reach-gaps` |
 | Six rules get stricter, each because its check had a gap that only refusing more can close: `ci`, `boundaries`, `regex` with `comments`, `test-order`, `inputs` and `callbacks` | The agents of epic 0 listed the gaps. TypeScript 7.0.2 has no stable API to read a type across files, so `callbacks` cannot follow an import. | Sections 2 and 7 of `AGENTS.md`, and the six stories from `corepack-pin` to `callbacks-type` |
+| `suppressions` refuses a config file of Biome other than `biome.json` at the root, a file named `.ignore`, and a file that git tracks and an ignore file names | Each of them turned every code rule off for a file or a folder, and no check saw it | Section 2 of `AGENTS.md`, `config-gaps` |
+| `types` reads `.ts`, `.mts` and `.cts` files. Nothing checks the types of a `.js`, `.mjs` or `.cjs` file. | Node runs `.mts` and `.cts` files, and `tsconfig.json` named only `.ts`. The only JavaScript files are in the temporary runner. | Section 2 of `AGENTS.md`, `module-types` |
+| `home-path` also refuses a path after an escaped `\n`, `\r` or `\t` | A JSON line writes a line end in that way, and the results of the evaluations are such lines | `home-path-escape` |
+| In a test and in `e2e/`, `test-clock` refuses a call of `spawnSync`, `execFileSync` or `execSync` without a `timeout`. It follows no name: a use of one of them that is no direct call, and a reference to `node:child_process` that is no named import, are refused too. Each call gets 50 seconds. | The limit of the test script cannot stop a process that is blocked. Forbidding a form is smaller than following it. | Section 2 of `AGENTS.md`, `spawn-limit` |
 
 ## Two-way decisions
 
@@ -75,7 +79,7 @@ No step is replaced. Every later task is verified by all the checks.
 | `names` allows `bindings`, `dependencies`, `labels`, `limits` and `results`, and not the words that `kanthord-2026-12` allowed | They are words of our record fields, such as `key_results` |
 | The hook refuses a commit while a tracked file has unstaged changes | The commit would differ from what was checked |
 | Hooks and tests remove the `GIT_` variables | In an earlier version a test that a hook started changed the real repository |
-| All tests share one limit of 60 seconds, and a `timeout` of a single test is refused | No test hangs the run, and no test raises its own limit |
+| All tests share one limit of 60 seconds, and a `timeout` of a single test is refused | No test raises its own limit. This limit does not stop a test that waits for a program: `spawn-limit` gives each such call its own. |
 | Node splits the tests into the shards by their number. A shard that runs over 5 minutes fails. | All tests take seconds today |
 | The shard reaches Node through `NODE_OPTIONS` | Node ignores `--test-shard` after the pattern, so `node --run test -- --test-shard=1/2` runs every test |
 | The setup of the project is `pnpm install --frozen-lockfile` | It passes on the code of today |
@@ -1010,3 +1014,131 @@ Do not run the evaluations or a review: they cost money. Do not change a `.jsonl
 
 - **params**: A third parameter with another name is refused in a declaration, an arrow function, a method, a constructor, a function type and a method of an interface. `params` before another parameter is refused. `params` is refused without a type, with `string`, with a name that does not end with `Params`, with a list and with `Partial`. Accepted are `params: UpsertParams` as the third and last parameter, as the second and as the only one, a type with type arguments, and any third parameter of a function that is passed to a call. → `node --test e2e/parameters-params.test.ts`
 - **names**: `params`, `UpsertParams` and `upsertParamsSchema` are accepted, and `itemsParams` is refused. → `node --test e2e/names-params.test.ts`
+
+### config-gaps
+
+- title: refuse a file that turns the code rules off
+- goal: `code-checks`
+- type: fix
+- dependencies: [params-parameter]
+
+#### Requirement
+
+**Today:** `biome.json` at the root registers every code check of our own, and `node --run check:static` starts `biome ci --error-on-warnings .`. A file `src/read.ts` that has an `else`, a `readFileSync` and a parameter that nothing validates is refused by four rules. Each of these files makes it pass, and no check sees them:
+
+| File | Why Biome obeys it |
+|---|---|
+| `src/biome.json` with `"root": false` and `"linter": { "enabled": false }` | Biome 2.6.10 reads a config in a folder below the root. It reads four names in this way: `biome.json`, `biome.jsonc`, `.biome.json` and `.biome.jsonc`. |
+| `.ignore` at the root or `src/.ignore`, with the line `read.ts` | `biome.json` sets `useIgnoreFile`, and Biome also obeys a file named `.ignore`. git does not read that file, so `src/read.ts` is committed as usual. |
+| `src/.gitignore` with the line `read.ts`, or the line `src/read.ts` in `.gitignore` at the root, while git tracks `src/read.ts` | git keeps a file that it tracks, and Biome skips it |
+
+Without `"root": false`, Biome refuses a second config itself. A link with one of the four names changes nothing: Biome does not read it. `checks/suppressions.ts` reads the lines of `codeFileList` of `checks/file-list.ts`, so it sees none of these files. `fileList` of the same module has every file that git does not ignore. `git ls-files -ci --exclude-per-directory=.gitignore` prints each file that git tracks and a `.gitignore` of the repository names. It reads no ignore file of the machine, so it gives the same list everywhere. It prints nothing in the repository of today, which has one config of Biome, `biome.json` at the root, and no file named `.ignore`. Section 2 of `AGENTS.md` has the new rules in the row `suppressions`, and nothing checks them.
+
+**Build:** `suppressions` also refuses these three, each with the file and the rule, as its other refusals have them. It still ends with 1 when it refuses something.
+
+1. **A second config of Biome.** A file of `fileList` whose name is `biome.json`, `biome.jsonc`, `.biome.json` or `.biome.jsonc`, in every folder. The only exception is `biome.json` at the root.
+2. **A file named `.ignore`,** in every folder, also at the root.
+3. **A file that git tracks and an ignore file names:** each file that `git ls-files -ci --exclude-per-directory=.gitignore` prints.
+
+**Tests:** both use `runStaticCheck` of `e2e/support/repository.ts`, which copies `biome.json`, `tsconfig.json` and `checks/` into a temporary repository and adds nothing to its index. The test of point 3 must add its file to the index.
+
+**Not in this story:** a change of `biome.json` at the root, of `tsconfig.json` or of a file in `checks/`, which the review of a pull request sees. A file that git ignores and does not track: it is in no commit.
+
+**You may decide:** the text of each message, and how a test adds a file to the index. List such decisions in your last message.
+
+#### Criterion
+
+- **config**: A file that has an `else` passes no longer when a second config of Biome next to it turns the linter off: each of the four names is refused, in `src/` and in a folder below it, and the refusal names the file. A repository whose only config is `biome.json` at the root is accepted, also with a file `docs/biome.md` and a file `src/biome.ts`. → `node --test e2e/suppressions-config.test.ts`
+- **ignore**: A file named `.ignore` is refused at the root and in `src/`. A tracked file is refused when a `.gitignore` in its folder names it, and when the `.gitignore` at the root names it, and the refusal names the tracked file. A `.gitignore` that names only files that git does not track is accepted, and so is a file `src/ignore.ts`. → `node --test e2e/suppressions-ignore.test.ts`
+
+### module-types
+
+- title: check the types of .mts and .cts files
+- goal: `code-checks`
+- type: fix
+- dependencies: [config-gaps]
+
+#### Requirement
+
+**Today:** `tsconfig.json` has `"include": ["**/*.ts", ".agents/**/*.ts"]`. `checks/file-list.ts` also counts `.mts` and `.cts` as code files, and Node runs both. So `export const count: number = "one";` is refused in `src/count.ts` and passes in `src/count.mts`, and a `.cts` file with the same error passes too. No file of the repository ends with `.mts` or `.cts`. Section 2 of `AGENTS.md` names the three endings in the row `types`.
+
+**Build:** `include` of `tsconfig.json` becomes `["**/*.ts", "**/*.mts", "**/*.cts", ".agents/**/*.ts", ".agents/**/*.mts", ".agents/**/*.cts"]`. With it, `tsc` passes on the repository of today. `format` wants the list on several lines.
+
+**Tests:** the test uses `runStaticCheck` of `e2e/support/repository.ts`, as `e2e/types.test.ts` does. A correct `.cts` file has no `export`: `const count: number = 1;` and `module.exports = { count };`.
+
+**Not in this story:** a `.js`, `.mjs` or `.cjs` file. The owner decided that nothing checks their types.
+
+**You may decide:** nothing. Your last message says so.
+
+#### Criterion
+
+- **module-types**: A type error in a `.mts` file and one in a `.cts` file are each refused, in `src/` and below `.agents/`, and the output names the file. Correct `.mts` and `.cts` files are accepted. → `node --test e2e/types-module.test.ts`
+
+### home-path-escape
+
+- title: refuse a home path that follows an escaped line end
+- goal: `code-checks`
+- type: fix
+- dependencies: [module-types]
+
+#### Requirement
+
+**Today:** `checks/home-path.ts` reads every file of `fileList` line by line, with one regular expression. The expression refuses a home path only when the character before its first slash is not a letter, a digit, `_`, `.`, `~` or `-`. That keeps `https://example.com/home/page` and `src/home/list.ts` accepted. A JSON string writes a line end as the two characters `\n`, so the letter `n` stands before the slash. A line of a `.jsonl` file with the text `cwd:`, then `\n`, then a home path with a user name passes the check. The same holds after `\t` and `\r`. The results of the skill evaluations are `.jsonl` files, and a model can put such a path into an answer. No file of the repository has such a place today.
+
+**Build:** `home-path` also refuses a home path whose first slash follows the two characters `\n`, `\r` or `\t`: a backslash and that letter. Everything that it refuses or accepts today stays. The refusal has the form of today: the file, the line and the rule, and never the user name.
+
+**Tests:** `home-path` reads the test file too. So a test builds each path from its parts, as `e2e/home-path.test.ts` does.
+
+**Not in this story:** a path that follows a letter for another reason, such as an option `-I` with the path right behind it.
+
+**You may decide:** how the expression is written, and its comment `// allow-regex:`. List such decisions in your last message.
+
+#### Criterion
+
+- **escaped**: A line of a `.jsonl` file that has a home path with a user name right after an escaped `\n`, one after `\t` and one after `\r` are each refused, and the output names each line and not the user name. `https://example.com/home/page` and `src/home/list.ts` are accepted. → `node --test e2e/home-path-escape.test.ts`
+
+### spawn-limit
+
+- title: refuse a test that starts a program without a limit
+- goal: `test-checks`
+- type: fix
+- dependencies: [home-path-escape]
+
+#### Requirement
+
+**Today:** `node --run test` gives every test 60 seconds, with `--test-timeout=60000`. Node cannot stop a test that waits in `spawnSync`, `execFileSync` or `execSync`: the process is blocked, so the timer does not fire. With `--test-timeout=100`, a test that calls `spawnSync` for a program of 400 ms passes. So a command that never ends hangs the whole run. `e2e/` has 18 such calls in 13 files, and none has a `timeout`:
+
+| Files | Calls |
+|---|---|
+| In `e2e/support/`: `bind.ts`, `command.ts`, `commit.ts`, `home.ts`, `pull-request-body.ts` | 1 each |
+| In `e2e/support/`: `hook.ts`, `remote.ts`, `repository.ts`, `skill-script.ts` | 2 each |
+| In `e2e/`: `home-path.test.ts` | 2 |
+| In `e2e/`: `reference.test.ts`, `task-branch.test.ts`, `task-files.test.ts` | 1 each |
+
+`e2e/hook-worktree.test.ts` has two more such calls inside a text, which it writes into another repository as a program. They are no calls of the test file, and they stay as they are.
+
+With a `timeout`, `spawnSync` sends `SIGTERM` to the program when the time is over, and returns `status: null` with the error `ETIMEDOUT`, also when a program that it started still holds the output. `execFileSync` throws that error. A program that ignores `SIGTERM` is not stopped.
+
+`test-clock` in `checks/test-clock.ts` refuses a timer, a sleep and the `timeout` of a single test. `biome.json` gives it every test file and every file of `e2e/`. Its happy case in `e2e/test-clock.test.ts` accepts `spawnSync("node", [], { timeout: 1000 })`. `checks/module-reference.ts` reads every form in which a file reaches a module, and `blocking` and `boundaries` use it for `src/`. No test file and no file of `e2e/` reaches `node:child_process` in another way than a named import. Section 2 of `AGENTS.md` has the new rule in the row `test-clock`, and nothing checks it.
+
+**Build:**
+
+1. **The rule.** In a test file and in a file of `e2e/`, `test-clock` refuses:
+   - a reference to the module `node:child_process` that is no named import: a namespace, a default import, `require`, `process.getBuiltinModule`, `import()` and a re-export. The name with the prefix `node:` and the name without it are the same module. A named import stays, also of a type and of `spawn`.
+   - a use of `spawnSync`, `execFileSync` or `execSync`, also under another name of its import, that is no direct call: the name as a value, as an argument, or with `.call`.
+   - a direct call of one of the three when no argument of the call is an object that is written in the call and has the key `timeout`. An object with a spread and the key is accepted, such as `{ ...options, timeout: childLimit }`. Options that are given as a name are refused, because the check cannot read them.
+
+   So the check follows nothing: it forbids every form in which it could not see the call. The 18 calls of today have the form that stays.
+2. **The limit.** A new file `e2e/support/limit.ts` exports `childLimit`, the number `50_000`: 50 seconds, below the 60 seconds of a test.
+3. **This story repairs** every call that the rule refuses: the 18 of the table, and each one that a story before this one added, such as in `e2e/home-path-escape.test.ts`. Each one gets `timeout: childLimit` in an object of its call. Nothing else of these files changes.
+
+**Tests:** the test waits for nothing. It gives examples to `runStaticCheck`, as `e2e/test-clock.test.ts` does.
+
+**Not in this story:** `spawn`, `exec`, `execFile` and `fork`, which do not block, so the limit of the test script stops their test. A `timeout` with the value 0 or with a computed value: a static check reads what is written. A program that the stopped program started, and that lives on. A program that ignores `SIGTERM`: no call gets a `killSignal`. A call outside a test file and outside `e2e/`.
+
+**You may decide:** the text of the message. List such decisions in your last message.
+
+#### Criterion
+
+- **spawn**: Each of the three names is refused without a `timeout`: with no options, with an object that lacks the key, and with options that are given as a name. It is refused in a test file and in a file of `e2e/support/`, also under another name of its import. Each of the three is accepted with the key in an object of the call, also next to a spread, and a call of `spawn` and an import of a type are accepted. → `node --test e2e/test-clock-spawn.test.ts`
+- **form**: In a file of `e2e/`, each of these is refused, with `node:child_process` and with `child_process`: a namespace, a default import, `require`, `process.getBuiltinModule`, `import()` and a re-export. A use of one of the three names as a value, as an argument and with `.call` is refused. `childLimit` of `e2e/support/limit.ts` is 50,000. → `node --test e2e/test-clock-form.test.ts`
