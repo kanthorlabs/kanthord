@@ -2,12 +2,12 @@
 import manifest from "../package.json" with { type: "json" };
 import { readCommandLine } from "./command-line.ts";
 import { readConfig } from "./config/read.ts";
-import { exitCodeByErrorCode, type Failure } from "./error.ts";
+import { exitCodeByErrorCode, type Failure, type Refusal } from "./error.ts";
 import { bindModel, bindRepository } from "./project/bind.ts";
 import { createProject } from "./project/create.ts";
 import { getProject } from "./project/get.ts";
 import { listProject } from "./project/list.ts";
-import type { ProjectEntry } from "./project/record.ts";
+import type { Project, ProjectEntry } from "./project/record.ts";
 import { createRepository } from "./repository/create.ts";
 import { getRepository } from "./repository/get.ts";
 import { listRepository } from "./repository/list.ts";
@@ -16,6 +16,7 @@ import { createTaskList } from "./task/create.ts";
 import { getTask } from "./task/get.ts";
 import { listTask } from "./task/list.ts";
 import type { TaskEntry } from "./task/read.ts";
+import { type SummaryEntry, summarizeTaskList } from "./task/summary.ts";
 
 const report = (failure: Failure, json: boolean) => {
 	const line = json
@@ -52,13 +53,52 @@ const renderText = (entry: RepositoryEntry) => {
 	return `${name}  ${platform}  ${address}`;
 };
 
-const renderProjectJson = (entry: ProjectEntry) =>
-	JSON.stringify("failure" in entry ? { error: entry.failure } : entry.project);
+type Shown = { project: Project; summaryList: SummaryEntry[] };
 
-const renderProjectText = (entry: ProjectEntry) => {
+type ShownEntry = Shown | Refusal;
+
+const renderProjectJson = (entry: ShownEntry) => {
+	if ("failure" in entry) return JSON.stringify({ error: entry.failure });
+	const tasks = entry.summaryList.map((summary) =>
+		"failure" in summary ? { error: summary.failure } : summary,
+	);
+	return JSON.stringify({ ...entry.project, tasks });
+};
+
+const renderSummaryText = (summary: SummaryEntry) => {
+	if ("failure" in summary) return `  ${renderBroken(summary.failure)}`;
+	const { id, name, status } = summary;
+	return `  ${name}  ${status}  ${id}`;
+};
+
+const renderProjectText = (entry: ShownEntry) => {
 	if ("failure" in entry) return renderBroken(entry.failure);
 	const { id, name, title, state } = entry.project;
-	return `${name}  ${state.status}  ${id}  ${title}`;
+	const head = `${name}  ${state.status}  ${id}  ${title}`;
+	return [head, ...entry.summaryList.map(renderSummaryText)].join("\n");
+};
+
+type ProjectWriteParams = { entryList: ProjectEntry[]; json: boolean };
+
+const writeProjectList = async (
+	url: string,
+	{ entryList, json }: ProjectWriteParams,
+) => {
+	const holderList = entryList.flatMap((entry) =>
+		"failure" in entry
+			? []
+			: [{ id: entry.project.id, status: entry.project.state.status }],
+	);
+	const summarized = await summarizeTaskList(url, holderList);
+	if ("failure" in summarized) return report(summarized.failure, json);
+	const render = json ? renderProjectJson : renderProjectText;
+	const lineList = entryList.map((entry) => {
+		if ("failure" in entry) return `${render(entry)}\n`;
+		const { project } = entry;
+		const summaryList = summarized.summaryListById.get(project.id) ?? [];
+		return `${render({ project, summaryList })}\n`;
+	});
+	process.stdout.write(lineList.join(""));
 };
 
 const renderTaskJson = (entry: TaskEntry) =>
@@ -130,8 +170,7 @@ const runProjectCreate = async (
 	if ("failure" in read) return report(read.failure, json);
 	const created = await createProject(read.config.store, file);
 	if ("failure" in created) return report(created.failure, json);
-	const render = json ? renderProjectJson : renderProjectText;
-	process.stdout.write(`${render(created)}\n`);
+	await writeProjectList(read.config.store, { entryList: [created], json });
 };
 
 const runProjectList = async (
@@ -142,9 +181,8 @@ const runProjectList = async (
 	if ("failure" in read) return report(read.failure, json);
 	const listed = await listProject(read.config.store);
 	if ("failure" in listed) return report(listed.failure, json);
-	const render = json ? renderProjectJson : renderProjectText;
-	const lineList = listed.entryList.map((entry) => `${render(entry)}\n`);
-	process.stdout.write(lineList.join(""));
+	const { entryList } = listed;
+	await writeProjectList(read.config.store, { entryList, json });
 };
 
 type ProjectGetParams = { project: string; json: boolean };
@@ -157,8 +195,7 @@ const runProjectGet = async (
 	if ("failure" in read) return report(read.failure, json);
 	const entry = await getProject(read.config.store, project);
 	if ("failure" in entry) return report(entry.failure, json);
-	const render = json ? renderProjectJson : renderProjectText;
-	process.stdout.write(`${render(entry)}\n`);
+	await writeProjectList(read.config.store, { entryList: [entry], json });
 };
 
 type ProjectBindParams = {
@@ -191,8 +228,7 @@ const runProjectBind = async (
 					regression: valueListByFlag["--regression"],
 				});
 	if ("failure" in entry) return report(entry.failure, json);
-	const render = json ? renderProjectJson : renderProjectText;
-	process.stdout.write(`${render(entry)}\n`);
+	await writeProjectList(read.config.store, { entryList: [entry], json });
 };
 
 type TaskCreateParams = {

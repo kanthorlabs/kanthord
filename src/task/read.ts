@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { refuseConnection } from "../connection.ts";
 import type { Refusal } from "../error.ts";
 import { keySchema } from "../key.ts";
 import {
@@ -18,14 +19,17 @@ import { refuseFile } from "./refusal.ts";
 
 const urlSchema = z.string().min(1);
 
-const holderSchema = z.strictObject({
+export const holderSchema = z.strictObject({
 	id: projectIdSchema,
 	status: projectStateSchema.shape.status,
 });
 
-type Holder = z.infer<typeof holderSchema>;
+export type Holder = z.infer<typeof holderSchema>;
 
-const readParamsSchema = z.strictObject({ comingList: z.array(keySchema) });
+const readParamsSchema = z.strictObject({
+	comingList: z.array(keySchema),
+	isThrowKept: z.boolean().optional(),
+});
 
 type ReadParams = z.infer<typeof readParamsSchema>;
 
@@ -164,7 +168,13 @@ export const readTaskList = async (
 	const { id, status: project_status } = checkedProject;
 	const keyList = await store.list({ kind: "task", parent: id });
 	const readList = await Promise.all(
-		keyList.map(async (key) => ({ key, read: await readTask(store, key) })),
+		keyList.map(async (key) => {
+			const reading = readTask(store, key);
+			const read = checkedParams.isThrowKept
+				? reading.catch(() => refuseConnection(checkedUrl))
+				: reading;
+			return { key, read: await read };
+		}),
 	);
 	const foundList = readList.flatMap(({ key, read }) =>
 		read === notFound ? [] : [{ key, read }],

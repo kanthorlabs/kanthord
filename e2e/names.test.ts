@@ -48,7 +48,7 @@ test("accepts singular, collection and field names, and a key that is not of a s
 
 test("edge: refuses a plural word in every kind of declared name", () => {
 	const result = runStaticCheck({
-		"lib/variable.ts": "export const tasks = [];\n",
+		"lib/variable.ts": "export const items = [];\n",
 		"lib/destructured.ts":
 			'import { parseArgs } from "node:util";\n\nexport const { values } = parseArgs();\n',
 		"lib/renamed.ts":
@@ -56,7 +56,7 @@ test("edge: refuses a plural word in every kind of declared name", () => {
 		"lib/default.ts": 'import items from "./variable.ts";\n',
 		"lib/parameter.ts": "export const read = (files: string) => files;\n",
 		"lib/function.ts": "export function listRuns() {}\n",
-		"lib/class.ts": "export class Tasks {}\n",
+		"lib/class.ts": "export class Items {}\n",
 		"lib/type.ts": "export type Options = string;\n",
 		"lib/interface.ts": "export interface Errors {}\n",
 		"lib/type-parameter.ts": "export type List<Items> = Items[];\n",
@@ -122,7 +122,7 @@ test("edge: refuses a plural key of a schema", () => {
 			'import { z } from "zod";',
 			"",
 			"const items = 1;",
-			"export const first = z.object({ tasks: z.string() });",
+			"export const first = z.object({ items: z.string() });",
 			'export const second = z.strictObject({ "task-files": z.string() });',
 			"export const third = z.looseObject({ items });",
 			"export const fourth = first.extend({ owners: z.string() });",
@@ -140,8 +140,8 @@ test("edge: refuses a plural key of a schema", () => {
 
 test("edge: skips the temporary runner", () => {
 	const result = runStaticCheck({
-		".agents/skills/kanthord/scripts/run.ts": "export const tasks = 1;\n",
-		".agents/skills/sample/scripts/run.ts": "export const tasks = 1;\n",
+		".agents/skills/kanthord/scripts/run.ts": "export const items = 1;\n",
+		".agents/skills/sample/scripts/run.ts": "export const items = 1;\n",
 	});
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
