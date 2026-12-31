@@ -157,7 +157,7 @@ Every code of this table ends with 1. An error of a task file has `file`, the ab
 
 - `docs/reference/entities/execution.md`: `3c0b8c944b9d2538e810eafae0ea82f212fd9887967a6e3b105006c7bc2defcd`
 - `docs/reference/entities/project.md`: `a9cd55f4351bf8443c46d241f7930489a5abd92ab1dbff5a994bd1f1848d2bd1`
-- `docs/reference/entities/task.md`: `aca633a424187db2bec1e2c8ef9e7990f519092d490b74870eb78e9aa927bd3d`
+- `docs/reference/entities/task.md`: `b95404cdc42de8e25eaffe64c3e9f66e055666509e63be9519b5225fc7946f68`
 
 ## Stories
 
