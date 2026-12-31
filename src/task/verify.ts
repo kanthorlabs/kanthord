@@ -9,6 +9,7 @@ import {
 	repositoryNameSchema,
 } from "../repository/record.ts";
 import { refuseUnreachable } from "../repository/refusal.ts";
+import { stateSchema } from "./record.ts";
 import { refuseTaken } from "./refusal.ts";
 
 const urlSchema = z.string().min(1);
@@ -28,7 +29,32 @@ const requestSchema = z.strictObject({
 
 const requestListSchema = z.array(requestSchema);
 
+const nodeSchema = z.strictObject({
+	dependencies: z.array(keySchema),
+	status: stateSchema.shape.status.optional(),
+	target: targetSchema.optional(),
+});
+
+const verifyParamsSchema = z.strictObject({
+	nodeByName: z.map(keySchema, nodeSchema),
+});
+
+const messageByCode = {
+	"error.task.dependency.unknown": "No task has the name of this dependency.",
+	"error.task.dependency.discarded": "The dependency is discarded.",
+	"error.task.dependency.cyclic":
+		"The task reaches itself through this dependency.",
+	"error.task.dependency.ref_target_mismatch":
+		"The dependency uses the same repository with another ref_target.",
+} as const;
+
 export type Target = z.infer<typeof targetSchema>;
+
+export type TaskNode = z.infer<typeof nodeSchema>;
+
+type VerifyParams = z.infer<typeof verifyParamsSchema>;
+
+type DependencyCode = keyof typeof messageByCode;
 
 type Request = z.infer<typeof requestSchema>;
 
@@ -42,6 +68,8 @@ type Answer = {
 };
 
 type Verified = { rejectionList: Rejection[] };
+
+type Graph = { request: Request; nodeByName: Map<string, TaskNode> };
 
 const addFile = (file: string, failure: Failure): Failure => ({
 	...failure,
@@ -119,19 +147,61 @@ const listBranchFailure = (
 const listNameFailure = ({ file, name, isTaken }: Request): Failure[] =>
 	isTaken ? [refuseTaken(file, name).failure] : [];
 
-const listDependencyFailure = ({ file, dependencies }: Request): Failure[] =>
-	dependencies.map((dependency) => ({
-		code: "error.task.dependency.unknown",
-		message: "A task cannot have this dependency.",
-		detail: { file, dependency },
-	}));
+const listReached = (start: string, nodeByName: Map<string, TaskNode>) => {
+	const reachedSet = new Set([start]);
+	for (const name of reachedSet) {
+		const nameList = nodeByName.get(name)?.dependencies ?? [];
+		nameList.forEach((next) => {
+			reachedSet.add(next);
+		});
+	}
+	return reachedSet;
+};
+
+const isOtherBranch = (target: Target | undefined, other: TaskNode["target"]) =>
+	target !== undefined &&
+	other !== undefined &&
+	target.repository === other.repository &&
+	target.branch !== other.branch;
+
+const listDependencyCode = (
+	dependency: string,
+	{ request, nodeByName }: Graph,
+): DependencyCode[] => {
+	const node = nodeByName.get(dependency);
+	if (node === undefined) return ["error.task.dependency.unknown"];
+	const { name, isTaken, target } = request;
+	const isDiscarded = node.status === "discarded";
+	const isCyclic = !isTaken && listReached(dependency, nodeByName).has(name);
+	const isMismatched = isOtherBranch(target, node.target);
+	return [
+		...(isDiscarded ? ["error.task.dependency.discarded" as const] : []),
+		...(isCyclic ? ["error.task.dependency.cyclic" as const] : []),
+		...(isMismatched
+			? ["error.task.dependency.ref_target_mismatch" as const]
+			: []),
+	];
+};
+
+const listDependencyFailure = (graph: Graph): Failure[] => {
+	const { file, dependencies } = graph.request;
+	return dependencies.flatMap((dependency) =>
+		listDependencyCode(dependency, graph).map((code) => ({
+			code,
+			message: messageByCode[code],
+			detail: { file, dependency },
+		})),
+	);
+};
 
 export const verifyTaskList = async (
 	url: string,
 	requestList: Request[],
+	params: VerifyParams,
 ): Promise<Verified | Refusal> => {
 	const checkedUrl = z.parse(urlSchema, url);
 	const checkedList = z.parse(requestListSchema, requestList);
+	const checkedParams = z.parse(verifyParamsSchema, params);
 	const entryByName = await readRepositoryList(checkedUrl, checkedList);
 	const broken = [...entryByName.values()].find(isBroken);
 	if (broken !== undefined && "failure" in broken) return broken;
@@ -144,7 +214,10 @@ export const verifyTaskList = async (
 		failureList: [
 			...listBranchFailure(request, answer),
 			...listNameFailure(request),
-			...listDependencyFailure(request),
+			...listDependencyFailure({
+				request,
+				nodeByName: checkedParams.nodeByName,
+			}),
 		],
 	}));
 	return { rejectionList };

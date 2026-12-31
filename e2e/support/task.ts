@@ -20,6 +20,8 @@ type ChangeParams = { from: string; to: string };
 
 type Variant = { name: string; text: string };
 
+type Dependent = { name: string; dependencyList: string[] };
+
 export const secondProjectName = "billing";
 
 export const storedTaskId = "task_01a2a0a9-8db5-7000-8000-000000000002";
@@ -71,6 +73,17 @@ export const writeVariant = (home: string, { name, text }: Variant) => {
 	writeText(path, text.replace("password-reset-endpoint", name));
 	return path;
 };
+
+export const dependencyText = (dependencyList: string[]) =>
+	taskText.replace(
+		"dependencies: []",
+		`dependencies: [${dependencyList.join(", ")}]`,
+	);
+
+export const writeDependent = (
+	home: string,
+	{ name, dependencyList }: Dependent,
+) => writeVariant(home, { name, text: dependencyText(dependencyList) });
 
 export const createTaskList = (
 	home: string,

@@ -35,6 +35,9 @@ export const exitCodeByErrorCode = {
 	"error.task.comment.inline": 1,
 	"error.task.name.taken": 1,
 	"error.task.dependency.unknown": 1,
+	"error.task.dependency.discarded": 1,
+	"error.task.dependency.cyclic": 1,
+	"error.task.dependency.ref_target_mismatch": 1,
 	"error.agent.model.unknown": 1,
 	"error.agent.login.missing": 1,
 } as const;
