@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import { once } from "node:events";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { text } from "node:stream/consumers";
-import { commandPath } from "./command.ts";
-import { homeEnvironment, locatePi, runAtHome, writeConfig } from "./home.ts";
+import { locatePi, runAtHome, startAtHome, writeConfig } from "./home.ts";
 import {
 	createProject,
 	projectText,
@@ -92,19 +89,8 @@ export const mustBind = (home: string, argumentList: string[]) => {
 	return JSON.parse(result.stdout);
 };
 
-export const startBind = async (home: string, argumentList: string[]) => {
-	const child = spawn(
-		commandPath,
-		["--json", "project", "bind", ...argumentList],
-		{ cwd: home, env: homeEnvironment(home) },
-	);
-	const [stderr, [status]] = await Promise.all([
-		text(child.stderr),
-		once(child, "close"),
-		text(child.stdout),
-	]);
-	return { status, stderr };
-};
+export const startBind = (home: string, argumentList: string[]) =>
+	startAtHome(home, ["--json", "project", "bind", ...argumentList]);
 
 export const assertBindRefused = (
 	result: ReturnType<typeof bind>,
