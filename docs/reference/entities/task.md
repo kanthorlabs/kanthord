@@ -19,7 +19,7 @@ project/<id>/task/<id>/
 
 ## `record.md`
 
-In the file you write, leave an optional property out and never write `null`. In the stored file every property is present: `task create` sets `id` and `project_id` and fills in the defaults.
+The file you write has every property except `id` and `project_id`, which `task create` sets. No property is left out: a map or a list without an entry is written as `{}` or `[]`, and a `ref_target` without a branch of its own is written as `null`. The stored file has `id`, `project_id` and the branch of `ref_target`.
 
 ```markdown
 ---
@@ -75,13 +75,13 @@ What exists now, what to build, and what must not change.
 | <a id="project_id"></a>`project_id` | `project_<uuidv7>` | set by KanthorD | The [project](project.md#id) it belongs to, from `--project` | Bindings, dependencies |
 | <a id="name"></a>`name` | key | required | Unique in the project | Dependencies, commands, [branch name](repository.md#template) |
 | <a id="kind"></a>`kind` | `coding` | required | The kind of work | Phases, output, `dispose` |
-| <a id="labels"></a>`labels` | map of text to text | optional, `{}` | Where the task can run. The worker must have each one in its [labels](../config.md#worker.labels), with the same value. | Claiming |
-| <a id="dependencies"></a>`dependencies` | list of [task names](#name) | optional, `[]` | Tasks of the same project that must be `completed` first | Claiming |
+| <a id="labels"></a>`labels` | map of text to text | required, `{}` when it has none | Where the task can run. The worker must have each one in its [labels](../config.md#worker.labels), with the same value. | Claiming |
+| <a id="dependencies"></a>`dependencies` | list of [task names](#name), each once | required, `[]` when it has none | Tasks of the same project that must be `completed` first | Claiming |
 | <a id="bindings.repository.name"></a>`bindings.repository.name` | key | required for `coding` | A [repository binding](project.md#state.bindings.repository.name) of the project | Prepare, submit, review |
-| <a id="bindings.repository.ref_target"></a>`bindings.repository.ref_target` | branch name | optional, [ref_base](project.md#state.bindings.repository.ref_base) of the binding | The branch the work starts from and merges into | Prepare, submit, review |
+| <a id="bindings.repository.ref_target"></a>`bindings.repository.ref_target` | branch name | required, a branch or `null` | The branch the work starts from and merges into. `null` in your file means the [ref_base](project.md#state.bindings.repository.ref_base) of the binding when the task is created, and the stored branch afterwards. | Prepare, submit, review |
 | <a id="bindings.llm.name"></a>`bindings.llm.name` | key | required for `coding` | An [LLM binding](project.md#state.bindings.llm.name) of the project | Claiming, execute |
-| <a id="limits_time"></a>`limits_time` | minutes or hours, `60m` or `2h` | optional, `60m` | The time for one round of work | Every phase |
-| <a id="limits_retry"></a>`limits_retry` | number, 0 or more | optional, `3` | How often the work goes back to the agent after the first try, because verification, a platform check or a merge failed | Execute, review |
+| <a id="limits_time"></a>`limits_time` | minutes or hours, `60m` or `2h` | required, usually `60m` | The time for one round of work | Every phase |
+| <a id="limits_retry"></a>`limits_retry` | number, 0 or more | required, usually `3` | How often the work goes back to the agent after the first try, because verification, a platform check or a merge failed | Execute, review |
 | <a id="coding.type"></a>`coding.type` | `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore` | required for `coding` | The type of the change | Branch, commit and pull request title, through the [templates](repository.md#template) of the repository |
 | <a id="verification"></a>`verification` | map of [Criterion](#criterion) key to command | required, 1 or more | One command for each Criterion | Prepare, execute |
 | <a id="title"></a>`title` | text, the H1 | required | What the task does, in one line | Commit and pull request title, through the [template](repository.md#template_title) of the repository |
@@ -89,13 +89,27 @@ What exists now, what to build, and what must not change.
 | <a id="criterion"></a>`criterion` | list, each `**key**: text` | required, 1 or more | What is true when the task is done | The prompt, [verification](#verification) |
 
 - **A key** has lowercase letters and digits, with single hyphens between them, for example `used-link`. It never starts or ends with a hyphen, and `a--b` is not one.
-- **A command** is one line. It runs in a shell at the root of the repository and passes when it exits with 0.
+- **A command** is one line that is not empty. It runs in a shell at the root of the repository and passes when it exits with 0.
 - **A task names every binding it uses.** There is no project default.
 - **An unknown property is refused.**
+- **A stored task whose dependency cannot be found is invalid** at `dependencies`: the dependency was removed by hand, or its record cannot be read.
+- **A comment stands on a line of its own.** A `#` after a value on the same line is refused, because YAML ends the value there: `fresh-link: node --test x #12` would lose `#12`. A stored file has no comment.
+- **The body** has the title, `## Requirement` and `## Criterion`, in this order, and nothing else. Another heading of level 1 or 2 is refused, and a heading of level 3 or deeper can stand in the Requirement. The Criterion is one list, and each item is one line, `**key**: text`. The text of an item is not empty. A key comes once.
+
+### `task create`
+
+`task create <file>... --project <project>` reads one or more files. The shell lists the files of a folder: `task create plan/*.md --project <project>`.
+
+- **It checks every file before it stores one.**
+- **The project** has each binding that the task names.
+- **A dependency** is a task of the same command or of the project. `task create` refuses one that does not exist, is `discarded`, creates a cycle, or uses the same repository with another [ref_target](#bindings.repository.ref_target). The work of such a dependency would not be in the branch the task starts from.
+- **The branch of `ref_target`** exists: `git ls-remote` finds it at the [address](repository.md#address) of the repository.
+- **A name that the project has** is skipped when the stored task has the same content, and refused when it has another: change that task with `task update`. The content is what the file says. `--worker` and `--available-at` are not content.
+- **A file whose task is stored with the same content is not new.** `task create` prints the stored task and does nothing else with the file: it checks and stores only the new files. No status decides this.
+- **`ref_target: null`** is compared as the stored branch for a task that exists, in `task create` and in `task update`. So a later change of `ref_base` does not make the file another one.
+- **A dependency is stored before the task that names it.** A command that was interrupted leaves no task without its dependency, and a second run stores the rest.
 
 ### What can change
-
-`task create` refuses a dependency that does not exist, is `discarded`, creates a cycle, or uses the same repository with another [ref_target](#bindings.repository.ref_target). The work of such a dependency would not be in the branch the task starts from.
 
 | Part | Can it change |
 |---|---|
@@ -106,6 +120,7 @@ What exists now, what to build, and what must not change.
 | Everything else | No. Delete the task and create it again. |
 
 - **`task update`** replaces these parts while the task is `pending`, `paused` or `blocked`. It refuses a new `coding.type` once the task has an execution, because the [branch](repository.md#template_branch) of the task can contain the type, and the task finds its pull request by its branch.
+- **`task update <task> <file>`** takes a whole task file and checks it as `task create` does. A part that cannot change must be the one that is stored.
 - **`task limit`** raises or lowers a limit by an amount, for example `--time +30m` or `--retry -1`. It also works while the task runs, and the worker uses the new limit within a minute. A limit below what is already used ends the work with the [error](execution.md#error) `error.execution.limit.time` or `error.execution.limit.retry`.
 
 ### Checks
@@ -155,6 +170,8 @@ A task that was just created:
 | `completed` | Verified and finalized. Terminal. |
 | `discarded` | Given up. Terminal. |
 
+A task is finished when it is `completed` or `discarded`. Every other task is unfinished.
+
 The result of a `completed` or `blocked` task is in its latest [execution](execution.md#statejson), named by [execution_id](#state.execution_id).
 
 A `pending` task becomes `available` when all of these hold:
@@ -164,6 +181,8 @@ A `pending` task becomes `available` when all of these hold:
 3. [available_at](#state.available_at) has passed.
 
 `project start` moves every task that is ready. After that, a worker that looks for work moves each task that becomes ready, also one that was created after the start. `project stop` moves every `available` task back to `pending`.
+
+Both can run again. `project start` on a project that is `started` moves the tasks that became ready since, and a second run finishes a command that was interrupted.
 
 ### What each change writes
 
@@ -190,6 +209,8 @@ Every row also sets `updated_at`. A property that is not named keeps its value.
 | `discard` | `discarded` | none |
 | `update --worker`, `--available-at` | same | `worker_id`, `available_at` |
 
+`--available-at` takes a time with its offset, such as `2026-12-31T08:00:00Z` or `2026-12-31T15:00:00+07:00`. A time without an offset, such as `2026-12-31`, is refused. `--worker` takes a key.
+
 **A round** starts with the first claim, with feedback from a reviewer and with `unblock`. Only these set the used limits back to 0.
 
 **A claim starts fresh when `worker_id` is `null`.** The worker then ignores work it still has from before. When `worker_id` is its own, it resumes that work if it can.
@@ -204,6 +225,52 @@ The dependents of a task are the tasks that name it in [dependencies](#dependenc
 - **With `--force`,** the command does the same to every task in that list. It starts with the tasks that nothing depends on and ends with the named task, so an interrupted command leaves a valid graph and can run again.
 - **`delete` is refused, also with `--force`,** while one of the tasks is `executing` or `reviewing`.
 
+### Which command is allowed in which status
+
+| Command | From | To | Condition |
+|---|---|---|---|
+| `task create` | (new) | `pending` | |
+| `project start` | `pending` | `available` | The task is [ready](#status) |
+| `project stop` | `available` | `pending` | |
+| `task pause` | `pending`, `available`, `executing`, `reviewing` | `paused` | |
+| `task resume` | `paused` | `pending` | |
+| `task block` | `pending`, `available`, `executing`, `reviewing` | `blocked` | |
+| `task unblock` | `blocked` | `pending` | |
+| `task discard` | Every status except `completed` and `discarded` | `discarded` | No unfinished dependent, or `--force` |
+| `task update` | `pending`, `paused`, `blocked` | no change | |
+| `task delete` | Every status except `executing` and `reviewing` | (removed) | No dependent, or `--force` |
+| `task list`, `task get` | Every status | no change | |
+
+Every other pair is refused, and nothing is written. So a command that is given twice is refused the second time.
+
 ## `execution/`
 
 One record for each claim, with its outcome, its error and the result of each verification command. See [execution](execution.md).
+
+## Output
+
+With `--json`, a command prints a task as one JSON object on one line.
+
+```json
+{"version":1,"id":"task_01a2a0a9-8db5-7000-8000-000000000002","project_id":"project_01a2a0a9-8db5-7000-8000-000000000001","name":"password-reset-endpoint","kind":"coding","labels":{"os":"linux"},"dependencies":["password-reset-table"],"bindings":{"repository":{"name":"api","ref_target":"main"},"llm":{"name":"luna"}},"limits_time":"60m","limits_retry":3,"coding":{"type":"feat"},"verification":{"fresh-link":"node --test e2e/reset-fresh.test.ts","used-link":"node --test e2e/reset-used.test.ts"},"title":"Add the password reset endpoint","requirement":"What exists now, what to build, and what must not change.","criterion":{"fresh-link":"A fresh link changes the password.","used-link":"A used link is refused with 410."},"state":{"status":"pending","worker_id":null,"execution_id":null,"used_time":0,"used_retry":0,"available_at":1798000000000,"updated_at":1798000000000},"waiting":[{"reason":"dependency_unfinished","dependency":"password-reset-table","status":"pending"}]}
+```
+
+| Key | Holds |
+|---|---|
+| `version` to `verification` | The properties of [`record.md`](#recordmd), under their names |
+| `title`, `requirement`, `criterion` | The body. `requirement` is the Markdown text below its heading, and `criterion` has the text of each item under its key. |
+| `state` | [`state.json`](#statejson), as it is stored |
+| `waiting` | Why a `pending` task is not `available`: one item for each [condition](#status) that does not hold. It is empty for a task that is ready, and for every other status. |
+
+| `reason` | Other keys | The condition that does not hold |
+|---|---|---|
+| `project_stopped` | none | Its project is `started` |
+| `dependency_unfinished` | `dependency`: the name of the task, and `status`: its status | Every dependency is `completed`. One item for each dependency that is not. |
+| `available_at_ahead` | `available_at` | `available_at` has passed |
+
+- **Every command that reads or changes one task** prints this object: the task as it is stored now.
+- **`task create`** prints one object on each line, for each file, in the order in which it went through them: the order of the command line, with a new dependency before the task that names it.
+- **`task discard` and `task delete`** print one object for each task that they changed or removed, in their order.
+- **`task list`** prints one object on each line, sorted by project and then by id, and nothing when there is no task. A task that cannot be read is a line with [`error`](../store.md#a-broken-record).
+- **Nothing is stored for `waiting`.** It is computed from the project and the dependencies when the task is printed.
+- **Without `--json`** the output is text for a person. Its words and its layout can change.

@@ -32,6 +32,7 @@ The owner only reviews and merges.
 
 | Problem | Why it waits for this epic |
 |---|---|
+| `create.ts` and `check.ts` stand in `scripts/` of the `kanthord` skill, which this epic deletes. They need another home, and there the code rules apply to their 972 lines. | The planning still uses them, and no earlier epic has to move them |
 | `task unblock` changes only the records. Closing the pull request and deleting the remote branch of the task are done by hand. | No command calls GitHub before this epic |
 | KanthorD verifies nothing when a person merges on GitHub. Such a merge is safe only while the rule of the repository requires a branch that is up to date, as the rule of `main` does today. | A person merges where KanthorD runs nothing |
 | Who must approve before a merge, and whose feedback reaches the agent | The assistant reviews and merges the pull request of a task, and the owner reviews after it |

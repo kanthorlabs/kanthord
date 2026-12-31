@@ -49,7 +49,7 @@ A name that YAML does not read as text, such as `2026` or `true`, stands in doub
 
 `project create <file>` reads this file without `id`, and stores the project as `stopped` and without a binding. It refuses a name that another project has.
 
-`project update` changes the title, the Objective and the Key Results. The name never changes, because the branch of a task contains it.
+`project update` changes the title, the Objective and the Key Results. The name never changes, because the branch of a task contains it. `project update <project> <file>` takes a whole project file, as `project create` does, and its `name` must be the stored one.
 
 ## `state.json`
 
@@ -140,14 +140,15 @@ It verifies what is outside KanthorD before it stores the binding, on the machin
 With `--json`, a command prints a project as one JSON object on one line.
 
 ```json
-{"version":1,"id":"project_01a2a0a9-8db5-7000-8000-000000000001","name":"account-recovery","title":"Account recovery","objective":"A user can recover an account without contacting support.","key_results":["90% of password resets finish without a support ticket.","A reset takes less than 2 minutes, from the request to the new password."],"state":{"status":"stopped","bindings":{"repository":[{"name":"api","repository":"acme/api","ref_base":"main","setup":["pnpm install --frozen-lockfile"],"regression":{"check":"pnpm run check"}}],"llm":[{"name":"luna","model":"openrouter/openai/gpt-6-luna:max"}]},"updated_at":1798000000000}}
+{"version":1,"id":"project_01a2a0a9-8db5-7000-8000-000000000001","name":"account-recovery","title":"Account recovery","objective":"A user can recover an account without contacting support.","key_results":["90% of password resets finish without a support ticket.","A reset takes less than 2 minutes, from the request to the new password."],"state":{"status":"stopped","bindings":{"repository":[{"name":"api","repository":"acme/api","ref_base":"main","setup":["pnpm install --frozen-lockfile"],"regression":{"check":"pnpm run check"}}],"llm":[{"name":"luna","model":"openrouter/openai/gpt-6-luna:max"}]},"updated_at":1798000000000},"tasks":[{"id":"task_01a2a0a9-8db5-7000-8000-000000000002","name":"password-reset-endpoint","status":"pending","dependencies":["password-reset-table"]},{"id":"task_01a2a0a9-8db5-7000-8000-000000000004","name":"password-reset-table","status":"pending","dependencies":[]}]}
 ```
 
 | Key | Holds |
 |---|---|
 | `version`, `id`, `name`, `title`, `objective`, `key_results` | The properties of [`record.md`](#recordmd). `objective` is the Markdown text below its heading, and `key_results` has one text for each item of the list. |
 | `state` | [`state.json`](#statejson), as it is stored |
+| `tasks` | One item for each [task](task.md) of the project, sorted by id: its `id`, its `name`, its `status` and its `dependencies`. A task that cannot be read is an item with [`error`](../store.md#a-broken-record). The project stores nothing for this key. |
 
-- **`project get`, `project create` and `project bind`** print one object: the project as it is stored now.
+- **Every command that reads or changes one project** prints one object: the project as it is stored now.
 - **`project list`** prints one object on each line, sorted by id, and nothing when there is no project. A project that cannot be read is a line with [`error`](../store.md#a-broken-record).
 - **Without `--json`** the output is text for a person. Its words and its layout can change.
