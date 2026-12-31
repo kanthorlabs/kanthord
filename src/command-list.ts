@@ -172,6 +172,20 @@ export const commandList: CommandEntry[] = [
 		description: "Bind a model to a project",
 	},
 	{
+		group: "project",
+		action: "start",
+		argumentNameList: ["project"],
+		optionList: [],
+		description: "Start a project and make its ready tasks available",
+	},
+	{
+		group: "project",
+		action: "stop",
+		argumentNameList: ["project"],
+		optionList: [],
+		description: "Stop a project and make its available tasks pending",
+	},
+	{
 		group: "task",
 		action: "create",
 		argumentNameList: ["file"],

@@ -1,13 +1,20 @@
 import { z } from "zod";
 import { refuseConnection } from "../connection.ts";
 import type { Refusal } from "../error.ts";
+import { projectIdSchema } from "../project/record.ts";
 import { open } from "../store/open.ts";
 import { notFound, type Store } from "../store/store.ts";
 import { getTask, refuseUnknown } from "./get.ts";
 import type { TaskEntry } from "./read.ts";
-import { readState, taskArgumentSchema } from "./record.ts";
+import { circumstanceSchema } from "./ready.ts";
+import {
+	readState,
+	type TaskState,
+	taskArgumentSchema,
+	taskIdSchema,
+} from "./record.ts";
 import { refuseFile, refuseStatus } from "./refusal.ts";
-import { refused, transition } from "./transition.ts";
+import { refused, type TransitionRequest, transition } from "./transition.ts";
 
 const urlSchema = z.string().min(1);
 
@@ -20,11 +27,20 @@ const requestSchema = z.strictObject({
 
 type Request = z.infer<typeof requestSchema>;
 
-type Identity = { id: string; key: string };
+const moveSchema = z.strictObject({
+	command: z.enum(["start", "stop"]),
+	id: taskIdSchema,
+	project_id: projectIdSchema,
+	dependencyList: circumstanceSchema.shape.dependencyList,
+});
 
-type Change = Request & Identity;
+type Move = z.infer<typeof moveSchema>;
+
+type Change = { task: string; key: string; step: TransitionRequest };
 
 type Round = { text: string; version: string };
+
+type Disallowed = { status: TaskState["status"] };
 
 const locateState = (key: string) =>
 	({ kind: "task", key, file: "state" }) as const;
@@ -39,8 +55,8 @@ const refuseMissing = async (store: Store, { task, key }: Change) => {
 const readRound = async (
 	store: Store,
 	change: Change,
-): Promise<Round | Refusal> => {
-	const { id, key, command } = change;
+): Promise<Round | Disallowed | Refusal> => {
+	const { key, step } = change;
 	const stateFile = locateState(key);
 	const found = await store.get(stateFile);
 	if (found === notFound) return refuseMissing(store, change);
@@ -48,11 +64,8 @@ const readRound = async (
 	if (!("state" in read)) {
 		return refuseFile(store.locate(stateFile), read.property);
 	}
-	const next = transition(read.state, { command });
-	if (next === refused) {
-		const { status } = read.state;
-		return refuseStatus(id, { command: `task ${command}`, status });
-	}
+	const next = transition(read.state, step);
+	if (next === refused) return { status: read.state.status };
 	const text = `${JSON.stringify(next.state, null, 2)}\n`;
 	return { text, version: found.version };
 };
@@ -76,11 +89,11 @@ const refuseConflict = (file: string): Refusal => ({
 const writeState = async (
 	store: Store,
 	change: Change,
-): Promise<Refusal | undefined> => {
+): Promise<Disallowed | Refusal | undefined> => {
 	const stateFile = locateState(change.key);
 	for (let round = 0; round < roundLimit; round += 1) {
 		const next = await readRound(store, change);
-		if ("failure" in next) return next;
+		if (!("text" in next)) return next;
 		const ifVersion = next.version;
 		const result = await store.upsert(stateFile, next.text, { ifVersion });
 		if (result === "locked") return refuseLocked(store.locate(stateFile));
@@ -98,9 +111,36 @@ export const changeTask = async (
 	const found = await getTask(checkedUrl, checkedRequest.task);
 	if ("failure" in found) return found;
 	const { id, project_id } = found.task;
-	const change = { ...checkedRequest, id, key: `${project_id}/${id}` };
-	const failed = await writeState(open(checkedUrl), change).catch(() =>
+	const { task, command } = checkedRequest;
+	const change = { task, key: `${project_id}/${id}`, step: { command } };
+	const result = await writeState(open(checkedUrl), change).catch(() =>
 		refuseConnection(checkedUrl),
 	);
-	return failed ?? getTask(checkedUrl, id);
+	if (result === undefined) return getTask(checkedUrl, id);
+	return "failure" in result
+		? result
+		: refuseStatus(id, {
+				command: `task ${command}`,
+				status: result.status,
+			});
+};
+
+const readStep = ({ command, dependencyList }: Move): TransitionRequest =>
+	command === "start"
+		? { command, project_status: "started", dependencyList }
+		: { command };
+
+export const moveTask = async (
+	url: string,
+	move: Move,
+): Promise<Refusal | undefined> => {
+	const checkedUrl = z.parse(urlSchema, url);
+	const checkedMove = z.parse(moveSchema, move);
+	const { id, project_id } = checkedMove;
+	const step = readStep(checkedMove);
+	const change = { task: id, key: `${project_id}/${id}`, step };
+	const result = await writeState(open(checkedUrl), change).catch(() =>
+		refuseConnection(checkedUrl),
+	);
+	return result !== undefined && "failure" in result ? result : undefined;
 };
