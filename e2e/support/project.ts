@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { locateStore, runAtHome, writeText } from "./home.ts";
 
-type Refused = { code: string; detail: Record<string, string> };
+type Refused = { code: string; detail: Record<string, string | number> };
 
 export const projectText = `---
 version: 1

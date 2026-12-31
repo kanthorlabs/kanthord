@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { readLineList } from "./support/home.ts";
 import { assertRefused } from "./support/project.ts";
 import {
 	createTask,
@@ -201,8 +202,26 @@ test("edge: refuses a body with a wrong Requirement", () => {
 		{ from: `${requirementText}\n\n`, to: "", property },
 		{ from: "## Requirement", to: "## Objective", property },
 		{ from: "## Criterion", to: "## Notes\n\n## Criterion", property },
-		{ from: criterionSection, to: "## Notes\n\nText\n", property },
 	]);
+});
+
+test("edge: names the Requirement and the Criterion for another section in the place of the list", () => {
+	using home = createTaskHome();
+	const file = writeTaskFile(
+		home.path,
+		taskText.replace(criterionSection, "## Notes\n\nText\n"),
+	);
+
+	const result = createTask(home.path, file);
+
+	assert.equal(result.status, 1, result.stdout);
+	assert.deepEqual(
+		readLineList(result.stderr).map(({ detail }) => detail),
+		[
+			{ file, property: "requirement" },
+			{ file, property: "criterion" },
+		],
+	);
 });
 
 test("edge: refuses a body with a wrong Criterion list", () => {

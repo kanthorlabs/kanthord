@@ -56,8 +56,9 @@ const exitCodeRowList = [
 ];
 
 const errorRowList = [
-	["<code>: <message>", "One line on stderr"],
+	["<code>: <message>", "An error is one line on stderr"],
 	["--json", "One JSON object with code, message and detail, on stderr"],
+	["", "A command can print more than one error"],
 ];
 
 const renderTable = (rowList: string[][]) => {

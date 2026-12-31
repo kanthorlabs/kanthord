@@ -23,7 +23,8 @@ export const readBody = (text: string): Body | WrongProperty => {
 		section: "Objective",
 		list: "Key Results",
 	});
-	if ("part" in read) return { property: propertyByPart[read.part] };
+	const [part] = read.partList;
+	if (part !== undefined) return { property: propertyByPart[part] };
 	const { title, text: objective, itemList: key_results } = read;
 	return { title, objective, key_results };
 };

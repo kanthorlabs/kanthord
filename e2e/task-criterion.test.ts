@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readLineList } from "./support/home.ts";
 import { assertRefused } from "./support/project.ts";
 import {
 	createTask,
@@ -39,7 +40,7 @@ test("edge: matches a key that every object has as a property", () => {
 	);
 });
 
-test("edge: reports an error of the form first", () => {
+test("edge: reports a command without a Criterion next to an error of the form", () => {
 	using home = createTaskHome();
 	const text = taskText
 		.replace(usedCommand, "")
@@ -48,9 +49,16 @@ test("edge: reports an error of the form first", () => {
 
 	const result = createTask(home.path, file);
 
-	assertRefused(result, {
-		code: "error.task.record.invalid",
-		detail: { file, property: "limits_time" },
-	});
+	assert.equal(result.status, 1, result.stderr);
+	assert.deepEqual(
+		readLineList(result.stderr).map(({ code, detail }) => ({ code, detail })),
+		[
+			{
+				code: "error.task.record.invalid",
+				detail: { file, property: "limits_time" },
+			},
+			{ code, detail: { file, key: "used-link" } },
+		],
+	);
 	assert.deepEqual(listTask(home.path, home.id), []);
 });
