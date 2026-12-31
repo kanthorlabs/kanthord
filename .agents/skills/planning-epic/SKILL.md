@@ -1,6 +1,6 @@
 ---
 name: planning-epic
-description: How to decide what a system is and in which epics it is built, before anyone plans or builds one of them - from an idea to a roadmap. Read it whenever a request shapes a design or a roadmap, even a small one - defining, adding, removing or naming a field, record, status, step, role, permission, id or error; writing, ordering or approving a roadmap, its epics or its phases; saying what comes next; or calling a design finished. Not for breaking one epic into stories or tasks, which is `planning-story`. Not for code of an approved task or for questions about a tool.
+description: Read this first whenever a request adds, removes, names or defines a part of a design or of a plan, also when it is one line and looks finished - a field, a record, a status, a step, a role, a permission, an id, an error and its name, or a format; a roadmap, its epics or its phases, their order, their goals or their measures; what comes next; or whether a design is finished. A small change of a record or of a plan, and a new name, hide the mistakes that cost the most, so read it before you answer. It says how to decide what a system is and in which epics it is built, from an idea to a roadmap. Not for a change of code, such as a rename in a source file or an approved task. Not for breaking one epic into stories or tasks, which is `planning-story`. Not for questions about a tool.
 ---
 
 # Planning epics
