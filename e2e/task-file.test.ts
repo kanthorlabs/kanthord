@@ -97,6 +97,30 @@ test("edge: refuses a file without frontmatter or with YAML that cannot be read"
 	assert.deepEqual(listTask(home.path, home.id), []);
 });
 
+test("edge: refuses a frontmatter with the key __proto__ at any depth", () => {
+	using home = createTaskHome();
+
+	for (const [from, to] of [
+		["labels: {}", "labels: { __proto__: x }"],
+		["labels: {}", 'labels: { "__proto__": x }'],
+		["labels: {}", "labels: { os: &key __proto__, *key : x }"],
+		["labels: {}", "labels: {}\n__proto__: x"],
+		["    name: luna", "    name: luna\n    __proto__: x"],
+		["verification:\n", "verification:\n  __proto__: node x\n"],
+	] as const) {
+		assert.ok(taskText.includes(from), from);
+		const file = writeTaskFile(
+			home.path,
+			taskText.replace(from, () => to),
+		);
+
+		const result = createTask(home.path, file);
+
+		assertRefused(result, { code: unreadable, detail: { file } });
+	}
+	assert.deepEqual(listTask(home.path, home.id), []);
+});
+
 test("edge: refuses a folder and a file without permission", () => {
 	using home = createTaskHome();
 	const folder = join(home.path, "folder.md");
