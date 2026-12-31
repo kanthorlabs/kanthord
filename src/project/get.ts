@@ -14,7 +14,7 @@ import {
 const urlSchema = z.string().min(1);
 
 const findById = async (url: string, id: string) => {
-	const keyList = await open(url).list("project");
+	const keyList = await open(url).list({ kind: "project" });
 	return keyList.includes(id) ? readProject(url, id) : notFound;
 };
 

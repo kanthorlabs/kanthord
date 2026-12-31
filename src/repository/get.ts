@@ -18,7 +18,7 @@ const readStore = async (url: string, name: string) => {
 		key: name,
 		file: "record",
 	} as const;
-	const keyList = await store.list("repository");
+	const keyList = await store.list({ kind: "repository" });
 	const found = keyList.includes(name) ? await store.get(recordFile) : notFound;
 	return { file: store.locate(recordFile), found };
 };

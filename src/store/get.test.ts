@@ -44,12 +44,12 @@ test("get gives the text and its version, and list gives the sorted keys", async
 	await put(join(folder, "repository", "acme", "web", "record.md"), "web");
 	await put(join(folder, "repository", "acme", "api", "record.md"), "api");
 	await put(join(folder, "repository", "Zeta", "cli", "record.md"), "cli");
-	assert.deepEqual(await store.list("project"), [
+	assert.deepEqual(await store.list({ kind: "project" }), [
 		"project_C",
 		"project_a",
 		"project_b",
 	]);
-	assert.deepEqual(await store.list("repository"), [
+	assert.deepEqual(await store.list({ kind: "repository" }), [
 		"Zeta/cli",
 		"acme/api",
 		"acme/web",
@@ -73,14 +73,14 @@ test("edge: list skips a folder without a record.md and a file at each level", a
 	await put(join(folder, "repository", ".DS_Store"), "");
 	await put(join(folder, "repository", "acme", ".DS_Store"), "");
 	await put(join(folder, "repository", "acme", "api", "state.json"), "{}");
-	assert.deepEqual(await store.list("project"), []);
-	assert.deepEqual(await store.list("repository"), []);
+	assert.deepEqual(await store.list({ kind: "project" }), []);
+	assert.deepEqual(await store.list({ kind: "repository" }), []);
 });
 
 test("edge: list of a store folder that does not exist is empty", async (context) => {
 	const folder = await mkdtemp(join(tmpdir(), "kanthord-store-"));
 	context.after(() => rm(folder, { recursive: true, force: true }));
 	const store = open(pathToFileURL(join(folder, "missing")).href);
-	assert.deepEqual(await store.list("project"), []);
-	assert.deepEqual(await store.list("repository"), []);
+	assert.deepEqual(await store.list({ kind: "project" }), []);
+	assert.deepEqual(await store.list({ kind: "repository" }), []);
 });

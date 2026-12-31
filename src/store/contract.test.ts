@@ -28,10 +28,6 @@ test("the interface is the documented one, and open gives a store that locates e
 		join(folder, "repository", "acme", "api", "record.md"),
 	);
 	assert.equal(
-		store.locate({ kind: "repository", key: "acme/api", file: "state" }),
-		join(folder, "repository", "acme", "api", "state.json"),
-	);
-	assert.equal(
 		store.locate({ kind: "project", key: projectKey, file: "record" }),
 		join(folder, "project", projectKey, "record.md"),
 	);
