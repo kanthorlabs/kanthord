@@ -146,6 +146,13 @@ export const commandList: CommandEntry[] = [
 	},
 	{
 		group: "project",
+		action: "update",
+		argumentNameList: ["project", "file"],
+		optionList: [],
+		description: "Change the title, Objective and Key Results of a project",
+	},
+	{
+		group: "project",
 		action: "bind",
 		kind: "repository",
 		argumentNameList: ["project", "kind", "binding", "repository"],

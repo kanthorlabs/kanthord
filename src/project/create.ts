@@ -1,25 +1,15 @@
 import { randomUUIDv7 } from "node:crypto";
-import { resolve } from "node:path";
 import { z } from "zod";
 import { refuseConnection } from "../connection.ts";
 import type { Failure, Refusal } from "../error.ts";
-import { load } from "../store/load.ts";
 import { open } from "../store/open.ts";
 import { absent, notFound, type Store } from "../store/store.ts";
-import {
-	type ProjectEntry,
-	readDraft,
-	readStored,
-	renderRecord,
-	stateSchema,
-} from "./record.ts";
-import { refuseFile } from "./refusal.ts";
+import { readProjectFile, renderChecked } from "./draft.ts";
+import { type ProjectEntry, readStored, stateSchema } from "./record.ts";
 
 const urlSchema = z.string().min(1);
 
 const fileSchema = z.string().min(1);
-
-const comparedList = ["title", "objective", "key_results"] as const;
 
 type ProjectText = { id: string; state: string; record: string };
 
@@ -68,26 +58,17 @@ export const createProject = async (
 ): Promise<ProjectEntry> => {
 	const checkedUrl = z.parse(urlSchema, url);
 	const checkedFile = z.parse(fileSchema, file);
-	const path = resolve(checkedFile);
-	const text = await load(path).catch(() => notFound);
-	if (text === notFound) return refuseFile(path, undefined);
-	const draft = readDraft(text);
-	if (!("record" in draft)) return refuseFile(path, draft.property);
-	const { name } = draft.record;
+	const given = await readProjectFile(checkedFile);
+	if ("failure" in given) return given;
+	const { path, draft } = given;
+	const { name } = draft;
 	const store = open(checkedUrl);
 	const isTaken = await hasProject(store, name).catch(() => undefined);
 	if (isTaken === undefined) return refuseConnection(checkedUrl);
 	if (isTaken) return refuseTaken(name);
 	const id = `project_${randomUUIDv7()}` as const;
-	const record = renderRecord({ ...draft.record, id });
-	const stored = readStored(record);
-	if (!("record" in stored)) return refuseFile(path, stored.property);
-	const changed = comparedList.find(
-		(property) =>
-			JSON.stringify(stored.record[property]) !==
-			JSON.stringify(draft.record[property]),
-	);
-	if (changed !== undefined) return refuseFile(path, changed);
+	const rendered = renderChecked(path, { ...draft, id });
+	if ("failure" in rendered) return rendered;
 	const state = stateSchema.parse({
 		status: "stopped",
 		bindings: { repository: [], llm: [] },
@@ -96,10 +77,10 @@ export const createProject = async (
 	const isWritten = await writeProject(store, {
 		id,
 		state: `${JSON.stringify(state, null, 2)}\n`,
-		record,
+		record: rendered.text,
 	}).catch(() => false);
 	if (!isWritten) return refuseConnection(checkedUrl);
-	const { version, title, objective, key_results } = stored.record;
+	const { version, title, objective, key_results } = rendered.record;
 	return {
 		project: {
 			version,
