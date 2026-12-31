@@ -7,7 +7,7 @@ KanthorD knows what it works on without a record written by hand.
 ## Key Results
 
 - The commands read the repository and project records that were written by hand for the epics before this one.
-- The project of epic 2 is created with commands only.
+- A project and its bindings are created from a plan file with commands only.
 - Two processes that write the same record at the same time never lose a change.
 
 ## Supportive goals
