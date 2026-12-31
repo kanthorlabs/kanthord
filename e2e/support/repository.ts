@@ -18,7 +18,15 @@ const environment = Object.fromEntries(
 	Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
 );
 
-export const runStaticCheck = (textByFile: Record<string, string>) => {
+type StaticCheckParams = {
+	trackedList?: string[];
+	targetByLink?: Record<string, string>;
+};
+
+export const runStaticCheck = (
+	textByFile: Record<string, string>,
+	params: StaticCheckParams = {},
+) => {
 	using directory = mkdtempDisposableSync(join(tmpdir(), "repository-"));
 	execFileSync("git", ["init", "--quiet"], {
 		cwd: directory.path,
@@ -36,6 +44,16 @@ export const runStaticCheck = (textByFile: Record<string, string>) => {
 	for (const [file, text] of Object.entries(textByFile)) {
 		mkdirSync(join(directory.path, dirname(file)), { recursive: true });
 		writeFileSync(join(directory.path, file), text);
+	}
+	for (const [link, target] of Object.entries(params.targetByLink ?? {})) {
+		symlinkSync(target, join(directory.path, link));
+	}
+	if (params.trackedList) {
+		execFileSync("git", ["add", "--force", "--", ...params.trackedList], {
+			cwd: directory.path,
+			env: environment,
+			timeout: 30_000,
+		});
 	}
 	const result = spawnSync("node", ["--run", "check:static"], {
 		cwd: directory.path,
