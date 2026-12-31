@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { fileList } from "./file-list.ts";
 
-// allow-regex: finds a personal home path at any place in a line
-const homePath = /(?<![\w.~-])\/(?:Users|home)\/[\w.-]+/;
+// allow-regex: finds a personal home path at any place in a line, also right after an escaped line end or tab
+const homePath = /(?:(?<![\w.~-])|(?<=\\[nrt]))\/(?:Users|home)\/[\w.-]+/;
 
 const placeList = fileList.flatMap((file) =>
 	readFileSync(file, "utf8")
