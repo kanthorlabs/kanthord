@@ -37,6 +37,7 @@ const printed = {
 		},
 		updated_at: 1798210783355,
 	},
+	tasks: [],
 };
 
 test("shows and lists the project of epic 0", () => {
