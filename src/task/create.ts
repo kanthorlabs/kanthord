@@ -13,7 +13,9 @@ import { open } from "../store/open.ts";
 import { absent, notFound, type Store } from "../store/store.ts";
 import {
 	readRecordList,
+	readSoundList,
 	readTaskList,
+	type Sound,
 	type Task,
 	type TaskEntry,
 } from "./read.ts";
@@ -34,7 +36,7 @@ import {
 	refuseUnmatched,
 } from "./refusal.ts";
 import { timeSchema } from "./time.ts";
-import { type Target, verifyTaskList } from "./verify.ts";
+import { type Target, type TaskNode, verifyTaskList } from "./verify.ts";
 
 const urlSchema = z.string().min(1);
 
@@ -80,6 +82,14 @@ type Match = { isStored: boolean; entry: TaskEntry | undefined };
 
 type Item = Named & Match;
 
+type Matched = { itemList: Item[]; soundByName: Map<string, Sound> };
+
+type Walk = {
+	newByName: Map<string, Item>;
+	seenSet: Set<Item>;
+	orderedSet: Set<Item>;
+};
+
 type Holding = { url: string; project: Project };
 
 type Resolution = { project: Project; path: string };
@@ -102,7 +112,24 @@ type Plan = Planned & Owned;
 
 type TaskText = { key: string; state: string; record: string };
 
-type Storing = { url: string; project: Project; request: Request };
+type Graph = {
+	itemList: Item[];
+	soundByName: Map<string, Sound>;
+	project: Project;
+};
+
+type Planning = {
+	url: string;
+	project: Project;
+	nodeByName: Map<string, TaskNode>;
+};
+
+type Storing = {
+	url: string;
+	project: Project;
+	request: Request;
+	soundByName: Map<string, Sound>;
+};
 
 const reject = ({ failure }: Refusal): Rejection => ({
 	failureList: [failure],
@@ -172,7 +199,7 @@ const findSame = (draft: TaskDraft, recordByKey: Map<string, TaskRecord>) => {
 const matchStored = async (
 	namedList: Named[],
 	{ url, project }: Holding,
-): Promise<Item[]> => {
+): Promise<Matched> => {
 	const recordByKey = await readRecordList(url, project.id);
 	const storedSet = new Set([...recordByKey.values()].map(({ name }) => name));
 	const matchList = namedList.map((named) => ({
@@ -180,17 +207,51 @@ const matchStored = async (
 		key: named.draft && findSame(named.draft, recordByKey),
 	}));
 	const isMatched = matchList.some(({ key }) => key !== undefined);
+	const comingList = namedList.flatMap(({ name }) =>
+		name === undefined || storedSet.has(name) ? [] : [name],
+	);
 	const entryByKey = isMatched
-		? await readTaskList(url, {
-				id: project.id,
-				status: project.state.status,
-			})
+		? await readTaskList(
+				url,
+				{ id: project.id, status: project.state.status },
+				{ comingList },
+			)
 		: new Map<string, TaskEntry>();
-	return matchList.map(({ named, key }) => ({
+	const itemList = matchList.map(({ named, key }) => ({
 		...named,
 		isStored: named.name !== undefined && storedSet.has(named.name),
 		entry: key === undefined ? undefined : entryByKey.get(key),
 	}));
+	const soundByName = await readSoundList(url, project.id);
+	return { itemList, soundByName };
+};
+
+const addOrdered = (item: Item, walk: Walk) => {
+	if (walk.seenSet.has(item)) return;
+	walk.seenSet.add(item);
+	const nameList = item.entry ? [] : (item.draft?.dependencies ?? []);
+	for (const name of nameList) {
+		const dependency = walk.newByName.get(name);
+		if (dependency) addOrdered(dependency, walk);
+	}
+	walk.orderedSet.add(item);
+};
+
+const listOrdered = (itemList: Item[]): Item[] => {
+	const newByName = new Map(
+		itemList
+			.toReversed()
+			.flatMap((item) =>
+				item.draft && !item.entry ? [[item.draft.name, item] as const] : [],
+			),
+	);
+	const walk = {
+		newByName,
+		seenSet: new Set<Item>(),
+		orderedSet: new Set<Item>(),
+	};
+	for (const item of itemList) addOrdered(item, walk);
+	return [...walk.orderedSet];
 };
 
 const resolveBinding = (
@@ -233,6 +294,40 @@ const listFresh = (itemList: Item[], project: Project): Fresh[] => {
 	});
 };
 
+const findTarget = (
+	{ bindings }: TaskRecord,
+	project: Project,
+): Target | undefined => {
+	const { name, ref_target } = bindings.repository;
+	const bound = project.state.bindings.repository.find(
+		(binding) => binding.name === name,
+	);
+	return bound && { repository: bound.repository, branch: ref_target };
+};
+
+const mapNode = (
+	freshList: Fresh[],
+	{ itemList, soundByName, project }: Graph,
+): Map<string, TaskNode> =>
+	new Map<string, TaskNode>([
+		...itemList.flatMap(({ name }) =>
+			name === undefined
+				? []
+				: [[name, { dependencies: [] as string[] }] as const],
+		),
+		...freshList
+			.filter(({ item }) => !item.isRepeated)
+			.map(({ draft, target }) => {
+				const { name, dependencies } = draft;
+				return [name, { dependencies, target }] as const;
+			}),
+		...[...soundByName].map(([name, { record, state }]) => {
+			const { dependencies } = record;
+			const target = findTarget(record, project);
+			return [name, { dependencies, status: state.status, target }] as const;
+		}),
+	]);
+
 const renderTask = (
 	{ item, draft, id, target }: Fresh,
 	project: Project,
@@ -259,7 +354,7 @@ const renderTask = (
 
 const planTaskList = async (
 	freshList: Fresh[],
-	{ url, project }: Holding,
+	{ url, project, nodeByName }: Planning,
 ): Promise<Plan[] | Refusal> => {
 	const requestList = freshList.map(({ item, draft, target }) => ({
 		file: item.path,
@@ -268,7 +363,7 @@ const planTaskList = async (
 		dependencies: draft.dependencies,
 		target,
 	}));
-	const verified = await verifyTaskList(url, requestList);
+	const verified = await verifyTaskList(url, requestList, { nodeByName });
 	if ("failure" in verified) return verified;
 	return freshList.map((fresh, index) => {
 		const { failureList, rendered } = renderTask(fresh, project);
@@ -310,7 +405,7 @@ const writeTask = async (store: Store, { key, state, record }: TaskText) => {
 
 const storeTask = async (
 	{ record, text }: Rendered,
-	{ url, project, request }: Storing,
+	{ url, project, request, soundByName }: Storing,
 ): Promise<Task | undefined> => {
 	const state = createState(request);
 	const isWritten = await writeTask(open(url), {
@@ -319,9 +414,13 @@ const storeTask = async (
 		record: text,
 	}).catch(() => false);
 	if (!isWritten) return undefined;
+	const dependencyList = record.dependencies.map((name) => ({
+		name,
+		status: soundByName.get(name)?.state.status ?? "pending",
+	}));
 	const waiting = listWaiting(state, {
 		project_status: project.state.status,
-		dependencyList: [],
+		dependencyList,
 		now: Date.now(),
 	});
 	const criterion = Object.fromEntries(record.criterion);
@@ -332,9 +431,12 @@ const storeTaskList = async (
 	itemList: Item[],
 	storing: Storing,
 ): Promise<Created | Rejection> => {
-	const { url, project } = storing;
-	const freshList = listFresh(itemList, project);
-	const planList = await planTaskList(freshList, { url, project }).catch(() =>
+	const { url, project, soundByName } = storing;
+	const orderedList = listOrdered(itemList);
+	const freshList = listFresh(orderedList, project);
+	const nodeByName = mapNode(freshList, { itemList, soundByName, project });
+	const planning = { url, project, nodeByName };
+	const planList = await planTaskList(freshList, planning).catch(() =>
 		refuseConnection(url),
 	);
 	if ("failure" in planList) return reject(planList);
@@ -345,7 +447,7 @@ const storeTaskList = async (
 	});
 	if (failureList.length > 0) return { failureList };
 	const taskList: Task[] = [];
-	for (const item of itemList) {
+	for (const item of orderedList) {
 		if (item.entry && "task" in item.entry) {
 			taskList.push(item.entry.task);
 			continue;
@@ -372,13 +474,15 @@ export const createTaskList = async (
 	const found = await getProject(checkedUrl, checkedRequest.project);
 	if ("failure" in found) return reject(found);
 	const holding = { url: checkedUrl, project: found.project };
-	const itemList = await matchStored(namedList, holding).catch(() =>
+	const matched = await matchStored(namedList, holding).catch(() =>
 		refuseConnection(checkedUrl),
 	);
-	if ("failure" in itemList) return reject(itemList);
+	if ("failure" in matched) return reject(matched);
+	const { itemList, soundByName } = matched;
 	const broken = itemList
 		.map(({ entry }) => entry)
 		.find((entry) => entry !== undefined && "failure" in entry);
 	if (broken !== undefined && "failure" in broken) return reject(broken);
-	return storeTaskList(itemList, { ...holding, request: checkedRequest });
+	const storing = { ...holding, request: checkedRequest, soundByName };
+	return storeTaskList(itemList, storing);
 };

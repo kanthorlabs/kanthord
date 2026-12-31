@@ -46,20 +46,17 @@ test("refuses a second file with the same name and another title", () => {
 	assert.deepEqual(listTask(home.path, home.id), [home.taskId]);
 });
 
-test("edge: refuses a dependency that no task has and one that a task has", () => {
+test("edge: refuses a dependency that no task has", () => {
 	using home = createStored();
 	const other = taskText.replace(`name: ${name}`, "name: other");
+	const file = writeTaskFile(home.path, withDependency(other, "missing"));
 
-	for (const [list, dependency] of [
-		["missing", "missing"],
-		[name, name],
-	] as const) {
-		const file = writeTaskFile(home.path, withDependency(other, list));
+	const result = createTask(home.path, file);
 
-		const result = createTask(home.path, file);
-
-		assertRefused(result, { code: unknown, detail: { file, dependency } });
-	}
+	assertRefused(result, {
+		code: unknown,
+		detail: { file, dependency: "missing" },
+	});
 	assert.deepEqual(listTask(home.path, home.id), [home.taskId]);
 });
 
