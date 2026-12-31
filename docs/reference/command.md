@@ -36,6 +36,10 @@ Commands:
     --note <text>                                           Say why the task cannot continue
   task unblock <task>                                       Give back a task that is blocked
     --fresh                                                 Let a worker start the task again from nothing
+  execution list                                            List the executions of a task
+    --task <task>                                           Name the task of the executions
+  execution get <execution>                                 Show one execution
+    --task <task>                                           Name the task of the execution
 
 Options:
   --config <file>  Use this config file

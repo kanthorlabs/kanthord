@@ -1,8 +1,13 @@
 #!/usr/bin/env node
+import type { z } from "zod";
 import manifest from "../package.json" with { type: "json" };
 import { readCommandLine } from "./command-line.ts";
 import { readConfig } from "./config/read.ts";
 import { exitCodeByErrorCode, type Failure, type Refusal } from "./error.ts";
+import { getExecution } from "./execution/get.ts";
+import { listExecution } from "./execution/list.ts";
+import type { ExecutionEntry } from "./execution/read.ts";
+import { executionIdSchema } from "./execution/record.ts";
 import { bindModel, bindRepository } from "./project/bind.ts";
 import { createProject } from "./project/create.ts";
 import { getProject } from "./project/get.ts";
@@ -110,6 +115,19 @@ const renderTaskText = (entry: TaskEntry) => {
 	if ("failure" in entry) return renderBroken(entry.failure);
 	const { id, name, title, state } = entry.task;
 	return `${name}  ${state.status}  ${id}  ${title}`;
+};
+
+const renderExecutionJson = (entry: ExecutionEntry) =>
+	JSON.stringify(
+		"failure" in entry ? { error: entry.failure } : entry.execution,
+	);
+
+const renderExecutionText = (entry: ExecutionEntry) => {
+	if ("failure" in entry) return renderBroken(entry.failure);
+	const { id, worker_id, state } = entry.execution;
+	const outcome = state.outcome?.uri ?? "no outcome";
+	const error = state.error?.code ?? "no error";
+	return `${id}  ${worker_id ?? "no worker"}  ${outcome}  ${error}`;
 };
 
 const runRepositoryList = async (
@@ -328,6 +346,40 @@ const runTaskChange = async (
 	process.stdout.write(`${render(entry)}\n`);
 };
 
+type ExecutionListParams = { task: string; json: boolean };
+
+const runExecutionList = async (
+	configFile: string | undefined,
+	{ task, json }: ExecutionListParams,
+) => {
+	const read = await readConfig(configFile);
+	if ("failure" in read) return report(read.failure, json);
+	const listed = await listExecution(read.config.store, task);
+	if ("failure" in listed) return report(listed.failure, json);
+	const render = json ? renderExecutionJson : renderExecutionText;
+	const lineList = listed.entryList.map((entry) => `${render(entry)}\n`);
+	process.stdout.write(lineList.join(""));
+};
+
+type ExecutionGetParams = {
+	task: string;
+	execution: z.infer<typeof executionIdSchema>;
+	json: boolean;
+};
+
+const runExecutionGet = async (
+	configFile: string | undefined,
+	{ task, execution, json }: ExecutionGetParams,
+) => {
+	const read = await readConfig(configFile);
+	if ("failure" in read) return report(read.failure, json);
+	const request = { task, execution };
+	const entry = await getExecution(read.config.store, request);
+	if ("failure" in entry) return report(entry.failure, json);
+	const render = json ? renderExecutionJson : renderExecutionText;
+	process.stdout.write(`${render(entry)}\n`);
+};
+
 const run = async () => {
 	const commandLine = readCommandLine();
 	const { help, version, json, config, command, usage, failure } = commandLine;
@@ -406,6 +458,15 @@ const run = async () => {
 		const isFresh = Object.hasOwn(valueByFlag, "--fresh");
 		const request = { task: argument, command: "unblock", isFresh } as const;
 		return runTaskChange(config, { request, json });
+	}
+	if (command === "execution list") {
+		const task = valueByFlag["--task"] ?? "";
+		return runExecutionList(config, { task, json });
+	}
+	if (command === "execution get") {
+		const task = valueByFlag["--task"] ?? "";
+		const execution = executionIdSchema.parse(argument);
+		return runExecutionGet(config, { task, execution, json });
 	}
 	process.stderr.write(usage);
 	process.exitCode = 2;
