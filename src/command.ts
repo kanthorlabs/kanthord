@@ -186,15 +186,24 @@ const runProjectBind = async (
 	process.stdout.write(`${render(entry)}\n`);
 };
 
-type TaskCreateParams = { file: string; project: string; json: boolean };
+type TaskCreateParams = {
+	file: string;
+	valueByFlag: Record<string, string | undefined>;
+	json: boolean;
+};
 
 const runTaskCreate = async (
 	configFile: string | undefined,
-	{ file, project, json }: TaskCreateParams,
+	{ file, valueByFlag, json }: TaskCreateParams,
 ) => {
 	const read = await readConfig(configFile);
 	if ("failure" in read) return report(read.failure, json);
-	const created = await createTask(read.config.store, { file, project });
+	const created = await createTask(read.config.store, {
+		file,
+		project: valueByFlag["--project"] ?? "",
+		worker: valueByFlag["--worker"],
+		availableAt: valueByFlag["--available-at"],
+	});
 	if ("failureList" in created) {
 		return created.failureList.forEach((failure) => {
 			report(failure, json);
@@ -239,8 +248,7 @@ const run = async () => {
 		});
 	}
 	if (command === "task create") {
-		const project = valueByFlag["--project"] ?? "";
-		return runTaskCreate(config, { file: argument, project, json });
+		return runTaskCreate(config, { file: argument, valueByFlag, json });
 	}
 	process.stderr.write(usage);
 	process.exitCode = 2;

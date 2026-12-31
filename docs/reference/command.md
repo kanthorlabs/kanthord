@@ -22,6 +22,8 @@ Commands:
   project bind <project> llm <binding> <model>              Bind a model to a project
   task create <file>                                        Add a task from a Markdown file
     --project <project>                                     Add the task to this project
+    --worker <worker>                                       Give the task to this worker
+    --available-at <time>                                   Let no worker claim the task before this time
 
 Options:
   --config <file>  Use this config file

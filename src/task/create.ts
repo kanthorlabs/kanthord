@@ -5,11 +5,13 @@ import { z } from "zod";
 import { refuseConnection } from "../connection.ts";
 import type { Failure, Refusal, Rejection } from "../error.ts";
 import { listInlineCommentLine } from "../frontmatter.ts";
+import { keySchema } from "../key.ts";
 import { getProject } from "../project/get.ts";
 import { type Project, projectArgumentSchema } from "../project/record.ts";
 import { load } from "../store/load.ts";
 import { open } from "../store/open.ts";
 import { absent, notFound, type Store } from "../store/store.ts";
+import { listWaiting, type Waiting } from "./ready.ts";
 import {
 	readDraft,
 	readStored,
@@ -25,6 +27,7 @@ import {
 	refuseFile,
 	refuseUnmatched,
 } from "./refusal.ts";
+import { timeSchema } from "./time.ts";
 import { type Target, verifyTask } from "./verify.ts";
 
 const urlSchema = z.string().min(1);
@@ -32,6 +35,8 @@ const urlSchema = z.string().min(1);
 const requestSchema = z.strictObject({
 	file: z.string().min(1),
 	project: projectArgumentSchema,
+	worker: keySchema.optional(),
+	availableAt: z.string().optional(),
 });
 
 type Request = z.infer<typeof requestSchema>;
@@ -51,8 +56,6 @@ const comparedList = [
 	"requirement",
 	"criterion",
 ] as const;
-
-type Waiting = { reason: "project_stopped" };
 
 type Printed = {
 	criterion: Record<string, string>;
@@ -118,15 +121,16 @@ const resolveBinding = (
 	return { failureList, target };
 };
 
-const createState = () => {
+const createState = ({ worker, availableAt }: Request) => {
 	const now = Date.now();
 	return stateSchema.parse({
 		status: "pending",
-		worker_id: null,
+		worker_id: worker ?? null,
 		execution_id: null,
 		used_time: 0,
 		used_retry: 0,
-		available_at: now,
+		available_at:
+			availableAt === undefined ? now : z.parse(timeSchema, availableAt),
 		updated_at: now,
 	});
 };
@@ -190,15 +194,18 @@ export const createTask = async (
 			!isDeepStrictEqual(stored.record[property], resolved[property]),
 	);
 	if (changed !== undefined) return reject(refuseFile(path, changed));
-	const state = createState();
+	const state = createState(checkedRequest);
 	const isWritten = await writeTask(open(checkedUrl), {
 		key: `${project.id}/${resolved.id}`,
 		state: `${JSON.stringify(state, null, 2)}\n`,
 		record,
 	}).catch(() => false);
 	if (!isWritten) return reject(refuseConnection(checkedUrl));
-	const waiting: Waiting[] =
-		project.state.status === "stopped" ? [{ reason: "project_stopped" }] : [];
+	const waiting = listWaiting(state, {
+		project_status: project.state.status,
+		dependencyList: [],
+		now: Date.now(),
+	});
 	const criterion = Object.fromEntries(stored.record.criterion);
 	return { task: { ...stored.record, criterion, state, waiting } };
 };
