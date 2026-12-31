@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { noteSchema } from "./execution/record.ts";
 import { keySchema } from "./key.ts";
 import {
 	bindingKindList,
@@ -253,5 +254,34 @@ export const commandList: CommandEntry[] = [
 		argumentNameList: ["task"],
 		optionList: [],
 		description: "Give back a task that you hold",
+	},
+	{
+		group: "task",
+		action: "block",
+		argumentNameList: ["task"],
+		optionList: [
+			{
+				flag: "--note",
+				value: "<text>",
+				description: "Say why the task cannot continue",
+				schema: noteSchema,
+				isRequired: true,
+			},
+		],
+		description: "Block a task that cannot continue without you",
+	},
+	{
+		group: "task",
+		action: "unblock",
+		argumentNameList: ["task"],
+		optionList: [
+			{
+				flag: "--fresh",
+				value: "",
+				description: "Let a worker start the task again from nothing",
+				schema: z.undefined(),
+			},
+		],
+		description: "Give back a task that is blocked",
 	},
 ];
