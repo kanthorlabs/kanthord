@@ -1,0 +1,130 @@
+import { z } from "zod";
+import type { Refusal } from "../error.ts";
+import {
+	projectIdSchema,
+	stateSchema as projectStateSchema,
+} from "../project/record.ts";
+import { open } from "../store/open.ts";
+import { notFound, type Store } from "../store/store.ts";
+import { listWaiting, type Waiting } from "./ready.ts";
+import {
+	readState,
+	readStored,
+	type TaskRecord,
+	type TaskState,
+} from "./record.ts";
+import { refuseFile } from "./refusal.ts";
+
+const urlSchema = z.string().min(1);
+
+const holderSchema = z.strictObject({
+	id: projectIdSchema,
+	status: projectStateSchema.shape.status,
+});
+
+type Holder = z.infer<typeof holderSchema>;
+
+type Printed = {
+	criterion: Record<string, string>;
+	state: TaskState;
+	waiting: Waiting[];
+};
+
+export type Task = Omit<TaskRecord, "criterion"> & Printed;
+
+type Valid = { task: Task };
+
+export type TaskEntry = Valid | Refusal;
+
+type Sound = { record: TaskRecord; state: TaskState; file: string };
+
+type Circumstance = {
+	project_status: Holder["status"];
+	statusByName: Map<string, TaskState["status"]>;
+};
+
+const findMisplaced = (record: TaskRecord, key: string) => {
+	const [projectId, taskId] = key.split("/");
+	if (record.id !== taskId) return "id";
+	return record.project_id === projectId ? undefined : "project_id";
+};
+
+const readTask = async (
+	store: Store,
+	key: string,
+): Promise<Sound | Refusal | typeof notFound> => {
+	const recordFile = { kind: "task", key, file: "record" } as const;
+	const stateFile = { kind: "task", key, file: "state" } as const;
+	const foundRecord = await store.get(recordFile);
+	if (foundRecord === notFound) return notFound;
+	const file = store.locate(recordFile);
+	const stored = readStored(foundRecord.text);
+	if (!("record" in stored)) return refuseFile(file, stored.property);
+	const misplaced = findMisplaced(stored.record, key);
+	if (misplaced !== undefined) return refuseFile(file, misplaced);
+	const foundState = await store.get(stateFile);
+	if (foundState === notFound) {
+		const again = await store.get(recordFile);
+		return again === notFound
+			? notFound
+			: refuseFile(store.locate(stateFile), undefined);
+	}
+	const read = readState(foundState.text);
+	if (!("state" in read)) {
+		return refuseFile(store.locate(stateFile), read.property);
+	}
+	return { record: stored.record, state: read.state, file };
+};
+
+const completeTask = (
+	{ record, state, file }: Sound,
+	{ project_status, statusByName }: Circumstance,
+): TaskEntry => {
+	const dependencyList = record.dependencies.flatMap((name) => {
+		const status = statusByName.get(name);
+		return status === undefined ? [] : [{ name, status }];
+	});
+	if (dependencyList.length < record.dependencies.length) {
+		return refuseFile(file, "dependencies");
+	}
+	const waiting = listWaiting(state, {
+		project_status,
+		dependencyList,
+		now: Date.now(),
+	});
+	const criterion = Object.fromEntries(record.criterion);
+	return { task: { ...record, criterion, state, waiting } };
+};
+
+export const readTaskList = async (
+	url: string,
+	project: Holder,
+): Promise<Map<string, TaskEntry>> => {
+	const checkedUrl = z.parse(urlSchema, url);
+	const checkedProject = z.parse(holderSchema, project);
+	const store = open(checkedUrl);
+	const { id, status: project_status } = checkedProject;
+	const keyList = await store.list({ kind: "task", parent: id });
+	const readList = await Promise.all(
+		keyList.map(async (key) => ({ key, read: await readTask(store, key) })),
+	);
+	const foundList = readList.flatMap(({ key, read }) =>
+		read === notFound ? [] : [{ key, read }],
+	);
+	const statusByName = new Map(
+		foundList
+			.toReversed()
+			.flatMap(({ read }) =>
+				"failure" in read
+					? []
+					: [[read.record.name, read.state.status] as const],
+			),
+	);
+	const circumstance = { project_status, statusByName };
+	return new Map(
+		foundList.map(({ key, read }) => [
+			key,
+			"failure" in read ? read : completeTask(read, circumstance),
+		]),
+	);
+};

@@ -14,6 +14,7 @@ import {
 	branchTemplateSchema,
 	titleTemplateSchema,
 } from "./repository/template.ts";
+import { stateSchema, taskArgumentSchema } from "./task/record.ts";
 import { timeSchema } from "./task/time.ts";
 
 const pathSchema = z
@@ -29,6 +30,7 @@ export const schemaByArgument = {
 	kind: z.enum(bindingKindList),
 	binding: keySchema,
 	model: modelSchema,
+	task: taskArgumentSchema,
 };
 
 type ArgumentName = keyof typeof schemaByArgument;
@@ -194,5 +196,32 @@ export const commandList: CommandEntry[] = [
 			},
 		],
 		description: "Add a task from a Markdown file",
+	},
+	{
+		group: "task",
+		action: "list",
+		argumentNameList: [],
+		optionList: [
+			{
+				flag: "--project",
+				value: "<project>",
+				description: "List only the tasks of this project",
+				schema: projectArgumentSchema,
+			},
+			{
+				flag: "--status",
+				value: "<status>",
+				description: "List only the tasks with this status",
+				schema: stateSchema.shape.status,
+			},
+		],
+		description: "List the tasks",
+	},
+	{
+		group: "task",
+		action: "get",
+		argumentNameList: ["task"],
+		optionList: [],
+		description: "Show one task",
 	},
 ];

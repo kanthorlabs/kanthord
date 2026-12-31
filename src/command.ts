@@ -12,7 +12,10 @@ import { createRepository } from "./repository/create.ts";
 import { getRepository } from "./repository/get.ts";
 import { listRepository } from "./repository/list.ts";
 import type { RepositoryEntry } from "./repository/record.ts";
-import { createTask, type Task } from "./task/create.ts";
+import { createTask } from "./task/create.ts";
+import { getTask } from "./task/get.ts";
+import { listTask } from "./task/list.ts";
+import type { TaskEntry } from "./task/read.ts";
 
 const report = (failure: Failure, json: boolean) => {
 	const line = json
@@ -58,8 +61,14 @@ const renderProjectText = (entry: ProjectEntry) => {
 	return `${name}  ${state.status}  ${id}  ${title}`;
 };
 
-const renderTaskText = ({ id, name, title, state }: Task) =>
-	`${name}  ${state.status}  ${id}  ${title}`;
+const renderTaskJson = (entry: TaskEntry) =>
+	JSON.stringify("failure" in entry ? { error: entry.failure } : entry.task);
+
+const renderTaskText = (entry: TaskEntry) => {
+	if ("failure" in entry) return renderBroken(entry.failure);
+	const { id, name, title, state } = entry.task;
+	return `${name}  ${state.status}  ${id}  ${title}`;
+};
 
 const runRepositoryList = async (
 	configFile: string | undefined,
@@ -209,8 +218,43 @@ const runTaskCreate = async (
 			report(failure, json);
 		});
 	}
-	const render = json ? JSON.stringify : renderTaskText;
-	process.stdout.write(`${render(created.task)}\n`);
+	const render = json ? renderTaskJson : renderTaskText;
+	process.stdout.write(`${render(created)}\n`);
+};
+
+type TaskListParams = {
+	valueByFlag: Record<string, string | undefined>;
+	json: boolean;
+};
+
+const runTaskList = async (
+	configFile: string | undefined,
+	{ valueByFlag, json }: TaskListParams,
+) => {
+	const read = await readConfig(configFile);
+	if ("failure" in read) return report(read.failure, json);
+	const listed = await listTask(read.config.store, {
+		project: valueByFlag["--project"],
+		status: valueByFlag["--status"],
+	});
+	if ("failure" in listed) return report(listed.failure, json);
+	const render = json ? renderTaskJson : renderTaskText;
+	const lineList = listed.entryList.map((entry) => `${render(entry)}\n`);
+	process.stdout.write(lineList.join(""));
+};
+
+type TaskGetParams = { task: string; json: boolean };
+
+const runTaskGet = async (
+	configFile: string | undefined,
+	{ task, json }: TaskGetParams,
+) => {
+	const read = await readConfig(configFile);
+	if ("failure" in read) return report(read.failure, json);
+	const entry = await getTask(read.config.store, task);
+	if ("failure" in entry) return report(entry.failure, json);
+	const render = json ? renderTaskJson : renderTaskText;
+	process.stdout.write(`${render(entry)}\n`);
 };
 
 const run = async () => {
@@ -249,6 +293,12 @@ const run = async () => {
 	}
 	if (command === "task create") {
 		return runTaskCreate(config, { file: argument, valueByFlag, json });
+	}
+	if (command === "task list") {
+		return runTaskList(config, { valueByFlag, json });
+	}
+	if (command === "task get") {
+		return runTaskGet(config, { task: argument, json });
 	}
 	process.stderr.write(usage);
 	process.exitCode = 2;

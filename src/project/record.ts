@@ -1,14 +1,13 @@
 import { z } from "zod";
 import type { Refusal } from "../error.ts";
 import { renderFrontmatter, splitFrontmatter } from "../frontmatter.ts";
+import { readJsonObject } from "../json.ts";
 import { keySchema } from "../key.ts";
 import { readProperty } from "../property.ts";
 import { bindingSchema } from "./binding.ts";
 import { type Body, readBody } from "./body.ts";
 
 const textSchema = z.string();
-
-const objectSchema = z.record(z.string(), z.unknown());
 
 export const projectIdSchema = z.templateLiteral(["project_", z.uuidv7()]);
 
@@ -50,18 +49,10 @@ type Read<Frontmatter> = Accepted<Frontmatter> | Rejected;
 
 type StateRead = Stored | Rejected;
 
-const parseJson = (text: string): unknown => {
-	try {
-		return JSON.parse(text);
-	} catch {
-		return undefined;
-	}
-};
-
 export const readState = (text: string): StateRead => {
 	const checkedText = z.parse(textSchema, text);
-	const value = parseJson(checkedText);
-	if (!objectSchema.safeParse(value).success) return { property: undefined };
+	const value = readJsonObject(checkedText);
+	if (value === undefined) return { property: undefined };
 	const parsed = stateSchema.safeParse(value);
 	if (!parsed.success) return { property: readProperty(parsed.error) };
 	return { state: parsed.data };

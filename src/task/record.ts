@@ -1,9 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { renderFrontmatter, splitFrontmatter } from "../frontmatter.ts";
+import { readJsonObject } from "../json.ts";
 import { keySchema } from "../key.ts";
 import { commandSchema } from "../project/binding.ts";
-import { projectIdSchema } from "../project/record.ts";
+import { projectArgumentSchema, projectIdSchema } from "../project/record.ts";
 import { listProperty, readProperty } from "../property.ts";
 import { branchNameSchema } from "../repository/branch.ts";
 import {
@@ -69,6 +70,20 @@ const draftSchema = z.strictObject({
 
 export const taskIdSchema = z.templateLiteral(["task_", z.uuidv7()]);
 
+const isTaskPath = (text: string) => {
+	const [project, name, ...otherList] = text.split("/");
+	return (
+		otherList.length === 0 &&
+		projectArgumentSchema.safeParse(project).success &&
+		keySchema.safeParse(name).success
+	);
+};
+
+export const taskArgumentSchema = z.union([
+	taskIdSchema,
+	z.string().refine(isTaskPath),
+]);
+
 const storedSchema = z.strictObject({
 	version: draftSchema.shape.version,
 	id: taskIdSchema,
@@ -111,6 +126,10 @@ type DraftRead = {
 };
 
 type Accepted = { record: z.infer<typeof storedSchema> & TaskBody };
+
+type Stated = { state: TaskState };
+
+type StateRead = Stated | Rejected;
 
 type Rejected = { property: string | undefined };
 
@@ -188,6 +207,15 @@ export const readStored = (text: string): Accepted | Rejected => {
 	const [property] = body.propertyList;
 	if (property !== undefined) return { property };
 	return { record: { ...parsed.data, ...body.content } };
+};
+
+export const readState = (text: string): StateRead => {
+	const checkedText = z.parse(textSchema, text);
+	const value = readJsonObject(checkedText);
+	if (value === undefined) return { property: undefined };
+	const parsed = stateSchema.safeParse(value);
+	if (!parsed.success) return { property: readProperty(parsed.error) };
+	return { state: parsed.data };
 };
 
 export const renderRecord = (record: TaskRecord) => {
