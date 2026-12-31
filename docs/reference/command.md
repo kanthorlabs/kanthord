@@ -36,6 +36,10 @@ Commands:
     --note <text>                                           Say why the task cannot continue
   task unblock <task>                                       Give back a task that is blocked
     --fresh                                                 Let a worker start the task again from nothing
+  task discard <task>                                       Give up a task and keep its record
+    --force                                                 Do the same to the tasks that depend on it
+  task delete <task>                                        Remove a task with its executions
+    --force                                                 Do the same to the tasks that depend on it
   execution list                                            List the executions of a task
     --task <task>                                           Name the task of the executions
   execution get <execution>                                 Show one execution

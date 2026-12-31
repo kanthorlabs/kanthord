@@ -14,7 +14,7 @@ import {
 
 type RefusalParams = {
 	code: string;
-	detail: Record<string, string>;
+	detail: Record<string, string | string[]>;
 	status: number;
 };
 

@@ -45,6 +45,7 @@ const irregularList = [
 const fieldList = [
 	"bindings",
 	"dependencies",
+	"dependents",
 	"labels",
 	"limits",
 	"params",

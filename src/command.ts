@@ -18,11 +18,15 @@ import { createRepository } from "./repository/create.ts";
 import { getRepository } from "./repository/get.ts";
 import { listRepository } from "./repository/list.ts";
 import type { RepositoryEntry } from "./repository/record.ts";
-import { type ChangeRequest, changeTask } from "./task/change.ts";
 import { createTaskList } from "./task/create.ts";
 import { getTask } from "./task/get.ts";
 import { listTask } from "./task/list.ts";
 import type { TaskEntry } from "./task/read.ts";
+import {
+	applyTaskRequest,
+	readTaskRequest,
+	type TaskRequest,
+} from "./task/request.ts";
 import { type SummaryEntry, summarizeTaskList } from "./task/summary.ts";
 
 const report = (failure: Failure, json: boolean) => {
@@ -332,7 +336,7 @@ const runTaskGet = async (
 	process.stdout.write(`${render(entry)}\n`);
 };
 
-type TaskChangeParams = { request: ChangeRequest; json: boolean };
+type TaskChangeParams = { request: TaskRequest; json: boolean };
 
 const runTaskChange = async (
 	configFile: string | undefined,
@@ -340,10 +344,11 @@ const runTaskChange = async (
 ) => {
 	const read = await readConfig(configFile);
 	if ("failure" in read) return report(read.failure, json);
-	const entry = await changeTask(read.config.store, request);
-	if ("failure" in entry) return report(entry.failure, json);
+	const changed = await applyTaskRequest(read.config.store, request);
 	const render = json ? renderTaskJson : renderTaskText;
-	process.stdout.write(`${render(entry)}\n`);
+	const lineList = changed.taskList.map((task) => `${render({ task })}\n`);
+	process.stdout.write(lineList.join(""));
+	if (changed.failure !== undefined) report(changed.failure, json);
 };
 
 type ExecutionListParams = { task: string; json: boolean };
@@ -441,24 +446,8 @@ const run = async () => {
 	if (command === "task get") {
 		return runTaskGet(config, { task: argument, json });
 	}
-	if (command === "task pause") {
-		const request = { task: argument, command: "pause" } as const;
-		return runTaskChange(config, { request, json });
-	}
-	if (command === "task resume") {
-		const request = { task: argument, command: "resume" } as const;
-		return runTaskChange(config, { request, json });
-	}
-	if (command === "task block") {
-		const note = valueByFlag["--note"] ?? "";
-		const request = { task: argument, command: "block", note } as const;
-		return runTaskChange(config, { request, json });
-	}
-	if (command === "task unblock") {
-		const isFresh = Object.hasOwn(valueByFlag, "--fresh");
-		const request = { task: argument, command: "unblock", isFresh } as const;
-		return runTaskChange(config, { request, json });
-	}
+	const request = readTaskRequest({ command, task: argument, valueByFlag });
+	if (request !== undefined) return runTaskChange(config, { request, json });
 	if (command === "execution list") {
 		const task = valueByFlag["--task"] ?? "";
 		return runExecutionList(config, { task, json });
