@@ -11,6 +11,13 @@
 		"allowImportingTsExtensions": true,
 		"types": ["node"]
 	},
-	"include": ["**/*.ts", ".agents/**/*.ts"],
+	"include": [
+		"**/*.ts",
+		"**/*.mts",
+		"**/*.cts",
+		".agents/**/*.ts",
+		".agents/**/*.mts",
+		".agents/**/*.cts"
+	],
 	"exclude": ["node_modules", ".dev"]
 }
