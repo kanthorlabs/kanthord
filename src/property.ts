@@ -2,12 +2,20 @@ import { z } from "zod";
 
 const errorSchema = z.instanceof(z.ZodError);
 
+const listPath = (issue: z.core.$ZodIssue) =>
+	issue.code === "unrecognized_keys"
+		? issue.keys.map((key) => [...issue.path, key])
+		: [issue.path];
+
+export const listProperty = (error: z.ZodError) => {
+	const checkedError = z.parse(errorSchema, error);
+	const pathList = checkedError.issues.flatMap(listPath);
+	const propertyList = pathList.map((path) => path.map(String).join("."));
+	return [...new Set(propertyList)];
+};
+
 export const readProperty = (error: z.ZodError) => {
 	const checkedError = z.parse(errorSchema, error);
-	const [issue] = checkedError.issues;
-	const pathList =
-		issue?.code === "unrecognized_keys"
-			? [...issue.path, ...issue.keys.slice(0, 1)]
-			: (issue?.path ?? []);
-	return pathList.map(String).join(".");
+	const [property = ""] = listProperty(checkedError);
+	return property;
 };

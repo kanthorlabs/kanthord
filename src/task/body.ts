@@ -20,7 +20,9 @@ export type TaskBody = {
 	criterion: Map<string, string>;
 };
 
-type WrongProperty = { property: "title" | "requirement" | "criterion" };
+export type BodyProperty = keyof TaskBody;
+
+export type BodyRead = { propertyList: BodyProperty[]; content: TaskBody };
 
 const readEntry = (item: string) => {
 	const end = item.indexOf(closing, opening.length);
@@ -37,15 +39,18 @@ const readCriterion = (itemList: string[]) => {
 	return criterion.size === itemList.length ? criterion : undefined;
 };
 
-export const readTaskBody = (text: string): TaskBody | WrongProperty => {
+export const readTaskBody = (text: string): BodyRead => {
 	const checkedText = z.parse(textSchema, text);
 	const read = readSectionBody(checkedText, {
 		section: "Requirement",
 		list: "Criterion",
 	});
-	if ("part" in read) return { property: propertyByPart[read.part] };
 	const { title, text: requirement, itemList } = read;
 	const criterion = readCriterion(itemList);
-	if (criterion === undefined) return { property: "criterion" };
-	return { title, requirement, criterion };
+	const partList = read.partList.map((part) => propertyByPart[part]);
+	const entryList: BodyProperty[] = criterion ? [] : ["criterion"];
+	return {
+		propertyList: [...new Set([...partList, ...entryList])],
+		content: { title, requirement, criterion: criterion ?? new Map() },
+	};
 };

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chmodSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { writeText } from "./support/home.ts";
+import { readLineList, writeText } from "./support/home.ts";
 import { assertRefused } from "./support/project.ts";
 import {
 	createTask,
@@ -53,7 +53,6 @@ test("edge: refuses a dependency that no task has and one that a task has", () =
 	for (const [list, dependency] of [
 		["missing", "missing"],
 		[name, name],
-		["missing, second", "missing"],
 	] as const) {
 		const file = writeTaskFile(home.path, withDependency(other, list));
 
@@ -93,21 +92,29 @@ test("edge: skips a task whose record.md cannot be read", () => {
 	assert.equal(listTask(home.path, home.id).length, 3);
 });
 
-test("edge: reports the branch before the name and the name before a dependency", () => {
+test("edge: reports the branch, the name and each dependency at once", () => {
 	using home = createStored();
-	const dependent = withDependency(otherTitle, "missing");
-	const branch = writeTaskFile(
+	const file = writeTaskFile(
 		home.path,
-		dependent.replace("ref_target: null", "ref_target: release"),
+		withDependency(otherTitle, "missing, second").replace(
+			"ref_target: null",
+			"ref_target: release",
+		),
 	);
 
-	assertRefused(createTask(home.path, branch), {
-		code: "error.repository.branch.unknown",
-		detail: { file: branch, repository: "local/api", branch: "release" },
-	});
-	const file = writeTaskFile(home.path, dependent);
-	assertRefused(createTask(home.path, file), {
-		code: taken,
-		detail: { file, name },
-	});
+	const result = createTask(home.path, file);
+
+	assert.equal(result.status, 1, result.stdout);
+	assert.deepEqual(
+		readLineList(result.stderr).map(({ code, detail }) => ({ code, detail })),
+		[
+			{
+				code: "error.repository.branch.unknown",
+				detail: { file, repository: "local/api", branch: "release" },
+			},
+			{ code: taken, detail: { file, name } },
+			{ code: unknown, detail: { file, dependency: "missing" } },
+			{ code: unknown, detail: { file, dependency: "second" } },
+		],
+	);
 });

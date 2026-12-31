@@ -1,11 +1,17 @@
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { renderFrontmatter, splitFrontmatter } from "../frontmatter.ts";
 import { keySchema } from "../key.ts";
 import { commandSchema } from "../project/binding.ts";
 import { projectIdSchema } from "../project/record.ts";
-import { readProperty } from "../property.ts";
+import { listProperty, readProperty } from "../property.ts";
 import { branchNameSchema } from "../repository/branch.ts";
-import { readTaskBody, type TaskBody } from "./body.ts";
+import {
+	type BodyProperty,
+	type BodyRead,
+	readTaskBody,
+	type TaskBody,
+} from "./body.ts";
 
 const textSchema = z.string();
 
@@ -98,41 +104,95 @@ export type TaskState = z.infer<typeof stateSchema>;
 
 export type TaskDraft = z.infer<typeof draftSchema> & TaskBody;
 
-type Accepted<Frontmatter> = { record: Frontmatter & TaskBody };
+type DraftRead = {
+	record: TaskDraft | undefined;
+	propertyList: string[];
+	unmatchedList: string[];
+};
+
+type Accepted = { record: z.infer<typeof storedSchema> & TaskBody };
 
 type Rejected = { property: string | undefined };
 
-type Read<Frontmatter> = Accepted<Frontmatter> | Rejected;
+const verificationSchema = z.object({
+	verification: draftSchema.shape.verification,
+});
 
-const readDocument = <Frontmatter>(
-	text: string,
-	schema: z.ZodType<Frontmatter>,
-): Read<Frontmatter> => {
-	const split = splitFrontmatter(text);
+const bodyPropertyList: BodyProperty[] = ["title", "requirement", "criterion"];
+
+const sample: TaskBody = {
+	title: "x",
+	requirement: "x",
+	criterion: new Map([["x", "x"]]),
+};
+
+const renderBody = ({ title, requirement, criterion }: TaskBody) => {
+	const itemList = [...criterion]
+		.map(([key, text]) => `- **${key}**: ${text}\n`)
+		.join("");
+	return `\n# ${title}\n\n## Requirement\n\n${requirement}\n\n## Criterion\n\n${itemList}`;
+};
+
+const listChanged = ({ propertyList, content }: BodyRead) => {
+	const written: TaskBody = {
+		...content,
+		...Object.fromEntries(
+			propertyList.map((property) => [property, sample[property]]),
+		),
+	};
+	const read = readTaskBody(renderBody(written));
+	return bodyPropertyList.filter(
+		(property) =>
+			read.propertyList.includes(property) ||
+			!isDeepStrictEqual(read.content[property], written[property]),
+	);
+};
+
+const listUnmatched = (value: unknown, { propertyList, content }: BodyRead) => {
+	const parsed = verificationSchema.safeParse(value);
+	if (!parsed.success || propertyList.includes("criterion")) return [];
+	const commandKeyList = Object.keys(parsed.data.verification);
+	const { criterion } = content;
+	return [
+		...[...criterion.keys()].filter((key) => !commandKeyList.includes(key)),
+		...commandKeyList.filter((key) => !criterion.has(key)),
+	];
+};
+
+export const readDraft = (text: string): DraftRead | undefined => {
+	const checkedText = z.parse(textSchema, text);
+	const split = splitFrontmatter(checkedText);
+	if (split === undefined) return undefined;
+	const parsed = draftSchema.safeParse(split.value);
+	const body = readTaskBody(split.below);
+	const changedList = listChanged(body);
+	const bodyList = [...new Set([...body.propertyList, ...changedList])];
+	const frontmatterList = parsed.success ? [] : listProperty(parsed.error);
+	const propertyList = [...frontmatterList, ...bodyList];
+	const record =
+		parsed.success && propertyList.length === 0
+			? { ...parsed.data, ...body.content }
+			: undefined;
+	const checkedBody = { ...body, propertyList: bodyList };
+	const unmatchedList = listUnmatched(split.value, checkedBody);
+	return { record, propertyList, unmatchedList };
+};
+
+export const readStored = (text: string): Accepted | Rejected => {
+	const checkedText = z.parse(textSchema, text);
+	const split = splitFrontmatter(checkedText);
 	if (split === undefined) return { property: undefined };
-	const parsed = schema.safeParse(split.value);
+	const parsed = storedSchema.safeParse(split.value);
 	if (!parsed.success) return { property: readProperty(parsed.error) };
 	const body = readTaskBody(split.below);
-	if ("property" in body) return body;
-	return { record: { ...parsed.data, ...body } };
-};
-
-export const readDraft = (text: string) => {
-	const checkedText = z.parse(textSchema, text);
-	return readDocument(checkedText, draftSchema);
-};
-
-export const readStored = (text: string) => {
-	const checkedText = z.parse(textSchema, text);
-	return readDocument(checkedText, storedSchema);
+	const [property] = body.propertyList;
+	if (property !== undefined) return { property };
+	return { record: { ...parsed.data, ...body.content } };
 };
 
 export const renderRecord = (record: TaskRecord) => {
 	const checkedRecord = z.parse(recordSchema, record);
 	const { title, requirement, criterion, ...property } = checkedRecord;
 	const frontmatter = renderFrontmatter(property);
-	const itemList = [...criterion]
-		.map(([key, text]) => `- **${key}**: ${text}\n`)
-		.join("");
-	return `${frontmatter}\n# ${title}\n\n## Requirement\n\n${requirement}\n\n## Criterion\n\n${itemList}`;
+	return `${frontmatter}${renderBody({ title, requirement, criterion })}`;
 };

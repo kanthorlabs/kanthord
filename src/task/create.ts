@@ -3,7 +3,8 @@ import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { refuseConnection } from "../connection.ts";
-import type { Refusal } from "../error.ts";
+import type { Failure, Refusal, Rejection } from "../error.ts";
+import { listInlineCommentLine } from "../frontmatter.ts";
 import { getProject } from "../project/get.ts";
 import { type Project, projectArgumentSchema } from "../project/record.ts";
 import { load } from "../store/load.ts";
@@ -18,8 +19,13 @@ import {
 	type TaskRecord,
 	type TaskState,
 } from "./record.ts";
-import { refuseBinding, refuseFile } from "./refusal.ts";
-import { verifyTask } from "./verify.ts";
+import {
+	refuseBinding,
+	refuseComment,
+	refuseFile,
+	refuseUnmatched,
+} from "./refusal.ts";
+import { type Target, verifyTask } from "./verify.ts";
 
 const urlSchema = z.string().min(1);
 
@@ -60,36 +66,56 @@ type Created = { task: Task };
 
 type Resolution = { project: Project; path: string };
 
-type Resolved = { record: TaskRecord; repository: string };
+type Resolved = { failureList: Failure[]; target: Target | undefined };
+
+type Sound = { draft: TaskDraft };
+
+type Checked = Sound | Rejection;
 
 type TaskText = { key: string; state: string; record: string };
 
-const resolveDraft = (
+const reject = ({ failure }: Refusal): Rejection => ({
+	failureList: [failure],
+});
+
+const checkForm = (path: string, text: string): Checked => {
+	const read = readDraft(text);
+	if (read === undefined) return reject(refuseFile(path, undefined));
+	const refusalList = [
+		...read.propertyList.map((property) => refuseFile(path, property)),
+		...read.unmatchedList.map((key) => refuseUnmatched(path, key)),
+		...listInlineCommentLine(text).map((line) => refuseComment(path, line)),
+	];
+	const failureList = refusalList.map(({ failure }) => failure);
+	const { record } = read;
+	const isWrong = record === undefined || failureList.length > 0;
+	return isWrong ? { failureList } : { draft: record };
+};
+
+const resolveBinding = (
 	draft: TaskDraft,
 	{ project, path }: Resolution,
-): Resolved | Refusal => {
+): Resolved => {
 	const { repository, llm } = draft.bindings;
 	const { bindings } = project.state;
 	const bound = bindings.repository.find(
 		({ name }) => name === repository.name,
 	);
-	if (bound === undefined) {
-		return refuseBinding(path, {
-			kind: "repository",
-			binding: repository.name,
-		});
-	}
-	if (!bindings.llm.some(({ name }) => name === llm.name)) {
-		return refuseBinding(path, { kind: "llm", binding: llm.name });
-	}
-	const ref_target = repository.ref_target ?? bound.ref_base;
-	const record = {
-		...draft,
-		id: `task_${randomUUIDv7()}` as const,
-		project_id: project.id,
-		bindings: { repository: { name: repository.name, ref_target }, llm },
+	const hasModel = bindings.llm.some(({ name }) => name === llm.name);
+	const unknownList = [
+		...(bound
+			? []
+			: [{ kind: "repository", binding: repository.name } as const]),
+		...(hasModel ? [] : [{ kind: "llm", binding: llm.name } as const]),
+	];
+	const failureList = unknownList.map(
+		(unknown) => refuseBinding(path, unknown).failure,
+	);
+	const target = bound && {
+		repository: bound.repository,
+		branch: repository.ref_target ?? bound.ref_base,
 	};
-	return { record, repository: bound.repository };
+	return { failureList, target };
 };
 
 const createState = () => {
@@ -121,40 +147,56 @@ const writeTask = async (store: Store, { key, state, record }: TaskText) => {
 export const createTask = async (
 	url: string,
 	request: Request,
-): Promise<Created | Refusal> => {
+): Promise<Created | Rejection> => {
 	const checkedUrl = z.parse(urlSchema, url);
 	const checkedRequest = z.parse(requestSchema, request);
-	const found = await getProject(checkedUrl, checkedRequest.project);
-	if ("failure" in found) return found;
-	const { project } = found;
 	const path = resolve(checkedRequest.file);
 	const text = await load(path).catch(() => notFound);
-	if (text === notFound) return refuseFile(path, undefined);
-	const draft = readDraft(text);
-	if (!("record" in draft)) return refuseFile(path, draft.property);
-	const resolved = resolveDraft(draft.record, { project, path });
-	if ("failure" in resolved) return resolved;
-	const record = renderRecord(resolved.record);
+	if (text === notFound) return reject(refuseFile(path, undefined));
+	const form = checkForm(path, text);
+	if ("failureList" in form) return form;
+	const found = await getProject(checkedUrl, checkedRequest.project);
+	if ("failure" in found) return reject(found);
+	const { project } = found;
+	const { draft } = form;
+	const { failureList, target } = resolveBinding(draft, { project, path });
+	const verified = await verifyTask(checkedUrl, {
+		file: path,
+		project_id: project.id,
+		name: draft.name,
+		dependencies: draft.dependencies,
+		target,
+	});
+	if ("failure" in verified) return reject(verified);
+	const wrongList = [...failureList, ...verified.failureList];
+	if (target === undefined || wrongList.length > 0) {
+		return { failureList: wrongList };
+	}
+	const { repository, llm } = draft.bindings;
+	const resolved: TaskRecord = {
+		...draft,
+		id: `task_${randomUUIDv7()}`,
+		project_id: project.id,
+		bindings: {
+			repository: { name: repository.name, ref_target: target.branch },
+			llm,
+		},
+	};
+	const record = renderRecord(resolved);
 	const stored = readStored(record);
-	if (!("record" in stored)) return refuseFile(path, stored.property);
+	if (!("record" in stored)) return reject(refuseFile(path, stored.property));
 	const changed = comparedList.find(
 		(property) =>
-			!isDeepStrictEqual(stored.record[property], resolved.record[property]),
+			!isDeepStrictEqual(stored.record[property], resolved[property]),
 	);
-	if (changed !== undefined) return refuseFile(path, changed);
-	const refused = await verifyTask(checkedUrl, {
-		file: path,
-		repository: resolved.repository,
-		record: stored.record,
-	});
-	if (refused !== undefined) return refused;
+	if (changed !== undefined) return reject(refuseFile(path, changed));
 	const state = createState();
 	const isWritten = await writeTask(open(checkedUrl), {
-		key: `${project.id}/${resolved.record.id}`,
+		key: `${project.id}/${resolved.id}`,
 		state: `${JSON.stringify(state, null, 2)}\n`,
 		record,
 	}).catch(() => false);
-	if (!isWritten) return refuseConnection(checkedUrl);
+	if (!isWritten) return reject(refuseConnection(checkedUrl));
 	const waiting: Waiting[] =
 		project.state.status === "stopped" ? [{ reason: "project_stopped" }] : [];
 	const criterion = Object.fromEntries(stored.record.criterion);

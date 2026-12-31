@@ -13,6 +13,10 @@ const bindingSchema = z.strictObject({
 
 type Binding = z.infer<typeof bindingSchema>;
 
+const keySchema = z.string();
+
+const lineSchema = z.int().min(1);
+
 export const refuseFile = (
 	file: string,
 	property: string | undefined,
@@ -45,6 +49,30 @@ export const refuseBinding = (file: string, unknown: Binding): Refusal => {
 			code: "error.task.binding.unknown",
 			message: "The project has no binding with this name.",
 			detail: { file: checkedFile, ...checkedUnknown },
+		},
+	};
+};
+
+export const refuseComment = (file: string, line: number): Refusal => {
+	const checkedFile = z.parse(fileSchema, file);
+	const checkedLine = z.parse(lineSchema, line);
+	return {
+		failure: {
+			code: "error.task.comment.inline",
+			message: "A comment does not stand on a line of its own.",
+			detail: { file: checkedFile, line: checkedLine },
+		},
+	};
+};
+
+export const refuseUnmatched = (file: string, key: string): Refusal => {
+	const checkedFile = z.parse(fileSchema, file);
+	const checkedKey = z.parse(keySchema, key);
+	return {
+		failure: {
+			code: "error.task.criterion.unmatched",
+			message: "A Criterion and a command do not match.",
+			detail: { file: checkedFile, key: checkedKey },
 		},
 	};
 };

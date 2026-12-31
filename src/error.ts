@@ -31,6 +31,7 @@ export const exitCodeByErrorCode = {
 	"error.task.record.invalid": 1,
 	"error.task.binding.unknown": 1,
 	"error.task.criterion.unmatched": 1,
+	"error.task.comment.inline": 1,
 	"error.task.name.taken": 1,
 	"error.task.dependency.unknown": 1,
 	"error.agent.model.unknown": 1,
@@ -40,7 +41,9 @@ export const exitCodeByErrorCode = {
 export type Failure = {
 	code: keyof typeof exitCodeByErrorCode;
 	message: string;
-	detail: Record<string, string>;
+	detail: Record<string, string | number | string[]>;
 };
 
 export type Refusal = { failure: Failure };
+
+export type Rejection = { failureList: Failure[] };

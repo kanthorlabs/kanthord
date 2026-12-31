@@ -17,13 +17,20 @@ const checkboxList = ["[ ]", "[x]", "[X]"];
 
 type Heading = z.infer<typeof headingSchema>;
 
-export type SectionBody = {
+type Part = "title" | "section" | "list";
+
+export type SectionRead = {
 	title: string;
 	text: string;
 	itemList: string[];
+	partList: Part[];
 };
 
-type WrongPart = { part: "title" | "section" | "list" };
+type Place = {
+	tokenList: Token[];
+	heading: Token | undefined;
+	next: Token | undefined;
+};
 
 class KeepingTokenizer extends Tokenizer {
 	def(source: string) {
@@ -80,10 +87,26 @@ const readItemList = (partList: Token[]) => {
 	return keptList.length === textList.length ? keptList : undefined;
 };
 
+const readText = (source: string, { tokenList, heading, next }: Place) => {
+	if (heading === undefined) return "";
+	const headList = tokenList.slice(0, tokenList.indexOf(heading) + 1);
+	const tailList =
+		next === undefined ? [] : tokenList.slice(tokenList.indexOf(next));
+	return trimBlankLine(
+		source.slice(
+			joinRaw(headList).length,
+			source.length - joinRaw(tailList).length,
+		),
+	);
+};
+
+const listAfter = (tokenList: Token[], heading: Token | undefined) =>
+	heading === undefined ? [] : tokenList.slice(tokenList.indexOf(heading) + 1);
+
 export const readSectionBody = (
 	text: string,
 	heading: Heading,
-): SectionBody | WrongPart => {
+): SectionRead => {
 	const checkedText = z.parse(textSchema, text);
 	const checkedHeading = z.parse(headingSchema, heading);
 	const source = checkedText.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
@@ -91,36 +114,39 @@ export const readSectionBody = (
 	const partList = tokenList.filter(({ type }) => type !== "space");
 	const titleList = partList.filter((token) => isHeading(token, 1));
 	const [titleHeading] = titleList;
-	if (titleHeading === undefined || titleList.length > 1) {
-		return { part: "title" };
-	}
-	const [first, sectionHeading, ...restList] = partList;
+	const title = (titleHeading as Tokens.Heading | undefined)?.text ?? "";
 	const { section, list } = checkedHeading;
-	const hasSection = partList.some((part) => isSection(part, section));
-	if (!hasSection) return { part: "section" };
-	const title = (titleHeading as Tokens.Heading).text;
-	const isTitled =
+	const sectionHeading = partList.find((part) => isSection(part, section));
+	const listHeading = partList.find((part) => isSection(part, list));
+	const [first, second] = partList;
+	const isPlaced =
 		first === titleHeading &&
-		isSection(sectionHeading, section) &&
-		title !== "" &&
-		!title.includes("\n");
-	if (sectionHeading === undefined || !isTitled) return { part: "title" };
-	const end = restList.findIndex((token) => isHeading(token, 2));
-	const itemHeading = restList[end];
-	const isOther = itemHeading !== undefined && !isSection(itemHeading, list);
-	if (isOther || end === 0 || restList.length === 0) {
-		return { part: "section" };
-	}
-	if (itemHeading === undefined) return { part: "list" };
-	const itemList = readItemList(restList.slice(end + 1));
-	if (itemList === undefined) return { part: "list" };
-	const headList = tokenList.slice(0, tokenList.indexOf(sectionHeading) + 1);
-	const tailList = tokenList.slice(tokenList.indexOf(itemHeading));
-	const sectionText = trimBlankLine(
-		source.slice(
-			joinRaw(headList).length,
-			source.length - joinRaw(tailList).length,
-		),
+		(sectionHeading === undefined || isSection(second, section));
+	const isNamed = title !== "" && !title.includes("\n");
+	const restList = listAfter(partList, sectionHeading);
+	const next = restList.find((token) => isHeading(token, 2));
+	const isOther = next !== undefined && !isSection(next, list);
+	const itemList = readItemList(
+		listAfter(partList, listHeading).filter((token) => !isHeading(token, 1)),
 	);
-	return { title, text: sectionText, itemList };
+	const wrongList: [boolean, Part][] = [
+		[titleList.length !== 1, "title"],
+		[sectionHeading === undefined, "section"],
+		[!isPlaced || !isNamed, "title"],
+		[restList[0] === next || isOther, "section"],
+		[itemList === undefined, "list"],
+	];
+	const sectionText = readText(source, {
+		tokenList,
+		heading: sectionHeading,
+		next,
+	});
+	return {
+		partList: [
+			...new Set(wrongList.filter(([isWrong]) => isWrong).map(([, p]) => p)),
+		],
+		title,
+		text: sectionText,
+		itemList: itemList ?? [],
+	};
 };

@@ -195,7 +195,11 @@ const runTaskCreate = async (
 	const read = await readConfig(configFile);
 	if ("failure" in read) return report(read.failure, json);
 	const created = await createTask(read.config.store, { file, project });
-	if ("failure" in created) return report(created.failure, json);
+	if ("failureList" in created) {
+		return created.failureList.forEach((failure) => {
+			report(failure, json);
+		});
+	}
 	const render = json ? JSON.stringify : renderTaskText;
 	process.stdout.write(`${render(created.task)}\n`);
 };
