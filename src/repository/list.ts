@@ -11,7 +11,7 @@ type Listed = { entryList: RepositoryEntry[] };
 
 const readStore = async (url: string) => {
 	const store = open(url);
-	const keyList = await store.list("repository");
+	const keyList = await store.list({ kind: "repository" });
 	return Promise.all(
 		keyList.map(async (key) => {
 			const recordFile = { kind: "repository", key, file: "record" } as const;

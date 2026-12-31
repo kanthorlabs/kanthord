@@ -18,5 +18,17 @@
 	{
 		"path": "src/store/lock.test.ts",
 		"reason": "the store operations, which no command reaches one by one"
+	},
+	{
+		"path": "src/store/nested.test.ts",
+		"reason": "the store operations, which no command reaches one by one"
+	},
+	{
+		"path": "src/store/wrong-call.test.ts",
+		"reason": "the store operations, which no command reaches one by one"
+	},
+	{
+		"path": "src/store/delete.test.ts",
+		"reason": "the store operations, which no command reaches one by one"
 	}
 ]

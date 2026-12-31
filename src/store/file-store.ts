@@ -15,17 +15,24 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import {
 	absent,
+	type Collection,
+	collectionSchema,
+	type DeleteParams,
+	type DeleteResult,
+	deleteParamsSchema,
 	type GetResult,
-	type Kind,
-	kindSchema,
 	notFound,
 	type RecordFile,
 	recordFileSchema,
+	type StateFile,
 	type Store,
+	stateFileSchema,
 	type UpsertParams,
 	type UpsertResult,
 	upsertParamsSchema,
 } from "./store.ts";
+
+type Kind = RecordFile["kind"];
 
 const urlSchema = z.string().startsWith("file://");
 const textSchema = z.string();
@@ -34,6 +41,43 @@ const nameByFile = { record: "record.md", state: "state.json" } as const;
 
 const lockWaitLimit = 1000;
 const lockRetryDelay = 5;
+
+const levelList = ["project", "task", "execution"] as const;
+const partCountByKind = {
+	repository: 2,
+	project: 1,
+	task: 2,
+	execution: 3,
+} as const;
+const parentKindByKind = { task: "project", execution: "task" } as const;
+const refusedPartList = ["", ".", ".."];
+
+const isKey = (key: string, kind: Kind) => {
+	const partList = key.split("/");
+	return (
+		partList.length === partCountByKind[kind] &&
+		!partList.some((part) => refusedPartList.includes(part))
+	);
+};
+
+const hasKey = (recordFile: RecordFile) =>
+	isKey(recordFile.key, recordFile.kind);
+
+const keyedFileSchema = recordFileSchema.refine(hasKey);
+const keyedStateSchema = stateFileSchema.refine(hasKey);
+const keyedCollectionSchema = collectionSchema.refine(
+	(collection) =>
+		!("parent" in collection) ||
+		isKey(collection.parent, parentKindByKind[collection.kind]),
+);
+
+const nameFolder = (kind: Kind, key: string) => {
+	const partList = key.split("/");
+	if (kind === "repository") return join(kind, ...partList);
+	return join(
+		...partList.flatMap((part, index) => [levelList[index] ?? "", part]),
+	);
+};
 
 const allowCode = (error: NodeJS.ErrnoException, code: string) => {
 	if (error.code !== code) throw error;
@@ -79,6 +123,19 @@ const hasRecord = (folder: string) =>
 			return false;
 		},
 	);
+
+const listCandidate = async (root: string, collection: Collection) => {
+	if ("parent" in collection) {
+		const { kind, parent } = collection;
+		const parentFolder = nameFolder(parentKindByKind[kind], parent);
+		const nameList = await listFolder(join(root, parentFolder, kind));
+		return nameList.map((name) => `${parent}/${name}`);
+	}
+	const folder = join(root, collection.kind);
+	return collection.kind === "repository"
+		? listNestedFolder(folder)
+		: listFolder(folder);
+};
 
 const nameTemporary = (path: string) => `${path}.${randomUUID()}.tmp`;
 
@@ -160,6 +217,39 @@ const replace = async (
 	}
 };
 
+const takeFolderLock = (lockPath: string) =>
+	takeLock(lockPath).then(
+		(isTaken) => (isTaken ? ("taken" as const) : ("locked" as const)),
+		(error) => {
+			allowCode(error, "ENOENT");
+			return "conflict" as const;
+		},
+	);
+
+const removeSameVersion = async (
+	path: string,
+	ifVersion: string,
+): Promise<DeleteResult> => {
+	const found = await readText(path);
+	if (found === undefined || hashText(found) !== ifVersion) return "conflict";
+	await rm(dirname(path), { recursive: true });
+	return "deleted";
+};
+
+const removeLocked = async (
+	path: string,
+	ifVersion: string,
+): Promise<DeleteResult> => {
+	const lockPath = `${path}.lock`;
+	const lock = await takeFolderLock(lockPath);
+	if (lock !== "taken") return lock;
+	try {
+		return await removeSameVersion(path, ifVersion);
+	} finally {
+		await rm(lockPath, { force: true });
+	}
+};
+
 export class FileStore implements Store {
 	readonly #root: string;
 
@@ -168,23 +258,20 @@ export class FileStore implements Store {
 		this.#root = fileURLToPath(address);
 	}
 
-	async list(kind: Kind): Promise<string[]> {
-		const checkedKind = z.parse(kindSchema, kind);
-		const kindFolder = join(this.#root, checkedKind);
-		const folderList =
-			checkedKind === "repository"
-				? await listNestedFolder(kindFolder)
-				: await listFolder(kindFolder);
+	async list(collection: Collection): Promise<string[]> {
+		const checkedCollection = z.parse(keyedCollectionSchema, collection);
+		const candidateList = await listCandidate(this.#root, checkedCollection);
 		const keyList = await Promise.all(
-			folderList.map(async (key) =>
-				(await hasRecord(join(kindFolder, key))) ? [key] : [],
-			),
+			candidateList.map(async (key) => {
+				const folder = nameFolder(checkedCollection.kind, key);
+				return (await hasRecord(join(this.#root, folder))) ? [key] : [];
+			}),
 		);
 		return keyList.flat().sort();
 	}
 
 	async get(recordFile: RecordFile): Promise<GetResult> {
-		const checkedFile = z.parse(recordFileSchema, recordFile);
+		const checkedFile = z.parse(keyedFileSchema, recordFile);
 		const text = await readText(this.locate(checkedFile));
 		return text === undefined ? notFound : { text, version: hashText(text) };
 	}
@@ -194,7 +281,7 @@ export class FileStore implements Store {
 		text: string,
 		params: UpsertParams,
 	): Promise<UpsertResult> {
-		const checkedFile = z.parse(recordFileSchema, recordFile);
+		const checkedFile = z.parse(keyedFileSchema, recordFile);
 		const checkedText = z.parse(textSchema, text);
 		const checkedParams = z.parse(upsertParamsSchema, params);
 		const path = this.locate(checkedFile);
@@ -203,12 +290,20 @@ export class FileStore implements Store {
 			: replace(path, checkedText, checkedParams);
 	}
 
+	async delete(
+		stateFile: StateFile,
+		params: DeleteParams,
+	): Promise<DeleteResult> {
+		const checkedFile = z.parse(keyedStateSchema, stateFile);
+		const checkedParams = z.parse(deleteParamsSchema, params);
+		return removeLocked(this.locate(checkedFile), checkedParams.ifVersion);
+	}
+
 	locate(recordFile: RecordFile): string {
-		const checkedFile = z.parse(recordFileSchema, recordFile);
+		const checkedFile = z.parse(keyedFileSchema, recordFile);
 		return join(
 			this.#root,
-			checkedFile.kind,
-			checkedFile.key,
+			nameFolder(checkedFile.kind, checkedFile.key),
 			nameByFile[checkedFile.file],
 		);
 	}

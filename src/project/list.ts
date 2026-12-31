@@ -11,7 +11,7 @@ const urlSchema = z.string().min(1);
 type Listed = { entryList: ProjectEntry[] };
 
 const readStore = async (url: string) => {
-	const keyList = await open(url).list("project");
+	const keyList = await open(url).list({ kind: "project" });
 	return Promise.all(keyList.map((key) => readProject(url, key)));
 };
 

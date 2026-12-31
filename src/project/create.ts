@@ -33,7 +33,7 @@ const refuseTaken = (name: string) =>
 	});
 
 const hasProject = async (store: Store, name: string) => {
-	const keyList = await store.list("project");
+	const keyList = await store.list({ kind: "project" });
 	const nameList = await Promise.all(
 		keyList.map(async (key) => {
 			const found = await store.get({ kind: "project", key, file: "record" });
