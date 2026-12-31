@@ -101,15 +101,36 @@ const trimBlank = (lineList: string[]) => {
 	return first < 0 ? [] : lineList.slice(first, last + 1);
 };
 
-const settle = (planFile: string | undefined) => {
+const linePrefix = "- `";
+
+const readPath = (line: string) =>
+	line.slice(linePrefix.length, line.indexOf("`", linePrefix.length));
+
+const settle = (planFile: string | undefined, pathList: string[]) => {
 	if (planFile === undefined || !existsSync(planFile)) {
 		return fail(`Not settled: there is no plan file ${planFile}.`, 2);
 	}
 	const contractList = readContractList();
-	const part = [heading, "", ...contractList.map(writeLine)];
-	if (contractList.length === 0) part.push("None.");
+	const changedList = contractList.map((contract) => contract.path);
+	const unknownList = pathList.filter((path) => !changedList.includes(path));
+	if (pathList.length === 0 || unknownList.length > 0) {
+		return fail(
+			`Not settled: name each contract that the owner said yes to, and only those. Not a changed contract: ${unknownList.join(", ") || "none"}. Changed: ${changedList.join(", ") || "none"}.`,
+			2,
+		);
+	}
 	const lineList = readFileSync(planFile, "utf8").split("\n");
 	const place = findPlace(lineList);
+	const keptList = lineList
+		.slice(place.first + 1, place.end)
+		.filter(
+			(line) =>
+				line.startsWith(linePrefix) && !pathList.includes(readPath(line)),
+		);
+	const settledList = contractList
+		.filter((contract) => pathList.includes(contract.path))
+		.map(writeLine);
+	const part = [heading, "", ...[...keptList, ...settledList].sort()];
 	const blockList = [
 		trimBlank(lineList.slice(0, place.first)),
 		part,
@@ -140,9 +161,12 @@ const check = () => {
 		const state = openList.includes(contract) ? "open" : "settled";
 		console.log(`${contract.path}: ${state}`);
 	}
+	console.log(
+		`Compared with origin/main: ${contractList.length} changed, ${openList.length} open.`,
+	);
 	if (openList.length === 0) return;
 	console.error(
-		`Open: ${openList.length} of ${contractList.length}. No plan lists an open contract with the text that it has now. Show it whole to the owner, and only after the yes run: ${script} settle <plan file>`,
+		`Open: ${openList.length} of ${contractList.length}. No plan lists an open contract with the text that it has now. Show it whole to the owner, and only after the yes to that contract run: ${script} settle <plan file> <contract>`,
 	);
 	process.exitCode = 1;
 };
@@ -150,9 +174,12 @@ const check = () => {
 const [command, ...restList] = process.argv.slice(2);
 
 const run = () => {
-	if (command === "settle" && restList.length === 1) return settle(restList[0]);
+	if (command === "settle") return settle(restList[0], restList.slice(1));
 	if (command === "check" && restList.length === 0) return check();
-	return fail(`Usage: ${script} settle <plan file>\n       ${script} check`, 2);
+	return fail(
+		`Usage: ${script} settle <plan file> <contract>...\n       ${script} check`,
+		2,
+	);
 };
 
 run();

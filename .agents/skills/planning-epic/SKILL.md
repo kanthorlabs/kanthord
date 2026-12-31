@@ -17,7 +17,7 @@ Nine steps from an idea to a roadmap: an ordered list of epics. An epic is one p
 | **6. Method** | Decide who builds, in what unit, who approves and what verifies it | One small piece went through it |
 | **7. Roadmap** | Show all epics in their order, each with its goals and what it lets us stop doing by hand | The roadmap passes the test below, and the user said yes to it |
 | **8. Handover** | Write the roadmap and one plan file for each epic | `planning-story` can plan an epic from its file alone |
-| **9. Review** | Start one review of these files with the `planning-review` skill | Each finding is corrected, decided by the user, or refused with a reason |
+| **9. Review** | Start one review of these files with the `planning-review` skill | Each finding is corrected, decided by the user, or refused with a reason, and the user said yes to the roadmap as the review left it |
 
 ## The roadmap
 
@@ -42,7 +42,8 @@ The roadmap is finished after its review, not before. Start one review of the wr
 - Check each finding before you act on it.
 - Correct what is two-way. A correction can reopen an earlier step.
 - Bring what is one-way to the user with the `grilling` skill.
-- Show the user the roadmap and the findings together, also each finding that you refused, with the reason. This skill ends there.
+- Show the user the roadmap and the findings together, also each finding that you refused, with the reason.
+- The yes of step 7 was for the roadmap before its review. Only an explicit yes to the roadmap that the review left finishes it. This skill ends there.
 
 ## Check before you answer
 
