@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { noteSchema } from "./execution/record.ts";
+import { executionIdSchema, noteSchema } from "./execution/record.ts";
 import { keySchema } from "./key.ts";
 import {
 	bindingKindList,
@@ -32,6 +32,7 @@ export const schemaByArgument = {
 	binding: keySchema,
 	model: modelSchema,
 	task: taskArgumentSchema,
+	execution: executionIdSchema,
 };
 
 type ArgumentName = keyof typeof schemaByArgument;
@@ -283,5 +284,35 @@ export const commandList: CommandEntry[] = [
 			},
 		],
 		description: "Give back a task that is blocked",
+	},
+	{
+		group: "execution",
+		action: "list",
+		argumentNameList: [],
+		optionList: [
+			{
+				flag: "--task",
+				value: "<task>",
+				description: "Name the task of the executions",
+				schema: taskArgumentSchema,
+				isRequired: true,
+			},
+		],
+		description: "List the executions of a task",
+	},
+	{
+		group: "execution",
+		action: "get",
+		argumentNameList: ["execution"],
+		optionList: [
+			{
+				flag: "--task",
+				value: "<task>",
+				description: "Name the task of the execution",
+				schema: taskArgumentSchema,
+				isRequired: true,
+			},
+		],
+		description: "Show one execution",
 	},
 ];
