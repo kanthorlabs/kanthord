@@ -83,10 +83,14 @@ const renderOption = (option: OptionLine) => {
 	return [`${flag} ${value}${ending}`.trim(), description];
 };
 
-const renderArgument = ({ kind, argumentNameList }: CommandEntry) =>
-	argumentNameList.map((name) =>
-		name === "kind" && kind !== undefined ? kind : `<${name}>`,
-	);
+const renderArgument = (entry: CommandEntry) => {
+	const { kind, argumentNameList, isLastOptional } = entry;
+	const lastIndex = argumentNameList.length - 1;
+	return argumentNameList.map((name, index) => {
+		if (name === "kind" && kind !== undefined) return kind;
+		return isLastOptional && index === lastIndex ? `[<${name}>]` : `<${name}>`;
+	});
+};
 
 const renderCommand = (entry: CommandEntry) => {
 	const { group, action, isLastRepeatable, description } = entry;
@@ -253,12 +257,26 @@ const findFailure = ({
 
 type ValueByFlag = Record<string, string | undefined>;
 
+type ValueListByFlag = Record<string, string[]>;
+
+type Value = { valueList: string[]; valueByFlag: ValueByFlag };
+
+const isLeftOut = (
+	{ argumentNameList, isLastOptional, optionList }: CommandEntry,
+	{ valueList, valueByFlag }: Value,
+) =>
+	isLastOptional === true &&
+	valueList.length === argumentNameList.length - 1 &&
+	optionList.some(({ flag }) => Object.hasOwn(valueByFlag, flag));
+
 const findArgumentCount = (
-	{ argumentNameList, isLastRepeatable }: CommandEntry,
-	valueList: string[],
+	entry: CommandEntry,
+	value: Value,
 ): Failure | undefined => {
+	const { argumentNameList, isLastRepeatable } = entry;
+	const { valueList } = value;
 	const missing = argumentNameList[valueList.length];
-	if (missing !== undefined) {
+	if (missing !== undefined && !isLeftOut(entry, value)) {
 		return {
 			code: "error.cli.argument.missing",
 			message: `Argument <${missing}> is missing.`,
@@ -270,10 +288,6 @@ const findArgumentCount = (
 		: valueList[argumentNameList.length];
 	return extra === undefined ? undefined : refuseExtra(extra);
 };
-
-type ValueListByFlag = Record<string, string[]>;
-
-type Value = { valueList: string[]; valueByFlag: ValueByFlag };
 
 type GivenValue = {
 	valueByFlag: ValueByFlag;
@@ -291,7 +305,8 @@ const findArgumentForm = (
 	const repeatedList = valueList
 		.slice(argumentNameList.length)
 		.flatMap(() => argumentNameList.slice(-1));
-	const invalid = [...argumentNameList, ...repeatedList].find(
+	const givenNameList = argumentNameList.slice(0, valueList.length);
+	const invalid = [...givenNameList, ...repeatedList].find(
 		(name, index) => !schemaByName[name].safeParse(valueList[index]).success,
 	);
 	if (invalid === undefined) return undefined;
@@ -345,7 +360,7 @@ const findValueFailure = (
 	const valueList = operandList.slice(2);
 	const { valueByFlag } = given;
 	return (
-		findArgumentCount(entry, valueList) ??
+		findArgumentCount(entry, { valueList, valueByFlag }) ??
 		findArgumentForm(entry, { valueList, valueByFlag }) ??
 		findOptionForm(entry, given) ??
 		findMissingOption(entry, given)

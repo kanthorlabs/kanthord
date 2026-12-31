@@ -62,6 +62,7 @@ export type CommandEntry = {
 	kind?: (typeof bindingKindList)[number];
 	argumentNameList: ArgumentName[];
 	isLastRepeatable?: boolean;
+	isLastOptional?: boolean;
 	optionList: CommandOption[];
 	description: string;
 };
@@ -248,6 +249,27 @@ export const commandList: CommandEntry[] = [
 		argumentNameList: ["task"],
 		optionList: [],
 		description: "Show one task",
+	},
+	{
+		group: "task",
+		action: "update",
+		argumentNameList: ["task", "file"],
+		isLastOptional: true,
+		optionList: [
+			{
+				flag: "--worker",
+				value: "<worker>",
+				description: "Give the task to this worker",
+				schema: keySchema,
+			},
+			{
+				flag: "--available-at",
+				value: "<time>",
+				description: "Let no worker claim the task before this time",
+				schema: timeSchema,
+			},
+		],
+		description: "Change a task from a Markdown file or an option",
 	},
 	{
 		group: "task",

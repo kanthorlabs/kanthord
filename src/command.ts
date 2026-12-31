@@ -28,6 +28,7 @@ import {
 	type TaskRequest,
 } from "./task/request.ts";
 import { type SummaryEntry, summarizeTaskList } from "./task/summary.ts";
+import { type UpdateRequest, updateTask } from "./task/update.ts";
 
 const report = (failure: Failure, json: boolean) => {
 	const line = json
@@ -35,6 +36,10 @@ const report = (failure: Failure, json: boolean) => {
 		: `${failure.code}: ${failure.message}`;
 	process.stderr.write(`${line}\n`);
 	process.exitCode = exitCodeByErrorCode[failure.code];
+};
+
+const reportList = (failureList: Failure[], json: boolean) => {
+	for (const failure of failureList) report(failure, json);
 };
 
 const reportUnexpected = () => {
@@ -291,11 +296,7 @@ const runTaskCreate = async (
 		worker: valueByFlag["--worker"],
 		availableAt: valueByFlag["--available-at"],
 	});
-	if ("failureList" in created) {
-		return created.failureList.forEach((failure) => {
-			report(failure, json);
-		});
-	}
+	if ("failureList" in created) return reportList(created.failureList, json);
 	const render = json ? renderTaskJson : renderTaskText;
 	const lineList = created.taskList.map((task) => `${render({ task })}\n`);
 	process.stdout.write(lineList.join(""));
@@ -349,6 +350,20 @@ const runTaskChange = async (
 	const lineList = changed.taskList.map((task) => `${render({ task })}\n`);
 	process.stdout.write(lineList.join(""));
 	if (changed.failure !== undefined) report(changed.failure, json);
+};
+
+type TaskUpdateParams = { request: UpdateRequest; json: boolean };
+
+const runTaskUpdate = async (
+	configFile: string | undefined,
+	{ request, json }: TaskUpdateParams,
+) => {
+	const read = await readConfig(configFile);
+	if ("failure" in read) return report(read.failure, json);
+	const updated = await updateTask(read.config.store, request);
+	if ("failureList" in updated) return reportList(updated.failureList, json);
+	const render = json ? renderTaskJson : renderTaskText;
+	process.stdout.write(`${render(updated)}\n`);
 };
 
 type ExecutionListParams = { task: string; json: boolean };
@@ -445,6 +460,13 @@ const run = async () => {
 	}
 	if (command === "task get") {
 		return runTaskGet(config, { task: argument, json });
+	}
+	if (command === "task update") {
+		const [, file] = argumentList;
+		const worker = valueByFlag["--worker"];
+		const availableAt = valueByFlag["--available-at"];
+		const request = { task: argument, file, worker, availableAt };
+		return runTaskUpdate(config, { request, json });
 	}
 	const request = readTaskRequest({ command, task: argument, valueByFlag });
 	if (request !== undefined) return runTaskChange(config, { request, json });

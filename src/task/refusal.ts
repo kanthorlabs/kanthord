@@ -123,3 +123,37 @@ export const refuseUnmatched = (file: string, key: string): Refusal => {
 		},
 	};
 };
+
+export const refuseImmutable = (file: string, property: string): Refusal => {
+	const checkedFile = z.parse(fileSchema, file);
+	const checkedProperty = z.parse(keySchema, property);
+	return {
+		failure: {
+			code: "error.task.field.immutable",
+			message: "A task keeps this property. It cannot change.",
+			detail: { file: checkedFile, property: checkedProperty },
+		},
+	};
+};
+
+export const refuseLocked = (file: string): Refusal => {
+	const checkedFile = z.parse(fileSchema, file);
+	return {
+		failure: {
+			code: "error.store.task.locked",
+			message: "The file is locked.",
+			detail: { file: checkedFile },
+		},
+	};
+};
+
+export const refuseConflict = (file: string): Refusal => {
+	const checkedFile = z.parse(fileSchema, file);
+	return {
+		failure: {
+			code: "error.store.task.conflict",
+			message: "Other commands changed the file each time.",
+			detail: { file: checkedFile },
+		},
+	};
+};
