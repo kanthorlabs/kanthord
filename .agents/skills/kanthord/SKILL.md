@@ -75,7 +75,7 @@ node .agents/skills/kanthord/scripts/complete.mjs <project> <task> "<summary>"
 
 - **The owner closed it:** set the task to `blocked` with `error.outcome.pr.closed`.
 
-Both scripts take the project by its name, as `run.ts` does. They know this repository: `kanthorlabs/kanthord`, the target branch `main` and the worker `macbook`.
+Both scripts take the project by its name, and the store and the worker from the config, as `run.ts` does. They know this repository: `kanthorlabs/kanthord` and the target branch `main`.
 
 ## `task unblock`
 
