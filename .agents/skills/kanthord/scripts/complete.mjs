@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { findTask, workerState } from "./find.mjs";
 
 const [projectName, name, summary] = process.argv.slice(2);
 if (!projectName || !name || !summary)
@@ -11,27 +11,14 @@ const sh = (program, args, options = {}) =>
 const end = JSON.parse(
 	readFileSync(`.dev/run/${name}.log`, "utf8").trim().split("\n").at(-1),
 );
-const projectRoot = join(homedir(), ".local/share/kanthord/project");
-const hasName = (folder, wanted) =>
-	readFileSync(join(folder, "record.md"), "utf8").includes(
-		`\nname: ${wanted}\n`,
-	);
-const projectId = readdirSync(projectRoot).find((entry) =>
-	hasName(join(projectRoot, entry), projectName),
-);
-if (!projectId) throw new Error(`no project ${projectName}`);
-const taskRoot = join(projectRoot, projectId, "task");
-const id = readdirSync(taskRoot).find((entry) =>
-	hasName(join(taskRoot, entry), name),
-);
-if (!id) throw new Error(`no task ${name} in the project ${projectName}`);
-const stateFile = join(taskRoot, id, "state.json");
+const task = findTask(projectName, name);
+const id = task.record.id;
+const stateFile = join(task.path, "state.json");
 const state = JSON.parse(readFileSync(stateFile, "utf8"));
 if (state.status !== "reviewing")
 	throw new Error(`the task is ${state.status}`);
 const executionFile = join(
-	taskRoot,
-	id,
+	task.path,
 	"execution",
 	state.execution_id,
 	"state.json",
@@ -112,7 +99,7 @@ const write = (file, change) => {
 };
 write(executionFile, { outcome: { ...execution.outcome, commit: merged } });
 write(stateFile, { status: "completed" });
-const worktree = join(homedir(), ".local/state/kanthord/macbook/worktree", id);
+const worktree = join(workerState, "worktree", id);
 try {
 	sh("git", ["-C", end.clone, "worktree", "remove", "--force", worktree]);
 } catch (error) {

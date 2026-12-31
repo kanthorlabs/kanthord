@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { findTask, readRecord, store } from "./find.mjs";
 
 const [projectName, name, bodyFile] = process.argv.slice(2);
 if (!projectName || !name || !bodyFile)
@@ -13,36 +13,19 @@ const end = JSON.parse(
 );
 if (end.step !== "end" || end.status !== "verified")
 	throw new Error("the last run is not verified");
-const projectRoot = join(homedir(), ".local/share/kanthord/project");
-const hasName = (folder, wanted) =>
-	readFileSync(join(folder, "record.md"), "utf8").includes(
-		`\nname: ${wanted}\n`,
-	);
-const projectId = readdirSync(projectRoot).find((entry) =>
-	hasName(join(projectRoot, entry), projectName),
+const task = findTask(projectName, name);
+const { record } = task;
+const id = record.id;
+const title = /^# (.+)$/m.exec(record.body)[1];
+const { template_title: template } = readRecord(
+	join(store, "repository/kanthorlabs/kanthord/record.md"),
 );
-if (!projectId) throw new Error(`no project ${projectName}`);
-const taskRoot = join(projectRoot, projectId, "task");
-const id = readdirSync(taskRoot).find((entry) =>
-	hasName(join(taskRoot, entry), name),
-);
-if (!id) throw new Error(`no task ${name} in the project ${projectName}`);
-const record = readFileSync(join(taskRoot, id, "record.md"), "utf8");
-const type = /^ {2}type: (.+)$/m.exec(record)[1];
-const title = /^# (.+)$/m.exec(record)[1];
-const template = /^template_title: "(.+)"$/m.exec(
-	readFileSync(
-		join(
-			homedir(),
-			".local/share/kanthord/repository/kanthorlabs/kanthord/record.md",
-		),
-		"utf8",
-	),
-)[1];
+if (typeof template !== "string")
+	throw new Error("the repository kanthorlabs/kanthord has no template_title");
 const subject = template
-	.replaceAll("{type}", type)
+	.replaceAll("{type}", record.coding.type)
 	.replaceAll("{title}", title);
-const stateFile = join(taskRoot, id, "state.json");
+const stateFile = join(task.path, "state.json");
 const state = JSON.parse(readFileSync(stateFile, "utf8"));
 if (state.status !== "executing")
 	throw new Error(`the task is ${state.status}`);
@@ -116,7 +99,7 @@ const write = (file, change) => {
 	writeFileSync(`${file}.tmp`, `${JSON.stringify(next, null, 2)}\n`);
 	renameSync(`${file}.tmp`, file);
 };
-write(join(taskRoot, id, "execution", state.execution_id, "state.json"), {
+write(join(task.path, "execution", state.execution_id, "state.json"), {
 	outcome: { kind: "pr", uri, commit: null },
 });
 write(stateFile, { status: "reviewing" });
