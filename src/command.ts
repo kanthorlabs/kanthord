@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import type { z } from "zod";
+import { z } from "zod";
 import manifest from "../package.json" with { type: "json" };
 import { readCommandLine } from "./command-line.ts";
 import { readConfig } from "./config/read.ts";
@@ -9,12 +9,14 @@ import { listExecution } from "./execution/list.ts";
 import type { ExecutionEntry } from "./execution/read.ts";
 import { executionIdSchema } from "./execution/record.ts";
 import { bindModel, bindRepository } from "./project/bind.ts";
+import { bindingKindList } from "./project/binding.ts";
 import { createProject } from "./project/create.ts";
 import { getProject } from "./project/get.ts";
 import { listProject } from "./project/list.ts";
 import type { ProjectEntry } from "./project/record.ts";
 import { renderProjectList } from "./project/render.ts";
 import { changeProject } from "./project/status.ts";
+import { unbindProject } from "./project/unbind.ts";
 import { updateProject } from "./project/update.ts";
 import { createRepository } from "./repository/create.ts";
 import { getRepository } from "./repository/get.ts";
@@ -235,6 +237,25 @@ const runProjectBind = async (
 	await writeProjectList(read.config.store, { entryList: [entry], json });
 };
 
+type ProjectUnbindParams = { argumentList: string[]; json: boolean };
+
+const runProjectUnbind = async (
+	configFile: string | undefined,
+	{ argumentList, json }: ProjectUnbindParams,
+) => {
+	const read = await readConfig(configFile);
+	if ("failure" in read) return report(read.failure, json);
+	const [project = "", kind, binding = ""] = argumentList;
+	const request = {
+		project,
+		kind: z.enum(bindingKindList).parse(kind),
+		binding,
+	};
+	const entry = await unbindProject(read.config.store, request);
+	if ("failure" in entry) return report(entry.failure, json);
+	await writeProjectList(read.config.store, { entryList: [entry], json });
+};
+
 type ProjectChangeParams = {
 	project: string;
 	action: "start" | "stop";
@@ -412,6 +433,9 @@ const run = async () => {
 			valueListByFlag,
 			json,
 		});
+	}
+	if (command === "project unbind") {
+		return runProjectUnbind(config, { argumentList, json });
 	}
 	if (command === "project start") {
 		return runProjectChange(config, {

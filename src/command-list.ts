@@ -190,6 +190,13 @@ export const commandList: CommandEntry[] = [
 	},
 	{
 		group: "project",
+		action: "unbind",
+		argumentNameList: ["project", "kind", "binding"],
+		optionList: [],
+		description: "Remove a binding that no unfinished task uses",
+	},
+	{
+		group: "project",
 		action: "start",
 		argumentNameList: ["project"],
 		optionList: [],

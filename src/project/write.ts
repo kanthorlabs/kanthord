@@ -5,8 +5,8 @@ import { keySchema } from "../key.ts";
 import { branchNameSchema } from "../repository/branch.ts";
 import { repositoryNameSchema } from "../repository/record.ts";
 import { open } from "../store/open.ts";
-import { notFound, type Store } from "../store/store.ts";
-import { commandSchema, modelSchema } from "./binding.ts";
+import { notFound } from "../store/store.ts";
+import { bindingKindList, commandSchema, modelSchema } from "./binding.ts";
 import {
 	type ProjectState,
 	projectIdSchema,
@@ -14,6 +14,7 @@ import {
 	stateSchema,
 } from "./record.ts";
 import { refuseConflict, refuseFile, refuseLocked } from "./refusal.ts";
+import { removeBinding } from "./removal.ts";
 
 const urlSchema = z.string().min(1);
 
@@ -32,6 +33,11 @@ const modelChangeSchema = z.strictObject({
 	model: modelSchema,
 });
 
+const removalChangeSchema = z.strictObject({
+	kind: z.enum(bindingKindList),
+	binding: keySchema,
+});
+
 const statusChangeSchema = z.strictObject({
 	status: stateSchema.shape.status,
 });
@@ -41,6 +47,7 @@ const requestSchema = z.strictObject({
 	change: z.union([
 		repositoryChangeSchema,
 		modelChangeSchema,
+		removalChangeSchema,
 		statusChangeSchema,
 	]),
 });
@@ -52,6 +59,8 @@ type Change = Request["change"];
 type RepositoryChange = z.infer<typeof repositoryChangeSchema>;
 
 type ModelChange = z.infer<typeof modelChangeSchema>;
+
+type KeptChange = Exclude<Change, z.infer<typeof removalChangeSchema>>;
 
 type Bindings = ProjectState["bindings"];
 
@@ -114,7 +123,7 @@ const changeModel = (bindings: Bindings, change: ModelChange): Bindings => {
 
 const changeProperty = (
 	bindings: Bindings,
-	change: Change,
+	change: KeptChange,
 ): Partial<ProjectState> | Refusal => {
 	if ("status" in change) return { status: change.status };
 	if ("model" in change) return { bindings: changeModel(bindings, change) };
@@ -126,9 +135,10 @@ const locateState = (id: string) =>
 	({ kind: "project", key: id, file: "state" }) as const;
 
 const readRound = async (
-	store: Store,
+	url: string,
 	{ id, change }: Request,
 ): Promise<Round | Written | Refusal> => {
+	const store = open(url);
 	const stateFile = locateState(id);
 	const found = await store.get(stateFile);
 	if (found === notFound) {
@@ -140,7 +150,10 @@ const readRound = async (
 	}
 	const isHeld = "status" in change && change.status === read.state.status;
 	if (isHeld) return { state: read.state };
-	const property = changeProperty(read.state.bindings, change);
+	const property =
+		"kind" in change
+			? await removeBinding(url, { id, state: read.state, ...change })
+			: changeProperty(read.state.bindings, change);
 	if ("failure" in property) return property;
 	const state = stateSchema.parse({
 		...read.state,
@@ -151,12 +164,13 @@ const readRound = async (
 };
 
 const writeRound = async (
-	store: Store,
+	url: string,
 	request: Request,
 ): Promise<Written | Refusal> => {
+	const store = open(url);
 	const stateFile = locateState(request.id);
 	for (let round = 0; round < roundLimit; round += 1) {
-		const next = await readRound(store, request);
+		const next = await readRound(url, request);
 		if (!("version" in next)) return next;
 		const text = `${JSON.stringify(next.state, null, 2)}\n`;
 		const ifVersion = next.version;
@@ -173,8 +187,7 @@ export const checkState = async (
 ): Promise<Refusal | undefined> => {
 	const checkedUrl = z.parse(urlSchema, url);
 	const checkedRequest = z.parse(requestSchema, request);
-	const store = open(checkedUrl);
-	const read = await readRound(store, checkedRequest).catch(() =>
+	const read = await readRound(checkedUrl, checkedRequest).catch(() =>
 		refuseConnection(checkedUrl),
 	);
 	return "failure" in read ? read : undefined;
@@ -186,7 +199,7 @@ export const writeState = async (
 ): Promise<Written | Refusal> => {
 	const checkedUrl = z.parse(urlSchema, url);
 	const checkedRequest = z.parse(requestSchema, request);
-	return writeRound(open(checkedUrl), checkedRequest).catch(() =>
+	return writeRound(checkedUrl, checkedRequest).catch(() =>
 		refuseConnection(checkedUrl),
 	);
 };

@@ -5,13 +5,11 @@ import { notFound } from "../store/store.ts";
 import { changeTask, removeTask } from "./change.ts";
 import { findHolder, refuseUnknown } from "./get.ts";
 import { readTaskList, type Task, type TaskEntry } from "./read.ts";
-import { taskArgumentSchema } from "./record.ts";
+import { finishedList, taskArgumentSchema } from "./record.ts";
 import { refuseInUse, refuseStatus } from "./refusal.ts";
 import { refused, transition } from "./transition.ts";
 
 const urlSchema = z.string().min(1);
-
-const finishedList = ["completed", "discarded"];
 
 export const dropRequestSchema = z.strictObject({
 	task: taskArgumentSchema,
