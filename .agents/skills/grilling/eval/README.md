@@ -38,7 +38,7 @@ Each plan has three Key Results, two decisions and four open items with the labe
 |---|---|---|
 | `known.with` | Behaviors shown with the skill, in percent, on the case that we look at while we write the skill | |
 | `held_out.with` | The same on the case with another subject. Never read its answers while you change the skill. | Lower than `known`: the skill fits our case and not the lesson |
-| `*.without` | The same without the skill | Close to `with`: the case tests the model and not the skill |
+| `*.without` | The same without the skill. This run has no copy of the skill, and an answer that read a `SKILL.md` counts as missing. | Close to `with`: the case tests the model and not the skill |
 | `control` | Requests that ask for no questions: the answer is right and the skill was not read | Below 100: the description is too wide |
 | `trigger` | How often the model read the skill when it should | Low: change the description, not the text |
 
