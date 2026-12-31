@@ -98,11 +98,15 @@ const storedSchema = z.strictObject({
 	}),
 });
 
-export const recordSchema = storedSchema.extend({
+const bodyShape = {
 	title: z.string(),
 	requirement: z.string(),
 	criterion: z.map(keySchema, z.string()),
-});
+};
+
+export const recordSchema = storedSchema.extend(bodyShape);
+
+export const taskDraftSchema = draftSchema.extend(bodyShape);
 
 export const stateSchema = z.strictObject({
 	status: z.enum(statusList),

@@ -30,6 +30,9 @@ Commands:
     --project <project>                                     List only the tasks of this project
     --status <status>                                       List only the tasks with this status
   task get <task>                                           Show one task
+  task update <task> [<file>]                               Change a task from a Markdown file or an option
+    --worker <worker>                                       Give the task to this worker
+    --available-at <time>                                   Let no worker claim the task before this time
   task pause <task>                                         Hold a task
   task resume <task>                                        Give back a task that you hold
   task block <task>                                         Block a task that cannot continue without you

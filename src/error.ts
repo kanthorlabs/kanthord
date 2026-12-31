@@ -36,6 +36,7 @@ export const exitCodeByErrorCode = {
 	"error.task.record.unreadable": 1,
 	"error.task.record.invalid": 1,
 	"error.task.record.in_use": 1,
+	"error.task.field.immutable": 1,
 	"error.task.status.not_allowed": 1,
 	"error.task.binding.unknown": 1,
 	"error.task.criterion.unmatched": 1,

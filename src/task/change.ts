@@ -4,6 +4,7 @@ import { refuseConnection } from "../connection.ts";
 import type { Refusal } from "../error.ts";
 import { type Block, storeBlock } from "../execution/block.ts";
 import { noteSchema } from "../execution/record.ts";
+import { keySchema } from "../key.ts";
 import { projectIdSchema } from "../project/record.ts";
 import { open } from "../store/open.ts";
 import { notFound, type Store } from "../store/store.ts";
@@ -16,7 +17,12 @@ import {
 	taskArgumentSchema,
 	taskIdSchema,
 } from "./record.ts";
-import { refuseFile, refuseStatus } from "./refusal.ts";
+import {
+	refuseConflict,
+	refuseFile,
+	refuseLocked,
+	refuseStatus,
+} from "./refusal.ts";
 import { refused, type TransitionRequest, transition } from "./transition.ts";
 
 const urlSchema = z.string().min(1);
@@ -37,6 +43,12 @@ export const changeRequestSchema = z.discriminatedUnion("command", [
 		task: taskArgumentSchema,
 		command: z.literal("unblock"),
 		isFresh: z.boolean(),
+	}),
+	z.strictObject({
+		task: taskArgumentSchema,
+		command: z.literal("update"),
+		worker_id: keySchema.optional(),
+		available_at: z.number().optional(),
 	}),
 ]);
 
@@ -99,22 +111,6 @@ const readRound = async (
 	return { text, version: found.version };
 };
 
-const refuseLocked = (file: string): Refusal => ({
-	failure: {
-		code: "error.store.task.locked",
-		message: "The file is locked.",
-		detail: { file },
-	},
-});
-
-const refuseConflict = (file: string): Refusal => ({
-	failure: {
-		code: "error.store.task.conflict",
-		message: "Other commands changed the file each time.",
-		detail: { file },
-	},
-});
-
 const writeBlock = async (
 	url: string,
 	{ block }: Change,
@@ -158,6 +154,10 @@ const readChange = (
 	if (request.command === "unblock") {
 		const { command, isFresh } = request;
 		return { task, key, step: { command, isFresh } };
+	}
+	if (request.command === "update") {
+		const { command, worker_id, available_at } = request;
+		return { task, key, step: { command, worker_id, available_at } };
 	}
 	return { task, key, step: { command: request.command } };
 };
