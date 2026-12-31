@@ -62,6 +62,18 @@ const readProjectTask = async (
 	return [...entryByKey.values()];
 };
 
+const findDenied = (
+	taskList: Task[],
+	command: DropRequest["command"],
+): Refusal | undefined => {
+	const denied = taskList.find(
+		({ state }) => transition(state, { command }) === refused,
+	);
+	if (denied === undefined) return undefined;
+	const { status } = denied.state;
+	return refuseStatus(denied.id, { command: `task ${command}`, status });
+};
+
 const planDrop = async (
 	url: string,
 	{ task, command, isForced }: DropRequest,
@@ -78,6 +90,8 @@ const planDrop = async (
 		(other) => other.id === task || other.name === name,
 	);
 	if (named === undefined) return refuseUnknown(task);
+	const namedRefusal = findDenied([named], command);
+	if (namedRefusal !== undefined) return namedRefusal;
 	const blockingList = listDependent(named, taskList).filter(
 		({ state }) => command === "delete" || !finishedList.includes(state.status),
 	);
@@ -85,13 +99,11 @@ const planDrop = async (
 		const nameList = blockingList.map((other) => other.name).toSorted();
 		return refuseInUse(named.id, nameList);
 	}
-	const changeList = [...blockingList, named];
-	const denied = changeList.find(
-		({ state }) => transition(state, { command }) === refused,
+	return (
+		findDenied(blockingList, command) ?? {
+			changeList: [...blockingList, named],
+		}
 	);
-	if (denied === undefined) return { changeList };
-	const { status } = denied.state;
-	return refuseStatus(denied.id, { command: `task ${command}`, status });
 };
 
 const discard = async (url: string, { id }: Task) =>
