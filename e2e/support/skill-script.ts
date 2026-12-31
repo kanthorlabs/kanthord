@@ -1,5 +1,6 @@
+import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, symlinkSync } from "node:fs";
+import { cpSync, readdirSync, symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createBindable } from "./bind.ts";
 import {
@@ -8,18 +9,24 @@ import {
 	writeConfig,
 	writeText,
 } from "./home.ts";
+import { createProject } from "./project.ts";
+import { runTask } from "./task.ts";
 
 const root = resolve(import.meta.dirname, "..", "..");
 
 const createScript = ".agents/skills/kanthord/scripts/create.ts";
 
+const checkScript = ".agents/skills/kanthord/scripts/check.ts";
+
 const copiedList = [
 	"package.json",
 	createScript,
-	".agents/skills/kanthord/scripts/store.ts",
+	checkScript,
 	".agents/skills/planning-story/scripts/contracts.ts",
 	".agents/skills/planning-story/scripts/size.ts",
 ];
+
+const linkedList = ["node_modules", "src"];
 
 export const scriptProject = "report-export";
 
@@ -75,10 +82,10 @@ Every story ends with: "Follow \`AGENTS.md\`."
 - **exported**: The command prints the file. → \`node --test e2e/command.test.ts\`
 `;
 
-const scriptInput = {
+export const scriptInput = {
 	name: scriptProject,
 	bindings: { repository: "api", llm: "sol" },
-	task: { "csv-command": { limits_time: "2h" } },
+	task: { "csv-command": { limits_time: "2h", limits_retry: 1 } },
 };
 
 const createScriptRepository = (folder: string) => {
@@ -103,11 +110,9 @@ const createScriptRepository = (folder: string) => {
 	for (const argumentList of argumentListList) {
 		execFileSync("git", argumentList, { cwd: repository, env: environment });
 	}
-	symlinkSync(
-		join(root, "node_modules"),
-		join(repository, "node_modules"),
-		"dir",
-	);
+	for (const name of linkedList) {
+		symlinkSync(join(root, name), join(repository, name), "dir");
+	}
 };
 
 export const createScriptHome = () => {
@@ -120,14 +125,43 @@ export const createScriptHome = () => {
 	return home;
 };
 
-export const runCreate = (folder: string, optionList: string[] = []) =>
-	spawnSync(
-		process.execPath,
-		[
-			join(folder, "script", createScript),
-			...optionList,
-			join(folder, "plan.md"),
-			join(folder, "input.json"),
-		],
-		{ cwd: folder, env: homeEnvironment(folder), encoding: "utf8" },
-	);
+const runScript = (folder: string, argumentList: string[]) =>
+	spawnSync(process.execPath, argumentList, {
+		cwd: folder,
+		env: { ...homeEnvironment(folder), TMPDIR: folder },
+		encoding: "utf8",
+	});
+
+const listScriptArgument = (folder: string, script: string) => ({
+	script: join(folder, "script", script),
+	fileList: [join(folder, "plan.md"), join(folder, "input.json")],
+});
+
+export const runCreate = (folder: string, optionList: string[] = []) => {
+	const { script, fileList } = listScriptArgument(folder, createScript);
+	return runScript(folder, [script, ...optionList, ...fileList]);
+};
+
+export const runWriteTask = (folder: string, target: string) => {
+	const { script, fileList } = listScriptArgument(folder, createScript);
+	return runScript(folder, [script, "--task", ...fileList, target]);
+};
+
+export const runCheck = (folder: string) => {
+	const { script, fileList } = listScriptArgument(folder, checkScript);
+	return runScript(folder, [script, ...fileList]);
+};
+
+export const addScriptProject = (folder: string) => {
+	const file = join(folder, "report-export.md");
+	writeText(file, runCreate(folder, ["--project"]).stdout);
+	const created = createProject(folder, file);
+	assert.equal(created.status, 0, created.stderr);
+};
+
+export const createFromFolder = (folder: string, target: string) => {
+	const fileList = readdirSync(join(folder, target))
+		.sort()
+		.map((name) => join(folder, target, name));
+	return runTask(folder, ["create", ...fileList, "--project", scriptProject]);
+};

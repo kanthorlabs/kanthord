@@ -1,12 +1,11 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
-import { projectList, readRecord, store, taskList } from "./store.ts";
+import { join } from "node:path";
 
 type Value = Record<string, unknown>;
 type Test = (found: unknown) => string | null;
-type Row = { path: string; record: Value; state: Value };
+type Row = { record: Value; state: Value };
 type Chunk = { name: string; goal: string; first: number; lineList: string[] };
 type Body = { title: string; requirement: string[]; criterion: string[] };
 
@@ -23,6 +22,7 @@ const llmBindingByName: Record<string, Value> = {
 };
 const typeList = ["feat", "fix", "docs", "style", "refactor", "test", "chore"];
 const defaultLimit = { limits_time: "60m", limits_retry: 3 };
+const commandFile = join(import.meta.dirname, "../../../../src/command.ts");
 
 const [planFile, inputFile] = process.argv.slice(2);
 if (!planFile || !inputFile || process.argv.length > 4) {
@@ -89,7 +89,7 @@ const differ = (place: string, expected: unknown, found: unknown) => {
 };
 
 const isId =
-	(kind: string, folder: string): Test =>
+	(kind: string): Test =>
 	(found) => {
 		const uuid =
 			/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -97,8 +97,7 @@ const isId =
 			typeof found === "string" &&
 			found.startsWith(`${kind}_`) &&
 			uuid.test(found.slice(kind.length + 1));
-		if (!good) return `expected ${kind}_<uuidv7>`;
-		return found === folder ? null : `expected the folder name ${folder}`;
+		return good ? null : `expected ${kind}_<uuidv7>`;
 	};
 const isTime: Test = (found) =>
 	Number.isInteger(found) && Number(found) > 0 && Number(found) <= Date.now()
@@ -111,6 +110,10 @@ const isProjectStatus: Test = (found) =>
 		? null
 		: "expected stopped or started";
 const isFresh = (task: Row) => task.state.execution_id === null;
+const isUnclaimed: Test = (found) =>
+	found === "pending" || found === "available"
+		? null
+		: "expected pending or available";
 const isType: Test = (found) =>
 	typeList.includes(String(found)) ? null : `expected one of ${typeList}`;
 const isCommandMap: Test = (found) => {
@@ -122,6 +125,49 @@ const isCommandMap: Test = (found) => {
 	return good && entryList.length > 0
 		? null
 		: "expected one or more keys, each with a command of one line";
+};
+
+const kanthord = (argumentList: string[]) => {
+	const ran = spawnSync(
+		process.execPath,
+		[commandFile, ...argumentList, "--json"],
+		{ encoding: "utf8", maxBuffer: 2 ** 30 },
+	);
+	const command = `\`${argumentList.join(" ")}\``;
+	if (ran.status !== 0) {
+		return { value: null, failure: `${command} failed: ${ran.stderr.trim()}` };
+	}
+	const value: Value = JSON.parse(ran.stdout);
+	return { value, failure: "" };
+};
+
+const documentText = (title: unknown, partList: [string, string][]): string => {
+	const sectionList = partList.map(
+		([heading, text]) => `\n\n## ${heading}\n\n${text}`,
+	);
+	return `# ${title}${sectionList.join("")}`;
+};
+
+const projectRow = (found: Value): Row => {
+	const { title, objective, key_results, state, tasks, ...record } = found;
+	const resultList = textList(key_results).map((text) => `- ${text}`);
+	const body = documentText(title, [
+		["Objective", String(objective)],
+		["Key Results", resultList.join("\n")],
+	]);
+	return { record: { ...record, body }, state: isMap(state) ? state : {} };
+};
+
+const taskRow = (found: Value): Row => {
+	const { title, requirement, criterion, state, waiting, ...record } = found;
+	const itemList = textMap(criterion).map(
+		([name, text]) => `- **${name}**: ${text}`,
+	);
+	const body = documentText(title, [
+		["Requirement", String(requirement)],
+		["Criterion", itemList.join("\n")],
+	]);
+	return { record: { ...record, body }, state: isMap(state) ? state : {} };
 };
 
 const trimBlank = (lineList: string[]) => {
@@ -359,7 +405,7 @@ const checkTask = (chunk: Chunk, task: Row, project: Row) => {
 		`${place} record`,
 		{
 			version: 1,
-			id: isId("task", basename(task.path)),
+			id: isId("task"),
 			project_id: project.record.id,
 			name: chunk.name,
 			kind: "coding",
@@ -383,7 +429,7 @@ const checkTask = (chunk: Chunk, task: Row, project: Row) => {
 		differ(
 			`${place} state`,
 			{
-				status: "pending",
+				status: isUnclaimed,
 				worker_id: null,
 				execution_id: null,
 				used_time: 0,
@@ -393,9 +439,6 @@ const checkTask = (chunk: Chunk, task: Row, project: Row) => {
 			},
 			task.state,
 		);
-	}
-	if (!existsSync(join(task.path, "execution"))) {
-		report(`${place} execution/`, "is missing");
 	}
 	const rebuilt = rebuildStory(place, chunk, task);
 	compareLineList(place, chunk, rebuilt.lineList);
@@ -456,7 +499,7 @@ const checkProject = (project: Row) => {
 		"project record",
 		{
 			version: 1,
-			id: isId("project", basename(project.path)),
+			id: isId("project"),
 			name: inputMap.name,
 		},
 		frontmatter,
@@ -488,29 +531,27 @@ const checkProject = (project: Row) => {
 		top.slice(resultAt + 1).some((line) => line.startsWith("- "));
 	if (!good)
 		report("plan", "needs a title, an Objective and Key Results first");
-	const file = join(
-		store,
-		"repository",
-		String(repositoryBinding?.repository),
-		"record.md",
-	);
-	if (!existsSync(file)) {
-		report(file, "is missing");
+	if (!repositoryBinding) return;
+	const repository = kanthord([
+		...["repository", "get"],
+		String(repositoryBinding.repository),
+	]);
+	if (!repository.value) {
+		report("repository record", repository.failure);
 		return;
 	}
 	differ(
 		"repository record",
 		{
 			version: 1,
-			name: repositoryBinding?.repository,
+			name: repositoryBinding.repository,
 			address: (found: unknown) =>
 				isText(found) ? null : "expected a git URL",
 			platform: "github",
 			template_branch: "{type}/{project}/{task}",
 			template_title: "{type}: {title}",
-			body: "",
 		},
-		readRecord(file),
+		repository.value,
 	);
 };
 
@@ -530,13 +571,14 @@ const runCommandList = (project: Row, taskRowList: Row[]) => {
 	const binding: unknown = Array.isArray(bindings.repository)
 		? bindings.repository[0]
 		: null;
-	const file = isMap(binding)
-		? join(store, "repository", String(binding.repository), "record.md")
-		: "";
-	if (!isMap(binding) || !existsSync(file)) {
+	const repository = isMap(binding)
+		? kanthord(["repository", "get", String(binding.repository)])
+		: null;
+	if (!isMap(binding) || !repository?.value) {
 		report("commands", "did not run, the repository binding is not readable");
 		return "No command ran.";
 	}
+	const address = String(repository.value.address);
 	const temp = mkdtempSync(join(tmpdir(), "kanthord-check-"));
 	const clone = join(temp, "clone");
 	const status = () =>
@@ -568,7 +610,7 @@ const runCommandList = (project: Row, taskRowList: Row[]) => {
 			"git",
 			[
 				...["clone", "--quiet", "--depth", "1", "--branch"],
-				...[String(binding.ref_base), String(readRecord(file).address), clone],
+				...[String(binding.ref_base), address, clone],
 			],
 			{ stdio: ["ignore", "pipe", "pipe"] },
 		);
@@ -617,14 +659,26 @@ const printTable = (taskRowList: Row[]) => {
 	}
 };
 
-const projectRowList: Row[] = projectList().filter(
-	({ record }) => record.name === inputMap.name,
-);
-const project = projectRowList[0];
-if (!project || projectRowList.length > 1) {
-	report(`project ${inputMap.name}`, `${projectRowList.length} in the store`);
+const projectName = String(inputMap.name);
+const foundProject = kanthord(["project", "get", projectName]);
+if (!foundProject.value) {
+	report(`project ${projectName}`, foundProject.failure);
 }
-const allTaskList: Row[] = project ? taskList(project.path) : [];
+const project = foundProject.value && projectRow(foundProject.value);
+const summaryList: unknown = foundProject.value?.tasks;
+const allTaskList: Row[] = (
+	Array.isArray(summaryList) ? summaryList : []
+).flatMap((summary: unknown) => {
+	if (!isMap(summary) || !isText(summary.name)) {
+		const found = JSON.stringify(summary);
+		report(`project ${projectName}`, `has a task it cannot read: ${found}`);
+		return [];
+	}
+	const task = kanthord(["task", "get", `${projectName}/${summary.name}`]);
+	if (task.value) return [taskRow(task.value)];
+	report(`task ${summary.name}`, task.failure);
+	return [];
+});
 const orderedTaskList = chunkList.flatMap((chunk) => {
 	const found = allTaskList.filter((task) => task.record.name === chunk.name);
 	if (found.length !== 1) {

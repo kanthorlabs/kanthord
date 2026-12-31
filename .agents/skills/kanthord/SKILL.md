@@ -12,7 +12,7 @@ The steps that KanthorD will do by itself, before it can. Each step has the name
 | [`task run`](#task-run): claim, prepare, execute | [scripts/run.ts](scripts/run.ts) |
 | [`task submit`](#task-submit) | [scripts/submit.mjs](scripts/submit.mjs) |
 | [`task review`](#task-review) | [scripts/complete.mjs](scripts/complete.mjs), and you |
-| [`task unblock`](#task-unblock) | You |
+| [`task unblock`](#task-unblock) | `node src/command.ts task unblock`, and you |
 
 - **This skill gains no new behavior.** A step does only what the documents in `docs/reference/` say. What KanthorD should do differently is planned in its epic and built as a task.
 - **To replace a step:** the task that builds a command says in its Requirement that its section here becomes that command. When the last step is replaced, delete this skill.
@@ -82,4 +82,8 @@ Both scripts take the project by its name, as `run.ts` does. They know this repo
 After the cause is fixed:
 
 1. Close the pull request and delete the remote branch, when they exist.
-2. Unblock as `unblock --fresh` does: `pending`, `worker_id: null`, `used_time: 0`, `used_retry: 0` and `available_at` now. Then run it again. The log of the old execution stays.
+2. Unblock the task, then run it again. The log of the old execution stays.
+
+```sh
+node src/command.ts task unblock <project>/<task> --fresh
+```
