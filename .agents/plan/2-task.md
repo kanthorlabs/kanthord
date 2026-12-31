@@ -39,13 +39,6 @@ Every task is complete, correct and in the right status before anything runs.
 - `task list --stale`: epic 3, with the window of a claim
 - A message for the agent on `task pause`, `task resume` and `task unblock`: epic 4, with the session that reads it
 
-## Open from earlier epics
-
-| Problem | Why it waits for this epic |
-|---|---|
-| `create.ts`, `check.ts` and `store.ts` stand in `scripts/` of the `kanthord` skill, which epic 6 deletes. What each one becomes is open. | `task create` becomes a command in this epic |
-| Key Result 2 of epic 1 names this epic: "The project of epic 2 is created with commands only." Its new text is "A project and its bindings are created from a plan file with commands only." The record of the project `project` and the plan file of epic 1 get it. | The project has its record, and only `project update` changes it |
-
 ## One-way decisions
 
 | Decision | Reason | Held by |
@@ -67,7 +60,7 @@ Every task is complete, correct and in the right status before anything runs.
 | `task update <task> <file>` takes a whole task file and checks it as `task create` does. A part that cannot change must be the stored one. | A person edits the file that the task was created from. In `kanthord-2026` the two paths drifted apart, and an update failed in real use. | `docs/reference/entities/task.md`, "What can change" |
 | `--available-at` takes a time with its offset. One without an offset is refused. | The loose reader of Node takes `2026-12-31 08:00` in the time zone of the machine, so one command would mean two times on two machines. | `docs/reference/entities/task.md`, "What each change writes" |
 | No command asks a question. `--force` is the only guard of `task discard` and `task delete`. | It forbids the case and needs no mechanism. The draft had `--yes` and a question in a terminal. | The Requirement of `task-discard` |
-| `create.ts` only prints: the file of `project create`, and one task file for each story into a folder. `check.ts` reads the records through `task get --json`. `store.ts` is then used only by `run.ts`, and epic 4 deletes both. The two scripts stay in `scripts/` during this epic. | After it, no script writes a task record. Moving them puts 961 lines under the code rules, which no goal of this epic needs. | The Requirement of `skill-task`, and "Open from earlier epics" of epic 6 |
+| `create.ts` only prints: the file of `project create`, and one task file for each story into a folder. `check.ts` reads the records through `task get --json`. `store.ts` is then used only by `run.ts`, and epic 4 deletes both. The two scripts stay in `scripts/` during this epic. | After it, no script writes a task record. Moving them puts 972 lines under the code rules, which no goal of this epic needs. | The Requirement of `skill-task`, and "Open from earlier epics" of epic 6 |
 
 ## Two-way decisions
 
