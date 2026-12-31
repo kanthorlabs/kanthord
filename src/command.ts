@@ -12,6 +12,7 @@ import { createRepository } from "./repository/create.ts";
 import { getRepository } from "./repository/get.ts";
 import { listRepository } from "./repository/list.ts";
 import type { RepositoryEntry } from "./repository/record.ts";
+import { createTask, type Task } from "./task/create.ts";
 
 const report = (failure: Failure, json: boolean) => {
 	const line = json
@@ -56,6 +57,9 @@ const renderProjectText = (entry: ProjectEntry) => {
 	const { id, name, title, state } = entry.project;
 	return `${name}  ${state.status}  ${id}  ${title}`;
 };
+
+const renderTaskText = ({ id, name, title, state }: Task) =>
+	`${name}  ${state.status}  ${id}  ${title}`;
 
 const runRepositoryList = async (
 	configFile: string | undefined,
@@ -182,6 +186,20 @@ const runProjectBind = async (
 	process.stdout.write(`${render(entry)}\n`);
 };
 
+type TaskCreateParams = { file: string; project: string; json: boolean };
+
+const runTaskCreate = async (
+	configFile: string | undefined,
+	{ file, project, json }: TaskCreateParams,
+) => {
+	const read = await readConfig(configFile);
+	if ("failure" in read) return report(read.failure, json);
+	const created = await createTask(read.config.store, { file, project });
+	if ("failure" in created) return report(created.failure, json);
+	const render = json ? JSON.stringify : renderTaskText;
+	process.stdout.write(`${render(created.task)}\n`);
+};
+
 const run = async () => {
 	const commandLine = readCommandLine();
 	const { help, version, json, config, command, usage, failure } = commandLine;
@@ -215,6 +233,10 @@ const run = async () => {
 			valueListByFlag,
 			json,
 		});
+	}
+	if (command === "task create") {
+		const project = valueByFlag["--project"] ?? "";
+		return runTaskCreate(config, { file: argument, project, json });
 	}
 	process.stderr.write(usage);
 	process.exitCode = 2;

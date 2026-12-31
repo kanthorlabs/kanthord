@@ -47,6 +47,7 @@ export type CommandOption = {
 	description: string;
 	schema: z.ZodType;
 	isRepeatable?: boolean;
+	isRequired?: boolean;
 	replacedSchema?: SchemaByName;
 };
 
@@ -165,5 +166,20 @@ export const commandList: CommandEntry[] = [
 		argumentNameList: ["project", "kind", "binding", "model"],
 		optionList: [],
 		description: "Bind a model to a project",
+	},
+	{
+		group: "task",
+		action: "create",
+		argumentNameList: ["file"],
+		optionList: [
+			{
+				flag: "--project",
+				value: "<project>",
+				description: "Add the task to this project",
+				schema: projectArgumentSchema,
+				isRequired: true,
+			},
+		],
+		description: "Add a task from a Markdown file",
 	},
 ];
