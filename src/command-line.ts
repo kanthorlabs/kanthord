@@ -83,16 +83,20 @@ const renderOption = (option: OptionLine) => {
 	return [`${flag} ${value}${ending}`.trim(), description];
 };
 
-const renderCommand = (entry: CommandEntry) => {
-	const { group, action, kind, argumentNameList, description } = entry;
-	const argumentList = argumentNameList.map((name) =>
+const renderArgument = ({ kind, argumentNameList }: CommandEntry) =>
+	argumentNameList.map((name) =>
 		name === "kind" && kind !== undefined ? kind : `<${name}>`,
 	);
+
+const renderCommand = (entry: CommandEntry) => {
+	const { group, action, isLastRepeatable, description } = entry;
+	const ending = isLastRepeatable ? "..." : "";
+	const argumentText = `${renderArgument(entry).join(" ")}${ending}`;
 	const optionRowList = entry.optionList
 		.map(renderOption)
 		.map(([label, line = ""]) => [`  ${label}`, line]);
 	return [
-		[[group, action, ...argumentList].join(" "), description],
+		[`${group} ${action} ${argumentText}`.trim(), description],
 		...optionRowList,
 	];
 };
@@ -250,7 +254,7 @@ const findFailure = ({
 type ValueByFlag = Record<string, string | undefined>;
 
 const findArgumentCount = (
-	{ argumentNameList }: CommandEntry,
+	{ argumentNameList, isLastRepeatable }: CommandEntry,
 	valueList: string[],
 ): Failure | undefined => {
 	const missing = argumentNameList[valueList.length];
@@ -261,7 +265,9 @@ const findArgumentCount = (
 			detail: { argument: missing },
 		};
 	}
-	const extra = valueList[argumentNameList.length];
+	const extra = isLastRepeatable
+		? undefined
+		: valueList[argumentNameList.length];
 	return extra === undefined ? undefined : refuseExtra(extra);
 };
 
@@ -282,7 +288,10 @@ const findArgumentForm = (
 		.filter(({ flag }) => valueByFlag[flag] !== undefined)
 		.map(({ replacedSchema }) => replacedSchema);
 	const schemaByName = Object.assign({}, schemaByArgument, ...replacedList);
-	const invalid = argumentNameList.find(
+	const repeatedList = valueList
+		.slice(argumentNameList.length)
+		.flatMap(() => argumentNameList.slice(-1));
+	const invalid = [...argumentNameList, ...repeatedList].find(
 		(name, index) => !schemaByName[name].safeParse(valueList[index]).success,
 	);
 	if (invalid === undefined) return undefined;

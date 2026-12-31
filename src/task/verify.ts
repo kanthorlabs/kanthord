@@ -1,16 +1,15 @@
 import { z } from "zod";
-import { refuseConnection } from "../connection.ts";
 import type { Failure, Refusal, Rejection } from "../error.ts";
-import { findBranch } from "../git/reach.ts";
+import { type BranchSearch, findBranch } from "../git/reach.ts";
 import { keySchema } from "../key.ts";
-import { projectIdSchema } from "../project/record.ts";
 import { branchNameSchema } from "../repository/branch.ts";
 import { getRepository } from "../repository/get.ts";
-import { repositoryNameSchema } from "../repository/record.ts";
+import {
+	type RepositoryEntry,
+	repositoryNameSchema,
+} from "../repository/record.ts";
 import { refuseUnreachable } from "../repository/refusal.ts";
-import { open } from "../store/open.ts";
-import { notFound, type Store } from "../store/store.ts";
-import { readStored } from "./record.ts";
+import { refuseTaken } from "./refusal.ts";
 
 const urlSchema = z.string().min(1);
 
@@ -21,102 +20,132 @@ const targetSchema = z.strictObject({
 
 const requestSchema = z.strictObject({
 	file: z.string().min(1),
-	project_id: projectIdSchema,
 	name: keySchema,
+	isTaken: z.boolean(),
 	dependencies: z.array(keySchema),
 	target: targetSchema.optional(),
 });
+
+const requestListSchema = z.array(requestSchema);
 
 export type Target = z.infer<typeof targetSchema>;
 
 type Request = z.infer<typeof requestSchema>;
 
-type Found = Rejection | Refusal;
+type EntryByName = Map<string, RepositoryEntry>;
 
-const reject = (failure: Failure): Rejection => ({ failureList: [failure] });
+type Remote = { address: string; branch: string };
 
-const addFile = (file: string, failure: Failure) =>
-	reject({ ...failure, detail: { file, ...failure.detail } });
+type Answer = {
+	entryByName: EntryByName;
+	searchByRemote: Map<string, BranchSearch>;
+};
 
-const verifyBranch = async (
+type Verified = { rejectionList: Rejection[] };
+
+const addFile = (file: string, failure: Failure): Failure => ({
+	...failure,
+	detail: { file, ...failure.detail },
+});
+
+const readRepositoryList = async (
 	url: string,
-	{ file, target }: Request,
-): Promise<Found> => {
-	if (target === undefined) return { failureList: [] };
-	const { repository, branch } = target;
-	const entry = await getRepository(url, repository);
-	if ("failure" in entry) {
-		const { failure } = entry;
-		const isUnknown = failure.code === "error.store.repository.unknown";
-		return isUnknown ? addFile(file, failure) : entry;
-	}
-	const { address } = entry.record;
-	const search = await findBranch(address, branch);
-	if (search === "found") return { failureList: [] };
-	if (search === "unreachable") {
-		return addFile(file, refuseUnreachable(address).failure);
-	}
-	return reject({
-		code: "error.repository.branch.unknown",
-		message: "The repository has no such branch.",
-		detail: { file, repository, branch },
-	});
-};
-
-const readName = async (store: Store, key: string) => {
-	const recordFile = { kind: "task", key, file: "record" } as const;
-	const found = await store.get(recordFile).catch(() => undefined);
-	if (found === undefined || found === notFound) return undefined;
-	const stored = readStored(found.text);
-	const isRead =
-		"record" in stored &&
-		`${stored.record.project_id}/${stored.record.id}` === key;
-	return isRead ? stored.record.name : undefined;
-};
-
-const hasTask = async (store: Store, { project_id, name }: Request) => {
-	const keyList = await store.list({ kind: "task", parent: project_id });
-	const nameList = await Promise.all(
-		keyList.map((key) => readName(store, key)),
+	requestList: Request[],
+): Promise<EntryByName> => {
+	const nameList = requestList.flatMap(
+		({ target }) => target?.repository ?? [],
 	);
-	return nameList.includes(name);
+	const entryList = await Promise.all(
+		[...new Set(nameList)].map(
+			async (name) => [name, await getRepository(url, name)] as const,
+		),
+	);
+	return new Map(entryList);
 };
 
-const verifyName = async (url: string, request: Request): Promise<Found> => {
-	const isTaken = await hasTask(open(url), request).catch(() => undefined);
-	if (isTaken === undefined) return refuseConnection(url);
-	if (!isTaken) return { failureList: [] };
-	const { file, name } = request;
-	return reject({
-		code: "error.task.name.taken",
-		message: "The project has a task with this name.",
-		detail: { file, name },
-	});
+const isBroken = (entry: RepositoryEntry) =>
+	"failure" in entry && entry.failure.code !== "error.store.repository.unknown";
+
+const nameRemote = ({ address, branch }: Remote) => `${address}\n${branch}`;
+
+const listRemote = (
+	{ target }: Request,
+	entryByName: EntryByName,
+): Remote[] => {
+	if (target === undefined) return [];
+	const entry = entryByName.get(target.repository);
+	if (entry === undefined || "failure" in entry) return [];
+	return [{ address: entry.record.address, branch: target.branch }];
 };
 
-const verifyDependency = ({ file, dependencies }: Request): Failure[] =>
+const searchRemoteList = async (remoteList: Remote[]) => {
+	const searchByRemote = new Map<string, BranchSearch>();
+	for (const remote of remoteList) {
+		const name = nameRemote(remote);
+		if (searchByRemote.has(name)) continue;
+		const { address, branch } = remote;
+		searchByRemote.set(name, await findBranch(address, branch));
+	}
+	return searchByRemote;
+};
+
+const listBranchFailure = (
+	request: Request,
+	{ entryByName, searchByRemote }: Answer,
+): Failure[] => {
+	const { file, target } = request;
+	if (target === undefined) return [];
+	const entry = entryByName.get(target.repository);
+	if (entry !== undefined && "failure" in entry) {
+		return [addFile(file, entry.failure)];
+	}
+	const [remote] = listRemote(request, entryByName);
+	if (remote === undefined) return [];
+	const search = searchByRemote.get(nameRemote(remote));
+	if (search === "found") return [];
+	if (search === "unreachable") {
+		return [addFile(file, refuseUnreachable(remote.address).failure)];
+	}
+	const { repository, branch } = target;
+	return [
+		{
+			code: "error.repository.branch.unknown",
+			message: "The repository has no such branch.",
+			detail: { file, repository, branch },
+		},
+	];
+};
+
+const listNameFailure = ({ file, name, isTaken }: Request): Failure[] =>
+	isTaken ? [refuseTaken(file, name).failure] : [];
+
+const listDependencyFailure = ({ file, dependencies }: Request): Failure[] =>
 	dependencies.map((dependency) => ({
 		code: "error.task.dependency.unknown",
 		message: "A task cannot have this dependency.",
 		detail: { file, dependency },
 	}));
 
-export const verifyTask = async (
+export const verifyTaskList = async (
 	url: string,
-	request: Request,
-): Promise<Found> => {
+	requestList: Request[],
+): Promise<Verified | Refusal> => {
 	const checkedUrl = z.parse(urlSchema, url);
-	const checkedRequest = z.parse(requestSchema, request);
-	const branch = await verifyBranch(checkedUrl, checkedRequest);
-	if ("failure" in branch) return branch;
-	const name = await verifyName(checkedUrl, checkedRequest);
-	if ("failure" in name) return name;
-	const dependencyList = verifyDependency(checkedRequest);
-	return {
+	const checkedList = z.parse(requestListSchema, requestList);
+	const entryByName = await readRepositoryList(checkedUrl, checkedList);
+	const broken = [...entryByName.values()].find(isBroken);
+	if (broken !== undefined && "failure" in broken) return broken;
+	const remoteList = checkedList.flatMap((request) =>
+		listRemote(request, entryByName),
+	);
+	const searchByRemote = await searchRemoteList(remoteList);
+	const answer = { entryByName, searchByRemote };
+	const rejectionList = checkedList.map((request) => ({
 		failureList: [
-			...branch.failureList,
-			...name.failureList,
-			...dependencyList,
+			...listBranchFailure(request, answer),
+			...listNameFailure(request),
+			...listDependencyFailure(request),
 		],
-	};
+	}));
+	return { rejectionList };
 };

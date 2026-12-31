@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { bindApi, createBindable, mustBind, projectName } from "./bind.ts";
-import { runAtHome, writeText } from "./home.ts";
+import { locateStore, runAtHome, writeText } from "./home.ts";
 import {
 	createProject,
 	locateProject,
@@ -17,6 +17,8 @@ type CreateTaskParams = { optionList: string[] };
 type Named = { name: string; project: string };
 
 type ChangeParams = { from: string; to: string };
+
+type Variant = { name: string; text: string };
 
 export const secondProjectName = "billing";
 
@@ -60,6 +62,42 @@ export const createTask = (
 		projectName,
 		...params.optionList,
 	]);
+
+export const writeNamedFile = (home: string, name: string) =>
+	writeVariant(home, { name, text: taskText });
+
+export const writeVariant = (home: string, { name, text }: Variant) => {
+	const path = join(home, `${name}.md`);
+	writeText(path, text.replace("password-reset-endpoint", name));
+	return path;
+};
+
+export const createTaskList = (
+	home: string,
+	fileList: string[],
+	params: CreateTaskParams = { optionList: [] },
+) =>
+	runAtHome(home, [
+		"--json",
+		"task",
+		"create",
+		...fileList,
+		"--project",
+		projectName,
+		...params.optionList,
+	]);
+
+export const readStoreText = (home: string) => {
+	const entryList = readdirSync(locateStore(home), {
+		recursive: true,
+		withFileTypes: true,
+	});
+	const pathList = entryList
+		.filter((entry) => entry.isFile())
+		.map((entry) => join(entry.parentPath, entry.name))
+		.sort();
+	return pathList.map((path) => [path, readFileSync(path, "utf8")]);
+};
 
 const locateTaskFolder = (home: string, projectId: string) =>
 	join(locateProject(home, projectId), "task");

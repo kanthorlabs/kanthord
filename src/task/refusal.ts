@@ -41,6 +41,18 @@ export const refuseFile = (
 	};
 };
 
+export const refuseTaken = (file: string, name: string): Refusal => {
+	const checkedFile = z.parse(fileSchema, file);
+	const checkedName = z.parse(keySchema, name);
+	return {
+		failure: {
+			code: "error.task.name.taken",
+			message: "Another task has this name.",
+			detail: { file: checkedFile, name: checkedName },
+		},
+	};
+};
+
 export const refuseBinding = (file: string, unknown: Binding): Refusal => {
 	const checkedFile = z.parse(fileSchema, file);
 	const checkedUnknown = z.parse(bindingSchema, unknown);
