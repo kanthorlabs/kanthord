@@ -141,6 +141,7 @@ Every code of this table ends with 1. An error of a task file has `file`, the ab
 - A status that changes between the check of `task update` and its write of `record.md`, and a `task create` that names a binding in the instant in which `project unbind` removes it. The store has no write over two records.
 - Two `task create` commands that store the same name in one project in the same instant. Both can pass, as two `project create` commands can, and epic 8 has the open entry for both.
 - A `project start` and a `project stop` of one project at the same moment. They can leave an `available` task in a `stopped` project, and a second `project stop` repairs it.
+- That `task create` asks git once for each address and branch, and not once for each file.
 - The 34 task records and the 34 executions that the scripts wrote. The assistant runs `task list` and `execution list` on the store of the owner once, after the stories `task-read` and `execution-read`.
 
 ## By hand
@@ -344,7 +345,7 @@ export interface Store {
 
 **The reference:** add one line of help for each new command and option, and write `docs/reference/command.md` again with `node checks/reference.ts --write`.
 
-**Not in this story:** a branch that does not exist, a name that is taken, a Criterion without its command, and a comment after a value. The command stores such a file until the next two stories refuse it. More than one file, and every command that reads a task.
+**Not in this story:** a branch that does not exist, a name that is taken, a dependency, a Criterion without its command, and a comment after a value. The command stores such a file until the next two stories refuse it. More than one file, and every command that reads a task.
 
 **You may decide:** the text of the help, of a message and of the output without `--json`, and the files inside `src/task/`.
 
@@ -352,7 +353,7 @@ export interface Store {
 
 - **created**: `task create` with the file above stores `state.json` and `record.md` under `project/<project id>/task/<task id>/`, as `pending`, and `record.md` is the text above with its own ids and `ref_target: main`. It prints the task as one JSON object with every key of "Output", with `waiting` `[{"reason":"project_stopped"}]`, and ends with 0. A heading inside a code fence of the Requirement stays text. → `node --test e2e/task-create.test.ts`
 - **file**: A file that does not exist, one without frontmatter and one with a key that comes twice end with `error.task.record.unreadable`. A file with a broken property ends with `error.task.record.invalid` and that `property`: an unknown property, an `id`, a name `a--b`, a `limits_time` of `1.5h` and of `0m`, a `labels: null`, a file without `limits_retry`, a heading of level 2 with another text, a Criterion of two lines, a Criterion key that comes twice, and a missing Requirement. Each ends with 1 and stores nothing. → `node --test e2e/task-file.test.ts`
-- **project**: Without `--project` the command ends with `error.cli.option.missing`, `option` `--project` and 2. A project that does not exist ends with `error.store.project.unknown` and 1, and a second file with `error.cli.argument.unexpected` and 2. A repository binding and an LLM binding that the project does not have each end with `error.task.binding.unknown`, the `kind`, the `binding` and 1, and nothing is stored. → `node --test e2e/task-project.test.ts`
+- **project**: Without `--project` the command ends with `error.cli.option.missing`, `option` `--project` and 2. A project that does not exist ends with `error.store.project.unknown` and 1. A repository binding and an LLM binding that the project does not have each end with `error.task.binding.unknown`, the `kind`, the `binding` and 1, and nothing is stored. → `node --test e2e/task-project.test.ts`
 
 ### task-binding
 
@@ -363,7 +364,7 @@ export interface Store {
 
 #### Requirement
 
-**Today:** `task create <file> --project <project>` checks the form of a task file and stores it. It refuses a binding that the project does not have, and looks at nothing else of the project or of git: a file with a branch that the repository does not have, or with a name that another task has, is stored. A Criterion without a command is stored too. `findBranch` of `src/git/reach.ts` asks git whether a branch exists, and gives `found`, `absent` or `unreachable`. "Checks" and "`task create`" in `docs/reference/entities/task.md` have the rules.
+**Today:** `task create <file> --project <project>` checks the form of a task file and stores it. It refuses a binding that the project does not have, and looks at nothing else of the project or of git: a file with a branch that the repository does not have, with a name that another task has, or with a dependency is stored. A Criterion without a command is stored too. `findBranch` of `src/git/reach.ts` asks git whether a branch exists, and gives `found`, `absent` or `unreachable`. "Checks" and "`task create`" in `docs/reference/entities/task.md` have the rules.
 
 **Build:** the checks of `task create` that need more than the form of the file. Each ends with its error and 1, and nothing is stored. Each error has `file`, the absolute path of the task file.
 
@@ -377,6 +378,7 @@ export interface Store {
 | `error.task.dependency.unknown` | The file has a dependency, also when a task with that name exists. The story `task-dependency` builds the rules of a dependency. | `dependency` |
 
 - **The order.** The command reports the first of these that it finds, in the order of the table, after the errors of the form.
+- **A repository record that cannot be read** ends the command with the error of that record, as a broken project does. Its `file` is the path of that record.
 - **The branch that is stored** as `ref_target` is the one that git found.
 
 **Not in this story:** every wrong fact at once, which is the next story. A task with the same content as a stored one, which is refused as a name that is taken until the story `task-files`.
@@ -387,7 +389,7 @@ export interface Store {
 
 - **criterion**: A Criterion without a command and a command without a Criterion each end with `error.task.criterion.unmatched`, the `file`, the `key` and 1, and nothing is stored. → `node --test e2e/task-criterion.test.ts`
 - **branch**: A `ref_target` that the repository does not have ends with `error.repository.branch.unknown`, a repository whose folder is gone with `error.repository.address.unreachable`, and a binding whose repository record was removed by hand with `error.store.repository.unknown`. Each ends with 1 and stores nothing. A `ref_target` of a second branch of the repository is stored. → `node --test e2e/task-branch.test.ts`
-- **name**: A second file with the same name and another title ends with `error.task.name.taken`, the `name` and 1. A file with a dependency ends with `error.task.dependency.unknown`, the `dependency` and 1. Neither is stored. → `node --test e2e/task-name.test.ts`
+- **name**: A second file with the same name and another title ends with `error.task.name.taken`, the `name` and 1. A file with a dependency that no task has ends with `error.task.dependency.unknown`, the `dependency` and 1. Neither is stored. → `node --test e2e/task-name.test.ts`
 
 ### task-errors
 
@@ -405,8 +407,8 @@ export interface Store {
 1. **Every wrong fact of the file is one error,** and the command reports all of them.
    - `error.task.record.unreadable` is the only error of its file.
    - `error.task.record.invalid` comes once for each property that breaks the format.
-   - `error.task.criterion.unmatched` comes once for each key.
-   - The project and git are asked only for a file without one of these three: then each wrong binding, the branch, the name and each dependency is one error.
+   - `error.task.criterion.unmatched` comes once for each key. The keys are compared only when `verification` and the Criterion list are both valid.
+   - The project and git are asked only for a file without an error of its form, which are these three and the comment of item 2: then each wrong binding, the branch, the name and each dependency is one error.
 2. **A comment that does not stand on a line of its own** is one error `error.task.comment.inline`, with `file` and `line`, the number of the line in the file, as a number. The token list of `yaml`, from its `Parser`, has each comment with its place. A comment with anything but spaces before it on its line is refused. `a: node x#12` and `a: "node x #12"` have no comment. It is an error of the form, next to the others.
 3. **Several errors.** The command prints one line for each error on stderr, and with `--json` one JSON object with `code`, `message` and `detail` on each line. It ends with 1 and stores nothing. Every other command still prints one error.
 4. **The detail of an error** can hold a number and a list of text.
@@ -518,7 +520,7 @@ export interface Store {
 4. **The content** is the record that the file gives, together with `title`, `requirement` and `criterion`. Compare it with what the reader of a stored task gives for the same properties, with `isDeepStrictEqual` of `node:util`. The text of the two files is not compared: a comment and the order of the keys change nothing.
    - `ref_target: null` of a file is compared as the stored branch, so a later change of `ref_base` does not make the file another one.
    - `id`, `project_id` and the state are no content. `--worker` and `--available-at` are no content, and they do not change a task that is not new.
-   - A stored task holds its name and its content when its `record.md` can be read, also when its `state.json` is broken.
+   - A stored task holds its name and its content when its `record.md` can be read, also when its `state.json` is broken. A file whose name is stored with a task that cannot be read ends the command with the error of that task and 1, and nothing is stored.
 5. **The order.** The command stores the new files in the order of the command line. It makes one id for each, sorts the ids, and gives them out in that order, so `task list` shows the same order.
 6. **git** is asked once for each address and branch of the command, not once for each file.
 7. **The output** is one JSON object for each file, in the order of the command line. A file that is not new prints the stored task at its place. The command ends with 0.
@@ -533,7 +535,7 @@ export interface Store {
 
 - **files**: `task create` with ten files stores ten tasks and prints them in the order of the command line. Their ids rise in that order, and `task list` prints the same order. → `node --test e2e/task-files.test.ts`
 - **refused**: A command with two wrong files and one valid file prints one line for each error, each with the `file` of its own file, ends with 1 and stores nothing. Two files with the same name end with `error.task.name.taken` for the second one. → `node --test e2e/task-files-refused.test.ts`
-- **same**: A second run of the same command stores nothing, prints the stored tasks with their ids, leaves every file of the store byte for byte, and ends with 0. So does a run with `--worker homelab`, and a file that differs only by a comment and by the order of its keys. A run with one new file next to the stored ones stores only that one. A file whose name is stored with another Requirement ends with `error.task.name.taken` and 1, and nothing is stored. → `node --test e2e/task-same.test.ts`
+- **same**: A second run of the same command stores nothing, prints the stored tasks with their ids, leaves every file of the store byte for byte, and ends with 0. So does a run with `--worker homelab`, and a file that differs only by a comment and by the order of its keys. A run with one new file next to the stored ones stores only that one. A file whose name is stored with another Requirement ends with `error.task.name.taken` and 1, and a file whose name is stored with a broken `state.json` with the error of that task and 1. Nothing is stored. → `node --test e2e/task-same.test.ts`
 - **unchanged**: After `project bind` gave the binding another `--ref-base`, a second run of a file with `ref_target: null` is still not new. After the LLM binding of a stored task was removed from `state.json` of the project by hand, a second run of its file is still not new and ends with 0. → `node --test e2e/task-unchanged.test.ts`
 
 ### task-dependency
@@ -549,17 +551,17 @@ export interface Store {
 
 **Build:**
 
-1. **A dependency** is the name of a task of the same command, or of a task of the project. Each wrong fact is one error with `file` and `dependency`, and only a new file is checked:
+1. **A dependency** is the name of a task of the same command, or of a task of the project whose `record.md` and `state.json` can be read. Each wrong fact is one error with `file` and `dependency`, and only a new file is checked:
 
 | Code | When |
 |---|---|
-| `error.task.dependency.unknown` | No file of the command whose name can be read, and no task of the project, has the name. So a file with a wrong property still counts as a dependency. |
+| `error.task.dependency.unknown` | No file of the command whose name can be read, and no task of the project that can be read, has the name. So a file with a wrong property still counts as a dependency, and a task with a broken `state.json` does not. |
 | `error.task.dependency.discarded` | The task of the project with that name is `discarded` |
 | `error.task.dependency.cyclic` | The task reaches itself through the dependencies, also when it names itself. Each file on the cycle gets one error, and its `dependency` is the name on the cycle that the file names. |
 | `error.task.dependency.ref_target_mismatch` | The repository binding of the dependency has the same `repository` as the one of the task, and the `ref_target` of the dependency is another branch |
 
    No test of this story reaches `error.task.dependency.discarded`, because no command discards a task yet. The story `task-discard` tests it.
-2. **The order.** The command goes through the new files in the order of the command line. Before it stores a task, it stores each dependency of it that is a new file of the command and is not stored yet, in the order of `dependencies`. The ids and the output follow this order. A command that was interrupted leaves no task without its dependency, and a second run stores the rest.
+2. **The order.** The command goes through the files in the order of the command line. Before it stores a task, it stores each dependency of it that is a new file of the command and is not stored yet, in the order of `dependencies`. A file that is not new is printed when the command reaches it. The ids and the output follow this order. A command that was interrupted leaves no task without its dependency, and a second run stores the rest.
 3. **`waiting`** gets the status of each dependency, and has `dependency_unfinished` for each one that is not `completed`.
 4. **A stored task whose dependency cannot be found is invalid.** A dependency is found when a task of the project has the name and its `record.md` and its `state.json` can be read. A task that is invalid only by this rule still counts as found, so only the task that names the missing one is invalid, and not the tasks that depend on it. `task get` ends with `error.task.record.invalid`, the `file` of its `record.md`, the `property` `dependencies` and 1. `task list` prints it as a line with that error.
 
@@ -572,8 +574,8 @@ export interface Store {
 #### Criterion
 
 - **order**: `task create` with three files in the order `c`, `b`, `a`, where `c` depends on `b` and `b` on `a`, stores three tasks and prints them in the order `a`, `b`, `c`, and `task list` prints the same order. The `waiting` of `b` has `dependency_unfinished` with the `dependency` `a` and the `status` `pending`. A later command with one file that depends on `c` stores it. → `node --test e2e/task-order.test.ts`
-- **dependency**: A dependency that no task has ends with `error.task.dependency.unknown`. Two files that depend on each other, and a file that depends on itself, end with `error.task.dependency.cyclic` for each file. A dependency with the same repository and another `ref_target` ends with `error.task.dependency.ref_target_mismatch`. Each error has its `file` and its `dependency`, and the command ends with 1. A file that depends on a file with a wrong `limits_time` gets no error of its own. A file without an error in the same command is not stored. → `node --test e2e/task-dependency.test.ts`
-- **orphan**: After the folder of a dependency was removed from the store by hand, `task get` of the task that names it ends with `error.task.record.invalid`, the `file` of its `record.md`, the `property` `dependencies` and 1, and `task list` prints it as a line with that error next to the other tasks. A task that depends on the invalid one is still valid. `task create` with the files of both then stores the dependency again and prints the other as not new, and the project has each name once. → `node --test e2e/task-orphan.test.ts`
+- **dependency**: A dependency that no task has ends with `error.task.dependency.unknown`. Two files that depend on each other, and a file that depends on itself, end with `error.task.dependency.cyclic` for each file. A dependency with the same repository and another `ref_target` ends with `error.task.dependency.ref_target_mismatch`. Each error has its `file` and its `dependency`, and the command ends with 1. A file that depends on a file with a wrong `limits_time` gets no error of its own, and a file that depends on a stored task with a broken `state.json` gets `error.task.dependency.unknown`. A file without an error in the same command is not stored. → `node --test e2e/task-dependency.test.ts`
+- **orphan**: After the folder of a dependency was removed from the store by hand, `task get` of the task that names it ends with `error.task.record.invalid`, the `file` of its `record.md`, the `property` `dependencies` and 1, and `task list` prints it as a line with that error next to the other tasks. A task that depends on the invalid one is still valid. `task create` with the file of the dependency then stores it again, and the task that names it is valid and the project has each name once. `task create` with the file of the invalid task alone ends with the error of that task and 1. → `node --test e2e/task-orphan.test.ts`
 
 ### project-tasks
 
@@ -821,7 +823,7 @@ export interface Store {
 4. **A part that cannot change** must be the stored one: `version`, `name`, `kind`, `labels`, `dependencies` and `bindings`. Each property that differs is one error `error.task.field.immutable`, with `file` and `property`, next to the other errors of the file. For `bindings` the property is the one that differs, such as `bindings.llm.name`.
 5. **`coding.type`** can change only until the task has an execution: a task whose `execution_id` is not `null` and a file with another type give `error.task.field.immutable` with the property `coding.type`.
 6. **Several errors** print as for `task create`: one line each, the exit code 1, and nothing is written.
-7. **The record.** The command writes `record.md` in the stored form, with the `id` and the `project_id` of the task, with `upsert` and the version of `record.md` that it read. After a conflict it does its work again from the read. A file with the same content as the stored task writes nothing.
+7. **The record.** The command writes `record.md` in the stored form, with the `id` and the `project_id` of the task, with `upsert` and the version of `record.md` that it read. After a conflict it does its work again from the read, up to 10 times, and then ends with `error.store.task.conflict`. `"locked"` ends with `error.store.task.locked`. A file with the same content as the stored task writes nothing.
 8. **The state.** With `--worker` or `--available-at`, the command changes `worker_id` or `available_at` through the row `update` and the steps of a task command, after the record. Without them `state.json` does not change.
 9. **The output** is the task as it is stored now. It ends with 0.
 
@@ -837,7 +839,7 @@ export interface Store {
 - **immutable**: A file with another `name`, `labels`, `dependencies` and LLM binding ends with four errors `error.task.field.immutable`, each with the `file` and its `property`, and 1. The test binds a second model, so that the other LLM binding exists. A file with an unknown property ends with `error.task.record.invalid`. A file with another `coding.type` for a task that was blocked and unblocked ends with `error.task.field.immutable` and the property `coding.type`. Nothing is written. → `node --test e2e/task-update-immutable.test.ts`
 - **checked**: A file with a Criterion without a command ends with `error.task.criterion.unmatched`, a file with a comment after a value with `error.task.comment.inline`, and a file with a `ref_target` that the repository does not have with `error.repository.branch.unknown` next to `error.task.field.immutable`. Each ends with 1, and no file of the task changes. → `node --test e2e/task-update-checked.test.ts`
 - **state**: `task update` with only `--worker homelab` and `--available-at` sets `worker_id` and `available_at` and leaves `record.md` byte for byte. With a file and `--worker`, both files change. With no file and no option it ends with `error.cli.argument.missing`, `argument` `file`, and 2. → `node --test e2e/task-update-state.test.ts`
-- **status**: `task update` works for a `paused` and for a `blocked` task. For an `available` and for a `discarded` task it ends with `error.task.status.not_allowed` and 1, and no file changes. → `node --test e2e/task-update-status.test.ts`
+- **status**: `task update` works for a `paused` and for a `blocked` task. For an `available` and for a `discarded` task it ends with `error.task.status.not_allowed` and 1, and no file changes. While `record.md.lock` of the task exists, `task update` with a file ends with `error.store.task.locked` and 1. → `node --test e2e/task-update-status.test.ts`
 
 ### project-update
 
@@ -958,7 +960,7 @@ export interface Store {
 
 #### Requirement
 
-**Today:** `kanthord` creates, starts, blocks and unblocks tasks. The scripts in `.agents/skills/kanthord/scripts/` do not use these commands. `create.ts --project <plan file> <input file>` prints the file of `project create`. `create.ts <plan file> <input file>` writes one task record for each story into the store itself, with `store.ts`, and `--add` and `--replace` change which ones. `check.ts <plan file> <input file>` reads the project, the tasks and the repository record from the files of the store, with `store.ts`, compares them with the plan, and runs every command in a clone. `run.ts` reads and writes the store with `store.ts`. `e2e/skill-task.test.ts` tests the mode that writes records. `e2e/support/skill-script.ts` copies the scripts into a temporary git repository and starts them there. The part "`task create`" of `.agents/skills/managing-project/SKILL.md` describes the steps, its part "`project start`" says to set the status by hand, and the part "`task unblock`" of `.agents/skills/kanthord/SKILL.md` says to write the state by hand.
+**Today:** `kanthord` creates, starts, blocks and unblocks tasks. The scripts in `.agents/skills/kanthord/scripts/` do not use these commands. `create.ts --project <plan file> <input file>` prints the file of `project create`. `create.ts <plan file> <input file>` writes one task record for each story into the store itself, with `store.ts`, and `--add` and `--replace` change which ones. `check.ts <plan file> <input file>` reads the project, the tasks and the repository record from the files of the store, with `store.ts`, compares them with the plan, and runs every command in a clone. `e2e/skill-task.test.ts` tests the mode that writes records. `e2e/support/skill-script.ts` copies the scripts into a temporary git repository and starts them there. The part "`task create`" of `.agents/skills/managing-project/SKILL.md` describes the steps, its part "`project start`" says to set the status by hand, and the part "`task unblock`" of `.agents/skills/kanthord/SKILL.md` says to write the state by hand.
 
 **Build:**
 
@@ -967,11 +969,11 @@ export interface Store {
    - It makes the folder, and refuses a folder that has an entry.
    - It still refuses what it refuses today for a plan and for an input file, and a contract that is not settled.
 2. **`create.ts <plan file> <input file>`,** `--add` and `--replace` are removed. No script writes a task record.
-3. **`check.ts`** reads the project with `project get --json`, which has the names of its tasks, each task with `task get <project>/<name> --json`, and the repository with `repository get --json`. It starts `src/command.ts` of its repository for each, with the environment that it has. It imports no `store.ts` and reads no file of the store. It no longer looks for the folder `execution/` of a task, which the store makes with the first execution. Every other comparison, the run of the commands in a clone, its output and its exit code stay.
+3. **`check.ts`** reads the project with `project get --json`, which has the names of its tasks, each task with `task get <project>/<name> --json`, and the repository with `repository get --json`. It starts `src/command.ts` of its repository for each, with the environment that it has. It imports no `store.ts` and reads no file of the store. It no longer looks for the folder `execution/` of a task, which the store makes with the first execution. For a task without an execution it accepts `pending` and `available`, because `project start` moves a task. Every other comparison, the run of the commands in a clone, its output and its exit code stay.
 4. **`store.ts`** is used only by `run.ts`.
 5. **The skills.**
    - In `.agents/skills/managing-project/SKILL.md`, step 3 of "`task create`" becomes the two commands below, and the row of the table at the top names them. The sentences about `--replace` and `--add` go. In their place: for a story that is added later, `create.ts --task` writes the files into a new folder, and only the files of the new stories are given to `task create`. A task whose story changed is given to `task update <project>/<name> <file>`. The sentence that `create.ts` reads the bindings from the project goes too.
-   - Three more sentences of that part become wrong, and the story corrects them. "A script writes the records": a script writes the task files, and a command stores them. The list of what `create.ts` refuses: `task create` refuses a project that does not exist or lacks a binding. "Fix the plan or the input file, never a record, and run both scripts again": after a fix, the task files are written again, and each task whose story changed is given to `task update`.
+   - Four more sentences of that part become wrong, and the story corrects them. "A stored record has every property, with its default": a task file has every property. "A script writes the records": a script writes the task files, and a command stores them. The list of what `create.ts` refuses: `task create` refuses a project that does not exist or lacks a binding. "Fix the plan or the input file, never a record, and run both scripts again": after a fix, the task files are written again, and each task whose story changed is given to `task update`.
    - Its part "`project start`" says to run `node src/command.ts project start <project>`, on the word of the owner, and to run it again after a task was created, resumed or unblocked, and after a dependency was completed.
    - In `.agents/skills/kanthord/SKILL.md`, step 2 of "`task unblock`" becomes `node src/command.ts task unblock <project>/<task> --fresh`, and the row of the table at the top names the command.
 
@@ -986,9 +988,9 @@ node src/command.ts task create .dev/<project>/*.md --project <project>
 
 **Not in this story:** a new home for `create.ts` and `check.ts`, which epic 6 needs. `run.ts`, `submit.mjs` and `complete.mjs`. The bindings that `check.ts` knows by heart.
 
-**You may decide:** the words of a refusal of the scripts. The code rules skip this folder, except `types`, `format`, `suppressions` and `home-path`.
+**You may decide:** the words of a refusal of the scripts. Of the code rules, only `types`, `format`, `suppressions` and `home-path` look at this folder.
 
 #### Criterion
 
 - **task-file**: `create.ts --task` writes one file for each story of the plan into a new folder and nothing into the store, and refuses a folder that has a file. `kanthord task create <folder>/*.md --project <project>` accepts the files: each stored task has the name, the title, the type, the dependencies, the commands and the Criterion texts of its story, the Requirement with the sentence that ends every story, and the limit of the input file. A second run of both commands into a new folder stores nothing new. `create.ts <plan file> <input file>` without `--project` and `--task` is refused. → `node --test e2e/skill-task-file.test.ts`
-- **check**: After the tasks were created with the commands, `check.ts` runs without `store.ts` next to it. Its last lines name as many tasks as the plan has stories, say that every Criterion command fails and that the one regression command passes, and no line starts with `DIFFERENT task` or `DIFFERENT story`. After `task update` gave one task another title, a line starts with `DIFFERENT task` and the name of that task. → `node --test e2e/skill-check.test.ts`
+- **check**: After the tasks were created with the commands, `check.ts` runs without `store.ts` next to it. Its last lines name as many tasks as the plan has stories, say that every Criterion command fails and that the one regression command passes, and no line starts with `DIFFERENT task` or `DIFFERENT story`. After `project start`, no such line appears either. After `task update` gave one task another title, a line starts with `DIFFERENT task` and the name of that task. → `node --test e2e/skill-check.test.ts`

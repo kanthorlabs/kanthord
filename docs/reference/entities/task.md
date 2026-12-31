@@ -76,7 +76,7 @@ What exists now, what to build, and what must not change.
 | <a id="name"></a>`name` | key | required | Unique in the project | Dependencies, commands, [branch name](repository.md#template) |
 | <a id="kind"></a>`kind` | `coding` | required | The kind of work | Phases, output, `dispose` |
 | <a id="labels"></a>`labels` | map of text to text | required, `{}` when it has none | Where the task can run. The worker must have each one in its [labels](../config.md#worker.labels), with the same value. | Claiming |
-| <a id="dependencies"></a>`dependencies` | list of [task names](#name) | required, `[]` when it has none | Tasks of the same project that must be `completed` first | Claiming |
+| <a id="dependencies"></a>`dependencies` | list of [task names](#name), each once | required, `[]` when it has none | Tasks of the same project that must be `completed` first | Claiming |
 | <a id="bindings.repository.name"></a>`bindings.repository.name` | key | required for `coding` | A [repository binding](project.md#state.bindings.repository.name) of the project | Prepare, submit, review |
 | <a id="bindings.repository.ref_target"></a>`bindings.repository.ref_target` | branch name | required, a branch or `null` | The branch the work starts from and merges into. `null` in your file means the [ref_base](project.md#state.bindings.repository.ref_base) of the binding when the task is created, and the stored branch afterwards. | Prepare, submit, review |
 | <a id="bindings.llm.name"></a>`bindings.llm.name` | key | required for `coding` | An [LLM binding](project.md#state.bindings.llm.name) of the project | Claiming, execute |
@@ -89,12 +89,12 @@ What exists now, what to build, and what must not change.
 | <a id="criterion"></a>`criterion` | list, each `**key**: text` | required, 1 or more | What is true when the task is done | The prompt, [verification](#verification) |
 
 - **A key** has lowercase letters and digits, with single hyphens between them, for example `used-link`. It never starts or ends with a hyphen, and `a--b` is not one.
-- **A command** is one line. It runs in a shell at the root of the repository and passes when it exits with 0.
+- **A command** is one line that is not empty. It runs in a shell at the root of the repository and passes when it exits with 0.
 - **A task names every binding it uses.** There is no project default.
 - **An unknown property is refused.**
 - **A stored task whose dependency cannot be found is invalid** at `dependencies`: the dependency was removed by hand, or its record cannot be read.
 - **A comment stands on a line of its own.** A `#` after a value on the same line is refused, because YAML ends the value there: `fresh-link: node --test x #12` would lose `#12`. A stored file has no comment.
-- **The body** has the title, `## Requirement` and `## Criterion`, in this order, and nothing else. Another heading of level 1 or 2 is refused, and a heading of level 3 or deeper can stand in the Requirement. The Criterion is one list, and each item is one line, `**key**: text`. A key comes once.
+- **The body** has the title, `## Requirement` and `## Criterion`, in this order, and nothing else. Another heading of level 1 or 2 is refused, and a heading of level 3 or deeper can stand in the Requirement. The Criterion is one list, and each item is one line, `**key**: text`. The text of an item is not empty. A key comes once.
 
 ### `task create`
 
@@ -269,7 +269,7 @@ With `--json`, a command prints a task as one JSON object on one line.
 | `available_at_ahead` | `available_at` | `available_at` has passed |
 
 - **Every command that reads or changes one task** prints this object: the task as it is stored now.
-- **`task create`** prints one object on each line, for each file that it read, in the order in which it stored them.
+- **`task create`** prints one object on each line, for each file, in the order in which it went through them: the order of the command line, with a new dependency before the task that names it.
 - **`task discard` and `task delete`** print one object for each task that they changed or removed, in their order.
 - **`task list`** prints one object on each line, sorted by project and then by id, and nothing when there is no task. A task that cannot be read is a line with [`error`](../store.md#a-broken-record).
 - **Nothing is stored for `waiting`.** It is computed from the project and the dependencies when the task is printed.
