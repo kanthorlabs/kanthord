@@ -8,6 +8,7 @@ import { createProject } from "./project/create.ts";
 import { getProject } from "./project/get.ts";
 import { listProject } from "./project/list.ts";
 import type { Project, ProjectEntry } from "./project/record.ts";
+import { changeProject } from "./project/status.ts";
 import { createRepository } from "./repository/create.ts";
 import { getRepository } from "./repository/get.ts";
 import { listRepository } from "./repository/list.ts";
@@ -232,6 +233,24 @@ const runProjectBind = async (
 	await writeProjectList(read.config.store, { entryList: [entry], json });
 };
 
+type ProjectChangeParams = {
+	project: string;
+	action: "start" | "stop";
+	json: boolean;
+};
+
+const runProjectChange = async (
+	configFile: string | undefined,
+	{ project, action, json }: ProjectChangeParams,
+) => {
+	const read = await readConfig(configFile);
+	if ("failure" in read) return report(read.failure, json);
+	const request = { project, command: action };
+	const entry = await changeProject(read.config.store, request);
+	if ("failure" in entry) return report(entry.failure, json);
+	await writeProjectList(read.config.store, { entryList: [entry], json });
+};
+
 type TaskCreateParams = {
 	fileList: string[];
 	valueByFlag: Record<string, string | undefined>;
@@ -345,6 +364,20 @@ const run = async () => {
 			argumentList,
 			valueByFlag,
 			valueListByFlag,
+			json,
+		});
+	}
+	if (command === "project start") {
+		return runProjectChange(config, {
+			project: argument,
+			action: "start",
+			json,
+		});
+	}
+	if (command === "project stop") {
+		return runProjectChange(config, {
+			project: argument,
+			action: "stop",
 			json,
 		});
 	}

@@ -20,6 +20,8 @@ Commands:
     --setup <command>...                                    Make a fresh worktree ready
     --regression <key>=<command>...                         Pass before and after the work of a task
   project bind <project> llm <binding> <model>              Bind a model to a project
+  project start <project>                                   Start a project and make its ready tasks available
+  project stop <project>                                    Stop a project and make its available tasks pending
   task create <file>...                                     Add one task from each Markdown file
     --project <project>                                     Add the tasks to this project
     --worker <worker>                                       Give each new task to this worker
