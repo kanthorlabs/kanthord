@@ -13,7 +13,7 @@ import { createRepository } from "./repository/create.ts";
 import { getRepository } from "./repository/get.ts";
 import { listRepository } from "./repository/list.ts";
 import type { RepositoryEntry } from "./repository/record.ts";
-import { changeTask } from "./task/change.ts";
+import { type ChangeRequest, changeTask } from "./task/change.ts";
 import { createTaskList } from "./task/create.ts";
 import { getTask } from "./task/get.ts";
 import { listTask } from "./task/list.ts";
@@ -314,19 +314,14 @@ const runTaskGet = async (
 	process.stdout.write(`${render(entry)}\n`);
 };
 
-type TaskChangeParams = {
-	task: string;
-	action: "pause" | "resume";
-	json: boolean;
-};
+type TaskChangeParams = { request: ChangeRequest; json: boolean };
 
 const runTaskChange = async (
 	configFile: string | undefined,
-	{ task, action, json }: TaskChangeParams,
+	{ request, json }: TaskChangeParams,
 ) => {
 	const read = await readConfig(configFile);
 	if ("failure" in read) return report(read.failure, json);
-	const request = { task, command: action };
 	const entry = await changeTask(read.config.store, request);
 	if ("failure" in entry) return report(entry.failure, json);
 	const render = json ? renderTaskJson : renderTaskText;
@@ -395,10 +390,22 @@ const run = async () => {
 		return runTaskGet(config, { task: argument, json });
 	}
 	if (command === "task pause") {
-		return runTaskChange(config, { task: argument, action: "pause", json });
+		const request = { task: argument, command: "pause" } as const;
+		return runTaskChange(config, { request, json });
 	}
 	if (command === "task resume") {
-		return runTaskChange(config, { task: argument, action: "resume", json });
+		const request = { task: argument, command: "resume" } as const;
+		return runTaskChange(config, { request, json });
+	}
+	if (command === "task block") {
+		const note = valueByFlag["--note"] ?? "";
+		const request = { task: argument, command: "block", note } as const;
+		return runTaskChange(config, { request, json });
+	}
+	if (command === "task unblock") {
+		const isFresh = Object.hasOwn(valueByFlag, "--fresh");
+		const request = { task: argument, command: "unblock", isFresh } as const;
+		return runTaskChange(config, { request, json });
 	}
 	process.stderr.write(usage);
 	process.exitCode = 2;

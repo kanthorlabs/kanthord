@@ -176,7 +176,7 @@ const describeOption = (option: string, isCut: boolean) => {
 	if (option === "") {
 		return "Unknown option. It is not printed, because it is not a name.";
 	}
-	const isSwitch = optionList.some(
+	const isSwitch = parsedOptionList.some(
 		({ flag, value }) => flag === option && value === "",
 	);
 	return isCut && isSwitch

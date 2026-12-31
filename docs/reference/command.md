@@ -32,6 +32,10 @@ Commands:
   task get <task>                                           Show one task
   task pause <task>                                         Hold a task
   task resume <task>                                        Give back a task that you hold
+  task block <task>                                         Block a task that cannot continue without you
+    --note <text>                                           Say why the task cannot continue
+  task unblock <task>                                       Give back a task that is blocked
+    --fresh                                                 Let a worker start the task again from nothing
 
 Options:
   --config <file>  Use this config file

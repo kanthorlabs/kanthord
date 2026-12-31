@@ -1,6 +1,9 @@
+import { randomUUIDv7 } from "node:crypto";
 import { z } from "zod";
 import { refuseConnection } from "../connection.ts";
 import type { Refusal } from "../error.ts";
+import { type Block, storeBlock } from "../execution/block.ts";
+import { noteSchema } from "../execution/record.ts";
 import { projectIdSchema } from "../project/record.ts";
 import { open } from "../store/open.ts";
 import { notFound, type Store } from "../store/store.ts";
@@ -20,12 +23,24 @@ const urlSchema = z.string().min(1);
 
 const roundLimit = 10;
 
-const requestSchema = z.strictObject({
-	task: taskArgumentSchema,
-	command: z.enum(["pause", "resume"]),
-});
+const requestSchema = z.discriminatedUnion("command", [
+	z.strictObject({
+		task: taskArgumentSchema,
+		command: z.enum(["pause", "resume"]),
+	}),
+	z.strictObject({
+		task: taskArgumentSchema,
+		command: z.literal("block"),
+		note: noteSchema,
+	}),
+	z.strictObject({
+		task: taskArgumentSchema,
+		command: z.literal("unblock"),
+		isFresh: z.boolean(),
+	}),
+]);
 
-type Request = z.infer<typeof requestSchema>;
+export type ChangeRequest = z.infer<typeof requestSchema>;
 
 const moveSchema = z.strictObject({
 	command: z.enum(["start", "stop"]),
@@ -36,7 +51,14 @@ const moveSchema = z.strictObject({
 
 type Move = z.infer<typeof moveSchema>;
 
-type Change = { task: string; key: string; step: TransitionRequest };
+type Change = {
+	task: string;
+	key: string;
+	step: TransitionRequest;
+	block?: Block;
+};
+
+type Owner = Pick<Block, "project_id" | "task_id">;
 
 type Round = { text: string; version: string };
 
@@ -86,14 +108,26 @@ const refuseConflict = (file: string): Refusal => ({
 	},
 });
 
+const writeBlock = async (
+	url: string,
+	{ block }: Change,
+): Promise<Refusal | undefined> => {
+	if (block === undefined) return undefined;
+	const isStored = await storeBlock(url, block);
+	return isStored ? undefined : refuseConnection(url);
+};
+
 const writeState = async (
-	store: Store,
+	url: string,
 	change: Change,
 ): Promise<Disallowed | Refusal | undefined> => {
+	const store = open(url);
 	const stateFile = locateState(change.key);
 	for (let round = 0; round < roundLimit; round += 1) {
 		const next = await readRound(store, change);
 		if (!("text" in next)) return next;
+		const failed = round === 0 ? await writeBlock(url, change) : undefined;
+		if (failed !== undefined) return failed;
 		const ifVersion = next.version;
 		const result = await store.upsert(stateFile, next.text, { ifVersion });
 		if (result === "locked") return refuseLocked(store.locate(stateFile));
@@ -102,25 +136,43 @@ const writeState = async (
 	return refuseConflict(store.locate(stateFile));
 };
 
+const readChange = (
+	request: ChangeRequest,
+	{ project_id, task_id }: Owner,
+): Change => {
+	const { task } = request;
+	const key = `${project_id}/${task_id}`;
+	if (request.command === "block") {
+		const id = `execution_${randomUUIDv7()}` as const;
+		const step = { command: request.command, execution_id: id };
+		const block = { id, project_id, task_id, note: request.note };
+		return { task, key, step, block };
+	}
+	if (request.command === "unblock") {
+		const { command, isFresh } = request;
+		return { task, key, step: { command, isFresh } };
+	}
+	return { task, key, step: { command: request.command } };
+};
+
 export const changeTask = async (
 	url: string,
-	request: Request,
+	request: ChangeRequest,
 ): Promise<TaskEntry> => {
 	const checkedUrl = z.parse(urlSchema, url);
 	const checkedRequest = z.parse(requestSchema, request);
 	const found = await getTask(checkedUrl, checkedRequest.task);
 	if ("failure" in found) return found;
 	const { id, project_id } = found.task;
-	const { task, command } = checkedRequest;
-	const change = { task, key: `${project_id}/${id}`, step: { command } };
-	const result = await writeState(open(checkedUrl), change).catch(() =>
+	const change = readChange(checkedRequest, { project_id, task_id: id });
+	const result = await writeState(checkedUrl, change).catch(() =>
 		refuseConnection(checkedUrl),
 	);
 	if (result === undefined) return getTask(checkedUrl, id);
 	return "failure" in result
 		? result
 		: refuseStatus(id, {
-				command: `task ${command}`,
+				command: `task ${checkedRequest.command}`,
 				status: result.status,
 			});
 };
@@ -139,7 +191,7 @@ export const moveTask = async (
 	const { id, project_id } = checkedMove;
 	const step = readStep(checkedMove);
 	const change = { task: id, key: `${project_id}/${id}`, step };
-	const result = await writeState(open(checkedUrl), change).catch(() =>
+	const result = await writeState(checkedUrl, change).catch(() =>
 		refuseConnection(checkedUrl),
 	);
 	return result !== undefined && "failure" in result ? result : undefined;
