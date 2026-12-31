@@ -7,6 +7,8 @@ import { locateProject } from "./project.ts";
 
 type Place = { path: string; id: string };
 
+type CreateTaskParams = { optionList: string[] };
+
 export const storedTaskId = "task_01a2a0a9-8db5-7000-8000-000000000002";
 
 export const storedProjectId = "project_01a2a0a9-8db5-7000-8000-000000000001";
@@ -33,8 +35,20 @@ export const writeTaskFile = (home: string, text: string) => {
 	return path;
 };
 
-export const createTask = (home: string, file: string) =>
-	runAtHome(home, ["--json", "task", "create", file, "--project", projectName]);
+export const createTask = (
+	home: string,
+	file: string,
+	params: CreateTaskParams = { optionList: [] },
+) =>
+	runAtHome(home, [
+		"--json",
+		"task",
+		"create",
+		file,
+		"--project",
+		projectName,
+		...params.optionList,
+	]);
 
 const locateTaskFolder = (home: string, projectId: string) =>
 	join(locateProject(home, projectId), "task");

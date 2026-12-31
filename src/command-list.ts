@@ -14,6 +14,7 @@ import {
 	branchTemplateSchema,
 	titleTemplateSchema,
 } from "./repository/template.ts";
+import { timeSchema } from "./task/time.ts";
 
 const pathSchema = z
 	.string()
@@ -178,6 +179,18 @@ export const commandList: CommandEntry[] = [
 				description: "Add the task to this project",
 				schema: projectArgumentSchema,
 				isRequired: true,
+			},
+			{
+				flag: "--worker",
+				value: "<worker>",
+				description: "Give the task to this worker",
+				schema: keySchema,
+			},
+			{
+				flag: "--available-at",
+				value: "<time>",
+				description: "Let no worker claim the task before this time",
+				schema: timeSchema,
 			},
 		],
 		description: "Add a task from a Markdown file",
