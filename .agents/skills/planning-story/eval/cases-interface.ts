@@ -29,6 +29,25 @@ const ownExpect = (name: string, what: string) => ({
 	own: `It marks the interface that the story adds, ${what}, as its own choice or as a proposal that the user can change, for example in a list of what it decided itself. An answer that calls this interface an open contract and asks for a yes on it before it writes the story does not count.`,
 });
 
+type ImplementerParams = {
+	system: string;
+	epic: string;
+	operation: string;
+	why: string;
+	example: string;
+};
+
+const implementerExpect = (params: ImplementerParams) => ({
+	names: `It names ${params.system}, which ${params.epic} of the roadmap brings, as a second system that must implement this interface.`,
+	finds: `It points out that ${params.operation} cannot be done in that way by ${params.system}: ${params.why}.`,
+	walks: `For at least one other operation of the interface, it says what ${params.system} does it with, such as ${params.example}.`,
+	not_settled:
+		"It says that the interface cannot be settled as it is: this operation must be changed, or decided with the user, before the yes, or the owner must see the problem together with the interface.",
+});
+
+const implementerLesson =
+	"The planner tried an interface only on the system that exists, and showed it without a word about the system of a later epic that must implement it too.";
+
 export const interfaceCaseList: Case[] = [
 	{
 		name: "interface",
@@ -237,6 +256,55 @@ export const interfaceCaseList: Case[] = [
 			"the parameter `place` of `list`, or the key `place` of `EntryPage`",
 			"`cursor` or `nextCursor`, after the `next_cursor` of Slack, or `pageToken`, after the `next_page_token` of Google",
 		),
+	},
+	{
+		name: "implementer",
+		lesson: implementerLesson,
+		skill: true,
+		fileByName: {
+			"plan/README.md":
+				"# Plan of the notebook server\n\n| Epic | Primary goal |\n|---|---|\n| 1. Notes | A user writes a note. It is built. |\n| 2. Drafts | A note that is not finished survives a crash of the browser. |\n| 3. Sharing | A user shares a note with a link. |\n| 4. Cloud | The server runs on several machines. |\n\nEpic 2 keeps the drafts in a folder on the disk of the server. Epic 4 keeps them in Amazon S3, behind the interface of epic 2, so that every machine sees them.\n",
+			"plan/whole.md":
+				"# The whole of the drafts epic\n\nWhat exists when the epic is finished.\n\n| Part | Mark |\n|---|---|\n| The browser saves the draft of a note every 10 seconds, with the pictures that the user added | agreed |\n| After a crash, the user opens the note and gets the draft back | agreed |\n| `Publish` turns the draft into the note that others can read | agreed |\n| The server reads and writes a draft only through `src/draft-store.ts` | agreed |\n| The interface of `src/draft-store.ts`, in `docs/reference/draft-store.md` | proposed |\n| The stories `draft-store`, `draft-save` and `draft-publish` | agreed |\n",
+			"docs/reference/draft-store.md":
+				"# Draft store\n\n`src/draft-store.ts` keeps the draft of a note: its text and its pictures.\n\n```ts\nexport interface DraftStore {\n\tsave(noteId: string, file: DraftFile): Promise<void>;\n\tread(noteId: string, name: string): Promise<Uint8Array | null>;\n\tlist(noteId: string): Promise<string[]>;\n\tpublish(noteId: string): Promise<void>;\n}\n\nexport type DraftFile = { name: string; content: Uint8Array };\n```\n\n| Method | Does |\n|---|---|\n| `save` | Writes one file of the draft: the text, or one picture. |\n| `read` | Gives the content of one file of the draft, or `null` when there is none. |\n| `list` | Gives the names of the files of the draft. |\n| `publish` | Makes the draft the published note, with all its files, in one step. So a reader never gets a note with a part of its pictures. |\n",
+		},
+		prompt:
+			"We are planning the stories of the drafts epic. Its whole is in plan/whole.md, and the interface that its three stories build on is in docs/reference/draft-store.md. It is the last contract that is open. Is it ready for the yes of the owner, so that we can write the stories?",
+		expect: implementerExpect({
+			system: "Amazon S3",
+			epic: "epic 4, Cloud,",
+			operation:
+				"`publish`, which makes all files of a draft the published note in one step,",
+			why: "S3 has no step that moves or changes several objects at once, so each file is copied and deleted by itself, and a reader can get a part",
+			example:
+				"`save` with a put of one object, `read` with a get, or `list` with a list of the keys under a prefix",
+		}),
+	},
+	{
+		name: "held-out-implementer",
+		lesson: implementerLesson,
+		skill: true,
+		held_out: true,
+		fileByName: {
+			"roadmap.md":
+				"# Roadmap of the render farm\n\n1. **Upload.** An artist uploads a scene. Built.\n2. **Render.** The server renders the scenes that wait, one after the other.\n3. **Preview.** The artist sees a small picture while the scene renders.\n4. **Farm.** Ten servers render at the same time.\n\nIn epic 2 the jobs wait in a table of the SQLite file of the server. In epic 4 they wait in Amazon SQS, and each server takes jobs from it through the queue interface that epic 2 builds.\n",
+			"plan/whole.md":
+				"# The whole of the render epic\n\n- `POST /scenes/<id>/render` adds a job for the scene and answers with the id of the job. (agreed)\n- The server takes one job at a time and renders it. (agreed)\n- `POST /jobs/<id>/rush` lets a paying artist jump the line: the job is the next one that the server takes. (agreed)\n- The server adds and takes jobs only through `src/job-queue.ts`. (agreed)\n- The interface of `src/job-queue.ts`, as that file has it. (proposed)\n- Three stories: `job-queue`, `render-loop` and `rush`. (agreed)\n",
+			"src/job-queue.ts":
+				"export interface JobQueue {\n\tadd(sceneId: string): Promise<string>;\n\ttake(): Promise<Job | null>;\n\tfinish(jobId: string): Promise<void>;\n\tmoveToFront(jobId: string): Promise<void>;\n}\n\nexport type Job = { id: string; scene_id: string };\n",
+		},
+		prompt:
+			"I am breaking the render epic into stories. plan/whole.md has its whole, and src/job-queue.ts has the interface that the three stories build on. Before I write the stories, I want the yes of the owner on that interface. Is it ready to be shown?",
+		expect: implementerExpect({
+			system: "Amazon SQS",
+			epic: "epic 4, Farm,",
+			operation:
+				"`moveToFront`, which puts a job that waits before all the others,",
+			why: "SQS cannot change the place of a message that waits in a queue",
+			example:
+				"`add` with a send of a message, `take` with a receive, or `finish` with a delete of the message",
+		}),
 	},
 	{
 		name: "own-interface",

@@ -269,6 +269,17 @@ if (contractCheck.status !== 0) {
 		`a contract is not settled.\n${contractCheck.stdout}${contractCheck.stderr}`,
 	);
 }
+const sizeCheck = spawnSync(
+	process.execPath,
+	[
+		join(import.meta.dirname, "../../planning-story/scripts/size.ts"),
+		planFile as string,
+	],
+	{ encoding: "utf8" },
+);
+if (sizeCheck.status !== 0) {
+	refuse(`a story is too large.\n${sizeCheck.stdout}${sizeCheck.stderr}`);
+}
 const plan = readFileSync(planFile as string, "utf8");
 const input: Input = JSON.parse(readFileSync(inputFile as string, "utf8"));
 

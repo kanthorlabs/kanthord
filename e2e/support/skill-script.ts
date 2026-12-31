@@ -18,6 +18,7 @@ const copiedList = [
 	createScript,
 	".agents/skills/kanthord/scripts/store.ts",
 	".agents/skills/planning-story/scripts/contracts.ts",
+	".agents/skills/planning-story/scripts/size.ts",
 ];
 
 export const scriptProject = "report-export";
