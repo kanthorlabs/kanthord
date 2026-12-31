@@ -986,7 +986,7 @@ node src/command.ts task create .dev/<project>/*.md --project <project>
 
 **This story repairs:** `e2e/skill-task.test.ts`, which tests the mode that is removed. Delete it.
 
-**Not in this story:** a new home for `create.ts` and `check.ts`, which epic 6 needs. `run.ts`, `submit.mjs` and `complete.mjs`. The bindings that `check.ts` knows by heart.
+**Not in this story:** a new home for `create.ts` and `check.ts`, which epic 6 needs. `run.ts`, `submit.mjs` and `complete.mjs`.
 
 **You may decide:** the words of a refusal of the scripts. Of the code rules, only `types`, `format`, `suppressions` and `home-path` look at this folder.
 
