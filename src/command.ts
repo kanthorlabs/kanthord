@@ -12,6 +12,7 @@ import { createRepository } from "./repository/create.ts";
 import { getRepository } from "./repository/get.ts";
 import { listRepository } from "./repository/list.ts";
 import type { RepositoryEntry } from "./repository/record.ts";
+import { changeTask } from "./task/change.ts";
 import { createTaskList } from "./task/create.ts";
 import { getTask } from "./task/get.ts";
 import { listTask } from "./task/list.ts";
@@ -294,6 +295,25 @@ const runTaskGet = async (
 	process.stdout.write(`${render(entry)}\n`);
 };
 
+type TaskChangeParams = {
+	task: string;
+	action: "pause" | "resume";
+	json: boolean;
+};
+
+const runTaskChange = async (
+	configFile: string | undefined,
+	{ task, action, json }: TaskChangeParams,
+) => {
+	const read = await readConfig(configFile);
+	if ("failure" in read) return report(read.failure, json);
+	const request = { task, command: action };
+	const entry = await changeTask(read.config.store, request);
+	if ("failure" in entry) return report(entry.failure, json);
+	const render = json ? renderTaskJson : renderTaskText;
+	process.stdout.write(`${render(entry)}\n`);
+};
+
 const run = async () => {
 	const commandLine = readCommandLine();
 	const { help, version, json, config, command, usage, failure } = commandLine;
@@ -340,6 +360,12 @@ const run = async () => {
 	}
 	if (command === "task get") {
 		return runTaskGet(config, { task: argument, json });
+	}
+	if (command === "task pause") {
+		return runTaskChange(config, { task: argument, action: "pause", json });
+	}
+	if (command === "task resume") {
+		return runTaskChange(config, { task: argument, action: "resume", json });
 	}
 	process.stderr.write(usage);
 	process.exitCode = 2;

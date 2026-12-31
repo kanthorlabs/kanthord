@@ -42,13 +42,16 @@ const findByName = async (url: string, path: string) => {
 	return named ?? notFound;
 };
 
-const refuseUnknown = (task: string): Refusal => ({
-	failure: {
-		code: "error.store.task.unknown",
-		message: "The store has no such task.",
-		detail: { task },
-	},
-});
+export const refuseUnknown = (task: string): Refusal => {
+	const checkedTask = z.parse(taskArgumentSchema, task);
+	return {
+		failure: {
+			code: "error.store.task.unknown",
+			message: "The store has no such task.",
+			detail: { task: checkedTask },
+		},
+	};
+};
 
 export const getTask = async (
 	url: string,

@@ -36,6 +36,7 @@ import {
 	refuseUnmatched,
 } from "./refusal.ts";
 import { timeSchema } from "./time.ts";
+import { refused, transition } from "./transition.ts";
 import { type Target, type TaskNode, verifyTaskList } from "./verify.ts";
 
 const urlSchema = z.string().min(1);
@@ -377,17 +378,12 @@ const planTaskList = async (
 };
 
 const createState = ({ worker, availableAt }: Request) => {
-	const now = Date.now();
-	return stateSchema.parse({
-		status: "pending",
-		worker_id: worker ?? null,
-		execution_id: null,
-		used_time: 0,
-		used_retry: 0,
-		available_at:
-			availableAt === undefined ? now : z.parse(timeSchema, availableAt),
-		updated_at: now,
+	const made = transition(null, {
+		command: "create",
+		worker_id: worker,
+		available_at: z.parse(timeSchema.optional(), availableAt),
 	});
+	return stateSchema.parse(made !== refused && made.state);
 };
 
 const writeTask = async (store: Store, { key, state, record }: TaskText) => {
