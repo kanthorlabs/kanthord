@@ -12,7 +12,7 @@ import { createRepository } from "./repository/create.ts";
 import { getRepository } from "./repository/get.ts";
 import { listRepository } from "./repository/list.ts";
 import type { RepositoryEntry } from "./repository/record.ts";
-import { createTask } from "./task/create.ts";
+import { createTaskList } from "./task/create.ts";
 import { getTask } from "./task/get.ts";
 import { listTask } from "./task/list.ts";
 import type { TaskEntry } from "./task/read.ts";
@@ -196,19 +196,19 @@ const runProjectBind = async (
 };
 
 type TaskCreateParams = {
-	file: string;
+	fileList: string[];
 	valueByFlag: Record<string, string | undefined>;
 	json: boolean;
 };
 
 const runTaskCreate = async (
 	configFile: string | undefined,
-	{ file, valueByFlag, json }: TaskCreateParams,
+	{ fileList, valueByFlag, json }: TaskCreateParams,
 ) => {
 	const read = await readConfig(configFile);
 	if ("failure" in read) return report(read.failure, json);
-	const created = await createTask(read.config.store, {
-		file,
+	const created = await createTaskList(read.config.store, {
+		fileList,
 		project: valueByFlag["--project"] ?? "",
 		worker: valueByFlag["--worker"],
 		availableAt: valueByFlag["--available-at"],
@@ -219,7 +219,8 @@ const runTaskCreate = async (
 		});
 	}
 	const render = json ? renderTaskJson : renderTaskText;
-	process.stdout.write(`${render(created)}\n`);
+	const lineList = created.taskList.map((task) => `${render({ task })}\n`);
+	process.stdout.write(lineList.join(""));
 };
 
 type TaskListParams = {
@@ -292,7 +293,11 @@ const run = async () => {
 		});
 	}
 	if (command === "task create") {
-		return runTaskCreate(config, { file: argument, valueByFlag, json });
+		return runTaskCreate(config, {
+			fileList: argumentList,
+			valueByFlag,
+			json,
+		});
 	}
 	if (command === "task list") {
 		return runTaskList(config, { valueByFlag, json });

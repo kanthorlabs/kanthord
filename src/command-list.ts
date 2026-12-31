@@ -59,6 +59,7 @@ export type CommandEntry = {
 	action: string;
 	kind?: (typeof bindingKindList)[number];
 	argumentNameList: ArgumentName[];
+	isLastRepeatable?: boolean;
 	optionList: CommandOption[];
 	description: string;
 };
@@ -174,28 +175,29 @@ export const commandList: CommandEntry[] = [
 		group: "task",
 		action: "create",
 		argumentNameList: ["file"],
+		isLastRepeatable: true,
 		optionList: [
 			{
 				flag: "--project",
 				value: "<project>",
-				description: "Add the task to this project",
+				description: "Add the tasks to this project",
 				schema: projectArgumentSchema,
 				isRequired: true,
 			},
 			{
 				flag: "--worker",
 				value: "<worker>",
-				description: "Give the task to this worker",
+				description: "Give each new task to this worker",
 				schema: keySchema,
 			},
 			{
 				flag: "--available-at",
 				value: "<time>",
-				description: "Let no worker claim the task before this time",
+				description: "Let no worker claim a new task before this time",
 				schema: timeSchema,
 			},
 		],
-		description: "Add a task from a Markdown file",
+		description: "Add one task from each Markdown file",
 	},
 	{
 		group: "task",

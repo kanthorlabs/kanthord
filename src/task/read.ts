@@ -76,6 +76,30 @@ const readTask = async (
 	return { record: stored.record, state: read.state, file };
 };
 
+const readRecordEntry = async (store: Store, key: string) => {
+	const recordFile = { kind: "task", key, file: "record" } as const;
+	const found = await store.get(recordFile).catch(() => undefined);
+	if (found === undefined || found === notFound) return [];
+	const stored = readStored(found.text);
+	const isRead =
+		"record" in stored && findMisplaced(stored.record, key) === undefined;
+	return isRead ? [[key, stored.record] as const] : [];
+};
+
+export const readRecordList = async (
+	url: string,
+	projectId: string,
+): Promise<Map<string, TaskRecord>> => {
+	const checkedUrl = z.parse(urlSchema, url);
+	const checkedId = z.parse(projectIdSchema, projectId);
+	const store = open(checkedUrl);
+	const keyList = await store.list({ kind: "task", parent: checkedId });
+	const entryListList = await Promise.all(
+		keyList.map((key) => readRecordEntry(store, key)),
+	);
+	return new Map(entryListList.flat());
+};
+
 const completeTask = (
 	{ record, state, file }: Sound,
 	{ project_status, statusByName }: Circumstance,

@@ -51,9 +51,9 @@ test("refuses task create without --project before it reads the config", () => {
 test("edge: names every other error of the command line first", () => {
 	using home = createTaskHome();
 
-	assertRefused(run(home.path, ["a.md", "b.md"]), {
-		code: "error.cli.argument.unexpected",
-		detail: { argument: "b.md" },
+	assertRefused(run(home.path, ["a.md", "file://b.md"]), {
+		code: "error.cli.argument.invalid",
+		detail: { argument: "file" },
 		status: 2,
 	});
 	assertRefused(run(home.path, []), {

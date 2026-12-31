@@ -121,6 +121,7 @@ export type TaskDraft = z.infer<typeof draftSchema> & TaskBody;
 
 type DraftRead = {
 	record: TaskDraft | undefined;
+	name: string | undefined;
 	propertyList: string[];
 	unmatchedList: string[];
 };
@@ -136,6 +137,8 @@ type Rejected = { property: string | undefined };
 const verificationSchema = z.object({
 	verification: draftSchema.shape.verification,
 });
+
+const namedSchema = z.object({ name: draftSchema.shape.name });
 
 const bodyPropertyList: BodyProperty[] = ["title", "requirement", "criterion"];
 
@@ -194,7 +197,8 @@ export const readDraft = (text: string): DraftRead | undefined => {
 			: undefined;
 	const checkedBody = { ...body, propertyList: bodyList };
 	const unmatchedList = listUnmatched(split.value, checkedBody);
-	return { record, propertyList, unmatchedList };
+	const name = namedSchema.safeParse(split.value).data?.name;
+	return { record, name, propertyList, unmatchedList };
 };
 
 export const readStored = (text: string): Accepted | Rejected => {
