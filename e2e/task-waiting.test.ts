@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
 import { test } from "node:test";
-import { writeText } from "./support/home.ts";
-import { locateProject, readProjectState } from "./support/project.ts";
+import { mustChangeProject } from "./support/project-change.ts";
 import {
 	createTask,
 	createTaskHome,
@@ -34,15 +32,6 @@ const create = (home: Home, optionList: string[]) => {
 const readState = (home: Home, taskId: string) =>
 	JSON.parse(readTaskFile(locateTask(home, taskId), "state.json"));
 
-const startProject = (home: Home) => {
-	const folder = locateProject(home.path, home.id);
-	const state = JSON.parse(readProjectState(home.path, home.id));
-	writeText(
-		join(folder, "state.json"),
-		JSON.stringify({ ...state, status: "started" }),
-	);
-};
-
 test("says that a task waits for its project and for its time", () => {
 	using home = createTaskHome();
 	const { time, text } = writeAhead();
@@ -70,7 +59,7 @@ test("edge: says only that the project is stopped without the option", () => {
 
 test("edge: says only that the time is ahead for a started project", () => {
 	using home = createTaskHome();
-	startProject(home);
+	mustChangeProject(home.path, "start");
 	const { time, text } = writeAhead();
 
 	const task = create(home, ["--available-at", text]);

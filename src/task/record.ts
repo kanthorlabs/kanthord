@@ -37,6 +37,11 @@ const statusList = [
 	"discarded",
 ] as const;
 
+export const finishedList: (typeof statusList)[number][] = [
+	"completed",
+	"discarded",
+];
+
 const timeLimitForm =
 	// allow-regex: a time limit is a whole number from 1, then m for minutes or h for hours
 	/^[1-9][0-9]*[mh]$/;

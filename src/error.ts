@@ -34,6 +34,8 @@ export const exitCodeByErrorCode = {
 	"error.project.name.taken": 1,
 	"error.project.field.immutable": 1,
 	"error.project.binding.immutable": 1,
+	"error.project.binding.unknown": 1,
+	"error.project.binding.in_use": 1,
 	"error.execution.record.unreadable": 1,
 	"error.execution.record.invalid": 1,
 	"error.task.record.unreadable": 1,

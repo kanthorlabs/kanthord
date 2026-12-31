@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { addBranch, locateRemote, projectName } from "./support/bind.ts";
-import { runAtHome, writeText } from "./support/home.ts";
-import { locateProject, readProjectState } from "./support/project.ts";
+import { runAtHome } from "./support/home.ts";
+import { mustChangeProject } from "./support/project-change.ts";
 import {
 	createTask,
 	createTaskHome,
@@ -160,12 +159,7 @@ test("edge: stores a branch, labels and a dependency list of the file", () => {
 
 test("edge: prints an empty waiting for a started project", () => {
 	using home = createTaskHome();
-	const folder = locateProject(home.path, home.id);
-	const state = JSON.parse(readProjectState(home.path, home.id));
-	writeText(
-		join(folder, "state.json"),
-		JSON.stringify({ ...state, status: "started" }),
-	);
+	mustChangeProject(home.path, "start");
 
 	const task = create(home.path, taskText);
 
