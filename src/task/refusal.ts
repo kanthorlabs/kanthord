@@ -17,6 +17,27 @@ const keySchema = z.string();
 
 const lineSchema = z.int().min(1);
 
+const idSchema = z.string().min(1);
+
+const deniedSchema = z.strictObject({
+	command: z.string().min(1),
+	status: z.string().min(1),
+});
+
+type Denied = z.infer<typeof deniedSchema>;
+
+export const refuseStatus = (task: string, denied: Denied): Refusal => {
+	const checkedTask = z.parse(idSchema, task);
+	const checkedDenied = z.parse(deniedSchema, denied);
+	return {
+		failure: {
+			code: "error.task.status.not_allowed",
+			message: "The status of the task does not allow the command.",
+			detail: { task: checkedTask, ...checkedDenied },
+		},
+	};
+};
+
 export const refuseFile = (
 	file: string,
 	property: string | undefined,

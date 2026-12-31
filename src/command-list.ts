@@ -226,4 +226,18 @@ export const commandList: CommandEntry[] = [
 		optionList: [],
 		description: "Show one task",
 	},
+	{
+		group: "task",
+		action: "pause",
+		argumentNameList: ["task"],
+		optionList: [],
+		description: "Hold a task",
+	},
+	{
+		group: "task",
+		action: "resume",
+		argumentNameList: ["task"],
+		optionList: [],
+		description: "Give back a task that you hold",
+	},
 ];

@@ -8,7 +8,7 @@ const dependencySchema = z.strictObject({
 	status: stateSchema.shape.status,
 });
 
-const circumstanceSchema = z.strictObject({
+export const circumstanceSchema = z.strictObject({
 	project_status: projectStateSchema.shape.status,
 	dependencyList: z.array(dependencySchema),
 	now: z.number(),

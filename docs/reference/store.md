@@ -163,7 +163,7 @@ A command changes a record in three steps: it calls `get`, builds the new text, 
 3. The second one gets `"conflict"` and has changed nothing.
 4. The second one reads the new file and does its whole work again.
 
-A command gives up after 10 conflicts, with `error.store.project.conflict`. So no change is lost, and up to 10 commands that change one record at the same time all succeed.
+A command gives up after 10 conflicts, with `error.store.project.conflict` for a project and `error.store.task.conflict` for a task. So no change is lost, and up to 10 commands that change one record at the same time all succeed.
 
 ### The lock file
 
@@ -171,7 +171,7 @@ A file system cannot compare a version and replace a file in one step. So the fi
 
 - **`delete` takes the same lock** as a write of `state.json`. The file store removes `record.md` first and then renames the folder of the task to a name that ends with `.tmp`, so an interrupted delete leaves a folder that is no record.
 - **A command waits up to one second for a lock.**
-- **A lock whose command died stays.** Every later write of that file is refused with `error.store.project.locked`, which names the file. Reading still works. Delete the lock file when no command runs.
+- **A lock whose command died stays.** Every later write of that file is refused with `error.store.project.locked` for a project and `error.store.task.locked` for a task, which names the file. Reading still works. Delete the lock file when no command runs.
 
 ## Deleting
 

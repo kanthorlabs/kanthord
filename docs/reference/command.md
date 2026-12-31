@@ -28,6 +28,8 @@ Commands:
     --project <project>                                     List only the tasks of this project
     --status <status>                                       List only the tasks with this status
   task get <task>                                           Show one task
+  task pause <task>                                         Hold a task
+  task resume <task>                                        Give back a task that you hold
 
 Options:
   --config <file>  Use this config file
