@@ -77,7 +77,7 @@ const storedSchema = z.strictObject({
 	}),
 });
 
-const recordSchema = storedSchema.extend({
+export const recordSchema = storedSchema.extend({
 	title: z.string(),
 	requirement: z.string(),
 	criterion: z.map(keySchema, z.string()),

@@ -19,6 +19,7 @@ import {
 	type TaskState,
 } from "./record.ts";
 import { refuseBinding, refuseFile } from "./refusal.ts";
+import { verifyTask } from "./verify.ts";
 
 const urlSchema = z.string().min(1);
 
@@ -59,12 +60,14 @@ type Created = { task: Task };
 
 type Resolution = { project: Project; path: string };
 
+type Resolved = { record: TaskRecord; repository: string };
+
 type TaskText = { key: string; state: string; record: string };
 
 const resolveDraft = (
 	draft: TaskDraft,
 	{ project, path }: Resolution,
-): TaskRecord | Refusal => {
+): Resolved | Refusal => {
 	const { repository, llm } = draft.bindings;
 	const { bindings } = project.state;
 	const bound = bindings.repository.find(
@@ -80,12 +83,13 @@ const resolveDraft = (
 		return refuseBinding(path, { kind: "llm", binding: llm.name });
 	}
 	const ref_target = repository.ref_target ?? bound.ref_base;
-	return {
+	const record = {
 		...draft,
-		id: `task_${randomUUIDv7()}`,
+		id: `task_${randomUUIDv7()}` as const,
 		project_id: project.id,
 		bindings: { repository: { name: repository.name, ref_target }, llm },
 	};
+	return { record, repository: bound.repository };
 };
 
 const createState = () => {
@@ -130,17 +134,23 @@ export const createTask = async (
 	if (!("record" in draft)) return refuseFile(path, draft.property);
 	const resolved = resolveDraft(draft.record, { project, path });
 	if ("failure" in resolved) return resolved;
-	const record = renderRecord(resolved);
+	const record = renderRecord(resolved.record);
 	const stored = readStored(record);
 	if (!("record" in stored)) return refuseFile(path, stored.property);
 	const changed = comparedList.find(
 		(property) =>
-			!isDeepStrictEqual(stored.record[property], resolved[property]),
+			!isDeepStrictEqual(stored.record[property], resolved.record[property]),
 	);
 	if (changed !== undefined) return refuseFile(path, changed);
+	const refused = await verifyTask(checkedUrl, {
+		file: path,
+		repository: resolved.repository,
+		record: stored.record,
+	});
+	if (refused !== undefined) return refused;
 	const state = createState();
 	const isWritten = await writeTask(open(checkedUrl), {
-		key: `${project.id}/${resolved.id}`,
+		key: `${project.id}/${resolved.record.id}`,
 		state: `${JSON.stringify(state, null, 2)}\n`,
 		record,
 	}).catch(() => false);
