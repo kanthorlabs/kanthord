@@ -72,6 +72,7 @@ test("stores the two files of a project as stopped and prints it", () => {
 			"A reset takes less than 2 minutes, from the request to the new password.",
 		],
 		state,
+		tasks: [],
 	};
 	assert.equal(result.stdout, `${JSON.stringify(printed)}\n`);
 });

@@ -250,17 +250,26 @@ test("edge: refuses a repository binding name that comes twice", () => {
 	});
 });
 
-test("edge: does not read the tasks of a project", () => {
+test("edge: shows a project with a broken task and finds it by its name", () => {
 	using home = createInstance();
 	writeStoredProject(home.path, epicId, {
 		record: epicRecord,
 		state: epicState,
 	});
 	const folder = locateProject(home.path, epicId);
-	writeText(join(folder, "task", "junk", "record.md"), "junk\n");
+	const file = join(folder, "task", "junk", "record.md");
+	writeText(file, "junk\n");
 
-	const result = showProject(home.path, epicId);
+	for (const project of [epicId, "skeleton"]) {
+		const result = showProject(home.path, project);
 
-	assert.equal(result.status, 0, result.stderr);
-	assert.equal(JSON.parse(result.stdout).id, epicId);
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(result.stderr, "");
+		const { id, tasks } = JSON.parse(result.stdout);
+		assert.equal(id, epicId);
+		assert.equal(tasks.length, 1, result.stdout);
+		const { code, detail } = tasks[0].error;
+		assert.equal(code, "error.task.record.unreadable", result.stdout);
+		assert.deepEqual(detail, { file }, result.stdout);
+	}
 });

@@ -49,6 +49,7 @@ const fieldList = [
 	"limits",
 	"params",
 	"results",
+	"tasks",
 ];
 
 const schemaMethodList = [
