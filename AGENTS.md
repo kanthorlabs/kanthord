@@ -44,7 +44,7 @@ Epic 0 builds these checks, and epic 1 builds `reference`:
 | `ci` | A workflow with an action that is not pinned to a commit, without `permissions`, or with `corepack` on a line that is neither a comment nor the install of an exact version followed by `corepack enable` |
 | `skill-measure` | A skill with an `eval/` folder whose text changed after its last measurement |
 | `reference` | A `docs/reference/command.md` that differs from what the help text of `kanthord` renders |
-| `types` | A type error in strict mode |
+| `types` | A type error in strict mode, in a `.ts`, `.mts` or `.cts` file |
 | `format` | Code that differs from Biome's format, or that breaks one of its recommended lint rules |
 
 - `blocking`, `boundaries` and `inputs` apply to `src/`, which is the program. Every other rule applies to every code file.

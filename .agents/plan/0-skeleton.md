@@ -56,6 +56,10 @@ No step is replaced. Every later task is verified by all the checks.
 | A report and a pull request have a part `## Data structures`, and CI refuses a body of a pull request without the four parts | The owner had to ask for a structure that a report described in words | Section 5 of `AGENTS.md`, `pull-request-body` |
 | In `src/`, nothing imports `node:module`, `require` and `getBuiltinModule` keep their names, and no folder `src` is inside `src/` | `blocking` and `boundaries` read a module where its name is written. A loader under another name is not seen. | Section 7 of `AGENTS.md`, `reach-gaps` |
 | Six rules get stricter, each because its check had a gap that only refusing more can close: `ci`, `boundaries`, `regex` with `comments`, `test-order`, `inputs` and `callbacks` | The agents of epic 0 listed the gaps. TypeScript 7.0.2 has no stable API to read a type across files, so `callbacks` cannot follow an import. | Sections 2 and 7 of `AGENTS.md`, and the six stories from `corepack-pin` to `callbacks-type` |
+| `suppressions` refuses a config file of Biome other than `biome.json` at the root | A second config turned every code rule off for its folder, and no check saw it | Section 2 of `AGENTS.md`, `config-gaps` |
+| `types` reads `.ts`, `.mts` and `.cts` files. Nothing checks the types of a `.js`, `.mjs` or `.cjs` file. | Node runs `.mts` and `.cts` files, and `tsconfig.json` named only `.ts`. The only JavaScript files are in the temporary runner. | Section 2 of `AGENTS.md`, `config-gaps` |
+| `home-path` also refuses a path after an escaped `\n`, `\r` or `\t` | A JSON line writes a line end in that way, and the results of the evaluations are such lines | `home-path-escape` |
+| `test-clock` refuses a call of `spawnSync`, `execFileSync` or `execSync` in a test or in `e2e/` without a `timeout`. Each call gets 50 seconds. | The limit of the test script cannot stop a process that is blocked | Section 2 of `AGENTS.md`, `spawn-limit` |
 
 ## Two-way decisions
 
@@ -75,7 +79,7 @@ No step is replaced. Every later task is verified by all the checks.
 | `names` allows `bindings`, `dependencies`, `labels`, `limits` and `results`, and not the words that `kanthord-2026-12` allowed | They are words of our record fields, such as `key_results` |
 | The hook refuses a commit while a tracked file has unstaged changes | The commit would differ from what was checked |
 | Hooks and tests remove the `GIT_` variables | In an earlier version a test that a hook started changed the real repository |
-| All tests share one limit of 60 seconds, and a `timeout` of a single test is refused | No test hangs the run, and no test raises its own limit |
+| All tests share one limit of 60 seconds, and a `timeout` of a single test is refused | No test raises its own limit. This limit does not stop a test that waits for a program: `spawn-limit` gives each such call its own. |
 | Node splits the tests into the shards by their number. A shard that runs over 5 minutes fails. | All tests take seconds today |
 | The shard reaches Node through `NODE_OPTIONS` | Node ignores `--test-shard` after the pattern, so `node --run test -- --test-shard=1/2` runs every test |
 | The setup of the project is `pnpm install --frozen-lockfile` | It passes on the code of today |
@@ -1013,7 +1017,7 @@ Do not run the evaluations or a review: they cost money. Do not change a `.jsonl
 
 ### config-gaps
 
-- title: refuse a second config of Biome and check the types of every code file
+- title: refuse a second config of Biome and check the types of .mts and .cts files
 - goal: `code-checks`
 - type: fix
 - dependencies: [params-parameter]
@@ -1081,16 +1085,18 @@ Biome reads four names in this way: `biome.json`, `biome.jsonc`, `.biome.json` a
 
 #### Requirement
 
-**Today:** `node --run test` gives every test 60 seconds, with `--test-timeout=60000`. Node cannot stop a test that waits in `spawnSync`, `execFileSync` or `execSync`: the process is blocked, so the timer does not fire. With `--test-timeout=100`, a test that calls `spawnSync` for a program of 400 ms passes. So a command that never ends hangs the whole run. `e2e/` has 20 such calls in 14 files, and none has a `timeout`:
+**Today:** `node --run test` gives every test 60 seconds, with `--test-timeout=60000`. Node cannot stop a test that waits in `spawnSync`, `execFileSync` or `execSync`: the process is blocked, so the timer does not fire. With `--test-timeout=100`, a test that calls `spawnSync` for a program of 400 ms passes. So a command that never ends hangs the whole run. `e2e/` has 18 such calls in 13 files, and none has a `timeout`:
 
 | Files | Calls |
 |---|---|
 | In `e2e/support/`: `bind.ts`, `command.ts`, `commit.ts`, `home.ts`, `pull-request-body.ts` | 1 each |
 | In `e2e/support/`: `hook.ts`, `remote.ts`, `repository.ts`, `skill-script.ts` | 2 each |
-| In `e2e/`: `home-path.test.ts`, `hook-worktree.test.ts` | 2 each |
+| In `e2e/`: `home-path.test.ts` | 2 |
 | In `e2e/`: `reference.test.ts`, `task-branch.test.ts`, `task-files.test.ts` | 1 each |
 
-With a `timeout`, `spawnSync` ends the program and returns `status: null` with the error `ETIMEDOUT`, also when a program that it started still holds the output. `execFileSync` throws that error.
+`e2e/hook-worktree.test.ts` has two more such calls inside a text, which it writes into another repository as a program. They are no calls of the test file, and they stay as they are.
+
+With a `timeout`, `spawnSync` sends `SIGTERM` to the program when the time is over, and returns `status: null` with the error `ETIMEDOUT`, also when a program that it started still holds the output. `execFileSync` throws that error. A program that ignores `SIGTERM` is not stopped.
 
 `test-clock` in `checks/test-clock.ts` refuses a timer, a sleep and the `timeout` of a single test. `biome.json` gives it every test file and every file of `e2e/`. Its happy case in `e2e/test-clock.test.ts` accepts `spawnSync("node", [], { timeout: 1000 })`. `checks/blocking.ts` finds a `Sync` name of a module of Node in `src/`, in every form that `checks/module-reference.ts` reads. Section 2 of `AGENTS.md` has the new rule in the row `test-clock`, and nothing checks it.
 
@@ -1098,11 +1104,11 @@ With a `timeout`, `spawnSync` ends the program and returns `status: null` with t
 
 1. **The rule.** `test-clock` refuses a call of `spawnSync`, `execFileSync` and `execSync` of `node:child_process` when no argument of the call is an object that is written in the call and has the key `timeout`. It finds the three names in every form in which `blocking` finds a `Sync` name: under another name, through a namespace, through `require` and through `process.getBuiltinModule`, with the prefix `node:` and without it. An object with a spread and the key is accepted, such as `{ ...options, timeout: childLimit }`. Options that are given as a name are refused, because the check cannot read them. The rule applies where `test-clock` applies today.
 2. **The limit.** A new file `e2e/support/limit.ts` exports `childLimit`, the number `50_000`: 50 seconds, below the 60 seconds of a test.
-3. **This story repairs** the 20 calls of the table. Each one gets `timeout: childLimit` in an object of its call. Nothing else of these files changes.
+3. **This story repairs** every call that the rule refuses: the 18 of the table, and each one that a story before this one added, such as in `e2e/home-path-escape.test.ts`. Each one gets `timeout: childLimit` in an object of its call. Nothing else of these files changes.
 
 **Tests:** the test waits for nothing. It gives examples to `runStaticCheck`, as `e2e/test-clock.test.ts` does.
 
-**Not in this story:** `spawn`, `exec`, `execFile` and `fork`, which do not block, so the limit of the test script stops their test. A `timeout` with the value 0 or with a computed value: a static check reads what is written. A program that the stopped program started, and that lives on. A call outside a test file and outside `e2e/`.
+**Not in this story:** `spawn`, `exec`, `execFile` and `fork`, which do not block, so the limit of the test script stops their test. A `timeout` with the value 0 or with a computed value: a static check reads what is written. A program that the stopped program started, and that lives on. A program that ignores `SIGTERM`: no call gets a `killSignal`. A call outside a test file and outside `e2e/`.
 
 **You may decide:** the text of the message. List such decisions in your last message.
 
