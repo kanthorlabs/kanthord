@@ -301,6 +301,22 @@ const findOptionForm = (
 	};
 };
 
+const findMissingOption = (
+	{ optionList }: CommandEntry,
+	{ valueByFlag }: GivenValue,
+): Failure | undefined => {
+	const missing = optionList.find(
+		({ flag, isRequired }) => isRequired && valueByFlag[flag] === undefined,
+	);
+	if (missing === undefined) return undefined;
+	const { flag: option } = missing;
+	return {
+		code: "error.cli.option.missing",
+		message: `Option ${option} is missing.`,
+		detail: { option },
+	};
+};
+
 const findValueFailure = (
 	operandList: string[],
 	given: GivenValue,
@@ -312,7 +328,8 @@ const findValueFailure = (
 	return (
 		findArgumentCount(entry, valueList) ??
 		findArgumentForm(entry, { valueList, valueByFlag }) ??
-		findOptionForm(entry, given)
+		findOptionForm(entry, given) ??
+		findMissingOption(entry, given)
 	);
 };
 

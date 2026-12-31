@@ -85,6 +85,22 @@ test("edge: refuses a file without frontmatter or with YAML that cannot be read"
 	assert.equal(hasStore(home.path), false);
 });
 
+test("edge: refuses a frontmatter with the key __proto__ at any depth", () => {
+	using home = createInstance();
+
+	for (const text of [
+		projectText.replace("version: 1", "version: 1\n__proto__: x"),
+		projectText.replace("version: 1", "version: 1\nlist: [{ __proto__: x }]"),
+	]) {
+		const file = writeProjectFile(home.path, text);
+
+		const result = createProject(home.path, file);
+
+		assertRefused(result, { code: unreadable, detail: { file } });
+	}
+	assert.equal(hasStore(home.path), false);
+});
+
 test("edge: refuses a folder and a file without permission", () => {
 	using home = createInstance();
 	const folder = join(home.path, "folder.md");

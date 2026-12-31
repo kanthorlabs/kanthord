@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { bindApi, createBindable, mustBind, projectName } from "./bind.ts";
+import { runAtHome, writeText } from "./home.ts";
+import { locateProject } from "./project.ts";
+
+type Place = { path: string; id: string };
+
+export const storedTaskId = "task_01a2a0a9-8db5-7000-8000-000000000002";
+
+export const storedProjectId = "project_01a2a0a9-8db5-7000-8000-000000000001";
+
+export const storedTaskText =
+	"---\nversion: 1\nid: task_01a2a0a9-8db5-7000-8000-000000000002\nproject_id: project_01a2a0a9-8db5-7000-8000-000000000001\nname: password-reset-endpoint\nkind: coding\nlabels: {}\ndependencies: []\nbindings:\n  repository:\n    name: api\n    ref_target: main\n  llm:\n    name: luna\nlimits_time: 60m\nlimits_retry: 3\ncoding:\n  type: feat\nverification:\n  fresh-link: node --test e2e/reset-fresh.test.ts\n  used-link: node --test e2e/reset-used.test.ts\n---\n\n# Add the password reset endpoint\n\n## Requirement\n\nWhat exists now, what to build, and what must not change.\n\n## Criterion\n\n- **fresh-link**: A fresh link changes the password.\n- **used-link**: A used link is refused with 410.\n";
+
+export const taskText = storedTaskText
+	.replace(`id: ${storedTaskId}\nproject_id: ${storedProjectId}\n`, "")
+	.replace("ref_target: main", "ref_target: null")
+	.replace("labels: {}", "# where the task can run\nlabels: {}");
+
+export const createTaskHome = () => {
+	const home = createBindable();
+	const bound = bindApi(home.path, ["--ref-base", "main"]);
+	assert.equal(bound.status, 0, bound.stderr);
+	mustBind(home.path, [projectName, "llm", "luna", "scripted/happy-path:high"]);
+	return home;
+};
+
+export const writeTaskFile = (home: string, text: string) => {
+	const path = join(home, "task.md");
+	writeText(path, text);
+	return path;
+};
+
+export const createTask = (home: string, file: string) =>
+	runAtHome(home, ["--json", "task", "create", file, "--project", projectName]);
+
+const locateTaskFolder = (home: string, projectId: string) =>
+	join(locateProject(home, projectId), "task");
+
+export const listTask = (home: string, projectId: string) => {
+	const folder = locateTaskFolder(home, projectId);
+	return existsSync(folder) ? readdirSync(folder).sort() : [];
+};
+
+export const locateTask = ({ path, id }: Place, taskId: string) =>
+	join(locateTaskFolder(path, id), taskId);
+
+export const readTaskFile = (folder: string, name: string) =>
+	readFileSync(join(folder, name), "utf8");

@@ -1,4 +1,12 @@
-import { parseDocument, stringify } from "yaml";
+import {
+	type Document,
+	isAlias,
+	isPair,
+	isScalar,
+	parseDocument,
+	stringify,
+	visit,
+} from "yaml";
 import { z } from "zod";
 
 const recordForm =
@@ -9,11 +17,24 @@ const textSchema = z.string();
 
 const mappingSchema = z.record(z.string(), z.unknown());
 
+const refusedKey = "__proto__";
+
+const hasRefusedKey = (document: Document.Parsed) => {
+	const keyList: unknown[] = [];
+	visit(document, (_, node) => {
+		if (isPair(node)) keyList.push(node.key);
+	});
+	return keyList
+		.map((key) => (isAlias(key) ? key.resolve(document) : key))
+		.some((key) => isScalar(key) && key.value === refusedKey);
+};
+
 const parseYaml = (text: string): unknown => {
 	try {
 		const document = parseDocument(text, { logLevel: "error" });
 		const faultList = [...document.errors, ...document.warnings];
-		return faultList.length === 0 ? document.toJS() : undefined;
+		const isRefused = faultList.length > 0 || hasRefusedKey(document);
+		return isRefused ? undefined : document.toJS();
 	} catch {
 		return undefined;
 	}
