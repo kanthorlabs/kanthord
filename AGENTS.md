@@ -24,7 +24,7 @@ Epic 0 builds these checks, and epic 1 builds `reference`:
 | `test-place` | A test outside `e2e/` that is not on the list of exceptions with a reason |
 | `test-order` | A test file whose first test is not its happy case, or that has two. A file that is not a test file and imports `node:test`, and a code file that imports a test file. |
 | `test-fake` | A mock of our own code, or an import of our source inside `e2e/` |
-| `test-clock` | A sleep or a timer in a test |
+| `test-clock` | A sleep or a timer in a test. A call of `spawnSync`, `execFileSync` or `execSync` in a test or in `e2e/` without a `timeout`. |
 | `parameters` | More than 3 parameters, or an object type written inline. A third parameter that is not named `params`. A parameter `params` that is not the last one, or whose type is not a name that ends with `Params`. |
 | `callbacks` | A parameter that is a function, unless the function is passed directly to a call. An exported type, interface or class that would be refused as the type of a parameter. A method of an interface is not refused. A parameter or an exported type that reaches an imported value, through `typeof` or a default value, except below `keyof`, in an index, in `z.infer` and in a derived type such as `ReturnType`. |
 | `inputs` | An exported function that does not start with one statement for each parameter that validates it with `zod`, or that has another reference to a parameter, except in a type |

@@ -1071,3 +1071,41 @@ Biome reads four names in this way: `biome.json`, `biome.jsonc`, `.biome.json` a
 #### Criterion
 
 - **escaped**: A line of a `.jsonl` file that has a home path with a user name right after an escaped `\n`, one after `\t` and one after `\r` are each refused, and the output names each line and not the user name. `https://example.com/home/page` and `src/home/list.ts` are accepted. → `node --test e2e/home-path-escape.test.ts`
+
+### spawn-limit
+
+- title: refuse a test that starts a program without a limit
+- goal: `test-checks`
+- type: fix
+- dependencies: [home-path-escape]
+
+#### Requirement
+
+**Today:** `node --run test` gives every test 60 seconds, with `--test-timeout=60000`. Node cannot stop a test that waits in `spawnSync`, `execFileSync` or `execSync`: the process is blocked, so the timer does not fire. With `--test-timeout=100`, a test that calls `spawnSync` for a program of 400 ms passes. So a command that never ends hangs the whole run. `e2e/` has 20 such calls in 14 files, and none has a `timeout`:
+
+| Files | Calls |
+|---|---|
+| In `e2e/support/`: `bind.ts`, `command.ts`, `commit.ts`, `home.ts`, `pull-request-body.ts` | 1 each |
+| In `e2e/support/`: `hook.ts`, `remote.ts`, `repository.ts`, `skill-script.ts` | 2 each |
+| In `e2e/`: `home-path.test.ts`, `hook-worktree.test.ts` | 2 each |
+| In `e2e/`: `reference.test.ts`, `task-branch.test.ts`, `task-files.test.ts` | 1 each |
+
+With a `timeout`, `spawnSync` ends the program and returns `status: null` with the error `ETIMEDOUT`, also when a program that it started still holds the output. `execFileSync` throws that error.
+
+`test-clock` in `checks/test-clock.ts` refuses a timer, a sleep and the `timeout` of a single test. `biome.json` gives it every test file and every file of `e2e/`. Its happy case in `e2e/test-clock.test.ts` accepts `spawnSync("node", [], { timeout: 1000 })`. `checks/blocking.ts` finds a `Sync` name of a module of Node in `src/`, in every form that `checks/module-reference.ts` reads. Section 2 of `AGENTS.md` has the new rule in the row `test-clock`, and nothing checks it.
+
+**Build:**
+
+1. **The rule.** `test-clock` refuses a call of `spawnSync`, `execFileSync` and `execSync` of `node:child_process` when no argument of the call is an object that is written in the call and has the key `timeout`. It finds the three names in every form in which `blocking` finds a `Sync` name: under another name, through a namespace, through `require` and through `process.getBuiltinModule`, with the prefix `node:` and without it. An object with a spread and the key is accepted, such as `{ ...options, timeout: childLimit }`. Options that are given as a name are refused, because the check cannot read them. The rule applies where `test-clock` applies today.
+2. **The limit.** A new file `e2e/support/limit.ts` exports `childLimit`, the number `50_000`: 50 seconds, below the 60 seconds of a test.
+3. **This story repairs** the 20 calls of the table. Each one gets `timeout: childLimit` in an object of its call. Nothing else of these files changes.
+
+**Tests:** the test waits for nothing. It gives examples to `runStaticCheck`, as `e2e/test-clock.test.ts` does.
+
+**Not in this story:** `spawn`, `exec`, `execFile` and `fork`, which do not block, so the limit of the test script stops their test. A `timeout` with the value 0 or with a computed value: a static check reads what is written. A program that the stopped program started, and that lives on. A call outside a test file and outside `e2e/`.
+
+**You may decide:** the text of the message. List such decisions in your last message.
+
+#### Criterion
+
+- **spawn**: Each of the three names is refused without a `timeout`: with no options, with an object that lacks the key, and with options that are given as a name. It is refused in a test file and in a file of `e2e/support/`, under another name and through a namespace. Each of the three is accepted with the key in an object of the call, also next to a spread, and a call of `spawn` is accepted. → `node --test e2e/test-clock-spawn.test.ts`
