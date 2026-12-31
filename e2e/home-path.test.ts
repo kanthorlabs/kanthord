@@ -4,16 +4,24 @@ import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { childLimit } from "./support/limit.ts";
 
 const check = resolve(import.meta.dirname, "..", "checks", "home-path.ts");
 
 const run = (textByFile: Record<string, string>) => {
 	using directory = mkdtempDisposableSync(join(tmpdir(), "home-path-"));
-	execFileSync("git", ["init", "--quiet"], { cwd: directory.path });
+	execFileSync("git", ["init", "--quiet"], {
+		cwd: directory.path,
+		timeout: childLimit,
+	});
 	for (const [file, text] of Object.entries(textByFile)) {
 		writeFileSync(join(directory.path, file), text);
 	}
-	return spawnSync("node", [check], { cwd: directory.path, encoding: "utf8" });
+	return spawnSync("node", [check], {
+		cwd: directory.path,
+		encoding: "utf8",
+		timeout: childLimit,
+	});
 };
 
 test("accepts text that writes a home path with $HOME", () => {

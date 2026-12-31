@@ -7,6 +7,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { childLimit } from "./limit.ts";
 
 const root = resolve(import.meta.dirname, "..", "..");
 
@@ -25,6 +26,7 @@ export const runGit = (folder: string, argumentList: string[]) =>
 		cwd: folder,
 		env: environment,
 		encoding: "utf8",
+		timeout: childLimit,
 	});
 
 export const mustRunGit = (folder: string, argumentList: string[]) =>
@@ -33,6 +35,7 @@ export const mustRunGit = (folder: string, argumentList: string[]) =>
 		env: environment,
 		encoding: "utf8",
 		stdio: "pipe",
+		timeout: childLimit,
 	});
 
 export const writeText = (

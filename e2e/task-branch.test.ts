@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { addBranch, locateRemote } from "./support/bind.ts";
 import { locateRecord, locateStore, writeText } from "./support/home.ts";
+import { childLimit } from "./support/limit.ts";
 import { assertRefused } from "./support/project.ts";
 import {
 	createTask,
@@ -58,13 +59,17 @@ test("edge: refuses a ref_target that the repository does not have", () => {
 
 test("edge: refuses a null ref_target when the ref_base is gone", () => {
 	using home = createTaskHome();
-	const removed = spawnSync("git", [
-		"--git-dir",
-		locateRemote(home.path, "api"),
-		"update-ref",
-		"-d",
-		"refs/heads/main",
-	]);
+	const removed = spawnSync(
+		"git",
+		[
+			"--git-dir",
+			locateRemote(home.path, "api"),
+			"update-ref",
+			"-d",
+			"refs/heads/main",
+		],
+		{ timeout: childLimit },
+	);
 	assert.equal(removed.status, 0);
 	const file = writeTaskFile(home.path, taskText);
 

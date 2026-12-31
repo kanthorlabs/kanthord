@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { stripVTControlCharacters } from "node:util";
+import { childLimit } from "./limit.ts";
 
 const root = resolve(import.meta.dirname, "..", "..");
 
@@ -31,6 +32,7 @@ export const runStaticCheck = (
 	execFileSync("git", ["init", "--quiet"], {
 		cwd: directory.path,
 		env: environment,
+		timeout: childLimit,
 	});
 	for (const path of copiedList) {
 		cpSync(join(root, path), join(directory.path, path), { recursive: true });
@@ -59,6 +61,7 @@ export const runStaticCheck = (
 		cwd: directory.path,
 		env: environment,
 		encoding: "utf8",
+		timeout: childLimit,
 	});
 	return {
 		status: result.status,

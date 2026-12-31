@@ -11,6 +11,7 @@ import {
 	writeConfig,
 	writeText,
 } from "./home.ts";
+import { childLimit } from "./limit.ts";
 
 type RefusalParams = {
 	code: string;
@@ -41,6 +42,7 @@ const runGit = (folder: string, argumentList: string[]) =>
 		env: environment,
 		encoding: "utf8",
 		input: "",
+		timeout: childLimit,
 	}).trim();
 
 export const createInstance = () => {
@@ -52,6 +54,7 @@ export const createInstance = () => {
 export const createRemote = (folder: string) => {
 	execFileSync("git", ["init", "--quiet", "--bare", folder], {
 		env: environment,
+		timeout: childLimit,
 	});
 	return pathToFileURL(folder).href;
 };

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { locatePi, runAtHome, startAtHome, writeConfig } from "./home.ts";
+import { childLimit } from "./limit.ts";
 import {
 	createProject,
 	projectText,
@@ -58,7 +59,10 @@ export const addBranch = (folder: string, branch: string) => {
 		`refs/heads/${branch}`,
 		"refs/heads/main",
 	];
-	const result = spawnSync("git", argumentList, { encoding: "utf8" });
+	const result = spawnSync("git", argumentList, {
+		encoding: "utf8",
+		timeout: childLimit,
+	});
 	assert.equal(result.status, 0, result.stderr);
 };
 

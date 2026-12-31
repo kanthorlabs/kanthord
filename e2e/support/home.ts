@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { text } from "node:stream/consumers";
 import { commandPath } from "./command.ts";
+import { childLimit } from "./limit.ts";
 
 type RunParams = { environment?: Record<string, string | undefined> };
 
@@ -57,6 +58,7 @@ export const runAtHome = (
 		cwd: folder,
 		encoding: "utf8",
 		env: { ...homeEnvironment(folder), ...params.environment },
+		timeout: childLimit,
 	});
 
 export const startAtHome = async (folder: string, argumentList: string[]) => {
