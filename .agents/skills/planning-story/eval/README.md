@@ -27,7 +27,7 @@ A run is compared with the last line of its file that has the same cases, model 
 |---|---|---|
 | `known.with` | Behaviors shown with the skill, in percent, on the cases that we look at while we write the skill | |
 | `held_out.with` | The same on cases with another subject. Never read their answers while you change the skill. | Lower than `known`: the skill fits our cases and not the lesson |
-| `*.without` | The same without the skill | Close to `with`: the case tests the model and not the skill |
+| `*.without` | The same without the skill. This run has no copy of the skill, and an answer that read a `SKILL.md` counts as missing. | Close to `with`: the case tests the model and not the skill |
 | `control` | Requests that need no planning: the answer is right and the skill was not read | Below 100: the description is too wide |
 | `trigger` | How often the model read the skill when it should | Low: change the description, not the text |
 
@@ -41,7 +41,7 @@ The scores move by about 3 points between two runs of the same skill. A differen
 | `--judge` | `anthropic/claude-opus-5-6:high` | The model that grades |
 | `--answers <folder>` | None | Grades the stored answers of an earlier run again and asks no model for a new answer. Give `--model` and `--note` of that run. The line is stored with the hash of the skill that the answers were made with, which each run writes into `skill-hash.txt` of its folder. Answers of a folder without that file are graded and not stored. |
 | `--second-judge <model>` | None | Grades every answer again and prints each verdict that differs. Use it after you change a case, and read the differences. |
-| `--repeat` | 10 | Answers for each case and arm |
+| `--repeat` | 10 | Answers for each case and arm, at least 1 |
 | `--case <name>`, `--arm <with\|without>` | All | A part of the cases. The result is not stored. |
 | `--skill <file>` | `../SKILL.md` | Measures another version of the skill. The result is not stored. |
 | `--no-save` | | The result is not stored |
