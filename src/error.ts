@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export const exitCodeByErrorCode = {
 	"error.cli.option.value_missing": 2,
 	"error.cli.command.unknown": 2,
@@ -30,6 +32,7 @@ export const exitCodeByErrorCode = {
 	"error.project.record.unreadable": 1,
 	"error.project.record.invalid": 1,
 	"error.project.name.taken": 1,
+	"error.project.field.immutable": 1,
 	"error.project.binding.immutable": 1,
 	"error.execution.record.unreadable": 1,
 	"error.execution.record.invalid": 1,
@@ -59,3 +62,11 @@ export type Failure = {
 export type Refusal = { failure: Failure };
 
 export type Rejection = { failureList: Failure[] };
+
+const failureSchema = z.custom<Failure>();
+
+export const renderFailure = (failure: Failure) => {
+	const checkedFailure = z.parse(failureSchema, failure);
+	const { code, message, detail } = checkedFailure;
+	return `${code}: ${message} ${JSON.stringify(detail)}`;
+};

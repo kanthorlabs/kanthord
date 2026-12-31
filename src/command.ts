@@ -3,7 +3,7 @@ import type { z } from "zod";
 import manifest from "../package.json" with { type: "json" };
 import { readCommandLine } from "./command-line.ts";
 import { readConfig } from "./config/read.ts";
-import { exitCodeByErrorCode, type Failure, type Refusal } from "./error.ts";
+import { exitCodeByErrorCode, type Failure, renderFailure } from "./error.ts";
 import { getExecution } from "./execution/get.ts";
 import { listExecution } from "./execution/list.ts";
 import type { ExecutionEntry } from "./execution/read.ts";
@@ -12,8 +12,10 @@ import { bindModel, bindRepository } from "./project/bind.ts";
 import { createProject } from "./project/create.ts";
 import { getProject } from "./project/get.ts";
 import { listProject } from "./project/list.ts";
-import type { Project, ProjectEntry } from "./project/record.ts";
+import type { ProjectEntry } from "./project/record.ts";
+import { renderProjectList } from "./project/render.ts";
 import { changeProject } from "./project/status.ts";
+import { updateProject } from "./project/update.ts";
 import { createRepository } from "./repository/create.ts";
 import { getRepository } from "./repository/get.ts";
 import { listRepository } from "./repository/list.ts";
@@ -27,7 +29,6 @@ import {
 	readTaskRequest,
 	type TaskRequest,
 } from "./task/request.ts";
-import { type SummaryEntry, summarizeTaskList } from "./task/summary.ts";
 import { type UpdateRequest, updateTask } from "./task/update.ts";
 
 const report = (failure: Failure, json: boolean) => {
@@ -60,38 +61,10 @@ const ignoreClosedPipe = (error: NodeJS.ErrnoException) => {
 const renderJson = (entry: RepositoryEntry) =>
 	JSON.stringify("failure" in entry ? { error: entry.failure } : entry.record);
 
-const renderBroken = ({ code, message, detail }: Failure) =>
-	`${code}: ${message} ${JSON.stringify(detail)}`;
-
 const renderText = (entry: RepositoryEntry) => {
-	if ("failure" in entry) return renderBroken(entry.failure);
+	if ("failure" in entry) return renderFailure(entry.failure);
 	const { name, platform, address } = entry.record;
 	return `${name}  ${platform}  ${address}`;
-};
-
-type Shown = { project: Project; summaryList: SummaryEntry[] };
-
-type ShownEntry = Shown | Refusal;
-
-const renderProjectJson = (entry: ShownEntry) => {
-	if ("failure" in entry) return JSON.stringify({ error: entry.failure });
-	const tasks = entry.summaryList.map((summary) =>
-		"failure" in summary ? { error: summary.failure } : summary,
-	);
-	return JSON.stringify({ ...entry.project, tasks });
-};
-
-const renderSummaryText = (summary: SummaryEntry) => {
-	if ("failure" in summary) return `  ${renderBroken(summary.failure)}`;
-	const { id, name, status } = summary;
-	return `  ${name}  ${status}  ${id}`;
-};
-
-const renderProjectText = (entry: ShownEntry) => {
-	if ("failure" in entry) return renderBroken(entry.failure);
-	const { id, name, title, state } = entry.project;
-	const head = `${name}  ${state.status}  ${id}  ${title}`;
-	return [head, ...entry.summaryList.map(renderSummaryText)].join("\n");
 };
 
 type ProjectWriteParams = { entryList: ProjectEntry[]; json: boolean };
@@ -100,28 +73,16 @@ const writeProjectList = async (
 	url: string,
 	{ entryList, json }: ProjectWriteParams,
 ) => {
-	const holderList = entryList.flatMap((entry) =>
-		"failure" in entry
-			? []
-			: [{ id: entry.project.id, status: entry.project.state.status }],
-	);
-	const summarized = await summarizeTaskList(url, holderList);
-	if ("failure" in summarized) return report(summarized.failure, json);
-	const render = json ? renderProjectJson : renderProjectText;
-	const lineList = entryList.map((entry) => {
-		if ("failure" in entry) return `${render(entry)}\n`;
-		const { project } = entry;
-		const summaryList = summarized.summaryListById.get(project.id) ?? [];
-		return `${render({ project, summaryList })}\n`;
-	});
-	process.stdout.write(lineList.join(""));
+	const rendered = await renderProjectList(url, { entryList, json });
+	if ("failure" in rendered) return report(rendered.failure, json);
+	process.stdout.write(rendered.text);
 };
 
 const renderTaskJson = (entry: TaskEntry) =>
 	JSON.stringify("failure" in entry ? { error: entry.failure } : entry.task);
 
 const renderTaskText = (entry: TaskEntry) => {
-	if ("failure" in entry) return renderBroken(entry.failure);
+	if ("failure" in entry) return renderFailure(entry.failure);
 	const { id, name, title, state } = entry.task;
 	return `${name}  ${state.status}  ${id}  ${title}`;
 };
@@ -132,7 +93,7 @@ const renderExecutionJson = (entry: ExecutionEntry) =>
 	);
 
 const renderExecutionText = (entry: ExecutionEntry) => {
-	if ("failure" in entry) return renderBroken(entry.failure);
+	if ("failure" in entry) return renderFailure(entry.failure);
 	const { id, worker_id, state } = entry.execution;
 	const outcome = state.outcome?.uri ?? "no outcome";
 	const error = state.error?.code ?? "no error";
@@ -223,6 +184,20 @@ const runProjectGet = async (
 	const read = await readConfig(configFile);
 	if ("failure" in read) return report(read.failure, json);
 	const entry = await getProject(read.config.store, project);
+	if ("failure" in entry) return report(entry.failure, json);
+	await writeProjectList(read.config.store, { entryList: [entry], json });
+};
+
+type ProjectUpdateParams = { project: string; file: string; json: boolean };
+
+const runProjectUpdate = async (
+	configFile: string | undefined,
+	{ project, file, json }: ProjectUpdateParams,
+) => {
+	const read = await readConfig(configFile);
+	if ("failure" in read) return report(read.failure, json);
+	const request = { project, file };
+	const entry = await updateProject(read.config.store, request);
 	if ("failure" in entry) return report(entry.failure, json);
 	await writeProjectList(read.config.store, { entryList: [entry], json });
 };
@@ -425,6 +400,10 @@ const run = async () => {
 	if (command === "project list") return runProjectList(config, json);
 	if (command === "project get") {
 		return runProjectGet(config, { project: argument, json });
+	}
+	if (command === "project update") {
+		const [, file = ""] = argumentList;
+		return runProjectUpdate(config, { project: argument, file, json });
 	}
 	if (command === "project bind") {
 		return runProjectBind(config, {

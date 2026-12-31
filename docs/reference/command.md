@@ -15,6 +15,7 @@ Commands:
   project create <file>                                     Add a project from a Markdown file
   project list                                              List the projects
   project get <project>                                     Show one project
+  project update <project> <file>                           Change the title, Objective and Key Results of a project
   project bind <project> repository <binding> <repository>  Bind a repository to a project
     --ref-base <branch>                                     Start the work of a task from this branch
     --setup <command>...                                    Make a fresh worktree ready

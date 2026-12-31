@@ -13,7 +13,7 @@ import {
 	readState,
 	stateSchema,
 } from "./record.ts";
-import { refuseFile } from "./refusal.ts";
+import { refuseConflict, refuseFile, refuseLocked } from "./refusal.ts";
 
 const urlSchema = z.string().min(1);
 
@@ -75,20 +75,6 @@ const refuseNewWithoutBranch = () =>
 		code: "error.cli.option.missing",
 		message: "Option --ref-base is missing. A new binding needs it.",
 		detail: { option: "--ref-base" },
-	});
-
-const refuseLocked = (file: string) =>
-	refuse({
-		code: "error.store.project.locked",
-		message: "The file is locked.",
-		detail: { file },
-	});
-
-const refuseConflict = (file: string) =>
-	refuse({
-		code: "error.store.project.conflict",
-		message: "Other commands changed the file each time.",
-		detail: { file },
 	});
 
 const changeRepository = (

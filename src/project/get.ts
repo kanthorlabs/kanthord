@@ -27,13 +27,16 @@ const findByName = async (url: string, name: string) => {
 	return found ?? notFound;
 };
 
-const refuseUnknown = (project: string): Refusal => ({
-	failure: {
-		code: "error.store.project.unknown",
-		message: "The store has no such project.",
-		detail: { project },
-	},
-});
+export const refuseUnknown = (project: string): Refusal => {
+	const checkedProject = z.parse(projectArgumentSchema, project);
+	return {
+		failure: {
+			code: "error.store.project.unknown",
+			message: "The store has no such project.",
+			detail: { project: checkedProject },
+		},
+	};
+};
 
 export const getProject = async (
 	url: string,

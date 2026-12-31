@@ -22,7 +22,7 @@ const storedSchema = draftSchema.extend({
 	id: projectIdSchema,
 });
 
-const recordSchema = storedSchema.extend({
+export const recordSchema = storedSchema.extend({
 	title: z.string(),
 	objective: z.string(),
 	key_results: z.array(z.string()),
@@ -34,12 +34,14 @@ export const stateSchema = z.strictObject({
 	updated_at: z.number(),
 });
 
-type ProjectRecord = z.infer<typeof recordSchema>;
+export type ProjectRecord = z.infer<typeof recordSchema>;
 export type ProjectState = z.infer<typeof stateSchema>;
 type Stored = { state: ProjectState };
 export type Project = ProjectRecord & Stored;
 type Valid = { project: Project };
 export type ProjectEntry = Valid | Refusal;
+
+export type ProjectDraft = z.infer<typeof draftSchema> & Body;
 
 type Accepted<Frontmatter> = { record: Frontmatter & Body };
 
