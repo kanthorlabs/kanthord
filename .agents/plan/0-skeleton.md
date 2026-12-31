@@ -1010,3 +1010,64 @@ Do not run the evaluations or a review: they cost money. Do not change a `.jsonl
 
 - **params**: A third parameter with another name is refused in a declaration, an arrow function, a method, a constructor, a function type and a method of an interface. `params` before another parameter is refused. `params` is refused without a type, with `string`, with a name that does not end with `Params`, with a list and with `Partial`. Accepted are `params: UpsertParams` as the third and last parameter, as the second and as the only one, a type with type arguments, and any third parameter of a function that is passed to a call. → `node --test e2e/parameters-params.test.ts`
 - **names**: `params`, `UpsertParams` and `upsertParamsSchema` are accepted, and `itemsParams` is refused. → `node --test e2e/names-params.test.ts`
+
+### config-gaps
+
+- title: refuse a second config of Biome and check the types of every code file
+- goal: `code-checks`
+- type: fix
+- dependencies: [params-parameter]
+
+#### Requirement
+
+**Today:** `biome.json` at the root registers every code check of our own, and `node --run check:static` starts `biome ci --error-on-warnings .`. Biome 2.6.10 also reads a config file in a folder below the root. With this file as `src/biome.json`, a file of `src/` that has an `else`, a `readFileSync` and a parameter that nothing validates passes `check:static`:
+
+```json
+{
+	"root": false,
+	"linter": { "enabled": false }
+}
+```
+
+Biome reads four names in this way: `biome.json`, `biome.jsonc`, `.biome.json` and `.biome.jsonc`. Each of them in `checks/` turns the rules off for that folder. Without `"root": false`, Biome refuses the file itself. A link with one of these names that points to such a file changes nothing: Biome does not read it. `checks/suppressions.ts` reads the lines of `codeFileList` of `checks/file-list.ts`, and a `.json` file is no code file, so it sees none of these files. `fileList` of the same module has every file that git does not ignore. The repository has one such file, `biome.json` at the root. Section 2 of `AGENTS.md` has the new rule in the row `suppressions`, and nothing checks it.
+
+`tsconfig.json` has `"include": ["**/*.ts", ".agents/**/*.ts"]`. `checks/file-list.ts` also counts `.mts` and `.cts` as code files, and Node runs both. So `export const count: number = "one";` is refused in `src/count.ts` and passes in `src/count.mts`, and a `.cts` file with the same error passes too. No file of the repository ends with `.mts` or `.cts`.
+
+**Build:**
+
+1. **`suppressions` refuses a second config of Biome.** A file of `fileList` whose name is `biome.json`, `biome.jsonc`, `.biome.json` or `.biome.jsonc` is refused, in every folder. The only exception is `biome.json` at the root. The refusal names the file and the rule, as the other refusals of this check do, and the check still ends with 1 when it refuses something.
+2. **`types` reads `.mts` and `.cts` files.** `include` of `tsconfig.json` becomes `["**/*.ts", "**/*.mts", "**/*.cts", ".agents/**/*.ts", ".agents/**/*.mts", ".agents/**/*.cts"]`. With it, `tsc` passes on the repository of today. `format` wants the list on several lines.
+
+**Tests:** both use `runStaticCheck` of `e2e/support/repository.ts`, which copies `biome.json`, `tsconfig.json` and `checks/` into a temporary repository. A correct `.cts` file has no `export`: `const count: number = 1;` and `module.exports = { count };`.
+
+**Not in this story:** a `.js`, `.mjs` or `.cjs` file, whose types nothing checks. A change of `biome.json` at the root, of `tsconfig.json` or of a file in `checks/`, which the review of a pull request sees.
+
+**You may decide:** the text of the message. List such decisions in your last message.
+
+#### Criterion
+
+- **config**: A file that has an `else` passes no longer when a second config of Biome next to it turns the linter off: each of the four names is refused, in `src/` and in a folder below it, and the refusal names the file. A repository whose only config is `biome.json` at the root is accepted, also with a file `docs/biome.md` and a file `src/biome.ts`. → `node --test e2e/suppressions-config.test.ts`
+- **module-types**: A type error in a `.mts` file and one in a `.cts` file are each refused, in `src/` and below `.agents/`, and the output names the file. Correct `.mts` and `.cts` files are accepted. → `node --test e2e/types-module.test.ts`
+
+### home-path-escape
+
+- title: refuse a home path that follows an escaped line end
+- goal: `code-checks`
+- type: fix
+- dependencies: [config-gaps]
+
+#### Requirement
+
+**Today:** `checks/home-path.ts` reads every file of `fileList` line by line, with one regular expression. The expression refuses a home path only when the character before its first slash is not a letter, a digit, `_`, `.`, `~` or `-`. That keeps `https://example.com/home/page` and `src/home/list.ts` accepted. A JSON string writes a line end as the two characters `\n`, so the letter `n` stands before the slash. A line of a `.jsonl` file with the text `cwd:`, then `\n`, then a home path with a user name passes the check. The same holds after `\t` and `\r`. The results of the skill evaluations are `.jsonl` files, and a model can put such a path into an answer. No file of the repository has such a place today.
+
+**Build:** `home-path` also refuses a home path whose first slash follows the two characters `\n`, `\r` or `\t`: a backslash and that letter. Everything that it refuses or accepts today stays. The refusal has the form of today: the file, the line and the rule, and never the user name.
+
+**Tests:** `home-path` reads the test file too. So a test builds each path from its parts, as `e2e/home-path.test.ts` does.
+
+**Not in this story:** a path that follows a letter for another reason, such as an option `-I` with the path right behind it.
+
+**You may decide:** how the expression is written, and its comment `// allow-regex:`. List such decisions in your last message.
+
+#### Criterion
+
+- **escaped**: A line of a `.jsonl` file that has a home path with a user name right after an escaped `\n`, one after `\t` and one after `\r` are each refused, and the output names each line and not the user name. `https://example.com/home/page` and `src/home/list.ts` are accepted. → `node --test e2e/home-path-escape.test.ts`

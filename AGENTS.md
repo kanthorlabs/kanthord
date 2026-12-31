@@ -34,7 +34,7 @@ Epic 0 builds these checks, and epic 1 builds `reference`:
 | `regex` | A regular expression without the comment `// allow-regex: <reason>` above it, and every one in a test. A string given to `match` or `search` is one. `RegExp` gets no other name. |
 | `comments` | A code comment, except that one above a regular expression |
 | `escapes` | A name that is written with an escape. In a string, a template or a type of either, every escape except `\\`, `\n`, `\r`, `\t`, `\0`, a quote, a backtick and `\$`. |
-| `suppressions` | A lint or type suppression |
+| `suppressions` | A lint or type suppression. A config file of Biome other than `biome.json` at the root. |
 | `file-size` | A file over 500 lines, or a test file over 1,000 |
 | `blocking` | A blocking call in the program |
 | `boundaries` | An import that breaks section 7 |
