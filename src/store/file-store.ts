@@ -103,9 +103,7 @@ const listFolder = async (path: string) => {
 		},
 	);
 	return entryList
-		.filter(
-			(entry) => entry.isDirectory() && !entry.name.endsWith(temporarySuffix),
-		)
+		.filter((entry) => entry.isDirectory())
 		.map((entry) => entry.name);
 };
 
@@ -118,6 +116,11 @@ const listNestedFolder = async (path: string) => {
 		}),
 	);
 	return keyList.flat();
+};
+
+const listTaskFolder = async (path: string) => {
+	const nameList = await listFolder(path);
+	return nameList.filter((name) => !name.endsWith(temporarySuffix));
 };
 
 const hasRecord = (folder: string) =>
@@ -133,7 +136,8 @@ const listCandidate = async (root: string, collection: Collection) => {
 	if ("parent" in collection) {
 		const { kind, parent } = collection;
 		const parentFolder = nameFolder(parentKindByKind[kind], parent);
-		const nameList = await listFolder(join(root, parentFolder, kind));
+		const listName = kind === "task" ? listTaskFolder : listFolder;
+		const nameList = await listName(join(root, parentFolder, kind));
 		return nameList.map((name) => `${parent}/${name}`);
 	}
 	const folder = join(root, collection.kind);

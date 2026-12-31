@@ -34,5 +34,9 @@
 	{
 		"path": "src/store/delete-race.test.ts",
 		"reason": "the store operations, which no command reaches one by one"
+	},
+	{
+		"path": "src/store/tmp.test.ts",
+		"reason": "the store operations, which no command reaches one by one"
 	}
 ]
