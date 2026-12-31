@@ -28,9 +28,9 @@ One step refuses. While a contract that the plan names is not settled, nothing o
 | **5. Contracts** | Write every contract that the epic adds or changes into `docs/reference/`, and settle each one with the user | `contracts.ts check` passes |
 | **6. Decisions** | Settle the one-way decisions in rounds | Nothing one-way is left for the agent |
 | **7. Map** | Map every goal to its outcome and its story, and list the gaps | Every goal has a clear way, and no gap is open |
-| **8. Stories** | Write every story in full, with its tasks | Every statement was checked, and every command was run |
+| **8. Stories** | Write every story in full, with its tasks, into the plan file on the branch of the plan | Every statement was checked, and every command was run |
 | **9. Review** | Start one review of the stories with the `planning-review` skill | Each finding is corrected, decided by the user, or refused with a reason |
-| **10. Approval** | Show the stories, the findings and what you decided yourself | The user said yes to all of it |
+| **10. Approval** | Show the stories as the review left them, the findings and what you decided yourself | The user said yes to all of it, and the branch has that text |
 
 ## Check before you answer
 
@@ -91,8 +91,8 @@ A contract is what others depend on: a record, a config, a file format, the outp
 - Write an interface as code, an `interface` of TypeScript with the type of each parameter and of each result. Run the checks of the repository on it before you show it.
 - Name every system that must implement an interface, also one that a later epic builds, such as the S3 store. For each operation, name what that system does it with, from its documents, and what an interrupted call leaves there. Show this with the interface.
 - Name a parameter and a result for the idea that it carries. When the idea comes from a known system, such as the version check of Elasticsearch, use the term of that system.
-- Walk the user through the contracts with the `grilling` skill, one at a time. Only an explicit yes settles one.
-- After the yes, run `node .agents/skills/planning-story/scripts/contracts.ts settle <plan file>`. It writes the part `## Contracts` of the plan file.
+- Walk the user through the contracts with the `grilling` skill, one at a time. Only an explicit yes settles one, and a yes to one contract settles no other one, also when a round asked about several.
+- After the yes, run `node .agents/skills/planning-story/scripts/contracts.ts settle <plan file> <contract>` with the contract that the yes was for. It writes that contract into the part `## Contracts` of the plan file and keeps the other lines.
 - A contract that changes later, also after the review, is shown and settled again.
 
 ## 6. Decisions
@@ -123,6 +123,8 @@ Repeat steps 6 and 7 until no gap is open. Run the gaps again when a story is ad
 ## 8. Stories
 
 [A good task](../../../docs/explanation/good-task.md) has the rules, and [the plan](../../plan/README.md) has the format.
+
+Write the stories into the part `## Stories` of the plan file, on the branch of the plan. The size check and the review read them there, and nothing on that branch is approved before step 10.
 
 Before you write the first story, also when the user calls the list agreed:
 
@@ -173,7 +175,7 @@ Show:
 - what no task verifies
 - what must happen before the first story runs, and who does it
 
-Only an explicit yes approves. Then the stories go into the plan file of the epic, and the `managing-project` skill creates the records.
+Only an explicit yes approves, and it approves the text that the branch has then. A story that changes after the yes is shown again. After the yes, the pull request of the plan is merged, and the `managing-project` skill creates the records from the merged plan file.
 
 ## Signs that the planning is off
 

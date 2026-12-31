@@ -21,17 +21,13 @@ The documents are the contract: [repository](../../../docs/reference/entities/re
 
 ## Plan
 
-The `planning-epic` skill produces the roadmap and the goals of each epic. The `planning-story` skill plans one epic in detail. This section is that work for an epic of KanthorD.
+The `planning-epic` skill produces the roadmap and the goals of each epic. The `planning-story` skill plans one epic in detail, and it plans a story that is added later in the same way. Follow its steps: this section has no steps of its own. It ends with one review and with the yes of the owner to the stories as the review left them.
 
-One epic is one project, with one file in [.agents/plan](../../plan/README.md) that has its goals. Do these in order, and write each result into that file:
+One epic is one project, with one file in [.agents/plan](../../plan/README.md) that has its goals. For an epic of KanthorD, also:
 
-1. Read the part "Open from earlier epics" of the plan file and [.agents/todo.md](../../todo.md), and settle each entry.
-2. Find the facts yourself: read the code, run the commands, try the uncertain parts. Then show the owner the whole epic as it looks when it is finished.
-3. Settle every one-way decision with the owner, in rounds, with the `grilling` skill. Nothing one-way may be left for the agent to decide.
-4. Write the decisions into `docs/`. The agent sees only the repository, so a contract it needs must be on the target branch before its task runs.
-5. Check with the owner that the goals of the epic still hold.
-6. Split the epic into tasks. Each one serves one supportive goal, is small enough for the agent to finish in one go, leaves the target branch working, and has at least one Criterion that a user could see. Split it when it needs two outputs, or when its Requirement needs "and also".
-7. Show the owner the project and every task in full.
+- Read [.agents/todo.md](../../todo.md) with the part "Open from earlier epics" of the plan file, and settle each entry.
+- Write the decisions into `docs/`. The agent sees only the repository, so a contract it needs must be on the target branch before its task runs.
+- Give each task at least one Criterion that a user could see. Split a task when it needs two outputs, or when its Requirement needs "and also".
 
 ### Write a task
 
