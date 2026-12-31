@@ -73,6 +73,13 @@ export const configOption: CommandOption = {
 	schema: pathSchema,
 };
 
+const forceOption: CommandOption = {
+	flag: "--force",
+	value: "",
+	description: "Do the same to the tasks that depend on it",
+	schema: z.undefined(),
+};
+
 export const commandList: CommandEntry[] = [
 	{
 		group: "repository",
@@ -284,6 +291,20 @@ export const commandList: CommandEntry[] = [
 			},
 		],
 		description: "Give back a task that is blocked",
+	},
+	{
+		group: "task",
+		action: "discard",
+		argumentNameList: ["task"],
+		optionList: [forceOption],
+		description: "Give up a task and keep its record",
+	},
+	{
+		group: "task",
+		action: "delete",
+		argumentNameList: ["task"],
+		optionList: [forceOption],
+		description: "Remove a task with its executions",
 	},
 	{
 		group: "execution",

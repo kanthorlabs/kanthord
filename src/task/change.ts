@@ -8,7 +8,7 @@ import { projectIdSchema } from "../project/record.ts";
 import { open } from "../store/open.ts";
 import { notFound, type Store } from "../store/store.ts";
 import { getTask, refuseUnknown } from "./get.ts";
-import type { TaskEntry } from "./read.ts";
+import type { Task, TaskEntry } from "./read.ts";
 import { circumstanceSchema } from "./ready.ts";
 import {
 	readState,
@@ -23,10 +23,10 @@ const urlSchema = z.string().min(1);
 
 const roundLimit = 10;
 
-const requestSchema = z.discriminatedUnion("command", [
+export const changeRequestSchema = z.discriminatedUnion("command", [
 	z.strictObject({
 		task: taskArgumentSchema,
-		command: z.enum(["pause", "resume"]),
+		command: z.enum(["pause", "resume", "discard"]),
 	}),
 	z.strictObject({
 		task: taskArgumentSchema,
@@ -40,7 +40,7 @@ const requestSchema = z.discriminatedUnion("command", [
 	}),
 ]);
 
-export type ChangeRequest = z.infer<typeof requestSchema>;
+export type ChangeRequest = z.infer<typeof changeRequestSchema>;
 
 const moveSchema = z.strictObject({
 	command: z.enum(["start", "stop"]),
@@ -63,6 +63,13 @@ type Owner = Pick<Block, "project_id" | "task_id">;
 type Round = { text: string; version: string };
 
 type Disallowed = { status: TaskState["status"] };
+
+const ownerSchema = z.strictObject({
+	project_id: projectIdSchema,
+	task_id: taskIdSchema,
+});
+
+type Removed = { task: Task | undefined };
 
 const locateState = (key: string) =>
 	({ kind: "task", key, file: "state" }) as const;
@@ -160,7 +167,7 @@ export const changeTask = async (
 	request: ChangeRequest,
 ): Promise<TaskEntry> => {
 	const checkedUrl = z.parse(urlSchema, url);
-	const checkedRequest = z.parse(requestSchema, request);
+	const checkedRequest = z.parse(changeRequestSchema, request);
 	const found = await getTask(checkedUrl, checkedRequest.task);
 	if ("failure" in found) return found;
 	const { id, project_id } = found.task;
@@ -175,6 +182,48 @@ export const changeTask = async (
 				command: `task ${checkedRequest.command}`,
 				status: result.status,
 			});
+};
+
+const removeState = async (
+	url: string,
+	{ project_id, task_id }: Owner,
+): Promise<Removed | Disallowed | Refusal> => {
+	const store = open(url);
+	const key = `${project_id}/${task_id}`;
+	const stateFile = locateState(key);
+	const step = { command: "delete" } as const;
+	let task: Task | undefined;
+	for (let round = 0; round < roundLimit; round += 1) {
+		const next = await readRound(store, { task: task_id, key, step });
+		const isRemoved =
+			"failure" in next && next.failure.code === "error.store.task.unknown";
+		if (isRemoved) return { task };
+		if (!("text" in next)) return next;
+		const ifVersion = next.version;
+		const result = await store.delete(stateFile, { ifVersion });
+		if (result === "locked") return refuseLocked(store.locate(stateFile));
+		if (result === "deleted") return { task };
+		const again = await getTask(url, task_id);
+		if ("task" in again) task = again.task;
+	}
+	return refuseConflict(store.locate(stateFile));
+};
+
+export const removeTask = async (
+	url: string,
+	owner: Owner,
+): Promise<Removed | Refusal> => {
+	const checkedUrl = z.parse(urlSchema, url);
+	const checkedOwner = z.parse(ownerSchema, owner);
+	const result = await removeState(checkedUrl, checkedOwner).catch(() =>
+		refuseConnection(checkedUrl),
+	);
+	return "status" in result
+		? refuseStatus(checkedOwner.task_id, {
+				command: "task delete",
+				status: result.status,
+			})
+		: result;
 };
 
 const readStep = ({ command, dependencyList }: Move): TransitionRequest =>

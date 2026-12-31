@@ -19,6 +19,8 @@ const lineSchema = z.int().min(1);
 
 const idSchema = z.string().min(1);
 
+const nameListSchema = z.array(keySchema).min(1);
+
 const deniedSchema = z.strictObject({
 	command: z.string().min(1),
 	status: z.string().min(1),
@@ -34,6 +36,18 @@ export const refuseStatus = (task: string, denied: Denied): Refusal => {
 			code: "error.task.status.not_allowed",
 			message: "The status of the task does not allow the command.",
 			detail: { task: checkedTask, ...checkedDenied },
+		},
+	};
+};
+
+export const refuseInUse = (task: string, nameList: string[]): Refusal => {
+	const checkedTask = z.parse(idSchema, task);
+	const checkedList = z.parse(nameListSchema, nameList);
+	return {
+		failure: {
+			code: "error.task.record.in_use",
+			message: "Other tasks depend on the task.",
+			detail: { task: checkedTask, dependents: checkedList },
 		},
 	};
 };

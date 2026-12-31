@@ -6,7 +6,13 @@ import { join } from "node:path";
 import { text } from "node:stream/consumers";
 import { bindApi, createBindable, mustBind, projectName } from "./bind.ts";
 import { commandPath } from "./command.ts";
-import { homeEnvironment, locateStore, runAtHome, writeText } from "./home.ts";
+import {
+	homeEnvironment,
+	locateStore,
+	readLineList,
+	runAtHome,
+	writeText,
+} from "./home.ts";
 import {
 	createProject,
 	locateProject,
@@ -103,6 +109,20 @@ export const createTaskList = (
 		projectName,
 		...params.optionList,
 	]);
+
+export const mustCreateGraph = (
+	home: string,
+	dependencyListByName: Record<string, string[]>,
+) => {
+	const fileList = Object.entries(dependencyListByName).map(
+		([name, dependencyList]) => writeDependent(home, { name, dependencyList }),
+	);
+	const result = createTaskList(home, fileList);
+	assert.equal(result.status, 0, result.stderr);
+	return new Map<string, string>(
+		readLineList(result.stdout).map(({ name, id }) => [name, id]),
+	);
+};
 
 export const readStoreText = (home: string) => {
 	const entryList = readdirSync(locateStore(home), {
