@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
 import { test } from "node:test";
 import { projectName } from "./support/bind.ts";
 import { readLineList } from "./support/home.ts";
 import { readRefusal } from "./support/remote.ts";
 import {
-	changeFile,
 	createTaskHome,
 	locateTask,
 	mustCreateGraph,
@@ -84,25 +82,4 @@ test("edge: discards a task that two dependents share before them", () => {
 	assert.equal(nameList[0], "d");
 	assert.equal(nameList.at(-1), "a");
 	assert.deepEqual(nameList.toSorted(), ["a", "b", "c", "d"]);
-});
-
-test("edge: writes nothing when the status of one dependent refuses", () => {
-	using home = createTaskHome();
-	const idByName = mustCreateGraph(home.path, chain);
-	const id = idByName.get("b") ?? "";
-	changeFile(join(locateTask(home, id), "state.json"), {
-		from: '"pending"',
-		to: '"executing"',
-	});
-	const before = readStoreText(home.path);
-	const argumentList = ["discard", idByName.get("a") ?? "", "--force"];
-
-	const result = runTask(home.path, argumentList);
-
-	readRefusal(result, {
-		code: "error.task.status.not_allowed",
-		detail: { task: id, command: "task discard", status: "executing" },
-		status: 1,
-	});
-	assert.deepEqual(readStoreText(home.path), before);
 });

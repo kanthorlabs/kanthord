@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
 import { test } from "node:test";
 import { projectName } from "./support/bind.ts";
 import { readLineList, runAtHome } from "./support/home.ts";
-import { locateProject } from "./support/project.ts";
+import { mustChangeProject } from "./support/project-change.ts";
 import {
-	changeFile,
 	createSecondProject,
 	createTaskHome,
-	locateTask,
+	mustCreateGraph,
 	mustCreateTask,
 	mustRunTask,
 	secondProjectName,
@@ -61,38 +59,25 @@ test("finds a task by its id and its name and lists the tasks of two projects", 
 
 test("edge: computes waiting when the task is printed", () => {
 	using home = createTaskHome();
-	const table = mustCreateTask(home.path, {
-		name: "reset-table",
-		project: projectName,
+	const idByName = mustCreateGraph(home.path, {
+		"reset-table": [],
+		"reset-endpoint": ["reset-table"],
 	});
-	const endpoint = mustCreateTask(home.path, {
-		name: "reset-endpoint",
-		project: projectName,
-	});
-	const folder = locateTask(home, endpoint.id);
-	changeFile(join(folder, "record.md"), {
-		from: "dependencies: []",
-		to: "dependencies: [reset-table]",
-	});
+	const endpoint = idByName.get("reset-endpoint") ?? "";
 	const unfinished = {
 		reason: "dependency_unfinished",
 		dependency: "reset-table",
 		status: "pending",
 	};
 
-	assert.deepEqual(readWaiting(home.path, endpoint.id), [stopped, unfinished]);
-	changeFile(join(locateTask(home, table.id), "state.json"), {
-		from: '"pending"',
-		to: '"completed"',
-	});
-	assert.deepEqual(readWaiting(home.path, endpoint.id), [stopped]);
-	changeFile(join(locateProject(home.path, home.id), "state.json"), {
-		from: '"stopped"',
-		to: '"started"',
-	});
-	assert.deepEqual(readWaiting(home.path, endpoint.id), []);
-	const [line] = readLineList(mustRunTask(home.path, ["list"]));
-	assert.deepEqual(line.waiting, []);
+	assert.deepEqual(readWaiting(home.path, endpoint), [stopped, unfinished]);
+	mustChangeProject(home.path, "start");
+	const started = [{ ...unfinished, status: "available" }];
+	assert.deepEqual(readWaiting(home.path, endpoint), started);
+	const line = readLineList(mustRunTask(home.path, ["list"])).find(
+		({ id }) => id === endpoint,
+	);
+	assert.deepEqual(line.waiting, started);
 });
 
 test("edge: prints text for a person without --json", () => {

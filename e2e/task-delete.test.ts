@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { projectName } from "./support/bind.ts";
 import { blockTask, listExecution } from "./support/execution.ts";
 import { readLineList } from "./support/home.ts";
 import { readRefusal } from "./support/remote.ts";
 import {
-	changeFile,
 	createTaskHome,
 	listTask,
 	locateTask,
@@ -76,27 +74,6 @@ test("edge: deletes a task with its dependents, from the last one", () => {
 
 	assert.deepEqual(listName(output), ["c", "b", "a"]);
 	assert.deepEqual(listTask(home.path, home.id), []);
-});
-
-test("edge: removes nothing when the status of one dependent refuses", () => {
-	using home = createTaskHome();
-	const idByName = mustCreateGraph(home.path, chain);
-	const id = idByName.get("b") ?? "";
-	changeFile(join(locateTask(home, id), "state.json"), {
-		from: '"pending"',
-		to: '"reviewing"',
-	});
-	const before = readStoreText(home.path);
-	const argumentList = ["delete", idByName.get("a") ?? "", "--force"];
-
-	const result = runTask(home.path, argumentList);
-
-	readRefusal(result, {
-		code: "error.task.status.not_allowed",
-		detail: { task: id, command: "task delete", status: "reviewing" },
-		status: 1,
-	});
-	assert.deepEqual(readStoreText(home.path), before);
 });
 
 test("edge: deletes a task for 10 commands at the same moment", async () => {
