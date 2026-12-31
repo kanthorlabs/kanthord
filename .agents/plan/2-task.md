@@ -149,6 +149,7 @@ Every code of this table ends with 1. An error of a task file has `file`, the ab
 ## Contracts
 
 - `docs/reference/entities/task.md`: `dc8e531e490ce893f5ba117202dfe48e3d80855b4c6317b0b70e226d94a39ce2`
+- `docs/reference/store.md`: `cd6a58a8e8ef889fa09a33795992f60cce5cd6f21b024edcf96170bf4baf5513`
 
 ## Stories
 
@@ -985,3 +986,38 @@ node src/command.ts task create .dev/<project>/*.md --project <project>
 
 - **task-file**: `create.ts --task` writes one file for each story of the plan into a new folder and nothing into the store, and refuses a folder that has a file. `kanthord task create <folder>/*.md --project <project>` accepts the files: each stored task has the name, the title, the type, the dependencies, the commands and the Criterion texts of its story, the Requirement with the sentence that ends every story, and the limit of the input file. A second run of both commands into a new folder stores nothing new. `create.ts <plan file> <input file>` without `--project` and `--task` is refused. → `node --test e2e/skill-task-file.test.ts`
 - **check**: After the tasks were created with the commands, `check.ts` runs without `store.ts` next to it. Its last lines name as many tasks as the plan has stories, say that every Criterion command fails and that the one regression command passes, and no line starts with `DIFFERENT task` or `DIFFERENT story`. After `project start`, no such line appears either. After `task update` gave one task another title, a line starts with `DIFFERENT task` and the name of that task. → `node --test e2e/skill-check.test.ts`
+
+### store-tmp
+
+- title: list a repository whose name ends with .tmp
+- goal: `create`
+- type: fix
+- dependencies: [store-delete]
+
+#### Requirement
+
+**Today:** `listFolder` of `src/store/file-store.ts` skips every folder whose name ends with `.tmp`, and `list` uses it for every collection: for both folders of `repository/<org>/<name>`, for `project/`, for the tasks of a project and for the executions of a task. `delete` gives only the folder of a task such a name, `<task id>.<uuid>.tmp`. The name of a repository may have a part that ends with `.tmp`: `repositoryNameSchema` of `src/repository/record.ts` accepts it, as `docs/reference/entities/repository.md` says. So this happens with a repository that git can reach:
+
+| Command | Result |
+|---|---|
+| `kanthord repository create <address> --name acme/api.tmp` | Ends with 0, and `repository/acme/api.tmp/record.md` is written |
+| `kanthord repository list` | Does not print it |
+| `kanthord repository get acme/api.tmp` | Ends with 1 and `error.store.repository.unknown`, because it asks `list` first |
+| The same `repository create` again | Ends with 1 and `error.repository.name.taken` |
+
+The name `acme.tmp/api` gives the same four results. `docs/reference/store.md` has the rule that the owner settled, in its part "The lock file": only a folder below `task/` is hidden by this ending, and only in the file store. `src/store/delete-race.test.ts` has the test "edge: list does not give a folder whose name ends with .tmp", which makes the folder of a task.
+
+**Build:** in `FileStore`, only `list` of a collection of tasks skips a folder whose name ends with `.tmp`. `list` of the repositories, for both of their folders, of the projects and of the executions of a task gives the key of a folder with this ending when it has a `record.md`, as it gives every other one.
+
+Nothing else changes: `src/store/store.ts`, `delete` with its rename, the commands, and `docs/reference/store.md`, which has the rule already.
+
+**Tests:** the test of the commands is in `e2e/` and starts the real command, with a repository on the disk as the other repository tests have. The test of the store is a unit test in `src/store/`, named in `checks/test-place.json` with the reason of the other store tests. It makes its store with `open` in a folder of `mkdtemp`, and uses no sleep and no timer.
+
+**Not in this story:** a rule that refuses a name which ends with `.tmp`. The owner decided against it. A store that is not on a disk.
+
+**You may decide:** how `list` tells `listFolder` which collection it reads.
+
+#### Criterion
+
+- **repository**: After `repository create` with `--name acme/api`, with `--name acme/api.tmp` and with `--name acme.tmp/api`, `repository get` prints each of the three, and `repository list` prints all three, sorted by name. A second `repository create` with `--name acme/api.tmp` ends with `error.repository.name.taken`. → `node --test e2e/repository-tmp.test.ts`
+- **collection**: In a file store, `list` gives the key of a repository, of a project and of an execution whose folder ends with `.tmp` and has a `record.md`, and `get` gives the text of that record. `list` of the tasks of a project does not give a task folder that ends with `.tmp`, also when that folder has a `record.md`. → `node --test src/store/tmp.test.ts`
