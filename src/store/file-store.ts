@@ -7,6 +7,7 @@ import {
 	rename,
 	rm,
 	stat,
+	unlink,
 	writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -92,6 +93,8 @@ const readText = (path: string) =>
 const hashText = (text: string) =>
 	createHash("sha256").update(text).digest("hex");
 
+const temporarySuffix = ".tmp";
+
 const listFolder = async (path: string) => {
 	const entryList = await readdir(path, { withFileTypes: true }).catch(
 		(error) => {
@@ -100,7 +103,9 @@ const listFolder = async (path: string) => {
 		},
 	);
 	return entryList
-		.filter((entry) => entry.isDirectory())
+		.filter(
+			(entry) => entry.isDirectory() && !entry.name.endsWith(temporarySuffix),
+		)
 		.map((entry) => entry.name);
 };
 
@@ -137,7 +142,8 @@ const listCandidate = async (root: string, collection: Collection) => {
 		: listFolder(folder);
 };
 
-const nameTemporary = (path: string) => `${path}.${randomUUID()}.tmp`;
+const nameTemporary = (path: string) =>
+	`${path}.${randomUUID()}${temporarySuffix}`;
 
 const writeSynced = (path: string, text: string) =>
 	writeFile(path, text, { flag: "wx", flush: true });
@@ -217,14 +223,11 @@ const replace = async (
 	}
 };
 
-const takeFolderLock = (lockPath: string) =>
-	takeLock(lockPath).then(
-		(isTaken) => (isTaken ? ("taken" as const) : ("locked" as const)),
-		(error) => {
-			allowCode(error, "ENOENT");
-			return "conflict" as const;
-		},
-	);
+const removeFolder = async (folder: string) => {
+	const removedFolder = nameTemporary(folder);
+	await rename(folder, removedFolder);
+	await rm(removedFolder, { recursive: true, force: true });
+};
 
 const removeSameVersion = async (
 	path: string,
@@ -232,7 +235,8 @@ const removeSameVersion = async (
 ): Promise<DeleteResult> => {
 	const found = await readText(path);
 	if (found === undefined || hashText(found) !== ifVersion) return "conflict";
-	await rm(dirname(path), { recursive: true });
+	await unlink(join(dirname(path), nameByFile.record));
+	await removeFolder(dirname(path));
 	return "deleted";
 };
 
@@ -241,13 +245,17 @@ const removeLocked = async (
 	ifVersion: string,
 ): Promise<DeleteResult> => {
 	const lockPath = `${path}.lock`;
-	const lock = await takeFolderLock(lockPath);
-	if (lock !== "taken") return lock;
+	if (!(await takeLock(lockPath))) return "locked";
 	try {
 		return await removeSameVersion(path, ifVersion);
 	} finally {
 		await rm(lockPath, { force: true });
 	}
+};
+
+const giveConflict = (error: NodeJS.ErrnoException) => {
+	allowCode(error, "ENOENT");
+	return "conflict" as const;
 };
 
 export class FileStore implements Store {
@@ -287,7 +295,7 @@ export class FileStore implements Store {
 		const path = this.locate(checkedFile);
 		return checkedParams.ifVersion === absent
 			? create(path, checkedText)
-			: replace(path, checkedText, checkedParams);
+			: replace(path, checkedText, checkedParams).catch(giveConflict);
 	}
 
 	async delete(
@@ -296,7 +304,8 @@ export class FileStore implements Store {
 	): Promise<DeleteResult> {
 		const checkedFile = z.parse(keyedStateSchema, stateFile);
 		const checkedParams = z.parse(deleteParamsSchema, params);
-		return removeLocked(this.locate(checkedFile), checkedParams.ifVersion);
+		const path = this.locate(checkedFile);
+		return removeLocked(path, checkedParams.ifVersion).catch(giveConflict);
 	}
 
 	locate(recordFile: RecordFile): string {

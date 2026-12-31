@@ -14,7 +14,7 @@ project/<id>/task/<id>/execution/<id>/state.json
 
 Each entity has its own document: [repository](entities/repository.md), [project](entities/project.md), [task](entities/task.md) and [execution](entities/execution.md).
 
-- **A record is a folder with a `record.md`.** A folder without one is not a record: `list` does not give its key. An entry that is not a folder, such as a `.DS_Store`, is skipped.
+- **A record is a folder with a `record.md`.** A folder without one is not a record: `list` does not give its key. A folder whose name ends with `.tmp` is never a record. An entry that is not a folder, such as a `.DS_Store`, is skipped.
 - **A file whose name ends with `.lock` or `.tmp` is not part of a record.**
 - **The store runs no code.** Every rule is in the command that reads or writes.
 
@@ -88,20 +88,25 @@ export interface Store {
 |---|---|
 | `recordFile` of a project | `{ kind: "project", key: "project_01a2a0a9-8db5-7000-8000-000000000001", file: "state" }` |
 | `recordFile` of a repository | `{ kind: "repository", key: "acme/api", file: "record" }` |
+| `recordFile` of a task | `{ kind: "task", key: "project_01a2a0a9-8db5-7000-8000-000000000001/task_01a2a0a9-8db5-7000-8000-000000000002", file: "record" }` |
+| `recordFile` of an execution | `{ kind: "execution", key: "project_01a2a0a9-8db5-7000-8000-000000000001/task_01a2a0a9-8db5-7000-8000-000000000002/execution_01a2a0a9-8db5-7000-8000-000000000003", file: "state" }` |
+| `stateFile` of a task | `{ kind: "task", key: "project_01a2a0a9-8db5-7000-8000-000000000001/task_01a2a0a9-8db5-7000-8000-000000000002", file: "state" }` |
+| `collection` of the tasks of a project | `{ kind: "task", parent: "project_01a2a0a9-8db5-7000-8000-000000000001" }` |
 | `text` | The whole text of `record.md` or of `state.json` |
 | `version` | The SHA-256 hash of the text, in hex: 64 characters |
 | `params` | `{ ifVersion: "840fb9c3…" }` with the version that `get` gave, or `{ ifVersion: "absent" }` |
 
-- **A key** is the name of a repository, or the id of a project.
-- **A file** is `record` for `record.md` and `state` for `state.json`.
+- **A key** has one of four forms: `<org>/<name>` for a repository, `<project id>` for a project, `<project id>/<task id>` for a task, and `<project id>/<task id>/<execution id>` for an execution.
+- **A file** is `record` for `record.md` and `state` for `state.json`. A repository has no `state.json`.
 - **No command knows a path.** The store turns a kind, a key and a file into the place of the file.
 - **A method throws** only for what none of its results covers, such as a folder without permission. The command ends with `error.store.connection.failed`.
 
 | Method | Gives |
 |---|---|
-| `list` | The key of each record of a kind, sorted. An empty list when the store has none. |
+| `list` | The key of each record of a collection, sorted. An empty list when the store has none. |
 | `get` | The text of a file and its version, or `"not_found"` |
 | `upsert` | `"written"`, `"conflict"` or `"locked"`. See [Writing](#writing). |
+| `delete` | `"deleted"`, `"conflict"` or `"locked"`. See [Deleting](#deleting). |
 | `locate` | Where a file is, for the detail of an error: a path in a file store, such as `/srv/kanthord/project/project_01a2a0a9-8db5-7000-8000-000000000001/state.json` |
 
 Two functions stand beside the interface:
@@ -110,6 +115,8 @@ Two functions stand beside the interface:
 |---|---|
 | `open(url: string): Store` | Gives the store of the `store` URL of the [config](config.md#store) |
 | `load(path: string): Promise<string>` | Reads a file that a person gives to a command, such as the file of `project create`. Gives its text, or `"not_found"`. |
+
+`load` never reads the store. It reads the disk of the machine where the command runs, with every kind of store.
 
 ## Reading
 
@@ -162,5 +169,22 @@ A command gives up after 10 conflicts, with `error.store.project.conflict`. So n
 
 A file system cannot compare a version and replace a file in one step. So the file store creates the file `<name>.lock` next to the file, such as `state.json.lock`, compares the version, replaces the file and removes the lock. The lock exists for about a millisecond.
 
+- **`delete` takes the same lock** as a write of `state.json`. The file store removes `record.md` first and then renames the folder of the task to a name that ends with `.tmp`, so an interrupted delete leaves a folder that is no record.
 - **A command waits up to one second for a lock.**
 - **A lock whose command died stays.** Every later write of that file is refused with `error.store.project.locked`, which names the file. Reading still works. Delete the lock file when no command runs.
+
+## Deleting
+
+`delete` removes a task with everything below it, and only if its `state.json` still has the version that the command names:
+
+| `ifVersion` | The store has | Result |
+|---|---|---|
+| `"absent"` | The task, or no such task | `"conflict"` |
+| A version | The task with a `state.json` of that version | The task is removed: `"deleted"` |
+| A version | A `state.json` with another version, no `state.json` or no `record.md` | `"conflict"` |
+| A version | A [lock](#the-lock-file) that stays longer than one second | `"locked"` |
+
+- **After `"deleted"`,** `list` no longer gives the key, and `get` gives `"not_found"` for the files of the task and of its executions.
+- **There is no delete without `ifVersion`.** So no command removes a task that changed after the command read it.
+- **Only a task can be deleted.**
+- **A task that is deleted while a `delete` or an `upsert` with a version waits or runs** gives that call `"conflict"`.
