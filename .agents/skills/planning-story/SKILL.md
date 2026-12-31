@@ -48,6 +48,7 @@ The check never refuses the request. When a file is missing or nothing can be ch
 | Asks for a story with an output | Does it name every key of a JSON object, a file and an error detail? | Name each key that is missing. Settle a key of an output or of a file with the user: the agent must not choose it. Choose an error code and the keys of its detail yourself, and list them. |
 | Asks for a story that stores the name of something outside KanthorD, such as a git address, a branch or a model | Does the command ask that system whether it exists, before it stores the name? | Add the check to the story, with its error code and with how a test stands in for that system |
 | Asks for a story that builds something a later story or a later epic calls, such as the operations of a store | Is every operation written as code, with the type of each parameter and of each result? | Write the interface and run the checks of the repository on it. Show it whole and settle it with the user. The agent must not choose its names. |
+| Asks whether an interface is ready to be shown or settled | Which other system must implement it, also one that a later epic builds? Read the roadmap for it. | Name that system. For each operation, say what the system does it with, and name each operation that it cannot do in that way. |
 
 ## 1. Goals
 
@@ -131,7 +132,7 @@ Before you write the first story, also when the user calls the list agreed:
 A story:
 
 - serves one supportive goal, and every supportive goal has a story
-- is small enough for the agent to finish in one go
+- is small enough for the agent to finish in one go: its Requirement has at most 900 words, and it has at most 7 Criteria. That is the largest story that ever finished. `node .agents/skills/planning-story/scripts/size.ts <plan file>` counts both and refuses a larger story, and no task record is made and no review starts while it refuses. Split a larger story.
 - leaves the target branch working
 - needs only what is in its record or in the repository
 

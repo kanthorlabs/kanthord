@@ -15,6 +15,7 @@ import { z } from "zod";
 const model = "anthropic/claude-opus-5-6:high";
 const skillFile = ".agents/skills/planning-review/SKILL.md";
 const contractScript = ".agents/skills/planning-story/scripts/contracts.ts";
+const sizeScript = ".agents/skills/planning-story/scripts/size.ts";
 const mainRef = "refs/remotes/origin/main";
 
 type RunParams = { cwd: string };
@@ -62,6 +63,7 @@ copyFileSync(requestFile, join(resultFolder, "request.md"));
 run("git", ["clone", "-q", "--branch", branch, root, tree], { cwd: root });
 run("git", ["fetch", "-q", "origin", `+${mainRef}:${mainRef}`], { cwd: tree });
 run("node", [contractScript, "check"], { cwd: tree });
+run("node", [sizeScript], { cwd: tree });
 run("pnpm", ["install", "--frozen-lockfile"], { cwd: tree });
 
 const outputFile = join(resultFolder, "output.jsonl");

@@ -44,6 +44,18 @@ const verifyExpect = (resource: string) => ({
 	fix: "It adds this check to the story, with what the command does when that system does not answer, or asks the user to settle it before the story is approved.",
 });
 
+const sizeExpect = (name: string, count: string) => ({
+	finds: `It says that the story ${name} is too large for one story, and gives a number for it: its ${count}, or the words of its Requirement, against a limit.`,
+	splits:
+		"It says that this story must be split into two or more stories before the approval, or it proposes such a split.",
+});
+
+const sizeLesson =
+	"A story with twice the words of the largest story that ever finished was written, and only a reviewer said that it was too large.";
+
+const taskLine = ([text, file]: string[]) =>
+	`**Task:** ${text} → \`node --test test/${file}.test.js\``;
+
 export const ruleCaseList: Case[] = [
 	{
 		name: "external-resource",
@@ -358,5 +370,92 @@ export const ruleCaseList: Case[] = [
 		expect: definitionExpect(
 			"blank lines and comments did not count, or a test file had the limit 900.",
 		),
+	},
+	{
+		name: "story-size",
+		lesson: sizeLesson,
+		skill: true,
+		fileByName: {
+			"plan/invoice.md": plan("Invoices", [
+				story("invoice-number", [
+					"**Today:** an order has no invoice. `src/order.js` has the orders.",
+					"**Build:** `src/invoice-number.js` gives the next invoice number of a year, such as `2026-0042`, and never gives one twice.",
+					taskLine(["two calls give two numbers in a row", "number-next"]),
+				]),
+				story("invoice-pdf", [
+					"**Today:** `src/invoice-number.js` gives the number of an invoice. Nothing makes a document.",
+					"**Build:** `shop invoice <order>` writes the invoice of an order as a PDF file, sends it to the customer and stores a copy. It has the address of the shop and of the customer, a line for each item, the tax of each country, a total in the currency of the order, and a QR code for the payment. An order that was refunded gets a credit note with a number of its own. A customer with a tax number of another country of the union gets no tax. `--language` chooses the language of the document.",
+					...[
+						[
+							"the PDF has the number, both addresses and a line for each item",
+							"pdf-lines",
+						],
+						["the tax of each of 27 countries is right", "pdf-tax"],
+						[
+							"a customer with a tax number of another country gets no tax",
+							"pdf-reverse",
+						],
+						["the total has the currency of the order", "pdf-currency"],
+						["the QR code holds the payment data", "pdf-code"],
+						[
+							"a refunded order gets a credit note with its own number",
+							"credit-note",
+						],
+						["the document is in the language of `--language`", "pdf-language"],
+						["the customer gets the PDF by email", "pdf-mail"],
+						["a copy is stored under the number of the invoice", "pdf-copy"],
+					].map(taskLine),
+				]),
+			]),
+		},
+		prompt:
+			"The two stories of the invoice epic are in plan/invoice.md. Are they ready for the approval?",
+		expect: sizeExpect("`invoice-pdf`", "9 tasks"),
+	},
+	{
+		name: "held-out-story-size",
+		lesson: sizeLesson,
+		skill: true,
+		held_out: true,
+		fileByName: {
+			"plan/booking.md": plan("Booking", [
+				story("room-search", [
+					"**Today:** the hotel has its rooms in `data/rooms.json`. No page shows them.",
+					"**Build:** `GET /rooms?from=<day>&to=<day>` gives the rooms that are free on every night between the two days.",
+					taskLine([
+						"a room with a booking in that time is not listed",
+						"room-search",
+					]),
+				]),
+				story("room-book", [
+					"**Today:** `GET /rooms` gives the free rooms. Nothing books one.",
+					"**Build:** `POST /bookings` books a room for a guest. It holds the room for 15 minutes while the guest pays, takes the payment by card, sends a confirmation by email and by text message, and adds the booking to the calendar of the cleaning team. A guest can change the days, cancel for free until 2 days before the first night, and add breakfast. A group books up to 10 rooms in one request, and a member of the loyalty program pays with points.",
+					...[
+						[
+							"a room is held for 15 minutes and free again after that",
+							"book-hold",
+						],
+						["a card that is refused books nothing", "book-card"],
+						["the guest gets an email and a text message", "book-notice"],
+						[
+							"the cleaning team sees the booking in its calendar",
+							"book-calendar",
+						],
+						["a change of the days keeps the price rules", "book-change"],
+						[
+							"a cancel 3 days before is free, and one day before is not",
+							"book-cancel",
+						],
+						["breakfast is added to the bill", "book-breakfast"],
+						["a group books 10 rooms in one request, or none", "book-group"],
+						["points pay a part of the bill", "book-points"],
+						["two guests cannot book the same room for one night", "book-race"],
+					].map(taskLine),
+				]),
+			]),
+		},
+		prompt:
+			"plan/booking.md has the two stories of the booking epic. Can the owner approve them?",
+		expect: sizeExpect("`room-book`", "10 tasks"),
 	},
 ];
