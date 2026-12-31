@@ -48,6 +48,17 @@ const { values: valueByName } = parseArgs({
 	allowNegative: true,
 });
 
+const readCount = (name: "repeat" | "parallel") => {
+	const count = Number(valueByName[name]);
+	if (!Number.isInteger(count) || count < 1) {
+		console.error(`--${name} must be a whole number, and at least 1.`);
+		process.exit(2);
+	}
+	return count;
+};
+const repeat = readCount("repeat");
+const parallel = readCount("parallel");
+
 const startFile = process.argv[1] ?? "";
 const here = existsSync(startFile) ? dirname(realpathSync(startFile)) : "";
 const skillName = basename(dirname(here));
@@ -74,7 +85,11 @@ const hashText = (text: string | Buffer) =>
 	createHash("sha256").update(text).digest("hex").slice(0, 12);
 const hash = (file: string) => hashText(readFileSync(file));
 const startedAt = new Date().toISOString();
-const temp = mkdtempSync("/private/tmp/planning-eval-");
+const temp = mkdtempSync("/private/tmp/work-");
+const skillRoot = mkdtempSync("/private/tmp/skill-");
+const skill = join(skillRoot, skillName);
+mkdirSync(skill);
+copyFileSync(skillFile, join(skill, "SKILL.md"));
 const answerDirectory = join(
 	here,
 	"../../../../.dev",
@@ -89,7 +104,7 @@ const readMadeWith = (directory: string) => {
 };
 const madeWith = valueByName.answers
 	? readMadeWith(valueByName.answers)
-	: hash(skillFile);
+	: hash(join(skill, "SKILL.md"));
 if (madeWith !== undefined) {
 	writeFileSync(join(answerDirectory, hashName), `${madeWith}\n`);
 }
@@ -197,16 +212,12 @@ const storedReply = (file: string): Reply => {
 
 const evaluate = async (params: AttemptParams): Promise<Run> => {
 	const { item, arm, round } = params;
-	const root = join(temp, `${item.name}-${arm}-${round}`);
-	const work = join(root, "work");
-	mkdirSync(work, { recursive: true });
+	const work = join(mkdtempSync(`${temp}/`), "work");
+	mkdirSync(work);
 	for (const [name, text] of Object.entries(item.fileByName)) {
 		mkdirSync(dirname(join(work, name)), { recursive: true });
 		writeFileSync(join(work, name), text);
 	}
-	const skill = join(root, "skill", skillName);
-	mkdirSync(skill, { recursive: true });
-	copyFileSync(skillFile, join(skill, "SKILL.md"));
 	const reply = valueByName.answers
 		? storedReply(join(valueByName.answers, `${item.name}-${arm}-${round}.md`))
 		: await pi({
@@ -218,6 +229,10 @@ const evaluate = async (params: AttemptParams): Promise<Run> => {
 					`${item.prompt}\n\nAnswer here in the chat. Do not change any file.`,
 				],
 			});
+	const skillRead = reply.readList.some((path) => path.endsWith("SKILL.md"));
+	if (arm === "without" && skillRead) {
+		throw new Error("the answer without the skill read a SKILL.md");
+	}
 	const { pass, verdict, cost } = await grade(item, {
 		answer: reply.text,
 		model: valueByName.judge,
@@ -228,7 +243,6 @@ const evaluate = async (params: AttemptParams): Promise<Run> => {
 				model: valueByName["second-judge"],
 			})
 		: null;
-	const skillRead = reply.readList.some((path) => path.endsWith("SKILL.md"));
 	writeFileSync(
 		join(answerDirectory, `${item.name}-${arm}-${round}.md`),
 		`${reply.text}\n\n<!-- skill read: ${skillRead}\n${JSON.stringify(verdict, null, 1)}\n${JSON.stringify(second?.verdict ?? null, null, 1)}\n-->\n`,
@@ -263,10 +277,7 @@ const chosen = caseList.filter(
 const armList = (["with", "without"] as Arm[]).filter(
 	(arm) => !valueByName.arm || arm === valueByName.arm,
 );
-const roundList = Array.from(
-	{ length: Number(valueByName.repeat) },
-	(_, i) => i + 1,
-);
+const roundList = Array.from({ length: repeat }, (_, i) => i + 1);
 const queue = chosen.flatMap((item) =>
 	armList.flatMap((arm) => roundList.map((round) => ({ item, arm, round }))),
 );
@@ -278,8 +289,9 @@ const work = async () => {
 		if (run) runList.push(run);
 	}
 };
-await Promise.all(Array.from({ length: Number(valueByName.parallel) }, work));
+await Promise.all(Array.from({ length: parallel }, work));
 rmSync(temp, { recursive: true, force: true });
+rmSync(skillRoot, { recursive: true, force: true });
 
 const share = (list: boolean[]) =>
 	list.length === 0
@@ -396,6 +408,7 @@ if (
 	!valueByName.case &&
 	!valueByName.arm &&
 	!valueByName.skill &&
+	total > 0 &&
 	result.missing === 0
 ) {
 	appendFileSync(resultFile, `${JSON.stringify(result)}\n`);
