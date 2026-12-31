@@ -30,6 +30,9 @@ export const exitCodeByErrorCode = {
 	"error.task.record.unreadable": 1,
 	"error.task.record.invalid": 1,
 	"error.task.binding.unknown": 1,
+	"error.task.criterion.unmatched": 1,
+	"error.task.name.taken": 1,
+	"error.task.dependency.unknown": 1,
 	"error.agent.model.unknown": 1,
 	"error.agent.login.missing": 1,
 } as const;

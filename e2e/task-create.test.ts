@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { projectName } from "./support/bind.ts";
+import { addBranch, locateRemote, projectName } from "./support/bind.ts";
 import { runAtHome, writeText } from "./support/home.ts";
 import { locateProject, readProjectState } from "./support/project.ts";
 import {
@@ -125,7 +125,9 @@ test("edge: keeps a heading in a code fence and a heading of level 3 as text", (
 
 test("edge: stores the Criterion list in the order of the file", () => {
 	using home = createTaskHome();
-	const text = taskText.replace("- **used-link**:", "- **1**:");
+	const text = taskText
+		.replace("- **used-link**:", "- **1**:")
+		.replace("  used-link:", '  "1":');
 
 	const task = create(home.path, text);
 
@@ -141,6 +143,7 @@ test("edge: stores the Criterion list in the order of the file", () => {
 
 test("edge: stores a branch, labels and a dependency list of the file", () => {
 	using home = createTaskHome();
+	addBranch(locateRemote(home.path, "api"), "release");
 	const text = taskText
 		.replace("ref_target: null", "ref_target: release")
 		.replace("labels: {}", 'labels: { os: linux, year: "2026" }')
