@@ -1,5 +1,7 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { codeFileList } from "./file-list.ts";
+import { basename } from "node:path";
+import { codeFileList, fileList, linkList } from "./file-list.ts";
 
 const suppressionList = [
 	["biome", "ignore"].join("-"),
@@ -7,19 +9,63 @@ const suppressionList = [
 	["eslint", "disable"].join("-"),
 ];
 
-const placeList = codeFileList.flatMap((file) =>
+const rootConfig = "biome.json";
+const configNameList = [
+	"biome.json",
+	"biome.jsonc",
+	".biome.json",
+	".biome.jsonc",
+];
+
+const hiddenList = execFileSync(
+	"git",
+	["ls-files", "-ci", "--exclude-per-directory=.gitignore", "-z"],
+	{ encoding: "utf8" },
+)
+	.split("\0")
+	.filter((file) => file !== "");
+
+const lineRefusalList = codeFileList.flatMap((file) =>
 	readFileSync(file, "utf8")
 		.split("\n")
 		.flatMap((line, index) =>
 			suppressionList.some((suppression) => line.includes(suppression))
-				? [`${file}:${index + 1}`]
+				? [
+						`${file}:${index + 1}: suppressions: a suppression of a check. Repair the code instead.`,
+					]
 				: [],
 		),
 );
 
-for (const place of placeList) {
-	console.error(
-		`${place}: suppressions: a suppression of a check. Repair the code instead.`,
+const configRefusalList = fileList
+	.filter(
+		(file) => file !== rootConfig && configNameList.includes(basename(file)),
+	)
+	.map(
+		(file) =>
+			`${file}: suppressions: a second config of Biome. Only ${rootConfig} at the root configures it.`,
 	);
+
+const ignoreRefusalList = [...fileList, ...linkList]
+	.filter((file) => basename(file) === ".ignore")
+	.map(
+		(file) =>
+			`${file}: suppressions: Biome hides the files that it names. Use .gitignore instead.`,
+	);
+
+const hiddenRefusalList = hiddenList.map(
+	(file) =>
+		`${file}: suppressions: git tracks this file and a .gitignore names it, so no rule reads it. Change the .gitignore, or remove the file from git.`,
+);
+
+const refusalList = [
+	...lineRefusalList,
+	...configRefusalList,
+	...ignoreRefusalList,
+	...hiddenRefusalList,
+];
+
+for (const refusal of refusalList) {
+	console.error(refusal);
 }
-process.exitCode = placeList.length === 0 ? 0 : 1;
+process.exitCode = refusalList.length === 0 ? 0 : 1;
