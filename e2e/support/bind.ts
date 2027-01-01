@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { locatePi, runAtHome, startAtHome, writeConfig } from "./home.ts";
+import { copyHome } from "./home-copy.ts";
 import { runProgram } from "./process/run.ts";
 import {
 	createProject,
@@ -83,8 +85,9 @@ export const addBranch = async (folder: string, branch: string) => {
 	assert.equal(result.status, 0, result.stderr);
 };
 
-export const createBindable = async () => {
+const buildBindable = async () => {
 	const home = await createInstance();
+	process.once("beforeExit", () => home.remove());
 	await writeConfig(join(locatePi(home.path), "models.json"), modelConfig);
 	const address = await addRepository(home.path, "api");
 	const file = await writeProjectFile(home.path, projectText);
@@ -92,6 +95,20 @@ export const createBindable = async () => {
 	assert.equal(result.status, 0, result.stderr);
 	const id: string = JSON.parse(result.stdout).id;
 	return Object.assign(home, { address, id });
+};
+
+let preparedBindable: ReturnType<typeof buildBindable> | undefined;
+
+export const copyBindable = async (prepared: Bindable) => {
+	const checkedPrepared = z.parse(placeSchema, prepared);
+	const home = await copyHome(checkedPrepared.path);
+	const address = pathToFileURL(locateRemote(home.path, "api")).href;
+	return Object.assign(home, { address, id: checkedPrepared.id });
+};
+
+export const createBindable = async () => {
+	preparedBindable ??= buildBindable();
+	return copyBindable(await preparedBindable);
 };
 
 export const readBoundState = (bindable: Bindable) => {

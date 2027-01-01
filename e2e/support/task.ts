@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { bindApi, createBindable, mustBind, projectName } from "./bind.ts";
+import {
+	bindApi,
+	copyBindable,
+	createBindable,
+	mustBind,
+	projectName,
+} from "./bind.ts";
 import { hasPath } from "./file.ts";
 import {
 	locateStore,
@@ -60,8 +66,9 @@ export const taskText = storedTaskText
 	.replace("ref_target: main", "ref_target: null")
 	.replace("labels: {}", "# where the task can run\nlabels: {}");
 
-export const createTaskHome = async () => {
+const buildTaskHome = async () => {
 	const home = await createBindable();
+	process.once("beforeExit", () => home.remove());
 	const bound = await bindApi(home.path, ["--ref-base", "main"]);
 	assert.equal(bound.status, 0, bound.stderr);
 	await mustBind(home.path, [
@@ -71,6 +78,13 @@ export const createTaskHome = async () => {
 		"scripted/happy-path:high",
 	]);
 	return home;
+};
+
+let preparedTaskHome: ReturnType<typeof buildTaskHome> | undefined;
+
+export const createTaskHome = async () => {
+	preparedTaskHome ??= buildTaskHome();
+	return copyBindable(await preparedTaskHome);
 };
 
 export const writeTaskFile = async (home: string, text: string) => {
