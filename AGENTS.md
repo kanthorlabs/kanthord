@@ -16,6 +16,7 @@ This holds for the product and for our own work: when a program can do or judge 
 - When the owner gives the same correction twice, turn it into a check in the same pull request.
 - Never weaken, skip or suppress a check to make work pass. Changing a check needs the owner's approval.
 - `node --run check` runs every check. Run it before each handoff, and report every failure and every check that did not run.
+- The tests that start a sandbox are the one exception: a sandbox cannot start inside the sandbox of a task. They stand in `e2e/sandbox/`, and `node --run test:sandbox` runs them. The owner starts that run on macOS by hand, and CI runs it on Linux, from the epic that builds the sandbox there.
 
 Epic 0 builds these checks, and epic 1 builds `reference`:
 

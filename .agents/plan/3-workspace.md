@@ -37,7 +37,6 @@ The claim and prepare parts of `task run` become commands. `run.ts` keeps only e
 | `upsert` with `"absent"` is not protected against a `delete` of the same task. A call that creates an execution in that instant can throw `ENOENT`, or make the folder of the task again without a `record.md`. The agent of `store-delete` read this in the code and did not reproduce it. | Epic 2 creates an execution only in `task block`, by hand. A worker that claims a task creates one while a person can delete the task. |
 | macOS refuses a sandbox inside a sandbox, so a task cannot verify code that starts KanthorD's own sandbox | No task starts a sandbox yet |
 | No list says which escapes the sandbox must refuse. Known so far: a write outside the worktree, the temporary folder and the package caches; reading a credential of the owner, such as SSH keys, AWS keys, the login of `gh` and the keychain; reading the config or the store of KanthorD, or another project of the owner; changing the git data of the worktree, or deleting the worktree; running code outside the sandbox through a git hook or a git setting that the agent can change; reaching a local socket; reading the pi sessions of other tasks. | Key Result 3 needs the list, and this epic settles it |
-| The tests of the sandbox have no place to run in CI: every job runs on Linux, and this epic builds the sandbox for macOS. The ways out are a macOS job in CI, or the sandbox on Linux in this epic. The owner provides `homelab`, a machine with Debian, when this epic is reached. | No test starts a sandbox before this epic |
 | `execution get` prints the evidence of an execution as it is stored, and no test shows it. Epic 2 tests only an execution that `task block` wrote, which has an error and no evidence. | Prepare is the first command that writes evidence |
 | A command of epic 2 that changes a task refuses one that is `executing`, and no pair with that status has a test. This epic gives each pair its result and its test. Epic 4 makes the running work stop. | `task claim` is the first command that makes a task `executing` |
 | `project bind` verifies a model and the login of its provider on the machine where it runs. A claim must check both again, each with its own error code and before anything runs. pi 1.10.0 answers both without a call to the model: `getModel` and `hasConfiguredAuth` of its `ModelRuntime`. It cannot tell whether a stored key is right or has credit. | A login can be removed after `project bind`, the worker can be another machine, and no worker claims a task before this epic |
@@ -46,7 +45,9 @@ The claim and prepare parts of `task run` become commands. `run.ts` keeps only e
 
 ## One-way decisions
 
-Not planned yet.
+| Decision | Reason | Held by |
+|---|---|---|
+| The tests that start a sandbox stand in `e2e/sandbox/`. `node --run check` and `node --run test` leave the folder out, and `node --run test:sandbox` runs it. The owner starts the run on macOS by hand, on this machine. CI gets no macOS job: it runs the sandbox tests on Linux, from the epic that builds the sandbox there. | macOS refuses a sandbox inside a sandbox: under `sandbox.sb` of `run.ts`, and under each of 7 profiles with one deny rule, an inner `sandbox-exec` ends with 71. So these tests fail in the regression command of every task, and the Linux jobs have no `sandbox-exec`. A macOS runner of GitHub runs a sandbox, tried on the image `macos-26-arm64`, and the owner decided against that job. | Section 2 of `AGENTS.md` |
 
 ## Two-way decisions
 
@@ -57,6 +58,7 @@ Not planned yet.
 | Who | What | When |
 |---|---|---|
 | Owner and assistant | The config file of this machine, `$XDG_CONFIG_HOME/kanthord/config.json`, with its worker, and the record of the repository `kanthorlabs/kanthord` with `repository create`. This machine has neither. The project of this epic is created and run here, with this config. | Before `task create` |
+| Owner | `node --run test:sandbox` on macOS. Nothing else runs the tests of `e2e/sandbox/`. | Decided with the place where the sandbox stories are verified |
 
 ## Stories
 
