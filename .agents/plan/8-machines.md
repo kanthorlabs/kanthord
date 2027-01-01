@@ -32,6 +32,7 @@ Nothing is left to replace. Only the plan remains.
 | `delete` of the store removes a task only when its `state.json` has the version that the command read. AWS S3 has `DeleteObject` with `If-Match`. Cloudflare R2 lists no condition for `DeleteObject`, so a store on R2 first writes a marker with `PutObject` and `If-Match`, and then removes the objects. A delete that is interrupted there leaves a task without a state. | Epic 2 has only the file store, which removes `record.md` first under its lock |
 | The sandbox, and a task that runs in it, are tested only on macOS | No task needs Linux before the sandbox on Linux |
 | Node refuses to run TypeScript from an installed npm package, so the install needs a build step or a git checkout | One machine with a checkout is enough now |
+| Two instances that share a store see each other only in the claim of a task. `worker.name` must be unique among them, and nothing refuses a second instance with a name that is taken: `daemon.lock` of epic 7 knows only its own machine. An instance resumes a task whose `worker_id` is its own name, so with one name on two machines it can take the work that the other machine is doing. A name needs one place where only one writer wins, as the name of a project does. Seen with two sessions of the assistant that shared one config, and so one name: only the rule to run one task at a time kept them apart. | One machine has the store, and `daemon.lock` is enough there |
 
 ## One-way decisions
 
