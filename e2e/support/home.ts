@@ -1,26 +1,24 @@
-import { spawnSync } from "node:child_process";
 import {
-	mkdirSync,
-	mkdtempDisposableSync,
-	readFileSync,
-	realpathSync,
-	writeFileSync,
-} from "node:fs";
+	mkdir,
+	mkdtempDisposable,
+	readFile,
+	realpath,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { commandPath } from "./command.ts";
-import { childLimit } from "./limit.ts";
 import { runProgram } from "./process/run.ts";
 
 type RunParams = { environment?: Record<string, string | undefined> };
 
-export const repositoryRecord = readFileSync(
+export const repositoryRecord = await readFile(
 	join(import.meta.dirname, "repository-record.md"),
 	"utf8",
 );
 
-export const createHome = () =>
-	mkdtempDisposableSync(join(realpathSync(tmpdir()), "kanthord-home-"));
+export const createHome = async () =>
+	mkdtempDisposable(join(await realpath(tmpdir()), "kanthord-home-"));
 
 export const locateConfig = (folder: string) =>
 	join(folder, "config", "kanthord", "config.json");
@@ -32,9 +30,9 @@ export const locatePi = (folder: string) => join(folder, "pi");
 export const locateRecord = (store: string, name: string) =>
 	join(store, "repository", name, "record.md");
 
-export const writeText = (path: string, text: string) => {
-	mkdirSync(dirname(path), { recursive: true });
-	writeFileSync(path, text);
+export const writeText = async (path: string, text: string) => {
+	await mkdir(dirname(path), { recursive: true });
+	await writeFile(path, text);
 };
 
 export const writeConfig = (path: string, config: unknown) =>
@@ -53,11 +51,9 @@ export const runAtHome = (
 	argumentList: string[],
 	params: RunParams = {},
 ) =>
-	spawnSync(commandPath, argumentList, {
+	runProgram(commandPath, argumentList, {
 		cwd: folder,
-		encoding: "utf8",
-		env: { ...homeEnvironment(folder), ...params.environment },
-		timeout: childLimit,
+		environment: { ...homeEnvironment(folder), ...params.environment },
 	});
 
 export const startAtHome = (folder: string, argumentList: string[]) =>

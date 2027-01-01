@@ -11,7 +11,7 @@ import {
 	writeNamedFile,
 } from "./task.ts";
 
-type Home = ReturnType<typeof createTaskHome>;
+type Home = Awaited<ReturnType<typeof createTaskHome>>;
 
 type Listed = { name: string; status: string };
 
@@ -24,8 +24,11 @@ const yearTime = 365 * 24 * 60 * 60 * 1000;
 export const changeProject = (home: string, action: "start" | "stop") =>
 	runAtHome(home, ["--json", "project", action, projectName]);
 
-export const mustChangeProject = (home: string, action: "start" | "stop") => {
-	const result = changeProject(home, action);
+export const mustChangeProject = async (
+	home: string,
+	action: "start" | "stop",
+) => {
+	const result = await changeProject(home, action);
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stderr, "");
 	return JSON.parse(result.stdout);
@@ -34,29 +37,31 @@ export const mustChangeProject = (home: string, action: "start" | "stop") => {
 export const readStatus = (project: Shown) =>
 	Object.fromEntries(project.tasks.map(({ name, status }) => [name, status]));
 
-export const readTaskState = (home: Home, id: string) =>
-	JSON.parse(readTaskFile(locateTask(home, id), "state.json"));
+export const readTaskState = async (home: Home, id: string) =>
+	JSON.parse(await readTaskFile(locateTask(home, id), "state.json"));
 
-export const createFirst = (home: string, name: string) =>
-	mustCreateTask(home, { name, project: projectName }).id;
+export const createFirst = async (home: string, name: string) => {
+	const task = await mustCreateTask(home, { name, project: projectName });
+	return task.id;
+};
 
-const createFrom = (home: string, { file, optionList }: Source) => {
-	const result = createTaskList(home, [file], { optionList });
+const createFrom = async (home: string, { file, optionList }: Source) => {
+	const result = await createTaskList(home, [file], { optionList });
 	assert.equal(result.status, 0, result.stderr);
 	const id: string = JSON.parse(result.stdout).id;
 	return id;
 };
 
-export const createDependent = (home: string) => {
-	const file = writeDependent(home, {
+export const createDependent = async (home: string) => {
+	const file = await writeDependent(home, {
 		name: "reset-endpoint",
 		dependencyList: ["reset-table"],
 	});
 	return createFrom(home, { file, optionList: [] });
 };
 
-export const createAhead = (home: string) => {
+export const createAhead = async (home: string) => {
 	const time = new Date(Date.now() + yearTime).toISOString();
-	const file = writeNamedFile(home, "reset-report");
+	const file = await writeNamedFile(home, "reset-report");
 	return createFrom(home, { file, optionList: ["--available-at", time] });
 };

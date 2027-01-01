@@ -41,20 +41,20 @@ Only the password.
 const renderStored = (text: string, id: string) =>
 	text.replace("version: 1\n", `version: 1\nid: ${id}\n`);
 
-test("replaces the record of a stopped and of a started project", () => {
-	using home = createTaskHome();
-	createFirst(home.path, "reset-table");
-	const state = readProjectState(home.path, home.id);
-	const file = writeProjectFile(home.path, changedText);
+test("replaces the record of a stopped and of a started project", async () => {
+	await using home = await createTaskHome();
+	await createFirst(home.path, "reset-table");
+	const state = await readProjectState(home.path, home.id);
+	const file = await writeProjectFile(home.path, changedText);
 
-	const updated = mustUpdateProject(home.path, [projectName, file]);
+	const updated = await mustUpdateProject(home.path, [projectName, file]);
 
 	assert.equal(
-		readProjectRecord(home.path, home.id),
+		await readProjectRecord(home.path, home.id),
 		renderStored(changedText, home.id),
 	);
-	assert.equal(readProjectState(home.path, home.id), state);
-	assert.equal(updated, showProject(home.path, home.id).stdout);
+	assert.equal(await readProjectState(home.path, home.id), state);
+	assert.equal(updated, (await showProject(home.path, home.id)).stdout);
 	const project = JSON.parse(updated);
 	assert.equal(project.id, home.id);
 	assert.equal(project.name, projectName);
@@ -71,17 +71,19 @@ test("replaces the record of a stopped and of a started project", () => {
 	assert.deepEqual(project.state, JSON.parse(state));
 	assert.equal(project.tasks.length, 1);
 
-	mustChangeProject(home.path, "start");
-	const startedState = readProjectState(home.path, home.id);
-	const restored = writeProjectFile(home.path, projectText);
+	await mustChangeProject(home.path, "start");
+	const startedState = await readProjectState(home.path, home.id);
+	const restored = await writeProjectFile(home.path, projectText);
 
-	const again = JSON.parse(mustUpdateProject(home.path, [home.id, restored]));
+	const again = JSON.parse(
+		await mustUpdateProject(home.path, [home.id, restored]),
+	);
 
 	assert.equal(
-		readProjectRecord(home.path, home.id),
+		await readProjectRecord(home.path, home.id),
 		renderStored(projectText, home.id),
 	);
-	assert.equal(readProjectState(home.path, home.id), startedState);
+	assert.equal(await readProjectState(home.path, home.id), startedState);
 	assert.equal(again.title, "Account recovery");
 	assert.equal(again.state.status, "started");
 	assert.deepEqual(
@@ -93,14 +95,19 @@ test("replaces the record of a stopped and of a started project", () => {
 	);
 });
 
-test("edge: prints text for a person without --json", () => {
-	using home = createTaskHome();
-	const file = writeChangedProject(home.path, [
+test("edge: prints text for a person without --json", async () => {
+	await using home = await createTaskHome();
+	const file = await writeChangedProject(home.path, [
 		"# Account recovery",
 		"# Account recovery by mail",
 	]);
 
-	const result = runAtHome(home.path, ["project", "update", home.id, file]);
+	const result = await runAtHome(home.path, [
+		"project",
+		"update",
+		home.id,
+		file,
+	]);
 
 	assert.equal(result.status, 0, result.stderr);
 	assert.ok(result.stdout.includes("Account recovery by mail"), result.stdout);

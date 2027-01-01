@@ -13,18 +13,21 @@ import {
 
 const getArgumentList = ["repository", "get", "kanthorlabs/kanthord"];
 
-const createStore = () => {
-	const home = createHome();
-	writeConfig(locateConfig(home.path), { version: 1 });
+const createStore = async () => {
+	const home = await createHome();
+	await writeConfig(locateConfig(home.path), { version: 1 });
 	const store = locateStore(home.path);
-	writeText(locateRecord(store, "kanthorlabs/kanthord"), repositoryRecord);
+	await writeText(
+		locateRecord(store, "kanthorlabs/kanthord"),
+		repositoryRecord,
+	);
 	return home;
 };
 
-test("prints the record of epic 0 as one JSON object", () => {
-	using home = createStore();
+test("prints the record of epic 0 as one JSON object", async () => {
+	await using home = await createStore();
 
-	const result = runAtHome(home.path, [...getArgumentList, "--json"]);
+	const result = await runAtHome(home.path, [...getArgumentList, "--json"]);
 
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stderr, "");
@@ -41,26 +44,31 @@ test("prints the record of epic 0 as one JSON object", () => {
 	);
 });
 
-test("edge: prints the line that repository list prints for it", () => {
-	using home = createStore();
+test("edge: prints the line that repository list prints for it", async () => {
+	await using home = await createStore();
 	const name = "acme/.api_v2-x";
-	writeText(
+	await writeText(
 		locateRecord(locateStore(home.path), name),
 		repositoryRecord.replaceAll("kanthorlabs/kanthord", name),
 	);
 
-	const listed = runAtHome(home.path, ["repository", "list", "--json"]);
-	const shown = runAtHome(home.path, ["--json", "repository", "get", name]);
+	const listed = await runAtHome(home.path, ["repository", "list", "--json"]);
+	const shown = await runAtHome(home.path, [
+		"--json",
+		"repository",
+		"get",
+		name,
+	]);
 
 	assert.equal(shown.status, 0, shown.stderr);
 	const [line] = listed.stdout.split("\n");
 	assert.equal(shown.stdout, `${line}\n`);
 });
 
-test("edge: prints text for a person without --json", () => {
-	using home = createStore();
+test("edge: prints text for a person without --json", async () => {
+	await using home = await createStore();
 
-	const result = runAtHome(home.path, getArgumentList);
+	const result = await runAtHome(home.path, getArgumentList);
 
 	assert.equal(result.status, 0, result.stderr);
 	assert.ok(result.stdout.includes("kanthorlabs/kanthord"), result.stdout);

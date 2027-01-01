@@ -19,7 +19,7 @@ const unknownBinding = "error.task.binding.unknown";
 
 const wrongLimit = taskText.replace("limits_time: 60m", "limits_time: 1.5h");
 
-const listError = (result: ReturnType<typeof createTaskList>) => {
+const listError = (result: Awaited<ReturnType<typeof createTaskList>>) => {
 	assert.equal(result.status, 1, `${result.stderr}${result.stdout}`);
 	assert.equal(result.stdout, "");
 	return readLineList(result.stderr).map(({ code, detail }) => ({
@@ -28,18 +28,21 @@ const listError = (result: ReturnType<typeof createTaskList>) => {
 	}));
 };
 
-test("prints each error of each file and stores nothing", () => {
-	using home = createTaskHome();
-	const first = writeVariant(home.path, { name: "first", text: wrongLimit });
-	const valid = writeNamedFile(home.path, "valid");
-	const second = writeVariant(home.path, {
+test("prints each error of each file and stores nothing", async () => {
+	await using home = await createTaskHome();
+	const first = await writeVariant(home.path, {
+		name: "first",
+		text: wrongLimit,
+	});
+	const valid = await writeNamedFile(home.path, "valid");
+	const second = await writeVariant(home.path, {
 		name: "second",
 		text: taskText
 			.replace("name: api", "name: web")
 			.replace("name: luna", "name: sol"),
 	});
 
-	const result = createTaskList(home.path, [first, valid, second]);
+	const result = await createTaskList(home.path, [first, valid, second]);
 
 	assert.deepEqual(listError(result), [
 		{ code: invalid, detail: { file: first, property: "limits_time" } },
@@ -52,42 +55,45 @@ test("prints each error of each file and stores nothing", () => {
 			detail: { file: second, kind: "llm", binding: "sol" },
 		},
 	]);
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 });
 
-test("edge: refuses the name of the second of two files", () => {
-	using home = createTaskHome();
-	const first = writeNamedFile(home.path, "first");
-	const second = writeVariant(home.path, {
+test("edge: refuses the name of the second of two files", async () => {
+	await using home = await createTaskHome();
+	const first = await writeNamedFile(home.path, "first");
+	const second = await writeVariant(home.path, {
 		name: "second",
 		text: taskText.replace("password-reset-endpoint", "first"),
 	});
 
-	const result = createTaskList(home.path, [first, second]);
+	const result = await createTaskList(home.path, [first, second]);
 
 	assert.deepEqual(listError(result), [
 		{ code: taken, detail: { file: second, name: "first" } },
 	]);
-	const twice = createTaskList(home.path, [first, first]);
+	const twice = await createTaskList(home.path, [first, first]);
 	assert.deepEqual(listError(twice), [
 		{ code: taken, detail: { file: first, name: "first" } },
 	]);
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 });
 
-test("edge: refuses the name of a file with a wrong form and of one after it", () => {
-	using home = createTaskHome();
-	const first = writeVariant(home.path, { name: "first", text: wrongLimit });
-	const second = writeVariant(home.path, {
+test("edge: refuses the name of a file with a wrong form and of one after it", async () => {
+	await using home = await createTaskHome();
+	const first = await writeVariant(home.path, {
+		name: "first",
+		text: wrongLimit,
+	});
+	const second = await writeVariant(home.path, {
 		name: "second",
 		text: taskText.replace("password-reset-endpoint", "first"),
 	});
-	const third = writeVariant(home.path, {
+	const third = await writeVariant(home.path, {
 		name: "third",
 		text: wrongLimit.replace("password-reset-endpoint", "first"),
 	});
 
-	const result = createTaskList(home.path, [first, second, third]);
+	const result = await createTaskList(home.path, [first, second, third]);
 
 	assert.deepEqual(listError(result), [
 		{ code: invalid, detail: { file: first, property: "limits_time" } },
@@ -95,17 +101,17 @@ test("edge: refuses the name of a file with a wrong form and of one after it", (
 		{ code: invalid, detail: { file: third, property: "limits_time" } },
 		{ code: taken, detail: { file: third, name: "first" } },
 	]);
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 });
 
-test("edge: prints the errors of the branch of each file and of a missing file", () => {
-	using home = createTaskHome();
+test("edge: prints the errors of the branch of each file and of a missing file", async () => {
+	await using home = await createTaskHome();
 	const gone = taskText.replace("ref_target: null", "ref_target: gone");
-	const first = writeVariant(home.path, { name: "first", text: gone });
+	const first = await writeVariant(home.path, { name: "first", text: gone });
 	const missing = join(home.path, "missing.md");
-	const second = writeVariant(home.path, { name: "second", text: gone });
+	const second = await writeVariant(home.path, { name: "second", text: gone });
 
-	const result = createTaskList(home.path, [first, missing, second]);
+	const result = await createTaskList(home.path, [first, missing, second]);
 
 	const detail = { repository: "local/api", branch: "gone" };
 	const code = "error.repository.branch.unknown";
@@ -114,5 +120,5 @@ test("edge: prints the errors of the branch of each file and of a missing file",
 		{ code: "error.task.record.unreadable", detail: { file: missing } },
 		{ code, detail: { file: second, ...detail } },
 	]);
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 });

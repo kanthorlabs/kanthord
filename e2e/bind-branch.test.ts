@@ -10,7 +10,10 @@ import {
 } from "./support/bind.ts";
 import { removePath } from "./support/file.ts";
 
-const assertUnknown = (result: ReturnType<typeof bindApi>, branch: string) => {
+const assertUnknown = (
+	result: Awaited<ReturnType<typeof bindApi>>,
+	branch: string,
+) => {
 	assertBindRefused(result, {
 		code: "error.repository.branch.unknown",
 		detail: { repository: "local/api", branch },
@@ -18,50 +21,50 @@ const assertUnknown = (result: ReturnType<typeof bindApi>, branch: string) => {
 	});
 };
 
-test("refuses a --ref-base that the repository does not have", () => {
-	using home = createBindable();
-	const before = readBoundState(home);
+test("refuses a --ref-base that the repository does not have", async () => {
+	await using home = await createBindable();
+	const before = await readBoundState(home);
 
-	const result = bindApi(home.path, ["--ref-base", "absent"]);
+	const result = await bindApi(home.path, ["--ref-base", "absent"]);
 
 	assertUnknown(result, "absent");
-	assert.equal(readBoundState(home), before);
+	assert.equal(await readBoundState(home), before);
 });
 
-test("edge: refuses a branch that is only the end of a ref", () => {
-	using home = createBindable();
+test("edge: refuses a branch that is only the end of a ref", async () => {
+	await using home = await createBindable();
 	const folder = locateRemote(home.path, "api");
-	addBranch(folder, "refs/heads/next");
-	addBranch(folder, "work/last");
-	const before = readBoundState(home);
+	await addBranch(folder, "refs/heads/next");
+	await addBranch(folder, "work/last");
+	const before = await readBoundState(home);
 
 	for (const branch of ["next", "last"]) {
-		assertUnknown(bindApi(home.path, ["--ref-base", branch]), branch);
+		assertUnknown(await bindApi(home.path, ["--ref-base", branch]), branch);
 	}
-	assert.equal(readBoundState(home), before);
+	assert.equal(await readBoundState(home), before);
 });
 
-test("edge: refuses another branch for a binding that exists", () => {
-	using home = createBindable();
-	const bound = bindApi(home.path, ["--ref-base", "main"]);
+test("edge: refuses another branch for a binding that exists", async () => {
+	await using home = await createBindable();
+	const bound = await bindApi(home.path, ["--ref-base", "main"]);
 	assert.equal(bound.status, 0, bound.stderr);
-	const before = readBoundState(home);
+	const before = await readBoundState(home);
 
-	assertUnknown(bindApi(home.path, ["--ref-base", "absent"]), "absent");
-	assert.equal(readBoundState(home), before);
+	assertUnknown(await bindApi(home.path, ["--ref-base", "absent"]), "absent");
+	assert.equal(await readBoundState(home), before);
 });
 
 test("edge: refuses a repository whose folder is gone", async () => {
-	using home = createBindable();
+	await using home = await createBindable();
 	await removePath(locateRemote(home.path, "api"));
-	const before = readBoundState(home);
+	const before = await readBoundState(home);
 
-	const result = bindApi(home.path, ["--ref-base", "main"]);
+	const result = await bindApi(home.path, ["--ref-base", "main"]);
 
 	assertBindRefused(result, {
 		code: "error.repository.address.unreachable",
 		detail: { address: home.address },
 		status: 1,
 	});
-	assert.equal(readBoundState(home), before);
+	assert.equal(await readBoundState(home), before);
 });

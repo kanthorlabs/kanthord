@@ -19,8 +19,8 @@ const readLineList = (text: string) =>
 			.join(" "),
 	);
 
-test("prints the commands, the options, the exit codes and the forms of an error", () => {
-	const result = runCommand(["--help"]);
+test("prints the commands, the options, the exit codes and the forms of an error", async () => {
+	const result = await runCommand(["--help"]);
 
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stderr, "");
@@ -46,10 +46,10 @@ test("prints the commands, the options, the exit codes and the forms of an error
 	}
 });
 
-test("edge: prints the same text on stderr without a whole command", () => {
-	const usage = runCommand(["--help"]).stdout;
+test("edge: prints the same text on stderr without a whole command", async () => {
+	const usage = (await runCommand(["--help"])).stdout;
 	for (const argumentList of [[], ["repository"]]) {
-		const result = runCommand(argumentList);
+		const result = await runCommand(argumentList);
 		assert.equal(result.status, 2, result.stderr);
 		assert.equal(result.stderr, usage);
 		assert.equal(result.stdout, "");

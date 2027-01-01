@@ -27,7 +27,7 @@ process.exitCode = existsSync("bad") ? 1 : 0;
 `;
 
 const addWorktree = async (repository: string) => {
-	const directory = createHome();
+	const directory = await createHome();
 	await mustRunGit(repository, ["worktree", "add", "--quiet", directory.path]);
 	return directory;
 };

@@ -34,7 +34,7 @@ test("accepts the reference of the repository, which has the help text", async (
 
 	assert.equal(result.status, 0, result.stderr);
 	const lineList = (await readText(root, referencePath)).split("\n");
-	for (const line of runCommand(["--help"]).stdout.split("\n")) {
+	for (const line of (await runCommand(["--help"])).stdout.split("\n")) {
 		assert.ok(lineList.includes(line), line);
 	}
 });
@@ -43,7 +43,7 @@ test("edge: refuses a changed line and writes the file again", async () => {
 	await using directory = await copyReferenceProgram();
 	const file = join(directory.path, referencePath);
 	const text = await readText(directory.path, referencePath);
-	writeText(file, text.replace("Wrong usage", "Wrong use"));
+	await writeText(file, text.replace("Wrong usage", "Wrong use"));
 
 	await assertRefusedAndWritten(directory.path);
 });

@@ -36,16 +36,19 @@ test("the runner of each skill loads and refuses a repeat of 0", async () => {
 });
 
 test("edge: refuses a skill that it has no cases for before it writes", async () => {
-	using home = createHome();
+	await using home = await createHome();
 	const skill = join(home.path, ".agents/skills/unknown-skill");
 	const runner = join(root, ".agents/eval/run.ts");
-	writeText(join(skill, "SKILL.md"), writeSkill("unknown-skill"));
-	writeText(join(skill, "eval/run.ts"), `import ${JSON.stringify(runner)};\n`);
-	const fileList = listFile(home.path);
+	await writeText(join(skill, "SKILL.md"), writeSkill("unknown-skill"));
+	await writeText(
+		join(skill, "eval/run.ts"),
+		`import ${JSON.stringify(runner)};\n`,
+	);
+	const fileList = await listFile(home.path);
 
 	const result = await runRunner(join(skill, "eval/run.ts"), []);
 
 	assert.equal(result.status, 2, result.stderr);
 	assert.ok(result.stderr.includes("unknown-skill"), result.stderr);
-	assert.deepEqual(listFile(home.path), fileList);
+	assert.deepEqual(await listFile(home.path), fileList);
 });

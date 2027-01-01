@@ -72,23 +72,7 @@
 		{ "path": "./checks/inputs.ts", "includes": ["src/**"] },
 		{
 			"path": "./checks/blocking.ts",
-			"includes": [
-				"**",
-				"!.agents/skills/kanthord/scripts/**",
-				"!e2e/support/bind.ts",
-				"!e2e/support/command.ts",
-				"!e2e/support/execution.ts",
-				"!e2e/support/home.ts",
-				"!e2e/support/project-change.ts",
-				"!e2e/support/project-store.ts",
-				"!e2e/support/project-update.ts",
-				"!e2e/support/project.ts",
-				"!e2e/support/remote.ts",
-				"!e2e/support/skill-script.ts",
-				"!e2e/support/task-update.ts",
-				"!e2e/support/task.ts",
-				"!e2e/support/unbind.ts"
-			]
+			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		},
 		{
 			"path": "./checks/boundaries.ts",
@@ -106,7 +90,7 @@
 				"!.agents/eval/**",
 				"!.agents/skills/*/scripts/**",
 				"!.agents/skills/kanthord/scripts/**",
-				"!e2e/support/**"
+				"!e2e/support/process/**"
 			]
 		},
 		{

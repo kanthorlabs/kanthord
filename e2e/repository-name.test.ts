@@ -46,31 +46,31 @@ const startCreate = async (home: string, address: string) => {
 	return status;
 };
 
-test("refuses a second repository with the same name", () => {
-	using home = createInstance();
-	const first = createRemote(join(home.path, "first", "api.git"));
-	const second = createRemote(join(home.path, "second", "API.git"));
-	assert.equal(create(home.path, [first]).status, 0);
-	const record = readRecord(home.path, "local/api");
+test("refuses a second repository with the same name", async () => {
+	await using home = await createInstance();
+	const first = await createRemote(join(home.path, "first", "api.git"));
+	const second = await createRemote(join(home.path, "second", "API.git"));
+	assert.equal((await create(home.path, [first])).status, 0);
+	const record = await readRecord(home.path, "local/api");
 
-	readRefusal(create(home.path, [second]), taken("local/api"));
+	readRefusal(await create(home.path, [second]), taken("local/api"));
 
-	assert.equal(readRecord(home.path, "local/api"), record);
+	assert.equal(await readRecord(home.path, "local/api"), record);
 });
 
 test("edge: refuses a taken name before git is asked", async () => {
-	using home = createInstance();
+	await using home = await createInstance();
 	const folder = join(home.path, "remote", "api.git");
-	const address = createRemote(folder);
-	assert.equal(create(home.path, [address]).status, 0);
+	const address = await createRemote(folder);
+	assert.equal((await create(home.path, [address])).status, 0);
 	await removePath(folder);
 
-	readRefusal(create(home.path, [address]), taken("local/api"));
+	readRefusal(await create(home.path, [address]), taken("local/api"));
 });
 
 test("edge: lets one of many commands at once take a name", async () => {
-	using home = createInstance();
-	const address = createRemote(join(home.path, "remote", "api.git"));
+	await using home = await createInstance();
+	const address = await createRemote(join(home.path, "remote", "api.git"));
 
 	const statusList = await Promise.all(
 		Array.from({ length: 5 }, () => startCreate(home.path, address)),
@@ -79,35 +79,37 @@ test("edge: lets one of many commands at once take a name", async () => {
 	assert.deepEqual(statusList.sort(), [0, 1, 1, 1, 1]);
 });
 
-test("edge: stores a repository under the name of --name", () => {
-	using home = createInstance();
-	const address = createRemote(join(home.path, "remote", ".git"));
-	readRefusal(create(home.path, [address]), wrongAddress);
+test("edge: stores a repository under the name of --name", async () => {
+	await using home = await createInstance();
+	const address = await createRemote(join(home.path, "remote", ".git"));
+	readRefusal(await create(home.path, [address]), wrongAddress);
 
-	const result = create(home.path, [address, "--name", "acme/.api_v2-x"]);
+	const result = await create(home.path, [address, "--name", "acme/.api_v2-x"]);
 
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(JSON.parse(result.stdout).name, "acme/.api_v2-x");
-	assert.ok(readRecord(home.path, "acme/.api_v2-x").includes("acme/.api_v2-x"));
+	assert.ok(
+		(await readRecord(home.path, "acme/.api_v2-x")).includes("acme/.api_v2-x"),
+	);
 });
 
-test("edge: takes a name for a GitHub address that gives none", () => {
-	using home = createInstance();
+test("edge: takes a name for a GitHub address that gives none", async () => {
+	await using home = await createInstance();
 	const folder = join(home.path, "github");
-	createRemote(join(folder, "acme", "a+b.git"));
-	redirectGithub(home.path, folder);
+	await createRemote(join(folder, "acme", "a+b.git"));
+	await redirectGithub(home.path, folder);
 
 	const address = "git@github.com:acme/a+b.git";
-	const result = create(home.path, [address, "--name=acme/ab"]);
+	const result = await create(home.path, [address, "--name=acme/ab"]);
 
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(JSON.parse(result.stdout).name, "acme/ab");
 });
 
-test("edge: refuses a name of a wrong form and writes no file", () => {
-	using home = createInstance();
-	const address = createRemote(join(home.path, "remote", "api.git"));
-	const before = listFile(home.path);
+test("edge: refuses a name of a wrong form and writes no file", async () => {
+	await using home = await createInstance();
+	const address = await createRemote(join(home.path, "remote", "api.git"));
+	const before = await listFile(home.path);
 
 	for (const name of [
 		"Acme/API",
@@ -122,15 +124,18 @@ test("edge: refuses a name of a wrong form and writes no file", () => {
 		"acme/a+b",
 		"acme/a b",
 	]) {
-		readRefusal(create(home.path, [address, "--name", name]), wrongOption);
+		readRefusal(
+			await create(home.path, [address, "--name", name]),
+			wrongOption,
+		);
 	}
 
-	assert.deepEqual(listFile(home.path), before);
+	assert.deepEqual(await listFile(home.path), before);
 });
 
-test("edge: refuses an address that gives a name of a wrong form", () => {
-	using home = createInstance();
-	const before = listFile(home.path);
+test("edge: refuses an address that gives a name of a wrong form", async () => {
+	await using home = await createInstance();
+	const before = await listFile(home.path);
 
 	for (const address of [
 		"https://github.com/acme/..git",
@@ -139,8 +144,8 @@ test("edge: refuses an address that gives a name of a wrong form", () => {
 		pathToFileURL(join(home.path, "api", ".git")).href,
 		pathToFileURL(join(home.path, "..git")).href,
 	]) {
-		readRefusal(create(home.path, [address]), wrongAddress);
+		readRefusal(await create(home.path, [address]), wrongAddress);
 	}
 
-	assert.deepEqual(listFile(home.path), before);
+	assert.deepEqual(await listFile(home.path), before);
 });

@@ -19,20 +19,20 @@ import {
 	readTaskFile,
 } from "./support/task.ts";
 
-type Home = ReturnType<typeof createTaskHome>;
+type Home = Awaited<ReturnType<typeof createTaskHome>>;
 
 const idSchema = z.templateLiteral(["execution_", z.uuidv7()]);
 
-const readState = (folder: string) =>
-	JSON.parse(readTaskFile(folder, "state.json"));
+const readState = async (folder: string) =>
+	JSON.parse(await readTaskFile(folder, "state.json"));
 
-const createOld = (home: Home) => {
-	const { id } = mustCreateTask(home.path, {
+const createOld = async (home: Home) => {
+	const { id } = await mustCreateTask(home.path, {
 		name: "reset-table",
 		project: projectName,
 	});
 	const folder = locateTask(home, id);
-	const from = readTaskFile(folder, "state.json");
+	const from = await readTaskFile(folder, "state.json");
 	const state = {
 		...JSON.parse(from),
 		worker_id: "homelab",
@@ -41,19 +41,22 @@ const createOld = (home: Home) => {
 		available_at: 1,
 		updated_at: 1,
 	};
-	changeFile(join(folder, "state.json"), { from, to: JSON.stringify(state) });
+	await changeFile(join(folder, "state.json"), {
+		from,
+		to: JSON.stringify(state),
+	});
 	return { id, folder, state };
 };
 
-test("blocks a pending task with a note and unblocks it", () => {
-	using home = createTaskHome();
-	const { id, folder, state } = createOld(home);
-	const record = readTaskFile(folder, "record.md");
+test("blocks a pending task with a note and unblocks it", async () => {
+	await using home = await createTaskHome();
+	const { id, folder, state } = await createOld(home);
+	const record = await readTaskFile(folder, "record.md");
 	const note = 'The Requirement names "a file" that is gone: #12';
 	const beforeBlock = Date.now();
 
 	const blocked = JSON.parse(
-		mustRunTask(home.path, ["block", id, "--note", note]),
+		await mustRunTask(home.path, ["block", id, "--note", note]),
 	);
 
 	const { execution_id, updated_at } = blocked.state;
@@ -65,16 +68,19 @@ test("blocks a pending task with a note and unblocks it", () => {
 		execution_id,
 		updated_at,
 	});
-	assert.deepEqual(readState(folder), blocked.state);
-	assert.deepEqual(listExecution(folder), [execution_id]);
+	assert.deepEqual(await readState(folder), blocked.state);
+	assert.deepEqual(await listExecution(folder), [execution_id]);
 	const executionFolder = locateExecution(folder, execution_id);
-	assert.deepEqual(listFile(executionFolder), ["record.md", "state.json"]);
+	assert.deepEqual(await listFile(executionFolder), [
+		"record.md",
+		"state.json",
+	]);
 	const file = { id: execution_id, name: "record.md" };
 	assert.equal(
-		readExecutionFile(folder, file),
+		await readExecutionFile(folder, file),
 		`---\nid: ${execution_id}\ntask_id: ${id}\nworker_id: null\n---\n`,
 	);
-	const text = readExecutionFile(folder, { ...file, name: "state.json" });
+	const text = await readExecutionFile(folder, { ...file, name: "state.json" });
 	const execution = JSON.parse(text);
 	assert.equal(text, `${JSON.stringify(execution, null, 2)}\n`);
 	assert.ok(
@@ -95,7 +101,7 @@ test("blocks a pending task with a note and unblocks it", () => {
 	const beforeUnblock = Date.now();
 
 	const unblocked = JSON.parse(
-		mustRunTask(home.path, ["unblock", `${projectName}/reset-table`]),
+		await mustRunTask(home.path, ["unblock", `${projectName}/reset-table`]),
 	);
 
 	const { available_at } = unblocked.state;
@@ -109,30 +115,30 @@ test("blocks a pending task with a note and unblocks it", () => {
 		available_at,
 		updated_at: available_at,
 	});
-	assert.deepEqual(readState(folder), unblocked.state);
-	assert.equal(readTaskFile(folder, "record.md"), record);
+	assert.deepEqual(await readState(folder), unblocked.state);
+	assert.equal(await readTaskFile(folder, "record.md"), record);
 	assert.equal(
-		readExecutionFile(folder, { ...file, name: "state.json" }),
+		await readExecutionFile(folder, { ...file, name: "state.json" }),
 		text,
 	);
-	const shown = mustRunTask(home.path, ["get", id]);
+	const shown = await mustRunTask(home.path, ["get", id]);
 	assert.deepEqual(JSON.parse(shown), unblocked);
 });
 
-test("edge: blocks an available task", () => {
-	using home = createTaskHome();
-	const { id } = mustCreateTask(home.path, {
+test("edge: blocks an available task", async () => {
+	await using home = await createTaskHome();
+	const { id } = await mustCreateTask(home.path, {
 		name: "reset-table",
 		project: projectName,
 	});
-	mustChangeProject(home.path, "start");
+	await mustChangeProject(home.path, "start");
 	const folder = locateTask(home, id);
-	assert.equal(readState(folder).status, "available");
+	assert.equal((await readState(folder)).status, "available");
 
 	const blocked = JSON.parse(
-		mustRunTask(home.path, ["block", id, "--note", "wait"]),
+		await mustRunTask(home.path, ["block", id, "--note", "wait"]),
 	);
 
 	assert.equal(blocked.state.status, "blocked");
-	assert.deepEqual(listExecution(folder), [blocked.state.execution_id]);
+	assert.deepEqual(await listExecution(folder), [blocked.state.execution_id]);
 });

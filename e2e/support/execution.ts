@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { runAtHome } from "./home.ts";
 import { mustRunTask, readTaskFile } from "./task.ts";
 
 type ExecutionFile = { id: string; name: string };
 
-export const listExecution = (taskFolder: string) =>
-	readdirSync(join(taskFolder, "execution")).sort();
+export const listExecution = async (taskFolder: string) => {
+	const entryList = await readdir(join(taskFolder, "execution"));
+	return entryList.sort();
+};
 
 export const locateExecution = (taskFolder: string, id: string) =>
 	join(taskFolder, "execution", id);
@@ -20,17 +22,20 @@ export const readExecutionFile = (
 export const runExecution = (home: string, argumentList: string[]) =>
 	runAtHome(home, ["--json", "execution", ...argumentList]);
 
-export const mustRunExecution = (home: string, argumentList: string[]) => {
-	const result = runExecution(home, argumentList);
+export const mustRunExecution = async (
+	home: string,
+	argumentList: string[],
+) => {
+	const result = await runExecution(home, argumentList);
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stderr, "");
 	return result.stdout;
 };
 
-export const blockTask = (home: string, task: string) => {
+export const blockTask = async (home: string, task: string) => {
 	const argumentList = ["block", task, "--note", "wait"];
-	const id: string = JSON.parse(mustRunTask(home, argumentList)).state
-		.execution_id;
-	mustRunTask(home, ["unblock", task]);
+	const output = await mustRunTask(home, argumentList);
+	const id: string = JSON.parse(output).state.execution_id;
+	await mustRunTask(home, ["unblock", task]);
 	return id;
 };

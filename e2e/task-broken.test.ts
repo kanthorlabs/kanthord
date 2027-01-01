@@ -16,7 +16,7 @@ import {
 	runTask,
 } from "./support/task.ts";
 
-type Home = ReturnType<typeof createTaskHome>;
+type Home = Awaited<ReturnType<typeof createTaskHome>>;
 
 type Expected = { id: string; file: string; property?: string };
 
@@ -30,17 +30,17 @@ const unreadable = "error.task.record.unreadable";
 
 const invalid = "error.task.record.invalid";
 
-const create = (home: Home, name: string) => {
-	const task = mustCreateTask(home.path, { name, project: projectName });
+const create = async (home: Home, name: string) => {
+	const task = await mustCreateTask(home.path, { name, project: projectName });
 	return { ...task, folder: locateTask(home, task.id) };
 };
 
-const assertBroken = (home: Home, { id, file, property }: Expected) => {
+const assertBroken = async (home: Home, { id, file, property }: Expected) => {
 	const code = property === undefined ? unreadable : invalid;
 	const detail: Record<string, string> = { file };
 	if (property !== undefined) detail.property = property;
 
-	const output = mustRunTask(home.path, ["list"]);
+	const output = await mustRunTask(home.path, ["list"]);
 	const line = readLineList(output).find(
 		(entry) => entry.error?.detail.file === file,
 	);
@@ -48,43 +48,43 @@ const assertBroken = (home: Home, { id, file, property }: Expected) => {
 	assert.deepEqual(Object.keys(line.error), ["code", "message", "detail"]);
 	assert.equal(line.error.code, code, output);
 	assert.deepEqual(line.error.detail, detail, output);
-	const shown = runTask(home.path, ["get", id]);
+	const shown = await runTask(home.path, ["get", id]);
 	readRefusal(shown, { code, detail, status: 1 });
 };
 
-const assertChanged = (name: string, changeList: Change[]) => {
-	using home = createTaskHome();
-	const task = create(home, "reset-table");
+const assertChanged = async (name: string, changeList: Change[]) => {
+	await using home = await createTaskHome();
+	const task = await create(home, "reset-table");
 	const file = join(task.folder, name);
-	const text = readTaskFile(task.folder, name);
+	const text = await readTaskFile(task.folder, name);
 	for (const { from, to, property } of changeList) {
-		writeText(file, text);
-		changeFile(file, { from, to });
-		assertBroken(home, { id: task.id, file, property });
+		await writeText(file, text);
+		await changeFile(file, { from, to });
+		await assertBroken(home, { id: task.id, file, property });
 	}
 };
 
 test("lists each broken task as one line next to a valid one", async () => {
-	using home = createTaskHome();
-	const wrong = create(home, "wrong-record");
-	const foreign = create(home, "foreign");
-	const stateless = create(home, "stateless");
-	const garbled = create(home, "garbled");
-	const extra = create(home, "extra");
-	const valid = create(home, "valid");
+	await using home = await createTaskHome();
+	const wrong = await create(home, "wrong-record");
+	const foreign = await create(home, "foreign");
+	const stateless = await create(home, "stateless");
+	const garbled = await create(home, "garbled");
+	const extra = await create(home, "extra");
+	const valid = await create(home, "valid");
 	const bare = join(locateTask(home, bareTaskId), "state.json");
-	writeText(bare, "{}");
-	changeFile(join(wrong.folder, "record.md"), {
+	await writeText(bare, "{}");
+	await changeFile(join(wrong.folder, "record.md"), {
 		from: "limits_retry: 3",
 		to: "limits_retry: -1",
 	});
-	changeFile(join(foreign.folder, "record.md"), {
+	await changeFile(join(foreign.folder, "record.md"), {
 		from: home.id,
 		to: otherProjectId,
 	});
 	await removePath(join(stateless.folder, "state.json"));
-	writeText(join(garbled.folder, "state.json"), "{");
-	changeFile(join(extra.folder, "state.json"), {
+	await writeText(join(garbled.folder, "state.json"), "{");
+	await changeFile(join(extra.folder, "state.json"), {
 		from: "{",
 		to: '{ "colour": 1,',
 	});
@@ -101,9 +101,13 @@ test("lists each broken task as one line next to a valid one", async () => {
 		{ task: extra, code: invalid, name: "state.json", property: "colour" },
 	];
 
-	const output = mustRunTask(home.path, ["list"]);
-	const filtered = mustRunTask(home.path, ["list", "--status", "pending"]);
-	const paused = mustRunTask(home.path, ["list", "--status", "paused"]);
+	const output = await mustRunTask(home.path, ["list"]);
+	const filtered = await mustRunTask(home.path, [
+		"list",
+		"--status",
+		"pending",
+	]);
+	const paused = await mustRunTask(home.path, ["list", "--status", "paused"]);
 
 	const lineList = readLineList(output);
 	assert.equal(lineList.length, 6, output);
@@ -116,24 +120,24 @@ test("lists each broken task as one line next to a valid one", async () => {
 		const { error } = lineList[index];
 		assert.equal(error.code, code, output);
 		assert.deepEqual(error.detail, detail, output);
-		const shown = runTask(home.path, ["get", task.id]);
+		const shown = await runTask(home.path, ["get", task.id]);
 		readRefusal(shown, { code, detail, status: 1 });
 	}
 	assert.equal(lineList[5].id, valid.id, output);
-	const named = mustRunTask(home.path, ["get", `${projectName}/valid`]);
+	const named = await mustRunTask(home.path, ["get", `${projectName}/valid`]);
 	assert.equal(named, valid.line);
-	readRefusal(runTask(home.path, ["get", bareTaskId]), {
+	readRefusal(await runTask(home.path, ["get", bareTaskId]), {
 		code: "error.store.task.unknown",
 		detail: { task: bareTaskId },
 		status: 1,
 	});
 });
 
-test("edge: cannot read a record without frontmatter or with wrong YAML", () => {
-	using home = createTaskHome();
-	const task = create(home, "reset-table");
+test("edge: cannot read a record without frontmatter or with wrong YAML", async () => {
+	await using home = await createTaskHome();
+	const task = await create(home, "reset-table");
 	const file = join(task.folder, "record.md");
-	const record = readTaskFile(task.folder, "record.md");
+	const record = await readTaskFile(task.folder, "record.md");
 
 	for (const text of [
 		"",
@@ -141,26 +145,26 @@ test("edge: cannot read a record without frontmatter or with wrong YAML", () => 
 		record.replace("version: 1", 'version: "1'),
 		record.replace("version: 1", "version: 1\nversion: 1"),
 	]) {
-		writeText(file, text);
+		await writeText(file, text);
 
-		assertBroken(home, { id: task.id, file });
+		await assertBroken(home, { id: task.id, file });
 	}
 });
 
-test("edge: cannot read a state that is no JSON object", () => {
-	using home = createTaskHome();
-	const task = create(home, "reset-table");
+test("edge: cannot read a state that is no JSON object", async () => {
+	await using home = await createTaskHome();
+	const task = await create(home, "reset-table");
 	const file = join(task.folder, "state.json");
 
 	for (const text of ["", "[]\n", "null\n", "1\n", '"pending"\n']) {
-		writeText(file, text);
+		await writeText(file, text);
 
-		assertBroken(home, { id: task.id, file });
+		await assertBroken(home, { id: task.id, file });
 	}
 });
 
-test("edge: names the property of a record that is wrong", () => {
-	assertChanged("record.md", [
+test("edge: names the property of a record that is wrong", async () => {
+	await assertChanged("record.md", [
 		{ from: "version: 1", to: "version: 2", property: "version" },
 		{ from: "id: task_", to: "id: job_", property: "id" },
 		{ from: "version: 1", to: "version: 1\ncolour: red", property: "colour" },
@@ -176,8 +180,8 @@ test("edge: names the property of a record that is wrong", () => {
 	]);
 });
 
-test("edge: names the property of a state that is wrong", () => {
-	assertChanged("state.json", [
+test("edge: names the property of a state that is wrong", async () => {
+	await assertChanged("state.json", [
 		{ from: '"pending"', to: '"done"', property: "status" },
 		{
 			from: '"worker_id": null',
@@ -201,30 +205,30 @@ test("edge: names the property of a state that is wrong", () => {
 });
 
 test("edge: refuses a dependency that cannot be found", async () => {
-	using home = createTaskHome();
-	const table = create(home, "reset-table");
-	const endpoint = create(home, "reset-endpoint");
+	await using home = await createTaskHome();
+	const table = await create(home, "reset-table");
+	const endpoint = await create(home, "reset-endpoint");
 	const file = join(endpoint.folder, "record.md");
 	const found = { id: endpoint.id, file, property: "dependencies" };
 
-	changeFile(file, {
+	await changeFile(file, {
 		from: "dependencies: []",
 		to: "dependencies: [reset-table]",
 	});
-	writeText(join(table.folder, "state.json"), "{");
-	assertBroken(home, found);
+	await writeText(join(table.folder, "state.json"), "{");
+	await assertBroken(home, found);
 
 	await removePath(table.folder);
-	assertBroken(home, found);
+	await assertBroken(home, found);
 });
 
-test("edge: does not find a broken task by its name", () => {
-	using home = createTaskHome();
-	const task = create(home, "reset-table");
-	writeText(join(task.folder, "state.json"), "{");
+test("edge: does not find a broken task by its name", async () => {
+	await using home = await createTaskHome();
+	const task = await create(home, "reset-table");
+	await writeText(join(task.folder, "state.json"), "{");
 	const given = `${projectName}/reset-table`;
 
-	const result = runTask(home.path, ["get", given]);
+	const result = await runTask(home.path, ["get", given]);
 
 	readRefusal(result, {
 		code: "error.store.task.unknown",
@@ -233,13 +237,13 @@ test("edge: does not find a broken task by its name", () => {
 	});
 });
 
-test("edge: names the error of the project of a task", () => {
-	using home = createTaskHome();
-	const task = create(home, "reset-table");
+test("edge: names the error of the project of a task", async () => {
+	await using home = await createTaskHome();
+	const task = await create(home, "reset-table");
 	const file = join(locateProject(home.path, home.id), "state.json");
-	writeText(file, "junk");
+	await writeText(file, "junk");
 
-	const result = runTask(home.path, ["get", task.id]);
+	const result = await runTask(home.path, ["get", task.id]);
 
 	readRefusal(result, {
 		code: "error.project.record.unreadable",

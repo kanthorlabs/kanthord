@@ -5,8 +5,11 @@ import { projectText, writeProjectFile } from "./project.ts";
 export const runProjectUpdate = (home: string, argumentList: string[]) =>
 	runAtHome(home, ["--json", "project", "update", ...argumentList]);
 
-export const mustUpdateProject = (home: string, argumentList: string[]) => {
-	const result = runProjectUpdate(home, argumentList);
+export const mustUpdateProject = async (
+	home: string,
+	argumentList: string[],
+) => {
+	const result = await runProjectUpdate(home, argumentList);
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stderr, "");
 	return result.stdout;

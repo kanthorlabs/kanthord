@@ -25,80 +25,80 @@ const withTarget = (branch: string) =>
 
 const locateApi = (home: string) => locateRecord(locateStore(home), repository);
 
-test("stores a ref_target of a second branch of the repository", () => {
-	using home = createTaskHome();
-	addBranch(locateRemote(home.path, "api"), "release");
-	const file = writeTaskFile(home.path, withTarget("release"));
+test("stores a ref_target of a second branch of the repository", async () => {
+	await using home = await createTaskHome();
+	await addBranch(locateRemote(home.path, "api"), "release");
+	const file = await writeTaskFile(home.path, withTarget("release"));
 
-	const result = createTask(home.path, file);
+	const result = await createTask(home.path, file);
 
 	assert.equal(result.status, 0, result.stderr);
 	const task = JSON.parse(result.stdout);
 	assert.equal(task.bindings.repository.ref_target, "release");
-	const record = readTaskFile(locateTask(home, task.id), "record.md");
+	const record = await readTaskFile(locateTask(home, task.id), "record.md");
 	assert.ok(record.includes("ref_target: release\n"), record);
 });
 
-test("edge: refuses a ref_target that the repository does not have", () => {
-	using home = createTaskHome();
-	addBranch(locateRemote(home.path, "api"), "team/release");
+test("edge: refuses a ref_target that the repository does not have", async () => {
+	await using home = await createTaskHome();
+	await addBranch(locateRemote(home.path, "api"), "team/release");
 
 	for (const branch of ["release", "team"]) {
-		const file = writeTaskFile(home.path, withTarget(branch));
+		const file = await writeTaskFile(home.path, withTarget(branch));
 
-		const result = createTask(home.path, file);
+		const result = await createTask(home.path, file);
 
 		assertRefused(result, {
 			code: unknownBranch,
 			detail: { file, repository, branch },
 		});
 	}
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 });
 
 test("edge: refuses a null ref_target when the ref_base is gone", async () => {
-	using home = createTaskHome();
+	await using home = await createTaskHome();
 	const removed = await removeBranch(locateRemote(home.path, "api"), "main");
 	assert.equal(removed.status, 0);
-	const file = writeTaskFile(home.path, taskText);
+	const file = await writeTaskFile(home.path, taskText);
 
-	const result = createTask(home.path, file);
+	const result = await createTask(home.path, file);
 
 	assertRefused(result, {
 		code: unknownBranch,
 		detail: { file, repository, branch: "main" },
 	});
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 });
 
 test("edge: refuses a repository whose folder is gone", async () => {
-	using home = createTaskHome();
+	await using home = await createTaskHome();
 	await removePath(locateRemote(home.path, "api"));
-	const file = writeTaskFile(home.path, taskText);
+	const file = await writeTaskFile(home.path, taskText);
 
-	const result = createTask(home.path, file);
+	const result = await createTask(home.path, file);
 
 	assertRefused(result, {
 		code: "error.repository.address.unreachable",
 		detail: { file, address: home.address },
 	});
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 });
 
 test("edge: refuses a repository record that was removed or cannot be read", async () => {
-	using home = createTaskHome();
-	const file = writeTaskFile(home.path, taskText);
+	await using home = await createTaskHome();
+	const file = await writeTaskFile(home.path, taskText);
 	const record = locateApi(home.path);
-	writeText(record, "junk");
+	await writeText(record, "junk");
 
-	assertRefused(createTask(home.path, file), {
+	assertRefused(await createTask(home.path, file), {
 		code: "error.repository.record.unreadable",
 		detail: { file: record },
 	});
 	await removePath(join(record, ".."));
-	assertRefused(createTask(home.path, file), {
+	assertRefused(await createTask(home.path, file), {
 		code: "error.store.repository.unknown",
 		detail: { file, repository },
 	});
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 });

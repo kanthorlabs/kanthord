@@ -13,8 +13,8 @@ const unknownTaskId = "task_01a2a0a9-8db5-7000-8000-000000000002";
 
 const unknownProjectId = "project_01a2a0a9-8db5-7000-8000-000000000001";
 
-const assertUnknown = (home: string, task: string) => {
-	const result = runTask(home, ["get", task]);
+const assertUnknown = async (home: string, task: string) => {
+	const result = await runTask(home, ["get", task]);
 
 	readRefusal(result, {
 		code: "error.store.task.unknown",
@@ -23,10 +23,13 @@ const assertUnknown = (home: string, task: string) => {
 	});
 };
 
-test("refuses an id and a name without a task", () => {
-	using home = createTaskHome();
-	createSecondProject(home.path);
-	mustCreateTask(home.path, { name: "reset-table", project: projectName });
+test("refuses an id and a name without a task", async () => {
+	await using home = await createTaskHome();
+	await createSecondProject(home.path);
+	await mustCreateTask(home.path, {
+		name: "reset-table",
+		project: projectName,
+	});
 
 	for (const task of [
 		unknownTaskId,
@@ -34,21 +37,21 @@ test("refuses an id and a name without a task", () => {
 		`${home.id}/reset-endpoint`,
 		`${secondProjectName}/reset-table`,
 	]) {
-		assertUnknown(home.path, task);
+		await assertUnknown(home.path, task);
 	}
 });
 
-test("edge: refuses an id in a store without a project", () => {
-	using home = createInstance();
+test("edge: refuses an id in a store without a project", async () => {
+	await using home = await createInstance();
 
-	assertUnknown(home.path, unknownTaskId);
+	await assertUnknown(home.path, unknownTaskId);
 });
 
-test("edge: refuses a name in a project that does not exist", () => {
-	using home = createTaskHome();
+test("edge: refuses a name in a project that does not exist", async () => {
+	await using home = await createTaskHome();
 
 	for (const project of ["other", unknownProjectId]) {
-		const result = runTask(home.path, ["get", `${project}/reset-table`]);
+		const result = await runTask(home.path, ["get", `${project}/reset-table`]);
 
 		readRefusal(result, {
 			code: "error.store.project.unknown",
@@ -58,10 +61,10 @@ test("edge: refuses a name in a project that does not exist", () => {
 	}
 });
 
-test("edge: refuses a missing argument and one with a wrong form", () => {
-	using home = createInstance();
+test("edge: refuses a missing argument and one with a wrong form", async () => {
+	await using home = await createInstance();
 
-	readRefusal(runTask(home.path, ["get"]), {
+	readRefusal(await runTask(home.path, ["get"]), {
 		code: "error.cli.argument.missing",
 		detail: { argument: "task" },
 		status: 2,
@@ -75,7 +78,7 @@ test("edge: refuses a missing argument and one with a wrong form", () => {
 		"A_b/reset-table",
 		`${projectName}/A_b`,
 	]) {
-		readRefusal(runTask(home.path, ["get", task]), {
+		readRefusal(await runTask(home.path, ["get", task]), {
 			code: "error.cli.argument.invalid",
 			detail: { argument: "task" },
 			status: 2,

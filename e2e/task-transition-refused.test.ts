@@ -13,52 +13,52 @@ import {
 	runTask,
 } from "./support/task.ts";
 
-type Home = ReturnType<typeof createTaskHome>;
+type Home = Awaited<ReturnType<typeof createTaskHome>>;
 
 type Denied = { action: string; id: string; status: string };
 
-const create = (home: Home) => {
-	const task = mustCreateTask(home.path, {
+const create = async (home: Home) => {
+	const task = await mustCreateTask(home.path, {
 		name: "reset-table",
 		project: projectName,
 	});
 	return { id: task.id, folder: locateTask(home, task.id) };
 };
 
-const assertDenied = (home: Home, { action, id, status }: Denied) => {
+const assertDenied = async (home: Home, { action, id, status }: Denied) => {
 	const folder = locateTask(home, id);
-	const before = readTaskFile(folder, "state.json");
+	const before = await readTaskFile(folder, "state.json");
 
-	const result = runTask(home.path, [action, id]);
+	const result = await runTask(home.path, [action, id]);
 
 	readRefusal(result, {
 		code: "error.task.status.not_allowed",
 		detail: { task: id, command: `task ${action}`, status },
 		status: 1,
 	});
-	assert.equal(readTaskFile(folder, "state.json"), before);
+	assert.equal(await readTaskFile(folder, "state.json"), before);
 };
 
-test("refuses to resume a pending task and to pause a paused one", () => {
-	using home = createTaskHome();
-	const { id } = create(home);
+test("refuses to resume a pending task and to pause a paused one", async () => {
+	await using home = await createTaskHome();
+	const { id } = await create(home);
 
-	assertDenied(home, { action: "resume", id, status: "pending" });
-	mustRunTask(home.path, ["pause", id]);
-	assertDenied(home, { action: "pause", id, status: "paused" });
+	await assertDenied(home, { action: "resume", id, status: "pending" });
+	await mustRunTask(home.path, ["pause", id]);
+	await assertDenied(home, { action: "pause", id, status: "paused" });
 });
 
-test("edge: refuses a task that does not exist and a wrong form", () => {
-	using home = createTaskHome();
+test("edge: refuses a task that does not exist and a wrong form", async () => {
+	await using home = await createTaskHome();
 	const task = `${projectName}/reset-table`;
 
 	for (const action of ["pause", "resume"]) {
-		readRefusal(runTask(home.path, [action, task]), {
+		readRefusal(await runTask(home.path, [action, task]), {
 			code: "error.store.task.unknown",
 			detail: { task },
 			status: 1,
 		});
-		readRefusal(runTask(home.path, [action, "task_nope"]), {
+		readRefusal(await runTask(home.path, [action, "task_nope"]), {
 			code: "error.cli.argument.invalid",
 			detail: { argument: "task" },
 			status: 2,
@@ -66,18 +66,18 @@ test("edge: refuses a task that does not exist and a wrong form", () => {
 	}
 });
 
-test("edge: refuses a task with a broken state", () => {
-	using home = createTaskHome();
-	const { id, folder } = create(home);
+test("edge: refuses a task with a broken state", async () => {
+	await using home = await createTaskHome();
+	const { id, folder } = await create(home);
 	const file = join(folder, "state.json");
-	writeText(file, "{");
+	await writeText(file, "{");
 
 	for (const action of ["pause", "resume"]) {
-		readRefusal(runTask(home.path, [action, id]), {
+		readRefusal(await runTask(home.path, [action, id]), {
 			code: "error.task.record.unreadable",
 			detail: { file },
 			status: 1,
 		});
 	}
-	assert.equal(readTaskFile(folder, "state.json"), "{");
+	assert.equal(await readTaskFile(folder, "state.json"), "{");
 });

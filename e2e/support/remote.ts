@@ -1,7 +1,8 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { hasPath } from "./file.ts";
 import {
 	createHome,
 	locateConfig,
@@ -11,7 +12,7 @@ import {
 	writeConfig,
 	writeText,
 } from "./home.ts";
-import { childLimit } from "./limit.ts";
+import { runProgram } from "./process/run.ts";
 
 type RefusalParams = {
 	code: string;
@@ -36,55 +37,60 @@ const redirectedList = [
 	"git@kanthorlabs.github.com:",
 ];
 
-const runGit = (folder: string, argumentList: string[]) =>
-	execFileSync("git", argumentList, {
+const runGit = async (folder: string, argumentList: string[]) => {
+	const result = await runProgram("git", argumentList, {
 		cwd: folder,
-		env: environment,
-		encoding: "utf8",
+		environment,
 		input: "",
-		timeout: childLimit,
-	}).trim();
+	});
+	assert.equal(result.status, 0, result.stderr);
+	return result.stdout.trim();
+};
 
-export const createInstance = () => {
-	const home = createHome();
-	writeConfig(locateConfig(home.path), { version: 1 });
+export const createInstance = async () => {
+	const home = await createHome();
+	await writeConfig(locateConfig(home.path), { version: 1 });
 	return home;
 };
 
-export const createRemote = (folder: string) => {
-	execFileSync("git", ["init", "--quiet", "--bare", folder], {
-		env: environment,
-		timeout: childLimit,
-	});
+export const createRemote = async (folder: string) => {
+	const argumentList = ["init", "--quiet", "--bare", folder];
+	const result = await runProgram("git", argumentList, { environment });
+	assert.equal(result.status, 0, result.stderr);
 	return pathToFileURL(folder).href;
 };
 
-export const commitToRemote = (folder: string) => {
-	const tree = runGit(folder, ["mktree"]);
-	const commit = runGit(folder, ["commit-tree", tree, "-m", "first"]);
-	runGit(folder, ["update-ref", "refs/heads/main", commit]);
+export const commitToRemote = async (folder: string) => {
+	const tree = await runGit(folder, ["mktree"]);
+	const commit = await runGit(folder, ["commit-tree", tree, "-m", "first"]);
+	await runGit(folder, ["update-ref", "refs/heads/main", commit]);
 };
 
-export const redirectGithub = (home: string, folder: string) => {
+export const redirectGithub = async (home: string, folder: string) => {
 	const lineList = redirectedList.map((prefix) => `\tinsteadOf = ${prefix}`);
 	const section = `[url "${pathToFileURL(folder).href}/"]`;
 	const text = `${[section, ...lineList].join("\n")}\n`;
-	writeText(join(home, "home", ".gitconfig"), text);
+	await writeText(join(home, "home", ".gitconfig"), text);
 };
 
 export const create = (home: string, argumentList: string[]) =>
 	runAtHome(home, ["--json", "repository", "create", ...argumentList]);
 
 export const readRecord = (home: string, name: string) =>
-	readFileSync(locateRecord(locateStore(home), name), "utf8");
+	readFile(locateRecord(locateStore(home), name), "utf8");
 
-export const hasStore = (home: string) => existsSync(locateStore(home));
+export const hasStore = (home: string) => hasPath(locateStore(home));
 
-export const listFile = (folder: string) =>
-	readdirSync(folder, { recursive: true, encoding: "utf8" }).sort();
+export const listFile = async (folder: string) => {
+	const entryList = await readdir(folder, {
+		recursive: true,
+		encoding: "utf8",
+	});
+	return entryList.sort();
+};
 
 export const readRefusal = (
-	result: ReturnType<typeof create>,
+	result: Awaited<ReturnType<typeof create>>,
 	{ code, detail, status }: RefusalParams,
 ) => {
 	const context = `${result.stderr}${result.stdout}`;

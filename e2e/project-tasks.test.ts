@@ -16,32 +16,32 @@ import {
 	writeDependent,
 } from "./support/task.ts";
 
-const mustPrint = (result: ReturnType<typeof showProject>) => {
+const mustPrint = (result: Awaited<ReturnType<typeof showProject>>) => {
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stderr, "");
 	return result.stdout;
 };
 
-const createSecond = (home: string) => {
+const createSecond = async (home: string) => {
 	const text = projectText.replace(projectName, secondProjectName);
-	const file = writeProjectFile(home, text);
-	return JSON.parse(mustPrint(createProject(home, file)));
+	const file = await writeProjectFile(home, text);
+	return JSON.parse(mustPrint(await createProject(home, file)));
 };
 
-const createThree = (home: string) => {
-	const table = mustCreateTask(home, {
+const createThree = async (home: string) => {
+	const table = await mustCreateTask(home, {
 		name: "reset-table",
 		project: projectName,
 	});
-	const mail = mustCreateTask(home, {
+	const mail = await mustCreateTask(home, {
 		name: "reset-mail",
 		project: projectName,
 	});
-	const file = writeDependent(home, {
+	const file = await writeDependent(home, {
 		name: "reset-endpoint",
 		dependencyList: ["reset-table", "reset-mail"],
 	});
-	const created = createTaskList(home, [file]);
+	const created = await createTaskList(home, [file]);
 	assert.equal(created.status, 0, created.stderr);
 	const endpoint = JSON.parse(created.stdout);
 	return [
@@ -56,17 +56,17 @@ const createThree = (home: string) => {
 	];
 };
 
-test("prints the tasks of a project, sorted by id", () => {
-	using home = createTaskHome();
-	const second = createSecond(home.path);
-	const taskList = createThree(home.path);
+test("prints the tasks of a project, sorted by id", async () => {
+	await using home = await createTaskHome();
+	const second = await createSecond(home.path);
+	const taskList = await createThree(home.path);
 	const sortedList = taskList.toSorted((one, other) =>
 		one.id < other.id ? -1 : 1,
 	);
 
-	const shown = mustPrint(showProject(home.path, projectName));
-	const listed = mustPrint(showProjectList(home.path));
-	const empty = mustPrint(showProject(home.path, secondProjectName));
+	const shown = mustPrint(await showProject(home.path, projectName));
+	const listed = mustPrint(await showProjectList(home.path));
+	const empty = mustPrint(await showProject(home.path, secondProjectName));
 
 	const project = JSON.parse(shown);
 	assert.equal(Object.keys(project).at(-1), "tasks", shown);
@@ -78,12 +78,12 @@ test("prints the tasks of a project, sorted by id", () => {
 	assert.deepEqual(JSON.parse(empty).tasks, []);
 });
 
-test("edge: prints an empty list in project create and in project bind", () => {
-	using home = createTaskHome();
-	createThree(home.path);
+test("edge: prints an empty list in project create and in project bind", async () => {
+	await using home = await createTaskHome();
+	await createThree(home.path);
 
-	const created = createSecond(home.path);
-	const bound = mustBind(home.path, [
+	const created = await createSecond(home.path);
+	const bound = await mustBind(home.path, [
 		secondProjectName,
 		"repository",
 		"api",
@@ -91,7 +91,7 @@ test("edge: prints an empty list in project create and in project bind", () => {
 		"--ref-base",
 		"main",
 	]);
-	const model = mustBind(home.path, [
+	const model = await mustBind(home.path, [
 		secondProjectName,
 		"llm",
 		"luna",
@@ -103,11 +103,11 @@ test("edge: prints an empty list in project create and in project bind", () => {
 	}
 });
 
-test("edge: prints the tasks in project bind", () => {
-	using home = createTaskHome();
-	const taskList = createThree(home.path);
+test("edge: prints the tasks in project bind", async () => {
+	await using home = await createTaskHome();
+	const taskList = await createThree(home.path);
 
-	const bound = mustBind(home.path, [
+	const bound = await mustBind(home.path, [
 		projectName,
 		"llm",
 		"luna",
@@ -117,11 +117,11 @@ test("edge: prints the tasks in project bind", () => {
 	assert.deepEqual(bound.tasks, taskList);
 });
 
-test("edge: prints text for a person without --json", () => {
-	using home = createTaskHome();
-	createThree(home.path);
+test("edge: prints text for a person without --json", async () => {
+	await using home = await createTaskHome();
+	await createThree(home.path);
 
-	const result = runAtHome(home.path, ["project", "get", projectName]);
+	const result = await runAtHome(home.path, ["project", "get", projectName]);
 
 	assert.equal(result.status, 0, result.stderr);
 	for (const name of ["reset-table", "reset-mail", "reset-endpoint"]) {
