@@ -116,7 +116,7 @@ The tasks are started from a session without a sandbox, because macOS refuses a 
 
 ## Stories
 
-They run one at a time, in this order. Only `compile-cache` runs earlier, before `blocking-static`: it needs nothing that a story after `spawn-async` builds. Every story ends with: "Follow `AGENTS.md`, also the rules in its table whose check does not exist yet."
+They run one at a time, in this order. Every story ends with: "Follow `AGENTS.md`, also the rules in its table whose check does not exist yet."
 
 ### toolchain
 
