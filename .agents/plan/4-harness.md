@@ -40,6 +40,9 @@ The execute part of `task run` becomes a command, and `run.ts` is deleted with i
 | A task whose dependencies are all `completed` becomes `available`. Epic 2 builds the rule, and tests only a task without a dependency and a task with an unfinished dependency. | No command makes a task `completed` before this epic |
 | Three tests of epic 2 wrote the status `completed` into a state by hand, and a review removed them: that a `completed` dependency leaves `waiting`, and that `project unbind` removes a binding that only a `completed` task names. The plan forbade such a test, and no Requirement said so. | The first epic that completes a task with a command brings these tests back. A rule of a plan that every story must follow belongs in the sentence that ends every story. |
 | A command that changes a task refuses one that is `reviewing` or `completed`, and no pair with these statuses has a test. This epic gives each pair its result and its test. | This epic has the first commands that make these statuses |
+| A commit needs an identity. `kanthord-2026-12` set `user.name` and `user.email`, because no commit worked without them. | No command commits before this epic |
+| KanthorD must not follow a link when it reads a file that the agent wrote. In `kanthord-2026-12`, a planted link made the host read its own file. | Epic 3 reads only the output of a command |
+| A file that `.gitignore` hides is there while the commands verify the work, and it is not in the published tree. The agent can write `.gitignore`. | Epic 3 publishes nothing |
 | `submit.mjs` and `complete.mjs` read the last line of the log that `run.ts` writes, and feedback reaches a task only through `run.ts --feedback`. Without `run.ts`, neither works. | The two scripts stay until epic 6, and this epic deletes `run.ts` |
 
 ## One-way decisions

@@ -29,6 +29,8 @@ The claim and prepare parts of `task run` become commands. `run.ts` keeps only e
 
 - The sandbox on Linux: epic 8
 - Containers during verification: when a task needs one
+- A limit for the memory and the CPU of a command: with the containers, because Seatbelt has none
+- An SSH agent for each call of git, without the ssh config of the machine: `repository.md` gives an address to git as it is stored
 
 ## Open from earlier epics
 
@@ -48,6 +50,7 @@ The claim and prepare parts of `task run` become commands. `run.ts` keeps only e
 |---|---|---|
 | The tests that start a sandbox stand in `e2e/sandbox/`. `node --run check` and `node --run test` leave the folder out, and `node --run test:sandbox` runs it. The owner starts the run on macOS by hand, on this machine. CI gets no macOS job: it runs the sandbox tests on Linux, from the epic that builds the sandbox there. | macOS refuses a sandbox inside a sandbox: under `sandbox.sb` of `run.ts`, and under each of 7 profiles with one deny rule, an inner `sandbox-exec` ends with 71. So these tests fail in the regression command of every task, and the Linux jobs have no `sandbox-exec`. A macOS runner of GitHub runs a sandbox, tried on the image `macos-26-arm64`, and the owner decided against that job. | Section 2 of `AGENTS.md` |
 | A story that builds or changes the sandbox has Criterion commands that start no sandbox. Its escape tests stand in `e2e/sandbox/`, and the review runs them: the assistant reads every escape test in `change.diff`, then runs `node --run test:sandbox` in the worktree of the task, outside a sandbox, before `task submit`. A failure is feedback. | `run.ts` runs every command of a task inside `sandbox.sb`, where an escape test ends with 71 and the story ends with `error.execution.limit.retry`. Code of an agent runs outside a sandbox only after someone read it, as today. `run.ts` outside its sandbox for these commands gives the agent the result at every stop, and lets unread code run with the logins of the owner in reach. | The Requirement of each such story, and "Review" of the `managing-project` skill |
+| The config of a worker names its sandbox, and an explicit value for none runs the commands of a task without one. A worker whose sandbox cannot start refuses the claim, and never runs without it silently. The tests of `task prepare` use the value for none, and the escape tests use the real sandbox. | Every test of `task prepare` starts a sandbox, which can start neither inside `run.ts` nor on Linux. Without the key, three stories and Key Result 4 are shown only by hand. In `kanthord-2026-12`, 33 of 50 E2E files could not pass inside its own task container. | `docs/reference/config.md`, settled with its contract |
 
 ## Two-way decisions
 
@@ -55,6 +58,21 @@ The claim and prepare parts of `task run` become commands. `run.ts` keeps only e
 |---|---|
 | Every escape test attacks a decoy: a temporary home with a false key, and never a file of the owner. | A test of a broken sandbox does what it tries |
 | The profile of the sandbox is tried by hand on this machine in the planning, one rule for each escape of the list, and the Requirement of its story has the text that worked. | The agent cannot see its escape tests run, and a review stops after 2 rounds of feedback |
+| Every write of `task prepare` first proves that the worker still holds the task: the `worker_id` and the `execution_id` of the state are its own, and the status is `executing`. A pause or a block of a person during prepare stays, and prepare never writes `blocked` over it. | Both earlier versions refused the write of a worker that lost its task. In `kanthord-2026-12`, a pause against a release gave a wrong answer in 33 of 40 rounds before that. |
+| `task claim` refuses, with its own error code, when the machine cannot run a task: the sandbox of the config does not start, or git is missing. The task stays `available`. | Both earlier versions checked the machine before the claim, so a broken machine blocks no task |
+| An interrupt during `task prepare` ends the commands and records no failed command. | In `kanthord-2026-12`, Ctrl-C made a verification look failed |
+| KanthorD runs git with the variables of a list of names only, without a prompt, with the protocols that a repository can have, and with `--end-of-options` before a name. Local work reads no system and no global config. Clone and fetch use the login of the machine. Tried in the planning. | Both earlier versions. `FILE://` selected a remote helper in `kanthord-2026-12`. |
+| A clone is made under a temporary name and then renamed. | An interrupted clone leaves no half repository |
+| A change of files is found with a fresh index and a tree hash, as `run.ts` does, and never with `git status`. Tried in the planning against the tricks of `kanthord-2026-12`. | `git status` hid a change in 13 of 27 tricks there |
+| A sandboxed command gets only the environment variables of a list of names. | In `kanthord-2026-12`, 9 of 26 variables changed a run without a word. `run.ts` removes variables by a pattern, and a deny list of `kanthord-2026` let tokens pass. |
+| The list of escapes also has: the rename of a folder above a protected path, a hard link to a protected file, the task port of another process, and the removal of a worktree through a link. | `kanthord-2026` closed each one after it was found |
+| A Criterion command that cannot start before the work, with the exit code 126 or 127, is a wrong task with its own error code. | It fails before and after the work, so a wrong task looks like bad work |
+| A setup command that changes a tracked file fails, with its own error code. | `kanthord-2026` added this after a setup changed the work |
+| The sandboxed commands get a home and package caches of their own in the state directory of the worker. The home of the owner is not readable, except the tools that a list names. Tried in the planning. | Both earlier versions found that a writable cache of the owner lets a task change what the builds of the owner use |
+| A claim writes the execution first and the state second. A claim that is interrupted between the two leaves an execution that no state names, as `task block` does. | The store has no write over two records |
+| Each prepare makes a fresh worktree. No checkout is used again. | The guards for a used checkout were 1,600 lines in `kanthord-2026` |
+| A failed command blocks the task. Nothing runs it again to find a flaky test, and nothing counts failures of a setup or waits between them. | The owner decides about a blocked task |
+| The evidence is not redacted, and it keeps 4 KB of each command. The whole output goes to the log directory of the worker. | The list of variables keeps a secret out of a command, and `execution.md` has the size |
 
 ## By hand
 
