@@ -70,7 +70,10 @@
 			]
 		},
 		{ "path": "./checks/inputs.ts", "includes": ["src/**"] },
-		{ "path": "./checks/blocking.ts", "includes": ["src/**"] },
+		{
+			"path": "./checks/blocking.ts",
+			"includes": ["**", "!.agents/skills/kanthord/scripts/**", "!e2e/**"]
+		},
 		{
 			"path": "./checks/boundaries.ts",
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]

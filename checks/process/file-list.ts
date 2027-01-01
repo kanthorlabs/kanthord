@@ -1,30 +1,53 @@
-import { execFileSync } from "node:child_process";
-import { lstatSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { lstat } from "node:fs/promises";
+import { promisify } from "node:util";
 
 const codeSuffixList = [".ts", ".mts", ".cts", ".js", ".mjs", ".cjs"];
 
-const pathList = execFileSync(
-	"git",
-	["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-	{ encoding: "utf8" },
-).split("\0");
+const startProgram = promisify(execFile);
 
-const readEntry = (path: string) => lstatSync(path, { throwIfNoEntry: false });
+const readPathList = async (argumentList: string[]) => {
+	const { stdout, stderr } = await startProgram("git", argumentList);
+	process.stderr.write(stderr);
+	return stdout.split("\0");
+};
 
-export const fileList = pathList.filter((path) => readEntry(path)?.isFile());
+const readEntry = (path: string) =>
+	lstat(path).catch((error: NodeJS.ErrnoException) => {
+		if (error.code === "ENOENT") return undefined;
+		throw error;
+	});
 
-export const linkList = pathList.filter((path) =>
-	readEntry(path)?.isSymbolicLink(),
-);
+const pathList = await readPathList([
+	"ls-files",
+	"--cached",
+	"--others",
+	"--exclude-standard",
+	"-z",
+]);
+
+const entryList = await Array.fromAsync(pathList, async (path) => ({
+	path,
+	entry: await readEntry(path),
+}));
+
+export const fileList = entryList
+	.filter(({ entry }) => entry?.isFile())
+	.map(({ path }) => path);
+
+export const linkList = entryList
+	.filter(({ entry }) => entry?.isSymbolicLink())
+	.map(({ path }) => path);
 
 export const codeFileList = fileList.filter((file) =>
 	codeSuffixList.some((suffix) => file.endsWith(suffix)),
 );
 
-export const hiddenList = execFileSync(
-	"git",
-	["ls-files", "-ci", "--exclude-per-directory=.gitignore", "-z"],
-	{ encoding: "utf8" },
-)
-	.split("\0")
-	.filter((file) => file !== "");
+const ignoredList = await readPathList([
+	"ls-files",
+	"-ci",
+	"--exclude-per-directory=.gitignore",
+	"-z",
+]);
+
+export const hiddenList = ignoredList.filter((file) => file !== "");

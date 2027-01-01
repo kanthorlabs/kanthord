@@ -1,14 +1,19 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { promisify } from "node:util";
 
 const file = "docs/reference/command.md";
 
 const writeCommand = "node checks/process/reference.ts --write";
 
-const helpText = execFileSync(process.execPath, ["src/command.ts", "--help"], {
-	encoding: "utf8",
-});
+const startProgram = promisify(execFile);
+
+const { stdout: helpText, stderr: helpError } = await startProgram(
+	process.execPath,
+	["src/command.ts", "--help"],
+);
+process.stderr.write(helpError);
 
 const rendering = [
 	"# Command line",
@@ -21,13 +26,21 @@ const rendering = [
 	"",
 ].join("\n");
 
-const writeRendering = () => {
-	mkdirSync(dirname(file), { recursive: true });
-	writeFileSync(file, rendering);
+const hasPath = (path: string) =>
+	access(path).then(
+		() => true,
+		() => false,
+	);
+
+const writeRendering = async () => {
+	await mkdir(dirname(file), { recursive: true });
+	await writeFile(file, rendering);
 };
 
-const compareRendering = () => {
-	if (existsSync(file) && readFileSync(file, "utf8") === rendering) return;
+const compareRendering = async () => {
+	if ((await hasPath(file)) && (await readFile(file, "utf8")) === rendering) {
+		return;
+	}
 	console.error(
 		`${file}: reference: the file is not what the help text of kanthord renders. Write it with: ${writeCommand}`,
 	);
@@ -37,4 +50,4 @@ const compareRendering = () => {
 const run = process.argv.includes("--write")
 	? writeRendering
 	: compareRendering;
-run();
+await run();

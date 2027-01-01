@@ -48,9 +48,10 @@ test("edge: judges every form of a member require like require", () => {
 			"checks/outside.ts": writeText(lineList),
 		}),
 		[
-			...lineList.map(
-				(_, index) => `checks/outside.ts:${index + 1} boundaries`,
-			),
+			...lineList.flatMap((_, index) => [
+				`checks/outside.ts:${index + 1} blocking`,
+				`checks/outside.ts:${index + 1} boundaries`,
+			]),
 			...placeEach("src/member.ts", lineList),
 			...placeEach("src/common.cts", lineList),
 			...placeEach("src/key.ts", keyList),
