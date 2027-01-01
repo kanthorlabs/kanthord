@@ -1,4 +1,3 @@
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { projectName } from "./support/bind.ts";
@@ -82,7 +81,7 @@ test("edge: refuses while a task cannot be read", () => {
 test("edge: refuses to write a locked state", () => {
 	using home = createTaskHome();
 	const file = join(locateProject(home.path, home.id), "state.json");
-	writeFileSync(`${file}.lock`, "other");
+	writeText(`${file}.lock`, "other");
 
 	assertUnbindRefused(home, api, {
 		code: "error.store.project.locked",

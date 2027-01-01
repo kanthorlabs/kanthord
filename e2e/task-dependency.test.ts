@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { chmodSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
@@ -8,6 +7,7 @@ import {
 	mustBind,
 	projectName,
 } from "./support/bind.ts";
+import { setMode } from "./support/file.ts";
 import { readLineList, writeText } from "./support/home.ts";
 import {
 	createTaskHome,
@@ -181,13 +181,13 @@ test("edge: does not find a stored task with a broken state", () => {
 	assert.deepEqual(listTask(home.path, home.id), [stored.id]);
 });
 
-test("edge: does not find a stored task with a state that is locked", () => {
+test("edge: does not find a stored task with a state that is locked", async () => {
 	using home = createTaskHome();
 	const stored = mustCreateTask(home.path, {
 		name: "stored",
 		project: projectName,
 	});
-	chmodSync(join(locateTask(home, stored.id), "state.json"), 0);
+	await setMode(join(locateTask(home, stored.id), "state.json"), 0);
 	const file = writeDependent(home.path, {
 		name: "first",
 		dependencyList: ["stored"],

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { z } from "zod";
@@ -10,6 +9,7 @@ import {
 	readExecutionFile,
 } from "./support/execution.ts";
 import { mustChangeProject } from "./support/project-change.ts";
+import { listFile } from "./support/remote.ts";
 import {
 	changeFile,
 	createTaskHome,
@@ -68,10 +68,7 @@ test("blocks a pending task with a note and unblocks it", () => {
 	assert.deepEqual(readState(folder), blocked.state);
 	assert.deepEqual(listExecution(folder), [execution_id]);
 	const executionFolder = locateExecution(folder, execution_id);
-	assert.deepEqual(readdirSync(executionFolder).sort(), [
-		"record.md",
-		"state.json",
-	]);
+	assert.deepEqual(listFile(executionFolder), ["record.md", "state.json"]);
 	const file = { id: execution_id, name: "record.md" };
 	assert.equal(
 		readExecutionFile(folder, file),

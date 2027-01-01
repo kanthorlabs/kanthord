@@ -15,7 +15,7 @@ export const crossedFile = defineRule({
 		registerDiagnostic(
 			node,
 			"error",
-			`boundaries: import ${name} only in src/store/, src/config/, checks/, .agents/eval/ or the scripts/ folder of a skill.`,
+			`boundaries: import ${name} only in src/store/, src/config/, checks/, e2e/support/, .agents/eval/ or the scripts/ folder of a skill.`,
 		);
 	},
 });

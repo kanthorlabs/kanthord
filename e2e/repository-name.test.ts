@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { commandPath } from "./support/command.ts";
+import { removePath } from "./support/file.ts";
 import { runProgram } from "./support/process/run.ts";
 import {
 	create,
@@ -58,12 +58,12 @@ test("refuses a second repository with the same name", () => {
 	assert.equal(readRecord(home.path, "local/api"), record);
 });
 
-test("edge: refuses a taken name before git is asked", () => {
+test("edge: refuses a taken name before git is asked", async () => {
 	using home = createInstance();
 	const folder = join(home.path, "remote", "api.git");
 	const address = createRemote(folder);
 	assert.equal(create(home.path, [address]).status, 0);
-	rmSync(folder, { recursive: true });
+	await removePath(folder);
 
 	readRefusal(create(home.path, [address]), taken("local/api"));
 });

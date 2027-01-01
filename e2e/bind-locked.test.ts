@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
@@ -8,14 +7,17 @@ import {
 	createBindable,
 	readBoundState,
 } from "./support/bind.ts";
+import { writeText } from "./support/home.ts";
+import { readText } from "./support/hook.ts";
 import { locateProject } from "./support/project.ts";
+import { listFile } from "./support/remote.ts";
 
 test("refuses to write a locked state and leaves it and the lock", () => {
 	using home = createBindable();
 	const folder = locateProject(home.path, home.id);
 	const stateFile = join(folder, "state.json");
 	const lockFile = `${stateFile}.lock`;
-	writeFileSync(lockFile, "other");
+	writeText(lockFile, "other");
 	const before = readBoundState(home);
 
 	const result = bindApi(home.path, ["--ref-base", "main"]);
@@ -26,8 +28,8 @@ test("refuses to write a locked state and leaves it and the lock", () => {
 		status: 1,
 	});
 	assert.equal(readBoundState(home), before);
-	assert.equal(readFileSync(lockFile, "utf8"), "other");
-	assert.deepEqual(readdirSync(folder).sort(), [
+	assert.equal(readText(folder, "state.json.lock"), "other");
+	assert.deepEqual(listFile(folder), [
 		"record.md",
 		"state.json",
 		"state.json.lock",

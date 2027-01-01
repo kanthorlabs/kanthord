@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { makeFolder, setMode } from "./support/file.ts";
 import {
 	assertRefused,
 	createProject,
@@ -101,12 +101,12 @@ test("edge: refuses a frontmatter with the key __proto__ at any depth", () => {
 	assert.equal(hasStore(home.path), false);
 });
 
-test("edge: refuses a folder and a file without permission", () => {
+test("edge: refuses a folder and a file without permission", async () => {
 	using home = createInstance();
 	const folder = join(home.path, "folder.md");
-	mkdirSync(folder);
+	await makeFolder(folder);
 	const file = writeProjectFile(home.path, projectText);
-	chmodSync(file, 0);
+	await setMode(file, 0);
 
 	for (const path of [folder, file]) {
 		const result = createProject(home.path, path);

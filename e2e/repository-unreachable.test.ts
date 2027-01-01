@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+import { makeFolder } from "./support/file.ts";
 import {
 	create,
 	createInstance,
@@ -20,10 +20,10 @@ const assertUnreachable = (home: string, address: string) => {
 	assert.equal(hasStore(home), false, address);
 };
 
-test("refuses the address of a folder that is no repository", () => {
+test("refuses the address of a folder that is no repository", async () => {
 	using home = createInstance();
 	const folder = join(home.path, "plain");
-	mkdirSync(folder);
+	await makeFolder(folder);
 
 	assertUnreachable(home.path, pathToFileURL(folder).href);
 });

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { addBranch, locateRemote, mustBind } from "./support/bind.ts";
+import { hasPath } from "./support/file.ts";
 import { writeText } from "./support/home.ts";
+import { readText } from "./support/hook.ts";
+import { listFile } from "./support/remote.ts";
 import {
 	addScriptProject,
 	createFromFolder,
@@ -71,11 +73,8 @@ test("writes one task file for each story, which task create accepts", () => {
 
 	assert.equal(written.status, 0, written.stderr);
 	assert.deepEqual(readStoreText(home.path), before);
-	assert.deepEqual(readdirSync(first).sort(), [
-		"csv-command.md",
-		"csv-writer.md",
-	]);
-	const text = readFileSync(join(first, "csv-writer.md"), "utf8");
+	assert.deepEqual(listFile(first), ["csv-command.md", "csv-writer.md"]);
+	const text = readText(first, "csv-writer.md");
 	assert.ok(text.includes("ref_target: null\n"), text);
 
 	const created = createFromFolder(home.path, ".dev/first");
@@ -123,7 +122,7 @@ test("edge: refuses a folder that has a file", () => {
 	const result = runWriteTask(home.path, "task");
 
 	assertRefused(result);
-	assert.deepEqual(readdirSync(folder), ["note.txt"]);
+	assert.deepEqual(listFile(folder), ["note.txt"]);
 });
 
 test("edge: refuses a call without --project and --task", () => {
@@ -139,7 +138,7 @@ test("edge: refuses a call without --project and --task", () => {
 	assert.deepEqual(readStoreText(home.path), before);
 });
 
-test("edge: refuses a plan and makes no folder", () => {
+test("edge: refuses a plan and makes no folder", async () => {
 	using home = createScriptHome();
 	const plan = planText.replace("[csv-writer]", "[csv-reader]");
 	writeText(join(home.path, "plan.md"), plan);
@@ -147,7 +146,7 @@ test("edge: refuses a plan and makes no folder", () => {
 	const result = runWriteTask(home.path, "task");
 
 	assertRefused(result);
-	assert.equal(existsSync(join(home.path, "task")), false);
+	assert.equal(await hasPath(join(home.path, "task")), false);
 });
 
 test("edge: keeps a name that YAML does not read as text", () => {

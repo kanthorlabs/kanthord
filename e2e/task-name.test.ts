@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { chmodSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setMode } from "./support/file.ts";
 import { readLineList, writeText } from "./support/home.ts";
 import { assertRefused } from "./support/project.ts";
 import {
@@ -71,11 +71,11 @@ test("edge: keeps the name of a task with a broken state.json", () => {
 	assertRefused(result, { code: taken, detail: { file, name } });
 });
 
-test("edge: skips a task whose record.md cannot be read", () => {
+test("edge: skips a task whose record.md cannot be read", async () => {
 	using home = createStored();
 	const record = join(locateTask(home, home.taskId), "record.md");
 	const file = writeTaskFile(home.path, otherTitle);
-	chmodSync(record, 0);
+	await setMode(record, 0);
 
 	const locked = createTask(home.path, file);
 

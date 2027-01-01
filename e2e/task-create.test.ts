@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
 import { test } from "node:test";
 import { addBranch, locateRemote, projectName } from "./support/bind.ts";
 import { runAtHome } from "./support/home.ts";
 import { mustChangeProject } from "./support/project-change.ts";
+import { listFile } from "./support/remote.ts";
 import {
 	createTask,
 	createTaskHome,
@@ -44,7 +44,7 @@ test("stores the two files of a task as pending and prints it", () => {
 	assert.equal(id.slice(uuidStart).length, 36);
 	assert.equal(id.charAt(uuidStart + 14), "7");
 	const folder = locateTask(home, id);
-	assert.deepEqual(readdirSync(folder).sort(), ["record.md", "state.json"]);
+	assert.deepEqual(listFile(folder), ["record.md", "state.json"]);
 	const state = JSON.parse(readTaskFile(folder, "state.json"));
 	assert.ok(state.updated_at >= before && state.updated_at <= Date.now());
 	assert.equal(

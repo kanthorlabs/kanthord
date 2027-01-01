@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
 import { test } from "node:test";
 import { projectName } from "./support/bind.ts";
 import {
@@ -7,6 +6,7 @@ import {
 	mustRunExecution,
 	readExecutionFile,
 } from "./support/execution.ts";
+import { makeFolder } from "./support/file.ts";
 import { readLineList, runAtHome } from "./support/home.ts";
 import {
 	createTaskHome,
@@ -76,11 +76,11 @@ test("edge: takes the task by its name", () => {
 	}
 });
 
-test("edge: does not list a folder without a record", () => {
+test("edge: does not list a folder without a record", async () => {
 	using home = createTaskHome();
 	const task = create(home, "reset-table");
 	const bare = "execution_01a2a0a9-8db5-7000-8000-000000000003";
-	mkdirSync(locateExecution(task.folder, bare), { recursive: true });
+	await makeFolder(locateExecution(task.folder, bare));
 
 	const output = mustRunExecution(home.path, ["list", "--task", task.id]);
 

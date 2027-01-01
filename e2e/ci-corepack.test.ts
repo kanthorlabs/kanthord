@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
+import { readText } from "./support/hook.ts";
 import { runStaticCheck } from "./support/repository.ts";
 import { listPlace, workflow, writeWorkflow } from "./support/workflow.ts";
 
-const ourText = readFileSync(
-	resolve(import.meta.dirname, "..", workflow),
-	"utf8",
-);
+const ourText = readText(resolve(import.meta.dirname, ".."), workflow);
 
 const exact = "npm install --global corepack@0.35.0 && corepack enable";
 

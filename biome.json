@@ -87,7 +87,7 @@
 				"!.agents/eval/**",
 				"!.agents/skills/*/scripts/**",
 				"!.agents/skills/kanthord/scripts/**",
-				"!e2e/**"
+				"!e2e/support/**"
 			]
 		},
 		{
@@ -100,7 +100,7 @@
 				"!.agents/eval/**",
 				"!.agents/skills/*/scripts/**",
 				"!.agents/skills/kanthord/scripts/**",
-				"!e2e/**"
+				"!e2e/support/**"
 			]
 		},
 		{
@@ -108,8 +108,7 @@
 			"includes": [
 				"**",
 				"!src/harness/**",
-				"!.agents/skills/kanthord/scripts/**",
-				"!e2e/**"
+				"!.agents/skills/kanthord/scripts/**"
 			]
 		}
 	],

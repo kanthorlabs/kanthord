@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { hasPath, removePath } from "./support/file.ts";
 import {
 	commit,
 	firstSubject,
@@ -11,14 +11,14 @@ import {
 	stageText,
 } from "./support/hook.ts";
 
-test("refuses a commit while check:static fails and makes it when it passes", () => {
+test("refuses a commit while check:static fails and makes it when it passes", async () => {
 	using directory = makeRepository("test ! -e bad");
 	stageText(directory.path, { bad: "bad\n" });
 	const refused = commit(directory.path, "feat: add a file");
 	assert.equal(refused.status, 1, refused.stderr);
 	assert.equal(readSubject(directory.path), firstSubject);
 
-	rmSync(join(directory.path, "bad"));
+	await removePath(join(directory.path, "bad"));
 	runGit(directory.path, ["rm", "--cached", "--quiet", "bad"]);
 	stageText(directory.path, { good: "good\n" });
 	const made = commit(directory.path, "feat: add a file");
@@ -26,7 +26,7 @@ test("refuses a commit while check:static fails and makes it when it passes", ()
 	assert.equal(readSubject(directory.path), "feat: add a file");
 });
 
-test("edge: the hook runs check:static and no other script", () => {
+test("edge: the hook runs check:static and no other script", async () => {
 	using directory = makeRepository("touch checked");
 	stageText(directory.path, {
 		"package.json": JSON.stringify({
@@ -39,6 +39,6 @@ test("edge: the hook runs check:static and no other script", () => {
 	});
 	const result = commit(directory.path, "test: add the scripts");
 	assert.equal(result.status, 0, result.stderr);
-	assert.ok(existsSync(join(directory.path, "checked")));
-	assert.ok(!existsSync(join(directory.path, "other")));
+	assert.ok(await hasPath(join(directory.path, "checked")));
+	assert.ok(!(await hasPath(join(directory.path, "other"))));
 });
