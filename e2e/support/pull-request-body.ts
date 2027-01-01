@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { type SpawnSyncReturns, spawnSync } from "node:child_process";
-import { mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { mkdtempDisposable, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { childLimit } from "./limit.ts";
+import { runProgram } from "./process/run.ts";
 
 const check = resolve(
 	import.meta.dirname,
@@ -33,30 +32,29 @@ export const writeBody = (textByHeading: Record<string, string> = {}) =>
 		.join("\n");
 
 export const runBodyCheck = (argumentList: string[]) =>
-	spawnSync("node", [check, ...argumentList], {
-		encoding: "utf8",
-		timeout: childLimit,
-	});
+	runProgram("node", [check, ...argumentList]);
 
-export const checkBody = (body: string, pathText = "src/command.ts\n") => {
-	using directory = mkdtempDisposableSync(join(tmpdir(), "body-"));
+export const checkBody = async (
+	body: string,
+	pathText = "src/command.ts\n",
+) => {
+	await using directory = await mkdtempDisposable(join(tmpdir(), "body-"));
 	const bodyFile = join(directory.path, "body");
 	const pathFile = join(directory.path, "path");
-	writeFileSync(bodyFile, body);
-	writeFileSync(pathFile, pathText);
-	return runBodyCheck([bodyFile, pathFile]);
+	await writeFile(bodyFile, body);
+	await writeFile(pathFile, pathText);
+	return await runBodyCheck([bodyFile, pathFile]);
 };
 
-export const assertAccepted = (result: SpawnSyncReturns<string>) => {
+type BodyResult = Awaited<ReturnType<typeof runBodyCheck>>;
+
+export const assertAccepted = (result: BodyResult) => {
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stdout, "");
 	assert.equal(result.stderr, "");
 };
 
-export const assertRefused = (
-	result: SpawnSyncReturns<string>,
-	ruleCount = 1,
-) => {
+export const assertRefused = (result: BodyResult, ruleCount = 1) => {
 	assert.equal(result.status, 1, result.stderr);
 	assert.equal(result.stdout, "");
 	const lineList = result.stderr.split("\n");

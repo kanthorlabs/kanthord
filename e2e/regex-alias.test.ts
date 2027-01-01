@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { listPluginRefusal } from "./support/refusal.ts";
 import { runStaticCheck } from "./support/repository.ts";
 
-test("accepts RegExp where it gets no other name", () => {
-	const result = runStaticCheck({
+test("accepts RegExp where it gets no other name", async () => {
+	const result = await runStaticCheck({
 		"lib/pattern.ts": [
 			"export const isPattern = (value: unknown) => value instanceof RegExp;",
 			"export const escapeWord = (word: string) => RegExp.escape(word);",
@@ -18,10 +18,10 @@ test("accepts RegExp where it gets no other name", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses RegExp under another name", () => {
+test("edge: refuses RegExp under another name", async () => {
 	const caseTest =
 		'import { test } from "node:test";\n\ntest("reads", () => {});\n';
-	const result = runStaticCheck({
+	const result = await runStaticCheck({
 		"src/constant.ts":
 			'const Build = RegExp;\nexport const letter = new Build("a+");\n',
 		"src/argument.ts": 'export const partList = ["a+"].map(RegExp);\n',
@@ -60,8 +60,8 @@ test("edge: refuses RegExp under another name", () => {
 	);
 });
 
-test("edge: judges a direct call of RegExp as an expression", () => {
-	const result = runStaticCheck({
+test("edge: judges a direct call of RegExp as an expression", async () => {
+	const result = await runStaticCheck({
 		"src/call.ts": 'export const letter = RegExp("a");\n',
 		"src/global.ts": 'export const letter = globalThis.RegExp("a");\n',
 		"src/computed.ts": 'export const letter = globalThis["RegExp"]("a");\n',

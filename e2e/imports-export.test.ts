@@ -17,16 +17,16 @@ const placeEach = (name: string, lineList: number[]) =>
 		lineList.map((line) => `${folder}/${name}.ts:${line} imports`),
 	);
 
-const listImport = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listImport = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	return listPluginRefusal(result.output).filter((refusal) =>
 		refusal.endsWith(" imports"),
 	);
 };
 
-test("accepts an export of a value that the file declares", () => {
-	const result = runStaticCheck(
+test("accepts an export of a value that the file declares", async () => {
+	const result = await runStaticCheck(
 		writeEach("own", [
 			'import { join } from "node:path";',
 			"",
@@ -42,7 +42,7 @@ test("accepts an export of a value that the file declares", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses an imported name in an export", () => {
+test("edge: refuses an imported name in an export", async () => {
 	const textByFile = {
 		...writeEach("named", [
 			'import { join } from "node:path";',
@@ -67,7 +67,7 @@ test("edge: refuses an imported name in an export", () => {
 		]),
 	};
 	assert.deepEqual(
-		listImport(textByFile),
+		await listImport(textByFile),
 		[
 			...placeEach("named", [3, 4, 5]),
 			...placeEach("type", [4, 5]),
@@ -76,7 +76,7 @@ test("edge: refuses an imported name in an export", () => {
 	);
 });
 
-test("edge: refuses every export from another module", () => {
+test("edge: refuses every export from another module", async () => {
 	const lineList = [
 		'export { join } from "node:path";',
 		'export * from "node:path";',
@@ -86,7 +86,7 @@ test("edge: refuses every export from another module", () => {
 		'export { default } from "node:path";',
 	];
 	assert.deepEqual(
-		listImport(writeEach("from", lineList)),
+		await listImport(writeEach("from", lineList)),
 		placeEach(
 			"from",
 			lineList.map((_, index) => index + 1),

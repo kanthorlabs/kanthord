@@ -11,8 +11,8 @@ const olderHash = hashSkill("older text\n");
 
 const passed = "== node checks/skill-measure.ts: passed";
 
-test("accepts a current measurement with an older secondary result, and a skill without eval/", () => {
-	const result = runStaticCheck({
+test("accepts a current measurement with an older secondary result, and a skill without eval/", async () => {
+	const result = await runStaticCheck({
 		[`${measured}/SKILL.md`]: skillText,
 		[`${measured}/eval/primary.jsonl`]: writeResult(
 			olderHash,
@@ -26,8 +26,8 @@ test("accepts a current measurement with an older secondary result, and a skill 
 	assert.ok(result.output.includes(passed), result.output);
 });
 
-test("edge: accepts a repository without skills", () => {
-	const result = runStaticCheck({});
+test("edge: accepts a repository without skills", async () => {
+	const result = await runStaticCheck({});
 	assert.equal(result.status, 0, result.output);
 	assert.ok(result.output.includes(passed), result.output);
 });

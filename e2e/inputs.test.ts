@@ -5,8 +5,8 @@ import { runStaticCheck } from "./support/repository.ts";
 
 const zod = 'import { z } from "zod";';
 
-test("accepts a function that validates first, and one that is not exported", () => {
-	const result = runStaticCheck({
+test("accepts a function that validates first, and one that is not exported", async () => {
+	const result = await runStaticCheck({
 		"src/valid.ts": [
 			zod,
 			"",
@@ -86,8 +86,8 @@ test("accepts a function that validates first, and one that is not exported", ()
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses every kind of exported function that trusts a parameter", () => {
-	const result = runStaticCheck({
+test("edge: refuses every kind of exported function that trusts a parameter", async () => {
+	const result = await runStaticCheck({
 		"src/arrow.ts": "export const run = (value: string) => value;\n",
 		"src/declaration.ts": [
 			"export function run(value: string) {",
@@ -191,8 +191,8 @@ test("edge: refuses every kind of exported function that trusts a parameter", ()
 	);
 });
 
-test("edge: refuses a parameter that no leading const passes, as it is, to z.parse of zod", () => {
-	const result = runStaticCheck({
+test("edge: refuses a parameter that no leading const passes, as it is, to z.parse of zod", async () => {
+	const result = await runStaticCheck({
 		"src/use.ts": [
 			zod,
 			"",

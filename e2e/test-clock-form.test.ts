@@ -8,8 +8,8 @@ const moduleList = ["node:child_process", "child_process"];
 
 const writeFile = (lineList: string[]) => `${lineList.join("\n")}\n`;
 
-const listClock = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listClock = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	return listPluginRefusal(result.output).filter((refusal) =>
 		refusal.endsWith(" test-clock"),
@@ -27,59 +27,73 @@ const listImportForm = (name: string) => [
 	`import fifth = require("${name}");`,
 ];
 
-const listReachForm = (name: string) => [
+const listCallForm = (name: string) => [
 	`export const first = require("${name}");`,
 	`export const second = process.getBuiltinModule("${name}");`,
 	`export const third = import("${name}");`,
+];
+
+const listExportForm = (name: string) => [
 	`export * from "${name}";`,
 	`export * as fourth from "${name}";`,
 	`export { spawnSync } from "${name}";`,
 ];
 
-test("accepts a named import, and gives a command a limit below the one of a test", () => {
+test("accepts a named import, and gives a command a limit below the one of a test", async () => {
 	assert.equal(childLimit, 50_000);
-	const result = runStaticCheck({
+	const result = await runStaticCheck({
 		"e2e/support/run.ts": writeFile([
-			'import { spawn, spawnSync } from "node:child_process";',
+			'import { spawn } from "node:child_process";',
 			"",
 			"export const run = () => [",
 			'	spawn("node", { timeout: 1000 }),',
-			'	spawnSync("node", [], { timeout: 1000 }),',
+			'	spawn("node", [], { timeout: 1000 }),',
 			"];",
 		]),
 	});
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses every form of the module that is no named import", () => {
+test("edge: refuses every form of the module that is no named import", async () => {
 	const formList = moduleList.flatMap((name) => [
 		listImportForm(name),
-		listReachForm(name),
+		listCallForm(name),
+		listExportForm(name),
 	]);
 	for (const lineList of formList) {
 		const file = "e2e/support/form.ts";
 		assert.deepEqual(
-			listClock({ [file]: writeFile(lineList) }),
+			await listClock({ [file]: writeFile(lineList) }),
 			placeEach(file, lineList),
 		);
 	}
 });
 
-test("edge: refuses a use of a blocking call that is no direct call", () => {
-	const useList = ["spawnSync", "execFileSync", "execSync"].flatMap((name) => [
-		`export const ${name}Value = ${name};`,
-		`export const ${name}Argument = () => String(${name});`,
-		`export const ${name}Called = () => ${name}.call(null, "node", { timeout: 1 });`,
-		`export const ${name}Member = { ${name} };`,
-		`export { ${name} as ${name}Again };`,
-	]);
-	const headList = [
-		'import { execFileSync, execSync, spawnSync } from "node:child_process";',
-	];
+test("edge: refuses a use of a blocking call that is no direct call", async () => {
+	const caseList = ["spawnSync", "execFileSync", "execSync"].map((name) => ({
+		file: `e2e/support/${name}.ts`,
+		headList: [`import { ${name} } from "node:child_process";`],
+		useList: [
+			`export const ${name}Value = ${name};`,
+			`export const ${name}Argument = () => String(${name});`,
+			`export const ${name}Called = () => ${name}.call(null, "node", { timeout: 1 });`,
+			`export const ${name}Member = { ${name} };`,
+			`export { ${name} as ${name}Again };`,
+		],
+	}));
 	assert.deepEqual(
-		listClock({ "e2e/support/use.ts": writeFile([...headList, ...useList]) }),
-		useList
-			.map((_, index) => `e2e/support/use.ts:${index + 2} test-clock`)
+		await listClock(
+			Object.fromEntries(
+				caseList.map(({ file, headList, useList }) => [
+					file,
+					writeFile([...headList, ...useList]),
+				]),
+			),
+		),
+		caseList
+			.flatMap(({ file, useList }) =>
+				useList.map((_, index) => `${file}:${index + 2} test-clock`),
+			)
 			.sort(),
 	);
 });

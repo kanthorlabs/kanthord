@@ -63,7 +63,7 @@ const assertRefused = (result: ReturnType<typeof runCreate>) => {
 	assert.equal(result.stdout, "");
 };
 
-test("writes one task file for each story, which task create accepts", () => {
+test("writes one task file for each story, which task create accepts", async () => {
 	using home = createScriptHome();
 	addBoundProject(home.path);
 	const before = readStoreText(home.path);
@@ -74,7 +74,7 @@ test("writes one task file for each story, which task create accepts", () => {
 	assert.equal(written.status, 0, written.stderr);
 	assert.deepEqual(readStoreText(home.path), before);
 	assert.deepEqual(listFile(first), ["csv-command.md", "csv-writer.md"]);
-	const text = readText(first, "csv-writer.md");
+	const text = await readText(first, "csv-writer.md");
 	assert.ok(text.includes("ref_target: null\n"), text);
 
 	const created = createFromFolder(home.path, ".dev/first");

@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { listPluginRefusal } from "./support/refusal.ts";
 import { runStaticCheck } from "./support/repository.ts";
 
-const listBoundary = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listBoundary = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	return listPluginRefusal(result.output).filter((refusal) =>
 		refusal.endsWith(" boundaries"),
@@ -28,8 +28,8 @@ const hiddenText = writeText([
 	'export const fourth = process.getBuiltinModule.call(process, "node:fs");',
 ]);
 
-test("accepts a module that an import loads, in src/ and outside it", () => {
-	const result = runStaticCheck({
+test("accepts a module that an import loads, in src/ and outside it", async () => {
+	const result = await runStaticCheck({
 		"src/store/file.ts": writeText([
 			'import { readFile } from "node:fs/promises";',
 			"",
@@ -46,10 +46,10 @@ test("accepts a module that an import loads, in src/ and outside it", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses each line that hides the module of a loader", () => {
+test("edge: refuses each line that hides the module of a loader", async () => {
 	const fileList = ["checks/outside.ts", "src/store/file.ts"];
 	assert.deepEqual(
-		listBoundary(
+		await listBoundary(
 			Object.fromEntries(fileList.map((file) => [file, hiddenText])),
 		),
 		fileList.flatMap((file) =>
@@ -69,7 +69,7 @@ const listForm = (name: string) => [
 	`export const fifth = process.getBuiltinModule("${name}");`,
 ];
 
-test("edge: refuses every form of node:module in every folder", () => {
+test("edge: refuses every form of node:module in every folder", async () => {
 	const nameByFile = Object.fromEntries(
 		[
 			"src",
@@ -89,7 +89,7 @@ test("edge: refuses every form of node:module in every folder", () => {
 		fileList.map((file) => [file, writeText(listForm(nameByFile[file] ?? ""))]),
 	);
 	assert.deepEqual(
-		listBoundary(textByFile),
+		await listBoundary(textByFile),
 		fileList
 			.flatMap((file) => [
 				...placeEach(file, listForm("")),
@@ -100,7 +100,7 @@ test("edge: refuses every form of node:module in every folder", () => {
 	);
 });
 
-test("edge: refuses require and getBuiltinModule that are not the function of a call", () => {
+test("edge: refuses require and getBuiltinModule that are not the function of a call", async () => {
 	const bindingList = [
 		"export const first = require;",
 		"export const second = process.getBuiltinModule;",
@@ -126,7 +126,7 @@ test("edge: refuses require and getBuiltinModule that are not the function of a 
 		'export const thirteenth = new process.getBuiltinModule("x");',
 	];
 	assert.deepEqual(
-		listBoundary({
+		await listBoundary({
 			"src/binding.ts": writeText(bindingList),
 			"src/use.ts": writeText(useList),
 		}),
@@ -137,14 +137,14 @@ test("edge: refuses require and getBuiltinModule that are not the function of a 
 	);
 });
 
-test("edge: refuses a direct call for its name and for its module", () => {
+test("edge: refuses a direct call for its name and for its module", async () => {
 	const lineList = [
 		'export const first = require("node:fs");',
 		'export const second = process.getBuiltinModule("node:fs");',
 		'export const third = process["getBuiltinModule"]("node:fs");',
 	];
 	assert.deepEqual(
-		listBoundary({ "src/name.ts": writeText(lineList) }),
+		await listBoundary({ "src/name.ts": writeText(lineList) }),
 		[
 			...placeEach("src/name.ts", lineList),
 			...placeEach("src/name.ts", lineList),

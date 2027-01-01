@@ -5,8 +5,8 @@ import { runStaticCheck } from "./support/repository.ts";
 
 const writeText = (lineList: string[]) => `${lineList.join("\n")}\n`;
 
-const listBoundary = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listBoundary = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	return listPluginRefusal(result.output).filter((refusal) =>
 		refusal.endsWith(" boundaries"),
 	);
@@ -45,7 +45,7 @@ const keyList = [
 	'({ ["Function"]: build } = globalThis);',
 ];
 
-test("accepts Function in a type in src/ and in checks/", () => {
+test("accepts Function in a type in src/ and in checks/", async () => {
 	const text = writeText([
 		"export const first = (value: Function) => value;",
 		"export type Second = typeof Function;",
@@ -57,14 +57,14 @@ test("accepts Function in a type in src/ and in checks/", () => {
 		'export const eighth = "Function";',
 	]);
 	assert.deepEqual(
-		listBoundary({ "checks/type.ts": text, "src/type.ts": text }),
+		await listBoundary({ "checks/type.ts": text, "src/type.ts": text }),
 		[],
 	);
 });
 
-test("edge: refuses every use of Function in checks/", () => {
+test("edge: refuses every use of Function in checks/", async () => {
 	assert.deepEqual(
-		listBoundary({
+		await listBoundary({
 			"checks/built.ts": writeText(referenceList),
 			"checks/owned.ts": writeText(memberList),
 			"checks/taken.ts": writeText(keyList),
@@ -77,23 +77,23 @@ test("edge: refuses every use of Function in checks/", () => {
 	);
 });
 
-test("edge: refuses Function as a reference", () => {
+test("edge: refuses Function as a reference", async () => {
 	assert.deepEqual(
-		listBoundary({ "src/reference.ts": writeText(referenceList) }),
+		await listBoundary({ "src/reference.ts": writeText(referenceList) }),
 		placeEach("src/reference.ts", referenceList),
 	);
 });
 
-test("edge: refuses Function as a member", () => {
+test("edge: refuses Function as a member", async () => {
 	assert.deepEqual(
-		listBoundary({ "src/member.ts": writeText(memberList) }),
+		await listBoundary({ "src/member.ts": writeText(memberList) }),
 		placeEach("src/member.ts", memberList),
 	);
 });
 
-test("edge: refuses Function as a key of a destructuring", () => {
+test("edge: refuses Function as a key of a destructuring", async () => {
 	assert.deepEqual(
-		listBoundary({ "src/key.ts": writeText(keyList) }),
+		await listBoundary({ "src/key.ts": writeText(keyList) }),
 		placeEach("src/key.ts", keyList),
 	);
 });

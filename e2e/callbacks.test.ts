@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { listPluginRefusal } from "./support/refusal.ts";
 import { runStaticCheck } from "./support/repository.ts";
 
-test("accepts a function that is passed to a call, and a parameter of data", () => {
-	const result = runStaticCheck({
+test("accepts a function that is passed to a call, and a parameter of data", async () => {
+	const result = await runStaticCheck({
 		"lib/data.ts": [
 			"type Run = () => number;",
 			"",
@@ -33,8 +33,8 @@ test("accepts a function that is passed to a call, and a parameter of data", () 
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses a parameter whose type is a function", () => {
-	const result = runStaticCheck({
+test("edge: refuses a parameter whose type is a function", async () => {
+	const result = await runStaticCheck({
 		"lib/written.ts": "export const run = (done: () => void) => done();\n",
 		"lib/named.ts": [
 			"type Done = () => void;",
@@ -98,8 +98,8 @@ test("edge: refuses a parameter whose type is a function", () => {
 	);
 });
 
-test("edge: refuses a function type in a property of a parameter type", () => {
-	const result = runStaticCheck({
+test("edge: refuses a function type in a property of a parameter type", async () => {
+	const result = await runStaticCheck({
 		"lib/property.ts": [
 			"type Option = { done: () => void };",
 			"",

@@ -5,8 +5,8 @@ import { runStaticCheck } from "./support/repository.ts";
 
 const writeText = (lineList: string[]) => `${lineList.join("\n")}\n`;
 
-const listBoundary = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listBoundary = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	return listPluginRefusal(result.output).filter((refusal) =>
 		refusal.endsWith(" boundaries"),
@@ -22,8 +22,8 @@ const listImport = (name: string) =>
 
 const caseLine = 'test("reads", () => {});';
 
-test("accepts a test file that imports only builtinModules of node:module", () => {
-	const result = runStaticCheck({
+test("accepts a test file that imports only builtinModules of node:module", async () => {
+	const result = await runStaticCheck({
 		"e2e/list.test.ts": writeText([
 			'import { builtinModules as moduleList } from "node:module";',
 			'import { test } from "node:test";',
@@ -36,9 +36,9 @@ test("accepts a test file that imports only builtinModules of node:module", () =
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses the same import in a file that is no test file", () => {
+test("edge: refuses the same import in a file that is no test file", async () => {
 	assert.deepEqual(
-		listBoundary({
+		await listBoundary({
 			"checks/list.ts": listImport("node:module"),
 			"e2e/support/list.ts": listImport("module"),
 			"src/list.ts": listImport("node:module"),
@@ -51,7 +51,7 @@ test("edge: refuses the same import in a file that is no test file", () => {
 	);
 });
 
-test("edge: refuses every other import of node:module in a test file", () => {
+test("edge: refuses every other import of node:module in a test file", async () => {
 	const lineList = [
 		'import { builtinModules, createRequire } from "node:module";',
 		'import { createRequire as builtinModules } from "node:module";',
@@ -69,7 +69,7 @@ test("edge: refuses every other import of node:module in a test file", () => {
 		]),
 	);
 	assert.deepEqual(
-		listBoundary(textByFile),
+		await listBoundary(textByFile),
 		Object.keys(textByFile).map((file) => `${file}:1 boundaries`),
 	);
 });

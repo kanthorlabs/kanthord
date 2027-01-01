@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { listPluginRefusal } from "./support/refusal.ts";
 import { runStaticCheck } from "./support/repository.ts";
 
-test("accepts a file with #! and text that only looks like a comment", () => {
-	const result = runStaticCheck({
+test("accepts a file with #! and text that only looks like a comment", async () => {
+	const result = await runStaticCheck({
 		"src/command.ts": [
 			"#!/usr/bin/env node",
 			'export const url = "file:///tmp/*store*/";',
@@ -14,8 +14,8 @@ test("accepts a file with #! and text that only looks like a comment", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses a line comment and a block comment at every place", () => {
-	const result = runStaticCheck({
+test("edge: refuses a line comment and a block comment at every place", async () => {
+	const result = await runStaticCheck({
 		"src/line.ts": "// count\nexport const count = 1;\n",
 		"src/block.ts": "export const count = 1;\n/* count */\n",
 		"src/trailing.ts": "export const count = 1; // count\n",

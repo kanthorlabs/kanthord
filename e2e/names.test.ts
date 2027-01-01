@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { listPluginRefusal } from "./support/refusal.ts";
 import { runStaticCheck } from "./support/repository.ts";
 
-test("accepts singular, collection and field names, and a key that is not of a schema", () => {
-	const result = runStaticCheck({
+test("accepts singular, collection and field names, and a key that is not of a schema", async () => {
+	const result = await runStaticCheck({
 		"lib/name.ts": [
 			'import { parseArgs, types } from "node:util";',
 			'import { z } from "zod";',
@@ -46,8 +46,8 @@ test("accepts singular, collection and field names, and a key that is not of a s
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses a plural word in every kind of declared name", () => {
-	const result = runStaticCheck({
+test("edge: refuses a plural word in every kind of declared name", async () => {
+	const result = await runStaticCheck({
 		"lib/variable.ts": "export const items = [];\n",
 		"lib/destructured.ts":
 			'import { parseArgs } from "node:util";\n\nexport const { values } = parseArgs();\n',
@@ -94,8 +94,8 @@ test("edge: refuses a plural word in every kind of declared name", () => {
 	);
 });
 
-test("edge: finds a plural word inside a name, also an irregular one", () => {
-	const result = runStaticCheck({
+test("edge: finds a plural word inside a name, also an irregular one", async () => {
+	const result = await runStaticCheck({
 		"lib/word.ts": [
 			"export const filesIn = 1;",
 			"export const HTTPItems = 1;",
@@ -118,8 +118,8 @@ test("edge: finds a plural word inside a name, also an irregular one", () => {
 	);
 });
 
-test("edge: refuses a plural key of a schema", () => {
-	const result = runStaticCheck({
+test("edge: refuses a plural key of a schema", async () => {
+	const result = await runStaticCheck({
 		"lib/schema.ts": [
 			'import { z } from "zod";',
 			"",
@@ -140,8 +140,8 @@ test("edge: refuses a plural key of a schema", () => {
 	);
 });
 
-test("edge: skips the temporary runner", () => {
-	const result = runStaticCheck({
+test("edge: skips the temporary runner", async () => {
+	const result = await runStaticCheck({
 		".agents/skills/kanthord/scripts/run.ts": "export const items = 1;\n",
 		".agents/skills/sample/scripts/run.ts": "export const items = 1;\n",
 	});

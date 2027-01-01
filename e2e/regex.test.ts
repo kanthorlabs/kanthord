@@ -6,8 +6,8 @@ import { runStaticCheck } from "./support/repository.ts";
 const caseTest =
 	'import { test } from "node:test";\n\ntest("reads", () => {});\n';
 
-test("accepts code without a regular expression", () => {
-	const result = runStaticCheck({
+test("accepts code without a regular expression", async () => {
+	const result = await runStaticCheck({
 		"lib/text.ts": [
 			'export const partList = "a/b/c".split("/");',
 			"export const half = 4 / 2 / 1;",
@@ -19,8 +19,8 @@ test("accepts code without a regular expression", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses a literal and every RegExp call", () => {
-	const result = runStaticCheck({
+test("edge: refuses a literal and every RegExp call", async () => {
+	const result = await runStaticCheck({
 		"src/literal.ts": "export const letter = /a/;\n",
 		"src/argument.ts": 'export const partList = "a b".split(/ /);\n',
 		"src/call.ts": 'export const letter = RegExp("a");\n',
@@ -45,8 +45,8 @@ test("edge: refuses a literal and every RegExp call", () => {
 	);
 });
 
-test("edge: skips the temporary runner", () => {
-	const result = runStaticCheck({
+test("edge: skips the temporary runner", async () => {
+	const result = await runStaticCheck({
 		".agents/skills/kanthord/scripts/run.ts": "export const letter = /a/;\n",
 		".agents/skills/sample/scripts/run.ts": "export const letter = /a/;\n",
 	});

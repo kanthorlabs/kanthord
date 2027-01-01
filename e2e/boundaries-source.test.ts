@@ -10,8 +10,8 @@ const listBoundary = (output: string) =>
 		refusal.endsWith(" boundaries"),
 	);
 
-test("accepts an import inside src/, and package.json in src/command.ts", () => {
-	const result = runStaticCheck({
+test("accepts an import inside src/, and package.json in src/command.ts", async () => {
+	const result = await runStaticCheck({
 		"src/value.ts": value,
 		"src/command.ts": [
 			'import manifest from "../package.json" with { type: "json" };',
@@ -36,7 +36,7 @@ test("accepts an import inside src/, and package.json in src/command.ts", () => 
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses every form of an import that leaves src/", () => {
+test("edge: refuses every form of an import that leaves src/", async () => {
 	const lineList = [
 		'import "../checks/file-list.ts";',
 		'import type * as first from "../e2e/support/value.ts";',
@@ -50,7 +50,7 @@ test("edge: refuses every form of an import that leaves src/", () => {
 		'export * from "/checks/file-list.ts";',
 		'export * from "file:///checks/file-list.ts";',
 	];
-	const result = runStaticCheck({
+	const result = await runStaticCheck({
 		"src/leaving.ts": `${lineList.join("\n")}\n`,
 		"e2e/support/value.ts": value,
 	});
@@ -65,12 +65,12 @@ test("edge: refuses every form of an import that leaves src/", () => {
 	);
 });
 
-test("edge: refuses package.json outside src/command.ts", () => {
+test("edge: refuses package.json outside src/command.ts", async () => {
 	const manifest =
 		'export { default } from "../package.json" with { type: "json" };\n';
 	const deeper =
 		'export { default } from "../../package.json" with { type: "json" };\n';
-	const result = runStaticCheck({
+	const result = await runStaticCheck({
 		"src/other.ts": manifest,
 		"src/store/command.ts": deeper,
 		"src/command.ts": 'export * from "../tsconfig.json";\n',

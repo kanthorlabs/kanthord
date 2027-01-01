@@ -20,8 +20,8 @@ const elseText = writeFunction([
 	"\t}",
 ]);
 
-test("accepts an if in a loop, a branch in a nested function and a choice without a branch", () => {
-	const result = runStaticCheck({
+test("accepts an if in a loop, a branch in a nested function and a choice without a branch", async () => {
+	const result = await runStaticCheck({
 		"lib/run.ts": writeFunction([
 			"\tfor (const item of list) {",
 			"\t\tif (item > 0) return item;",
@@ -40,8 +40,8 @@ test("accepts an if in a loop, a branch in a nested function and a choice withou
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses an else and an else if", () => {
-	const result = runStaticCheck({
+test("edge: refuses an else and an else if", async () => {
+	const result = await runStaticCheck({
 		"lib/plain.ts": elseText,
 		"lib/chain.ts": writeFunction([
 			"\tif (list[0]) {",
@@ -63,8 +63,8 @@ test("edge: refuses an else and an else if", () => {
 	);
 });
 
-test("edge: refuses a branch in a branch of the same function", () => {
-	const result = runStaticCheck({
+test("edge: refuses a branch in a branch of the same function", async () => {
+	const result = await runStaticCheck({
 		"lib/if-in-if.ts": writeFunction([
 			"\tif (list[0]) {",
 			"\t\tif (list[1]) return 1;",
@@ -136,8 +136,8 @@ test("edge: refuses a branch in a branch of the same function", () => {
 	);
 });
 
-test("edge: skips the temporary runner and a file that git ignores, and no other folder", () => {
-	const result = runStaticCheck({
+test("edge: skips the temporary runner and a file that git ignores, and no other folder", async () => {
+	const result = await runStaticCheck({
 		".gitignore": "built/\n",
 		"built/run.ts": elseText,
 		".agents/skills/kanthord/scripts/run.ts": elseText,

@@ -11,8 +11,8 @@ const source = [
 	"",
 ].join("\n");
 
-test("accepts an imported value below keyof, in an index, in z.infer and in a derived type", () => {
-	const result = runStaticCheck({
+test("accepts an imported value below keyof, in an index, in z.infer and in a derived type", async () => {
+	const result = await runStaticCheck({
 		"lib/run.ts": source,
 		"lib/schema.ts": [
 			'import { z } from "zod";',
@@ -73,8 +73,8 @@ test("accepts an imported value below keyof, in an index, in z.infer and in a de
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses each way to reach an imported value", () => {
-	const result = runStaticCheck({
+test("edge: refuses each way to reach an imported value", async () => {
+	const result = await runStaticCheck({
 		"lib/run.ts": source,
 		"lib/query.ts": [
 			'import { run } from "./run.ts";',
