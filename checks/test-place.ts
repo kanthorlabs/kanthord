@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { z } from "zod";
 import { fileList } from "./process/file-list.ts";
@@ -15,17 +15,18 @@ const entryListSchema = z.array(
 
 type Entry = z.infer<typeof entryListSchema>[number];
 
-const readEntryList = () => {
+const readEntryList = async () => {
 	try {
-		const value = JSON.parse(readFileSync(listFile, "utf8"));
+		const value = JSON.parse(await readFile(listFile, "utf8"));
 		return entryListSchema.safeParse(value).data;
 	} catch {
 		return undefined;
 	}
 };
 
-const findEntryReason = ({ path, reason }: Entry) => {
-	if (!statSync(path, { throwIfNoEntry: false })?.isFile()) {
+const findEntryReason = async ({ path, reason }: Entry) => {
+	const found = await stat(path, { throwIfNoEntry: false });
+	if (!found?.isFile()) {
 		return `the file ${path} does not exist. Remove its entry.`;
 	}
 	const isRun =
@@ -51,7 +52,12 @@ const findFileReason = (file: string, listedSet: Set<string>) => {
 		: undefined;
 };
 
-const entryList = readEntryList();
+const findEntryRefusalList = async (entry: Entry) => {
+	const reason = await findEntryReason(entry);
+	return reason === undefined ? [] : [`${listFile}: test-place: ${reason}`];
+};
+
+const entryList = await readEntryList();
 const listedSet = new Set(entryList?.map((entry) => entry.path));
 
 const formRefusalList =
@@ -61,10 +67,8 @@ const formRefusalList =
 			]
 		: [];
 
-const entryRefusalList = (entryList ?? []).flatMap((entry) => {
-	const reason = findEntryReason(entry);
-	return reason === undefined ? [] : [`${listFile}: test-place: ${reason}`];
-});
+const foundList = await Array.fromAsync(entryList ?? [], findEntryRefusalList);
+const entryRefusalList = foundList.flat();
 
 const fileRefusalList = fileList
 	.filter((file) => !file.startsWith(skippedFolder))

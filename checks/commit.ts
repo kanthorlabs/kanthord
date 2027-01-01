@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 
 const typeList = ["feat", "fix", "docs", "style", "refactor", "test", "chore"];
 const gitPrefixList = ["Merge ", 'Revert "'];
@@ -6,9 +6,9 @@ const gitPrefixList = ["Merge ", 'Revert "'];
 // allow-regex: the scope and the subject that follow the type
 const afterType = /^(\([a-z0-9-]+\))?: \S(.*\S)?$/;
 
-const readMessage = (file: string) => {
+const readMessage = async (file: string) => {
 	try {
-		return readFileSync(file, "utf8");
+		return await readFile(file, "utf8");
 	} catch {
 		return undefined;
 	}
@@ -37,7 +37,7 @@ const findRefusal = (message: string | undefined) => {
 	return `write the subject as <type>(<scope>): <subject> or <type>: <subject>, with one of the types ${typeList.join(", ")}.`;
 };
 
-const refusal = findRefusal(readMessage(process.argv[2] ?? ""));
+const refusal = findRefusal(await readMessage(process.argv[2] ?? ""));
 if (refusal !== undefined) {
 	console.error(`commit: ${refusal}`);
 	process.exitCode = 1;

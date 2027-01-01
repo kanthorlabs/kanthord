@@ -1,13 +1,13 @@
-import { spawnSync } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import {
-	copyFileSync,
-	mkdirSync,
-	mkdtempSync,
-	openSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+	copyFile,
+	mkdir,
+	mkdtemp,
+	open,
+	readFile,
+	rm,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { z } from "zod";
@@ -43,42 +43,61 @@ const resultFolder = join(
 	".dev/review",
 	new Date().toISOString().replaceAll(":", "-"),
 );
-const work = mkdtempSync(join(tmpdir(), "planning-review-"));
+const work = await mkdtemp(join(tmpdir(), "planning-review-"));
 const tree = join(work, "tree");
 
-const run = (command: string, argumentList: string[], params: RunParams) => {
-	const result = spawnSync(command, argumentList, {
+const readStatus = (child: ChildProcess) =>
+	new Promise<number | null>((done) => {
+		child.on("error", () => done(null));
+		child.on("close", done);
+	});
+
+const run = async (
+	command: string,
+	argumentList: string[],
+	params: RunParams,
+) => {
+	const child = spawn(command, argumentList, {
 		cwd: params.cwd,
 		stdio: ["ignore", 2, 2],
 	});
-	if (result.status !== 0) {
-		rmSync(work, { recursive: true, force: true });
+	if ((await readStatus(child)) !== 0) {
+		await rm(work, { recursive: true, force: true });
 		console.error(`Not reviewed: ${command} ${argumentList[0]} failed.`);
 		process.exit(1);
 	}
 };
 
-mkdirSync(resultFolder, { recursive: true });
-copyFileSync(requestFile, join(resultFolder, "request.md"));
-run("git", ["clone", "-q", "--branch", branch, root, tree], { cwd: root });
-run("git", ["fetch", "-q", "origin", `+${mainRef}:${mainRef}`], { cwd: tree });
-run("node", [contractScript, "check"], { cwd: tree });
-run("node", [sizeScript], { cwd: tree });
-run("pnpm", ["install", "--frozen-lockfile"], { cwd: tree });
+await mkdir(resultFolder, { recursive: true });
+await copyFile(requestFile, join(resultFolder, "request.md"));
+await run("git", ["clone", "-q", "--branch", branch, root, tree], {
+	cwd: root,
+});
+await run("git", ["fetch", "-q", "origin", `+${mainRef}:${mainRef}`], {
+	cwd: tree,
+});
+await run("node", [contractScript, "check"], { cwd: tree });
+await run("node", [sizeScript], { cwd: tree });
+await run("pnpm", ["install", "--frozen-lockfile"], { cwd: tree });
 
+const request = await readFile(requestFile, "utf8");
 const outputFile = join(resultFolder, "output.jsonl");
-spawnSync(
+const output = await open(outputFile, "w");
+const reviewer = spawn(
 	"pi",
 	[
 		...["-p", "--mode", "json", "--model", model, "--no-session"],
 		...["-ne", "-ns", "-np", "-nc", "--no-mcp", "--no-approve", "--offline"],
-		`Read \`${skillFile}\` and do the review that its part "Review" describes.\n\n${readFileSync(requestFile, "utf8")}`,
+		`Read \`${skillFile}\` and do the review that its part "Review" describes.\n\n${request}`,
 	],
-	{ cwd: tree, stdio: ["ignore", openSync(outputFile, "w"), 2] },
+	{ cwd: tree, stdio: ["ignore", output.fd, 2] },
 );
-rmSync(work, { recursive: true, force: true });
+await readStatus(reviewer);
+await output.close();
+await rm(work, { recursive: true, force: true });
 
-const messageList = readFileSync(outputFile, "utf8")
+const written = await readFile(outputFile, "utf8");
+const messageList = written
 	.split("\n")
 	.filter((line) => line.startsWith('{"type":"message_end"'))
 	.map((line) => roleSchema.parse(JSON.parse(line).message))
@@ -100,7 +119,7 @@ if (messageList.at(-1)?.stopReason !== "stop" || !answer) {
 }
 
 const findingFile = join(resultFolder, "findings.md");
-writeFileSync(findingFile, `${answer}\n`);
+await writeFile(findingFile, `${answer}\n`);
 console.log(
 	JSON.stringify({
 		finding_file: relative(root, findingFile),

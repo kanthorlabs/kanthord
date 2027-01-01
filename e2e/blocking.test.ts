@@ -43,7 +43,7 @@ test("accepts asynchronous calls in src, and blocking calls outside it", () => {
 			"export const waiting = Atomics.waitAsync;",
 			"",
 		].join("\n"),
-		"checks/outside.ts": [
+		".agents/skills/kanthord/scripts/outside.ts": [
 			'import fs, { readFileSync } from "node:fs";',
 			'import { DatabaseSync } from "node:sqlite";',
 			"",

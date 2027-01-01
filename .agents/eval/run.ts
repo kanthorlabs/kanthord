@@ -1,16 +1,16 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
-	appendFileSync,
-	copyFileSync,
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	realpathSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+	access,
+	appendFile,
+	copyFile,
+	mkdir,
+	mkdtemp,
+	readFile,
+	realpath,
+	rm,
+	writeFile,
+} from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { caseList as grillingCaseList } from "../skills/grilling/eval/cases.ts";
@@ -62,13 +62,21 @@ const readCount = (name: "repeat" | "parallel") => {
 const repeat = readCount("repeat");
 const parallel = readCount("parallel");
 
+const hasPath = (path: string) =>
+	access(path).then(
+		() => true,
+		() => false,
+	);
+
 const startFile = process.argv[1] ?? "";
-const here = existsSync(startFile) ? dirname(realpathSync(startFile)) : "";
+const here = (await hasPath(startFile))
+	? dirname(await realpath(startFile))
+	: "";
 const skillName = basename(dirname(here));
 if (
 	basename(startFile) !== "run.ts" ||
 	basename(here) !== "eval" ||
-	!existsSync(join(here, "../SKILL.md"))
+	!(await hasPath(join(here, "../SKILL.md")))
 ) {
 	console.error(
 		"Start the runner through a skill: node .agents/skills/<name>/eval/run.ts",
@@ -98,30 +106,31 @@ const role =
 const resultFile = join(here, `${role}.jsonl`);
 const hashText = (text: string | Buffer) =>
 	createHash("sha256").update(text).digest("hex").slice(0, 12);
-const hash = (file: string) => hashText(readFileSync(file));
+const hash = async (file: string) => hashText(await readFile(file));
 const startedAt = new Date().toISOString();
-const temp = mkdtempSync("/private/tmp/work-");
-const skillRoot = mkdtempSync("/private/tmp/skill-");
+const temp = await mkdtemp("/private/tmp/work-");
+const skillRoot = await mkdtemp("/private/tmp/skill-");
 const skill = join(skillRoot, skillName);
-mkdirSync(skill);
-copyFileSync(skillFile, join(skill, "SKILL.md"));
+await mkdir(skill);
+await copyFile(skillFile, join(skill, "SKILL.md"));
 const answerDirectory = join(
 	here,
 	"../../../../.dev",
 	`${skillName}-eval`,
 	startedAt.replaceAll(":", "-"),
 );
-mkdirSync(answerDirectory, { recursive: true });
+await mkdir(answerDirectory, { recursive: true });
 const hashName = "skill-hash.txt";
-const readMadeWith = (directory: string) => {
+const readMadeWith = async (directory: string) => {
 	const file = join(directory, hashName);
-	return existsSync(file) ? readFileSync(file, "utf8").trim() : undefined;
+	if (!(await hasPath(file))) return undefined;
+	return (await readFile(file, "utf8")).trim();
 };
 const madeWith = valueByName.answers
-	? readMadeWith(valueByName.answers)
-	: hash(join(skill, "SKILL.md"));
+	? await readMadeWith(valueByName.answers)
+	: await hash(join(skill, "SKILL.md"));
 if (madeWith !== undefined) {
-	writeFileSync(join(answerDirectory, hashName), `${madeWith}\n`);
+	await writeFile(join(answerDirectory, hashName), `${madeWith}\n`);
 }
 
 const pi = async (params: PiParams) => {
@@ -213,8 +222,8 @@ const grade = async (item: Case, params: GradeParams) => {
 	return { pass, verdict, cost: reply.cost };
 };
 
-const storedReply = (file: string): Reply => {
-	const stored = readFileSync(file, "utf8");
+const storedReply = async (file: string): Promise<Reply> => {
+	const stored = await readFile(file, "utf8");
 	const end = stored.lastIndexOf("\n\n<!-- skill read: ");
 	return {
 		text: stored.slice(0, end),
@@ -227,14 +236,16 @@ const storedReply = (file: string): Reply => {
 
 const evaluate = async (params: AttemptParams): Promise<Run> => {
 	const { item, arm, round } = params;
-	const work = join(mkdtempSync(`${temp}/`), "work");
-	mkdirSync(work);
+	const work = join(await mkdtemp(`${temp}/`), "work");
+	await mkdir(work);
 	for (const [name, text] of Object.entries(item.fileByName)) {
-		mkdirSync(dirname(join(work, name)), { recursive: true });
-		writeFileSync(join(work, name), text);
+		await mkdir(dirname(join(work, name)), { recursive: true });
+		await writeFile(join(work, name), text);
 	}
 	const reply = valueByName.answers
-		? storedReply(join(valueByName.answers, `${item.name}-${arm}-${round}.md`))
+		? await storedReply(
+				join(valueByName.answers, `${item.name}-${arm}-${round}.md`),
+			)
 		: await pi({
 				cwd: work,
 				model: valueByName.model,
@@ -258,7 +269,7 @@ const evaluate = async (params: AttemptParams): Promise<Run> => {
 				model: valueByName["second-judge"],
 			})
 		: null;
-	writeFileSync(
+	await writeFile(
 		join(answerDirectory, `${item.name}-${arm}-${round}.md`),
 		`${reply.text}\n\n<!-- skill read: ${skillRead}\n${JSON.stringify(verdict, null, 1)}\n${JSON.stringify(second?.verdict ?? null, null, 1)}\n-->\n`,
 	);
@@ -305,8 +316,8 @@ const work = async () => {
 	}
 };
 await Promise.all(Array.from({ length: parallel }, work));
-rmSync(temp, { recursive: true, force: true });
-rmSync(skillRoot, { recursive: true, force: true });
+await rm(temp, { recursive: true, force: true });
+await rm(skillRoot, { recursive: true, force: true });
 
 const share = (list: boolean[]) =>
 	list.length === 0
@@ -394,13 +405,14 @@ if (judged > 0) {
 	});
 }
 
-const earlierList = existsSync(resultFile)
-	? readFileSync(resultFile, "utf8")
-			.trim()
-			.split("\n")
-			.filter(Boolean)
-			.map((line) => JSON.parse(line))
-	: [];
+const earlierText = (await hasPath(resultFile))
+	? await readFile(resultFile, "utf8")
+	: "";
+const earlierList = earlierText
+	.trim()
+	.split("\n")
+	.filter(Boolean)
+	.map((line) => JSON.parse(line));
 const before = earlierList.findLast(
 	(r) =>
 		r.cases === result.cases &&
@@ -426,7 +438,7 @@ if (
 	total > 0 &&
 	result.missing === 0
 ) {
-	appendFileSync(resultFile, `${JSON.stringify(result)}\n`);
+	await appendFile(resultFile, `${JSON.stringify(result)}\n`);
 }
 
 console.table(

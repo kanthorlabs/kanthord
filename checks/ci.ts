@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { access, readdir, readFile } from "node:fs/promises";
 
 const folder = ".github/workflows";
 const suffixList = [".yml", ".yaml"];
@@ -36,10 +36,15 @@ const listReason = (line: string) => [
 		: []),
 ];
 
-const findRefusalList = (file: string) => {
-	const lineList = readFileSync(file, "utf8")
-		.split("\n")
-		.map((line) => line.trimEnd());
+const hasPath = (path: string) =>
+	access(path).then(
+		() => true,
+		() => false,
+	);
+
+const findRefusalList = async (file: string) => {
+	const text = await readFile(file, "utf8");
+	const lineList = text.split("\n").map((line) => line.trimEnd());
 	const lineRefusalList = lineList.flatMap((line, index) =>
 		listReason(line).map((reason) => `${file}:${index + 1}: ci: ${reason}`),
 	);
@@ -52,10 +57,14 @@ const findRefusalList = (file: string) => {
 	];
 };
 
-const nameList = existsSync(folder) ? readdirSync(folder) : [];
-const refusalList = nameList
-	.filter((name) => suffixList.some((suffix) => name.endsWith(suffix)))
-	.flatMap((name) => findRefusalList(`${folder}/${name}`));
+const nameList = (await hasPath(folder)) ? await readdir(folder) : [];
+const workflowList = nameList.filter((name) =>
+	suffixList.some((suffix) => name.endsWith(suffix)),
+);
+const foundList = await Array.fromAsync(workflowList, (name) =>
+	findRefusalList(`${folder}/${name}`),
+);
+const refusalList = foundList.flat();
 
 for (const refusal of refusalList) {
 	console.error(refusal);

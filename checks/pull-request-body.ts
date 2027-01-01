@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 
 const dataHeading = "## Data structures";
 
@@ -19,9 +19,10 @@ type Part = { heading: string; lineList: string[] };
 
 type Body = { leadList: string[]; partList: Part[] };
 
-const readLineList = (file: string) => {
+const readLineList = async (file: string) => {
 	try {
-		return readFileSync(file, "utf8")
+		const text = await readFile(file, "utf8");
+		return text
 			.split("\n")
 			.map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
 	} catch {
@@ -80,8 +81,8 @@ const listRefusal = ({ leadList, partList }: Body, pathList: string[]) => {
 };
 
 const [bodyFile = "", pathFile = ""] = process.argv.slice(2);
-const bodyLineList = readLineList(bodyFile);
-const pathList = readLineList(pathFile);
+const bodyLineList = await readLineList(bodyFile);
+const pathList = await readLineList(pathFile);
 
 const refusalList =
 	bodyLineList === undefined || pathList === undefined
