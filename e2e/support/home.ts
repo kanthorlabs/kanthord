@@ -6,7 +6,7 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { commandPath } from "./command.ts";
 import { runProgram } from "./process/run.ts";
@@ -24,6 +24,8 @@ export const repositoryRecord = await readFile(
 	join(import.meta.dirname, "repository-record.md"),
 	"utf8",
 );
+
+export const compileCache = resolve(tmpdir(), "kanthord-compile-cache");
 
 export const createHome = async () =>
 	mkdtempDisposable(join(await realpath(tmpdir()), "kanthord-home-"));
@@ -73,6 +75,11 @@ export const homeEnvironment = (folder: string) => {
 	};
 };
 
+const commandEnvironment = (folder: string) => ({
+	...homeEnvironment(folder),
+	NODE_COMPILE_CACHE: compileCache,
+});
+
 export const runAtHome = (
 	folder: string,
 	argumentList: string[],
@@ -84,7 +91,7 @@ export const runAtHome = (
 	return runProgram(commandPath, checkedArgumentList, {
 		cwd: checkedFolder,
 		environment: {
-			...homeEnvironment(checkedFolder),
+			...commandEnvironment(checkedFolder),
 			...checkedParams.environment,
 		},
 	});
@@ -95,7 +102,7 @@ export const startAtHome = (folder: string, argumentList: string[]) => {
 	const checkedArgumentList = z.parse(textListSchema, argumentList);
 	return runProgram(commandPath, checkedArgumentList, {
 		cwd: checkedFolder,
-		environment: homeEnvironment(checkedFolder),
+		environment: commandEnvironment(checkedFolder),
 	});
 };
 

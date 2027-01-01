@@ -1,4 +1,12 @@
-import { access, chmod, cp, mkdir, rm, utimes } from "node:fs/promises";
+import {
+	access,
+	chmod,
+	cp,
+	mkdir,
+	readdir,
+	rm,
+	utimes,
+} from "node:fs/promises";
 import { z } from "zod";
 
 const pathSchema = z.string().min(1);
@@ -13,6 +21,15 @@ export const hasPath = async (path: string) => {
 		() => true,
 		() => false,
 	);
+};
+
+export const listFileBelow = async (folder: string) => {
+	const checkedFolder = z.parse(pathSchema, folder);
+	const entryList = await readdir(checkedFolder, {
+		recursive: true,
+		withFileTypes: true,
+	});
+	return entryList.filter((entry) => entry.isFile()).map((entry) => entry.name);
 };
 
 export const makeFolder = async (path: string) => {
