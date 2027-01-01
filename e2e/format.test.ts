@@ -5,8 +5,11 @@ import { runStaticCheck } from "./support/repository.ts";
 test("accepts formatted code that breaks no lint rule", async () => {
 	const result = await runStaticCheck({
 		"lib/count.ts": [
+			'import { z } from "zod";',
+			"",
 			"export const isOne = (count: number) => {",
-			"\treturn count === 1;",
+			"\tconst checked = z.parse(z.number(), count);",
+			"\treturn checked === 1;",
 			"};",
 			"",
 		].join("\n"),

@@ -14,19 +14,24 @@ test("accepts a function that is passed to a call, and a parameter of data", asy
 			"",
 			"export const read: Run = () => 1;",
 			"",
-			"export const double = (list: number[]) => list.map((item) => item * 2);",
+			"const double = (list: number[]) => list.map((item) => item * 2);",
 			"",
 			"export const wait = () => new Promise((done) => queueMicrotask(() => done(1)));",
 			"",
 			"type CountParams = { count: number[] };",
 			"",
-			"export const name = (",
+			"const name = (",
 			"\ttask: Task,",
 			"\tkey: keyof Reader,",
 			"\tparams: CountParams = { count: double([1]) },",
 			") => [task.name, key, params.count];",
 			"",
-			"export const show = (count: ReturnType<typeof read>) => count;",
+			"const show = (count: ReturnType<typeof read>) => count;",
+			"",
+			"export const resultList = [",
+			'\tname({ name: "a", child: [] }, "read"),',
+			"\tshow(read()),",
+			"];",
 			"",
 		].join("\n"),
 	});
@@ -35,35 +40,32 @@ test("accepts a function that is passed to a call, and a parameter of data", asy
 
 test("edge: refuses a parameter whose type is a function", async () => {
 	const result = await runStaticCheck({
-		"lib/written.ts": "export const run = (done: () => void) => done();\n",
+		"lib/written.ts": "const run = (done: () => void) => done();\n",
 		"lib/named.ts": [
 			"type Done = () => void;",
 			"",
-			"export const run = (done?: Done) => done?.();",
+			"const run = (done?: Done) => done?.();",
 			"",
 		].join("\n"),
-		"lib/global.ts": "export const run = (done: Function) => done;\n",
-		"lib/list.ts":
-			"export const run = (doneList: (() => void)[]) => doneList;\n",
-		"lib/rest.ts":
-			"export const run = (...doneList: (() => void)[]) => doneList;\n",
-		"lib/union.ts":
-			"export const run = (done: (() => void) | string) => done;\n",
+		"lib/global.ts": "const run = (done: Function) => done;\n",
+		"lib/list.ts": "const run = (doneList: (() => void)[]) => doneList;\n",
+		"lib/rest.ts": "const run = (...doneList: (() => void)[]) => doneList;\n",
+		"lib/union.ts": "const run = (done: (() => void) | string) => done;\n",
 		"lib/argument.ts":
-			"export const run = (doneByName: Map<string, () => void>) => doneByName;\n",
+			"const run = (doneByName: Map<string, () => void>) => doneByName;\n",
 		"lib/generic.ts":
-			"export const run = <Done extends () => void>(done: Done) => done();\n",
+			"const run = <Done extends () => void>(done: Done) => done();\n",
 		"lib/query.ts": [
 			"const read = () => 1;",
 			"",
-			"export const run = (done: typeof read) => done();",
+			"const run = (done: typeof read) => done();",
 			"",
 		].join("\n"),
-		"lib/fallback.ts": "export const run = (done = () => 1) => done();\n",
+		"lib/fallback.ts": "const run = (done = () => 1) => done();\n",
 		"lib/reference.ts": [
 			"const read = () => 1;",
 			"",
-			"export const run = (done = read) => done();",
+			"const run = (done = read) => done();",
 			"",
 		].join("\n"),
 		"lib/signature.ts": "type Run = (done: () => void) => void;\n",
@@ -103,19 +105,19 @@ test("edge: refuses a function type in a property of a parameter type", async ()
 		"lib/property.ts": [
 			"type Option = { done: () => void };",
 			"",
-			"export const run = (option: Option) => option.done();",
+			"const run = (option: Option) => option.done();",
 			"",
 		].join("\n"),
 		"lib/method.ts": [
 			"type Option = { done(): void };",
 			"",
-			"export const run = (option: Option) => option.done();",
+			"const run = (option: Option) => option.done();",
 			"",
 		].join("\n"),
 		"lib/call.ts": [
 			"type Option = { (): void };",
 			"",
-			"export const run = (option: Option) => option();",
+			"const run = (option: Option) => option();",
 			"",
 		].join("\n"),
 		"lib/nested.ts": [
@@ -123,7 +125,7 @@ test("edge: refuses a function type in a property of a parameter type", async ()
 			"type Inner = { done: Done };",
 			"type Option = { inner: Inner[] };",
 			"",
-			"export const run = (option: Option) => option.inner;",
+			"const run = (option: Option) => option.inner;",
 			"",
 		].join("\n"),
 		"lib/interface.ts": [
@@ -135,7 +137,7 @@ test("edge: refuses a function type in a property of a parameter type", async ()
 			"\tname: string;",
 			"}",
 			"",
-			"export const run = (option: Option) => option.name;",
+			"const run = (option: Option) => option.name;",
 			"",
 		].join("\n"),
 		"lib/class.ts": [
@@ -143,11 +145,11 @@ test("edge: refuses a function type in a property of a parameter type", async ()
 			"\tdone: () => void = () => {};",
 			"}",
 			"",
-			"export const run = (option: Option) => option.done();",
+			"const run = (option: Option) => option.done();",
 			"",
 		].join("\n"),
 		"lib/inline.ts":
-			"export const run = (option: { done: () => void }) => option.done();\n",
+			"const run = (option: { done: () => void }) => option.done();\n",
 	});
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
