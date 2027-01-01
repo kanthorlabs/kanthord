@@ -53,6 +53,13 @@ const ignoreRefusalList = [...fileList, ...linkList]
 			`${file}: suppressions: Biome hides the files that it names. Use .gitignore instead.`,
 	);
 
+const gitignoreRefusalList = linkList
+	.filter((link) => basename(link) === ".gitignore")
+	.map(
+		(link) =>
+			`${link}: suppressions: a link that Biome follows and git does not. Use a file instead.`,
+	);
+
 const hiddenRefusalList = hiddenList.map(
 	(file) =>
 		`${file}: suppressions: git tracks this file and a .gitignore names it, so no rule reads it. Change the .gitignore, or remove the file from git.`,
@@ -62,6 +69,7 @@ const refusalList = [
 	...lineRefusalList,
 	...configRefusalList,
 	...ignoreRefusalList,
+	...gitignoreRefusalList,
 	...hiddenRefusalList,
 ];
 
