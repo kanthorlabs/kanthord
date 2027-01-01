@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { cp, readdir, symlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { z } from "zod";
 import { createBindable } from "./bind.ts";
 import {
 	homeEnvironment,
@@ -10,6 +11,7 @@ import {
 } from "./home.ts";
 import { runProgram } from "./process/run.ts";
 import { createProject } from "./project.ts";
+import { textListSchema, textSchema } from "./schema.ts";
 import { runTask } from "./task.ts";
 
 const root = resolve(import.meta.dirname, "..", "..");
@@ -141,30 +143,50 @@ const listScriptArgument = (folder: string, script: string) => ({
 });
 
 export const runCreate = (folder: string, optionList: string[] = []) => {
-	const { script, fileList } = listScriptArgument(folder, createScript);
-	return runScript(folder, [script, ...optionList, ...fileList]);
+	const checkedFolder = z.parse(textSchema, folder);
+	const checkedOptionList = z.parse(textListSchema, optionList);
+	const { script, fileList } = listScriptArgument(checkedFolder, createScript);
+	return runScript(checkedFolder, [script, ...checkedOptionList, ...fileList]);
 };
 
 export const runWriteTask = (folder: string, target: string) => {
-	const { script, fileList } = listScriptArgument(folder, createScript);
-	return runScript(folder, [script, "--task", ...fileList, target]);
+	const checkedFolder = z.parse(textSchema, folder);
+	const checkedTarget = z.parse(textSchema, target);
+	const { script, fileList } = listScriptArgument(checkedFolder, createScript);
+	return runScript(checkedFolder, [
+		script,
+		"--task",
+		...fileList,
+		checkedTarget,
+	]);
 };
 
 export const runCheck = (folder: string) => {
-	const { script, fileList } = listScriptArgument(folder, checkScript);
-	return runScript(folder, [script, ...fileList]);
+	const checkedFolder = z.parse(textSchema, folder);
+	const { script, fileList } = listScriptArgument(checkedFolder, checkScript);
+	return runScript(checkedFolder, [script, ...fileList]);
 };
 
 export const addScriptProject = async (folder: string) => {
-	const file = join(folder, "report-export.md");
-	const rendered = await runCreate(folder, ["--project"]);
+	const checkedFolder = z.parse(textSchema, folder);
+	const file = join(checkedFolder, "report-export.md");
+	const rendered = await runCreate(checkedFolder, ["--project"]);
 	await writeText(file, rendered.stdout);
-	const created = await createProject(folder, file);
+	const created = await createProject(checkedFolder, file);
 	assert.equal(created.status, 0, created.stderr);
 };
 
 export const createFromFolder = async (folder: string, target: string) => {
-	const entryList = await readdir(join(folder, target));
-	const fileList = entryList.sort().map((name) => join(folder, target, name));
-	return runTask(folder, ["create", ...fileList, "--project", scriptProject]);
+	const checkedFolder = z.parse(textSchema, folder);
+	const checkedTarget = z.parse(textSchema, target);
+	const entryList = await readdir(join(checkedFolder, checkedTarget));
+	const fileList = entryList
+		.sort()
+		.map((name) => join(checkedFolder, checkedTarget, name));
+	return runTask(checkedFolder, [
+		"create",
+		...fileList,
+		"--project",
+		scriptProject,
+	]);
 };
