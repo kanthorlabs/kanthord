@@ -45,7 +45,7 @@ No step is replaced. Every later task is verified by all the checks.
 | The check `escapes`: a name has no escape, and a string has only the escapes of a short list | An escape gives a name another text for every check that compares names. One rule that forbids it is smaller than a decoder in each check. | Section 2 of `AGENTS.md` |
 | Every rule is on before epic 1, with no list of old violations | A list keeps old debt | Each story repairs the old code |
 | A commit runs the static checks through a git hook. No hook runs the tests, and there is no hook before a push. | The earlier version moved the full run away from the commit when it got slow | `git-hooks` |
-| CI runs the static checks and the tests in 2 shards for every pull request, and a merge needs its job `check` | A squash merge on GitHub starts no hook | `ci`, and the settings below |
+| CI runs the static checks and the tests in 4 shards for every pull request, and a merge needs its job `check` | A squash merge on GitHub starts no hook | `ci`, and the settings below |
 | `main` needs a pull request, a passed `check` and a branch that is up to date. Only squash merges. This holds for the owner too. | Nothing else checks what lands on `main` | The settings of the repository |
 | The settings of the repository are those of `kanthord-2026-12`: squash only, the title of the pull request as the subject, the branch deleted after the merge, actions pinned to commits, read permission, no wiki | The owner approved them there | The settings of the repository |
 | Hooks are turned on once in each clone with `git config core.hooksPath .githooks` | An install script cannot do it: the sandbox of the agent refuses the change, and the install would fail | A how-to document, after `git-hooks` |
@@ -85,13 +85,14 @@ No step is replaced. Every later task is verified by all the checks.
 | The hook refuses a commit while a tracked file has unstaged changes | The commit would differ from what was checked |
 | Hooks and tests remove the `GIT_` variables | In an earlier version a test that a hook started changed the real repository |
 | All tests share one limit of 60 seconds, and a `timeout` of a single test is refused | No test raises its own limit. This limit does not stop a program that a test started: `spawn-limit` and `spawn-async` give each such call its own. |
-| Node splits the tests into the shards by their number. A shard that runs over 5 minutes fails. | All tests took seconds when this was decided. In 39 runs of CI, the slowest shard took 283 seconds at the 90th percentile. `compile-cache` and `home-copy` make the tests faster. |
+| Node splits the tests into the shards by their number. A shard that runs over 5 minutes fails. | All tests took seconds when this was decided. In 39 runs of CI, the slowest shard took 283 seconds at the 90th percentile. `compile-cache`, `home-copy` and `sample-ignore` make the tests faster. After the first two, the split by number gives the four shards 129, 125, 117 and 141 seconds of the tests one after another. The slowest is 10% over the mean, and about 12% after `sample-ignore`, so no other split is built. |
 | The shard reaches Node through `NODE_OPTIONS` | Node ignores `--test-shard` after the pattern, so `node --run test -- --test-shard=1/2` runs every test |
 | The setup of the project is `pnpm install --frozen-lockfile` | It passes on the code of today |
 | The sandbox of the runner lets pnpm write its lock in `/private/tmp` | Without it the install fails there. With it, the install and both tools ran in the sandbox. |
 | The hash of the cases of an evaluation covers the cases and not the file | Formatting must not change it |
 | `runAtHome` and `startAtHome` give the `kanthord` command the compile cache folder `kanthord-compile-cache` in the temporary directory of the system. Nothing removes it. | The tests start the command about 2,600 times, and each start compiled the same files again. With the folder, all tests took 197 seconds and not 237. After one run the folder has 9 MB, and it does not grow with the next run. |
 | A test gets a copy of a home that its test file built once with the real commands | The tests built the same two homes 288 times, which was 218 of the 584 seconds of all tests. The commands that build a home have their own tests. |
+| The sample repository of a rule test ignores each copied file of `checks/` that the test does not give, with `.git/info/exclude` | Every run of `check:static` in a sample repository read the 42 copied files again, which was about 320 of its 600 ms. Tried: all tests took 147 seconds and not 207. The real `checks/` is checked by the job `static` and by the hook. |
 
 ## Not verified by a task
 
@@ -100,7 +101,7 @@ No step is replaced. Every later task is verified by all the checks.
 - The workflow. It runs only on GitHub: the pull request of `ci` proves it.
 - The two repaired evaluation scripts. Running them costs money, so the assistant compares the change by reading it.
 - A commit with `--no-verify`. CI still checks its pull request.
-- The time of the tests. The assistant measures it after `compile-cache` and after `home-copy`, and reports it.
+- The time of the tests. The assistant measures it after `compile-cache`, after `home-copy` and after `sample-ignore`, and reports it.
 
 ## By hand
 
@@ -1698,3 +1699,49 @@ A test file that starts `node --test` with a second test file must take `NODE_TE
 
 - **copy**: For `createBindable` and for `createTaskHome`: two homes in one test file have different paths and the same project id, and the repository record of each names the remote of its own home. A task that is created in the first home of `createTaskHome` is not listed in the second, and not in a third home that is taken after it. After a branch is added to the remote of the second home only, `project bind` with that branch as `--ref-base` ends with 0 in the second home and with 1 in the first. The same holds when the temporary directory has a space in its path. → `node --test e2e/home-copy.test.ts`
 - **clean**: A test file that is started with `TMPDIR` set to an empty folder, and that takes two homes of `createTaskHome` and one of `createBindable`, ends with 0 and leaves no entry in that folder but `kanthord-compile-cache`. The test shows that the sample ran its tests and got its three homes. → `node --test e2e/home-clean.test.ts`
+
+### sample-ignore
+
+- title: ignore the copied checks in the sample repository of a rule test
+- goal: `automatic`
+- type: test
+- dependencies: [home-copy]
+
+#### Requirement
+
+**Today:** `runStaticCheck` of `e2e/support/repository.ts` makes the sample repository of a rule test. It makes a temporary folder, runs `git init` there, and copies `package.json`, `tsconfig.json`, `biome.json` and the folder `checks` of this repository into it. It writes `checks/test-place.json` with an empty list, links `node_modules`, writes each file of `textByFile`, makes each link of `targetByLink`, and adds the paths of `trackedList` with `git add --force`. Then it runs `node --run check:static` there, returns `status` and `output`, and removes the folder, also when a step failed. With `parent` in its params, the repository is a folder below the temporary one. 66 test files call it, and all tests together run it 230 times.
+
+`checks/` has 42 files. In every one of these runs, Biome and the scripts of `checks/` read all of them again, and no test needs that: a test that wants a file of `checks/` checked gives that file itself. 23 test files give a path below `checks/` in `textByFile`. Two of them give a path that is also a copied file: `e2e/boundaries.test.ts` gives `checks/process/run.ts`, and `e2e/test-place.test.ts` gives `checks/test-place.json`.
+
+What a check reads in the sample repository: `biome.json` has `vcs.useIgnoreFile`, so Biome skips a file that git ignores. `checks/process/file-list.ts` lists the files with `git ls-files --cached --others --exclude-standard`, so the scripts skip it too. Both follow `.git/info/exclude`, the ignore file of one clone, which git never tracks. The folder `.git/info` comes from the template of `git init`, and a user can have a template without it. `--exclude-standard` also follows the ignore file of the user, which `core.excludesFile` names. `hiddenList` of `file-list.ts` reads only the `.gitignore` files, so `suppressions` does not see `.git/info/exclude`. `tsc` reads every file, ignored or not.
+
+Measured on macOS with 8 cores, Node 26.15.1 and Biome 2.6.10, in a sample repository with the one file `lib/sample.ts`:
+
+| Case | Result |
+|---|---|
+| `node --run check:static` | About 600 ms |
+| `biome ci --error-on-warnings .` alone | About 400 ms, for 46 files |
+| The same two, with each of the 42 copied files in `.git/info/exclude`, as one line `/<path>` | About 280 ms, and 80 ms for 4 files |
+| A file `checks/own.ts` that is added and has no line there | Biome reads it: 5 files |
+| A copied file that has a line there, and that is then written again with a bad sample | Biome does not read it |
+| A `package.json` of the test whose script `check:static` is `git -c core.excludesFile=/dev/null ls-files --others --exclude-standard`, with `lib/sample.ts` and `checks/own.ts` | The output of `runStaticCheck` has 48 paths today. With the lines it has 6: `biome.json`, `checks/own.ts`, `lib/sample.ts`, `node_modules`, `package.json`, `tsconfig.json`. The same with `parent`. |
+| The 66 test files, with a line for every copied file that the test does not give | 65 seconds and not 130. All 212 tests passed. |
+| `node --run test` with them | 147 seconds and not 207. All 706 tests passed. |
+
+**Build:**
+
+1. Before `runStaticCheck` writes a file of the test, it makes the folder `.git/info` of the sample repository when it is missing, and writes `.git/info/exclude` there.
+2. The file has one line for each file below `checks/` of the sample repository, also for `checks/test-place.json`. A path that the test gives has no line: a key of `textByFile`, a key of `targetByLink`, and a path of `trackedList`.
+3. A line is `/` and the path from the root of the sample repository. With `parent`, that root is the folder of the repository, not the temporary folder.
+
+Nothing else of `runStaticCheck` changes: what it copies, its steps and their order, what it returns, and that it removes its folder when a step failed. The copied files stay in the sample repository: `biome.json` loads the plugins from `checks/plugin/`, and `package.json` starts `checks/process/run.ts`. No other test file changes, and no file of `checks/` or of `src/`, `biome.json` or `package.json`. `node --run check` passes with every test as it is: a test that fails then shows a fault of this change, and is not repaired.
+
+**Tests:** the test gives `runStaticCheck` a `package.json` of its own, whose script `check:static` is `git -c core.excludesFile=/dev/null ls-files --others --exclude-standard`. The `output` is then the files that git does not ignore in the sample repository, one path in each line. The test compares the lines with a list, and needs no helper for git. The test file imports neither `node:fs` nor `node:child_process`.
+
+**Not in this story:** fewer runs of `check:static` in a test file. The other helpers of `e2e/support/` that make a temporary repository, such as the one of the hook tests. What `check:static` runs. The shards of CI.
+
+**You may decide:** the names of what you add in `e2e/support/repository.ts`, and of the helpers of the test. List such decisions in your last message.
+
+#### Criterion
+
+- **ignore**: `runStaticCheck` gets `lib/sample.ts`, `checks/own.ts` and a `package.json` whose script `check:static` lists the files that git does not ignore. Its output has exactly these paths: `biome.json`, `checks/own.ts`, `lib/sample.ts`, `node_modules`, `package.json` and `tsconfig.json`. The same holds with a `parent`. When the test also gives `checks/process/run.ts` and `checks/test-place.json`, the output has these two paths too. With the `package.json` of this repository, `runStaticCheck` with a file `checks/own.ts` that has an `else` ends with 1, and its output names `checks/own.ts` with the rule `branches`. → `node --test e2e/sample-ignore.test.ts`
