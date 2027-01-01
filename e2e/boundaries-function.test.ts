@@ -45,24 +45,35 @@ const keyList = [
 	'({ ["Function"]: build } = globalThis);',
 ];
 
-test("accepts Function in a type in src/, and every use in checks/", () => {
+test("accepts Function in a type in src/ and in checks/", () => {
+	const text = writeText([
+		"export const first = (value: Function) => value;",
+		"export type Second = typeof Function;",
+		"export type Third = typeof globalThis.Function;",
+		"export interface Fourth extends Function {}",
+		"export class Fifth implements Function {}",
+		"export type Sixth = Array<Function>;",
+		"export type Seventh = { Function: string };",
+		'export const eighth = "Function";',
+	]);
+	assert.deepEqual(
+		listBoundary({ "checks/type.ts": text, "src/type.ts": text }),
+		[],
+	);
+});
+
+test("edge: refuses every use of Function in checks/", () => {
 	assert.deepEqual(
 		listBoundary({
-			"src/type.ts": writeText([
-				"export const first = (value: Function) => value;",
-				"export type Second = typeof Function;",
-				"export type Third = typeof globalThis.Function;",
-				"export interface Fourth extends Function {}",
-				"export class Fifth implements Function {}",
-				"export type Sixth = Array<Function>;",
-				"export type Seventh = { Function: string };",
-				'export const eighth = "Function";',
-			]),
-			"checks/reference.ts": writeText(referenceList),
-			"checks/member.ts": writeText(memberList),
-			"checks/key.ts": writeText(keyList),
+			"checks/built.ts": writeText(referenceList),
+			"checks/owned.ts": writeText(memberList),
+			"checks/taken.ts": writeText(keyList),
 		}),
-		[],
+		[
+			...placeEach("checks/built.ts", referenceList),
+			...placeEach("checks/owned.ts", memberList),
+			...placeEach("checks/taken.ts", keyList),
+		],
 	);
 });
 

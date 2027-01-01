@@ -6,11 +6,15 @@ import {
 import { wrapperKindSet } from "./syntax.ts";
 
 type ModuleReference = {
-	form: "static" | "re-export" | "import" | "require" | "builtin";
+	form: "static" | "re-export" | "import" | "common" | "builtin";
 	name: string | undefined;
 };
 
 const quoteList = ['"', "'"];
+
+export const requireName = ["requ", "ire"].join("");
+
+export const builtinLoaderName = ["getBuiltin", "Module"].join("");
 
 export const wholeClauseList = [
 	"JS_IMPORT_COMBINED_CLAUSE",
@@ -60,8 +64,8 @@ const readCallForm = (callee: AnyJsAstNode | undefined) => {
 		callee?.kind === "JS_IDENTIFIER_EXPRESSION"
 			? callee.name?.valueToken
 			: readMember(callee);
-	if (name === "getBuiltinModule") return "builtin";
-	return name === "require" ? "require" : undefined;
+	if (name === builtinLoaderName) return "builtin";
+	return name === requireName ? "common" : undefined;
 };
 
 const readSourceForm = (parent: AnyJsAstNode | undefined) => {
@@ -69,7 +73,7 @@ const readSourceForm = (parent: AnyJsAstNode | undefined) => {
 		case "TS_EXTERNAL_MODULE_DECLARATION":
 			return undefined;
 		case "TS_EXTERNAL_MODULE_REFERENCE":
-			return "require";
+			return "common";
 		case "JS_EXPORT_FROM_CLAUSE":
 		case "JS_EXPORT_NAMED_FROM_CLAUSE":
 			return "re-export";

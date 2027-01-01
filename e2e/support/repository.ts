@@ -22,6 +22,7 @@ const environment = Object.fromEntries(
 type StaticCheckParams = {
 	trackedList?: string[];
 	targetByLink?: Record<string, string>;
+	parent?: string;
 };
 
 export const runStaticCheck = (
@@ -29,36 +30,38 @@ export const runStaticCheck = (
 	params: StaticCheckParams = {},
 ) => {
 	using directory = mkdtempDisposableSync(join(tmpdir(), "repository-"));
+	const repository = join(directory.path, params.parent ?? "");
+	mkdirSync(repository, { recursive: true });
 	execFileSync("git", ["init", "--quiet"], {
-		cwd: directory.path,
+		cwd: repository,
 		env: environment,
 		timeout: childLimit,
 	});
 	for (const path of copiedList) {
-		cpSync(join(root, path), join(directory.path, path), { recursive: true });
+		cpSync(join(root, path), join(repository, path), { recursive: true });
 	}
-	writeFileSync(join(directory.path, "checks", "test-place.json"), "[]\n");
+	writeFileSync(join(repository, "checks", "test-place.json"), "[]\n");
 	symlinkSync(
 		join(root, "node_modules"),
-		join(directory.path, "node_modules"),
+		join(repository, "node_modules"),
 		"dir",
 	);
 	for (const [file, text] of Object.entries(textByFile)) {
-		mkdirSync(join(directory.path, dirname(file)), { recursive: true });
-		writeFileSync(join(directory.path, file), text);
+		mkdirSync(join(repository, dirname(file)), { recursive: true });
+		writeFileSync(join(repository, file), text);
 	}
 	for (const [link, target] of Object.entries(params.targetByLink ?? {})) {
-		symlinkSync(target, join(directory.path, link));
+		symlinkSync(target, join(repository, link));
 	}
 	if (params.trackedList) {
 		execFileSync("git", ["add", "--force", "--", ...params.trackedList], {
-			cwd: directory.path,
+			cwd: repository,
 			env: environment,
 			timeout: 30_000,
 		});
 	}
 	const result = spawnSync("node", ["--run", "check:static"], {
-		cwd: directory.path,
+		cwd: repository,
 		env: environment,
 		encoding: "utf8",
 		timeout: childLimit,

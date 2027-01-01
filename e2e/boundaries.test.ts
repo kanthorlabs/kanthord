@@ -25,6 +25,14 @@ const listForm = (name: string) => [
 	`export const fifth = process.getBuiltinModule("${name}");`,
 ];
 
+const placeLoader = (file: string) => [
+	`${file}:6 boundaries`,
+	`${file}:8 boundaries`,
+];
+
+const placeForm = (file: string) =>
+	[...placeEach(file, listForm("")), ...placeLoader(file)].sort();
+
 const pi = "@earendil-works/pi-coding-agent";
 
 const importPi = [
@@ -73,7 +81,7 @@ test("accepts each import of the table inside its folders", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses no form of an import inside its folders", () => {
+test("edge: refuses inside its folders only the forms that name a loader", () => {
 	const textByFile = {
 		"src/harness/pi.ts": `${listForm(pi).join("\n")}\n`,
 		"src/git/run.ts": `${listForm("node:child_process").join("\n")}\n`,
@@ -85,7 +93,7 @@ test("edge: refuses no form of an import inside its folders", () => {
 		listPluginRefusal(result.output).filter((refusal) =>
 			refusal.endsWith(" boundaries"),
 		),
-		[],
+		Object.keys(textByFile).flatMap(placeLoader).sort(),
 		result.output,
 	);
 });
@@ -94,7 +102,7 @@ test("edge: refuses every form of an import of pi outside src/harness/", () => {
 	const lineList = listForm(pi);
 	assert.deepEqual(
 		listBoundary({ "src/store/pi.ts": `${lineList.join("\n")}\n` }),
-		placeEach("src/store/pi.ts", lineList),
+		placeForm("src/store/pi.ts"),
 	);
 });
 
@@ -102,7 +110,7 @@ test("edge: refuses every form of node:child_process outside its folders", () =>
 	const lineList = listForm("node:child_process");
 	assert.deepEqual(
 		listBoundary({ "src/harness/run.ts": `${lineList.join("\n")}\n` }),
-		placeEach("src/harness/run.ts", lineList),
+		placeForm("src/harness/run.ts"),
 	);
 });
 
@@ -110,7 +118,7 @@ test("edge: refuses every form of node:fs outside its folders", () => {
 	const lineList = listForm("node:fs");
 	assert.deepEqual(
 		listBoundary({ "src/git/file.ts": `${lineList.join("\n")}\n` }),
-		placeEach("src/git/file.ts", lineList),
+		placeForm("src/git/file.ts"),
 	);
 });
 
@@ -156,6 +164,9 @@ test("edge: refuses a name of a module that is not a plain string", () => {
 	];
 	assert.deepEqual(
 		listBoundary({ "src/plain.ts": `${lineList.join("\n")}\n` }),
-		placeEach("src/plain.ts", lineList).slice(1),
+		[
+			...placeEach("src/plain.ts", lineList).slice(1),
+			...[3, 5, 6, 7].map((line) => `src/plain.ts:${line} boundaries`),
+		].sort(),
 	);
 });

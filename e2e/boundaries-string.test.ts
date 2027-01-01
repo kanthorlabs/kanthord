@@ -32,43 +32,51 @@ const stringList = [
 	"export const fourteenth = String.raw`require`;",
 ];
 
-test("accepts the same lines in checks/, and other strings in src/", () => {
+test("accepts other strings in src/ and in checks/", () => {
+	const text = writeText([
+		'export const first = "required";',
+		"export const second = `getBuiltinModule of process`;",
+		'export const third = "getBuiltin" + "Module";',
+		`export const fourth = \`require\${""}\`;`,
+		'export type Fifth = "Require";',
+	]);
 	assert.deepEqual(
-		listBoundary({
-			"checks/outside.ts": writeText(stringList),
-			"src/other.ts": writeText([
-				'export const first = "required";',
-				"export const second = `getBuiltinModule of process`;",
-				'export const third = "getBuiltin" + "Module";',
-				`export const fourth = \`require\${""}\`;`,
-				'export type Fifth = "Require";',
-			]),
-		}),
+		listBoundary({ "checks/outside.ts": text, "src/other.ts": text }),
 		[],
 	);
 });
 
 test("edge: refuses the name of a loader as a value and as a type", () => {
 	assert.deepEqual(
-		listBoundary({ "src/string.ts": writeText(stringList) }),
-		placeEach("src/string.ts", stringList),
+		listBoundary({
+			"checks/outside.ts": writeText(stringList),
+			"src/string.ts": writeText(stringList),
+		}),
+		[
+			...placeEach("checks/outside.ts", stringList),
+			...placeEach("src/string.ts", stringList),
+		],
 	);
 });
 
-test("edge: judges the key of a direct call as before", () => {
-	const allowedList = [
+test("edge: refuses the name of a loader as the key of a direct call", () => {
+	const pathList = [
 		'export const first = process["getBuiltinModule"]("node:path");',
 		'export const second = module["require"]("node:path");',
 	];
-	const refusedList = [
+	const fileList = [
 		'export const first = process["getBuiltinModule"]("node:fs");',
 		'export const second = module["require"]("node:fs");',
 	];
 	assert.deepEqual(
 		listBoundary({
-			"src/allowed.ts": writeText(allowedList),
-			"src/refused.ts": writeText(refusedList),
+			"src/path.ts": writeText(pathList),
+			"src/file.ts": writeText(fileList),
 		}),
-		placeEach("src/refused.ts", refusedList),
+		[
+			...placeEach("src/file.ts", fileList),
+			...placeEach("src/file.ts", fileList),
+			...placeEach("src/path.ts", pathList),
+		].sort(),
 	);
 });
