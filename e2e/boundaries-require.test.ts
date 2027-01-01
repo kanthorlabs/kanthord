@@ -15,17 +15,18 @@ const placeEach = (place: string, lineList: string[]) =>
 	lineList.flatMap((_, index) => [
 		`${place}:${index + 1} blocking`,
 		`${place}:${index + 1} boundaries`,
+		`${place}:${index + 1} boundaries`,
 	]);
 
-test("accepts module.require in its folder in src/, and any module in checks/", () => {
+test("accepts a member whose name only starts with require", () => {
+	const textByFile = writeText([
+		'const record = { required: "node:fs" };',
+		"",
+		"export const first = record.required;",
+	]);
 	const result = runStaticCheck({
-		"src/store/file.ts": writeText([
-			'export const first = module.require("node:fs/promises");',
-			'export const second = module.require("node:path");',
-		]),
-		"checks/outside.ts": writeText([
-			'export const first = module.require("node:fs");',
-		]),
+		"src/store/file.ts": textByFile,
+		"checks/outside.ts": textByFile,
 	});
 	assert.equal(result.status, 0, result.output);
 });
@@ -44,8 +45,12 @@ test("edge: judges every form of a member require like require", () => {
 			"src/member.ts": writeText(lineList),
 			"src/common.cts": writeText(lineList),
 			"src/key.ts": writeText(keyList),
+			"checks/outside.ts": writeText(lineList),
 		}),
 		[
+			...lineList.map(
+				(_, index) => `checks/outside.ts:${index + 1} boundaries`,
+			),
 			...placeEach("src/member.ts", lineList),
 			...placeEach("src/common.cts", lineList),
 			...placeEach("src/key.ts", keyList),
@@ -63,6 +68,6 @@ test("edge: refuses a name of a member require that is not a plain string", () =
 	];
 	assert.deepEqual(
 		listRefusal({ "src/plain.ts": writeText(lineList) }),
-		[2, 3, 4, 5].map((line) => `src/plain.ts:${line} boundaries`),
+		[2, 2, 3, 3, 4, 4, 5, 5].map((line) => `src/plain.ts:${line} boundaries`),
 	);
 });

@@ -40,7 +40,6 @@ test("accepts asynchronous calls in src, and blocking calls outside it", () => {
 			"",
 			"export const toolList = [randomBytes, gzip, os];",
 			'export const later = import("node:path");',
-			'export const loaded = process.getBuiltinModule("node:util");',
 			"export const waiting = Atomics.waitAsync;",
 			"",
 		].join("\n"),

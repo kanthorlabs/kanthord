@@ -51,12 +51,12 @@ test("edge: refuses every form of an import of a test file", () => {
 		listOrder({
 			"e2e/support/case.ts": writeFile(lineList),
 			"e2e/support/first.test.ts": writeFile([...lineList, ...caseTest]),
-			"src/case.ts": writeFile(lineList),
+			"src/git/case.ts": writeFile(lineList),
 		}),
 		[
 			...placeEach("e2e/support/case.ts", lineList),
 			...placeEach("e2e/support/first.test.ts", lineList),
-			...placeEach("src/case.ts", lineList),
+			...placeEach("src/git/case.ts", lineList),
 		],
 	);
 });

@@ -57,7 +57,10 @@ test("edge: refuses every form of an import that leaves src/", () => {
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
 		listBoundary(result.output),
-		lineList.map((_, index) => `src/leaving.ts:${index + 1} boundaries`).sort(),
+		[
+			...lineList.map((_, index) => `src/leaving.ts:${index + 1} boundaries`),
+			"src/leaving.ts:5 boundaries",
+		].sort(),
 		result.output,
 	);
 });

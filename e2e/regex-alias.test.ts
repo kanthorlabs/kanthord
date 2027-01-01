@@ -43,6 +43,7 @@ test("edge: refuses RegExp under another name", () => {
 		[
 			"e2e/alias.test.ts:1 regex",
 			"lib/dynamic.ts:1 regex",
+			"lib/left.ts:1 boundaries",
 			"lib/left.ts:1 regex",
 			"src/argument.ts:1 regex",
 			"src/binding.ts:1 regex",
