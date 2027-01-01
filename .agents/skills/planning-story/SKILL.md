@@ -22,7 +22,7 @@ One step refuses. While a contract that the plan names is not settled, nothing o
 | Step | Do | Finished when |
 |---|---|---|
 | **1. Goals** | Read the plan file of the epic, also its part "Open from earlier epics", and what waits for it on the to-do list | You can say each goal in one sentence, and this epic can reach each one |
-| **2. Whole** | Show the finished epic: what the user sees, the files, the list of stories | The user agreed that this is the whole |
+| **2. Whole** | Show the goals of the epic, then the finished epic: what the user sees, the files, the list of stories | The user agreed that this is the whole |
 | **3. Lessons** | Check earlier versions and our tools for what the whole misses | Each finding is taken, moved to a later epic or refused |
 | **4. Choices** | For each purpose: what Node has, a library, or our own code | Each choice was tried on a real case of this epic |
 | **5. Contracts** | Write every contract that the epic adds or changes into `docs/reference/`, and settle each one with the user | `contracts.ts check` passes |
@@ -59,11 +59,14 @@ Before the whole, check each goal and each Key Result of the epic against the ro
 
 ## 2. Whole
 
-Show these before any question about a detail, each part marked as agreed or proposed:
+Show these in this order, before any question about a detail, each part marked as agreed or proposed:
 
+- The goals of the epic, as its plan file has them: the Objective, each Key Result, and each supportive goal with its key.
 - What the user sees when the epic is finished: real commands with their output.
 - The files and folders that exist then.
 - The stories, one line each, with the goal that each one serves.
+
+The goals stand before every list of stories, in each session: also when a session continues the plan of an epic, and when the stories are shown for the approval. The user judges each story against its goal, and a key alone does not say what the goal is.
 
 ## 3. Lessons
 
