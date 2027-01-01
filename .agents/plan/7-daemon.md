@@ -33,6 +33,7 @@ Running tasks one by one is replaced by `daemon start`.
 | Problem | Why it waits for this epic |
 |---|---|
 | A task that crashed must find where it stopped. Running `prepare` again on half-finished work would block it wrongly. | We removed `phase` from the state, because nothing used it yet |
+| The owner changes a started project while its tasks run, and wants neither `project stop` nor a wait for the running task. Three things are missing. An order between two tasks is only a dependency, and `dependencies` cannot change after `task create`: a new task goes before a waiting one only with `task pause`, or when the waiting tasks are deleted and created again. `task update` and a claim of the same task do not exclude each other. A merge to the target branch that is no task moves the base of a running task, and until the goal `up-to-date` of the epic GitHub that task runs again. Seen when a plan said that a new story runs before a waiting one: no record had the order, and the session that ran the tasks did not follow it. | The owner decided that it waits for a later epic. Before the daemon, the assistant runs one task at a time and changes the project between two tasks. |
 
 ## One-way decisions
 
