@@ -14,14 +14,14 @@ const writeList = (entryList: Entry[]) =>
 
 const entry = (path: string) => ({ path, reason: "no command reaches it" });
 
-const listPlace = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listPlace = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	return listScriptRefusal(result.output, "test-place");
 };
 
-test("accepts a test in e2e/, and one outside it that the list names with a reason", () => {
-	const result = runStaticCheck({
+test("accepts a test in e2e/, and one outside it that the list names with a reason", async () => {
+	const result = await runStaticCheck({
 		"e2e/store.test.ts": text,
 		"src/store.test.ts": text,
 		"checks/rule.test.ts": text,
@@ -33,9 +33,9 @@ test("accepts a test in e2e/, and one outside it that the list names with a reas
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses a test outside e2e/ without an entry", () => {
+test("edge: refuses a test outside e2e/ without an entry", async () => {
 	assert.deepEqual(
-		listPlace({
+		await listPlace({
 			"src/store.test.ts": text,
 			"checks/rule.test.ts": text,
 			"src/e2e/deep.test.ts": text,
@@ -50,8 +50,8 @@ test("edge: refuses a test outside e2e/ without an entry", () => {
 	);
 });
 
-test("edge: refuses an entry without a file, without a reason and of a test that never runs", () => {
-	const result = runStaticCheck({
+test("edge: refuses an entry without a file, without a reason and of a test that never runs", async () => {
+	const result = await runStaticCheck({
 		"src/store.test.ts": text,
 		"lib/store.test.ts": text,
 		[list]: writeList([
@@ -71,13 +71,13 @@ test("edge: refuses an entry without a file, without a reason and of a test that
 	}
 });
 
-test("edge: refuses a list of another shape", () => {
+test("edge: refuses a list of another shape", async () => {
 	for (const content of ['[{ "path": "src/store.test.ts" }]\n', "{}\n"]) {
-		assert.deepEqual(listPlace({ [list]: content }), [list]);
+		assert.deepEqual(await listPlace({ [list]: content }), [list]);
 	}
 });
 
-test("edge: refuses a spec file and a test file that check never runs", () => {
+test("edge: refuses a spec file and a test file that check never runs", async () => {
 	const fileList = [
 		"e2e/store.spec.ts",
 		"e2e/store.test.js",
@@ -85,7 +85,7 @@ test("edge: refuses a spec file and a test file that check never runs", () => {
 		"src/store.spec.js",
 	];
 	assert.deepEqual(
-		listPlace(
+		await listPlace(
 			Object.fromEntries(
 				fileList.map((file) => [file, "export const one = 1;\n"]),
 			),

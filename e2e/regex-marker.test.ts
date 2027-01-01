@@ -5,8 +5,8 @@ import { runStaticCheck } from "./support/repository.ts";
 
 const marked = "// allow-regex: a letter\nexport const letter = /a/;\n";
 
-test("accepts an expression below the comment with its reason", () => {
-	const result = runStaticCheck({
+test("accepts an expression below the comment with its reason", async () => {
+	const result = await runStaticCheck({
 		"src/first-line.ts": marked,
 		"src/script.ts": `#!/usr/bin/env node\n${marked}`,
 		"lib/inside.ts": [
@@ -26,10 +26,10 @@ test("accepts an expression below the comment with its reason", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses an expression in a test, also with the comment", () => {
+test("edge: refuses an expression in a test, also with the comment", async () => {
 	const caseTest =
 		'import { test } from "node:test";\n\ntest("reads", () => {});\n';
-	const result = runStaticCheck({
+	const result = await runStaticCheck({
 		"e2e/letter.test.ts": `${marked}${caseTest}`,
 	});
 	assert.equal(result.status, 1, result.output);
@@ -40,8 +40,8 @@ test("edge: refuses an expression in a test, also with the comment", () => {
 	);
 });
 
-test("edge: refuses a comment without a reason", () => {
-	const result = runStaticCheck({
+test("edge: refuses a comment without a reason", async () => {
+	const result = await runStaticCheck({
 		"src/empty.ts": "// allow-regex:\nexport const letter = /a/;\n",
 		"src/bare.ts": "// allow-regex\nexport const letter = /a/;\n",
 	});
@@ -58,8 +58,8 @@ test("edge: refuses a comment without a reason", () => {
 	);
 });
 
-test("edge: refuses an expression when the line above it is not the comment", () => {
-	const result = runStaticCheck({
+test("edge: refuses an expression when the line above it is not the comment", async () => {
+	const result = await runStaticCheck({
 		"src/blank.ts": `${marked}\nexport const other = /b/;\n`,
 		"src/second.ts": `${marked}export const other = /b/;\n`,
 		"src/later.ts":

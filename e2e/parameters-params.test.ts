@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { listPluginRefusal } from "./support/refusal.ts";
 import { runStaticCheck } from "./support/repository.ts";
 
-test("accepts params as the last parameter, and any third parameter of a function passed to a call", () => {
-	const result = runStaticCheck({
+test("accepts params as the last parameter, and any third parameter of a function passed to a call", async () => {
+	const result = await runStaticCheck({
 		"lib/params.ts": [
 			"export type UpsertParams = { id: string };",
 			"export type AgentParams<Item> = { item: Item };",
@@ -36,9 +36,9 @@ test("accepts params as the last parameter, and any third parameter of a functio
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses a third parameter with another name in every kind of function", () => {
+test("edge: refuses a third parameter with another name in every kind of function", async () => {
 	const parameterList = "a: string, b: string, c: string";
-	const result = runStaticCheck({
+	const result = await runStaticCheck({
 		"lib/declaration.ts": `export function run(${parameterList}) {}\n`,
 		"lib/arrow.ts": `export const run = (${parameterList}) => [a, b, c];\n`,
 		"lib/method.ts": `export const task = { run(${parameterList}) {} };\n`,
@@ -69,9 +69,9 @@ test("edge: refuses a third parameter with another name in every kind of functio
 	);
 });
 
-test("edge: refuses params before another parameter", () => {
+test("edge: refuses params before another parameter", async () => {
 	const parameterList = "params: RunParams, name: string";
-	const result = runStaticCheck({
+	const result = await runStaticCheck({
 		"lib/declaration.ts": `export function run(${parameterList}) {}\n`,
 		"lib/type.ts": `type Run = (${parameterList}) => void;\n`,
 		"lib/interface.ts": `export interface Task {\n\trun(${parameterList}): void;\n}\n`,
@@ -90,8 +90,8 @@ test("edge: refuses params before another parameter", () => {
 	);
 });
 
-test("edge: refuses params whose type is not one name that ends with Params", () => {
-	const result = runStaticCheck({
+test("edge: refuses params whose type is not one name that ends with Params", async () => {
+	const result = await runStaticCheck({
 		"lib/untyped.ts": "export const run = (params) => params;\n",
 		"lib/bare.ts": "export const run = params => params;\n",
 		"lib/string.ts": "export const run = (params: string) => params;\n",

@@ -11,8 +11,8 @@ const caseTest = [
 
 const writeFile = (lineList: string[]) => `${lineList.join("\n")}\n`;
 
-const listFake = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listFake = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	return listPluginRefusal(result.output).filter((refusal) =>
 		refusal.endsWith(" test-fake"),
@@ -22,8 +22,8 @@ const listFake = (textByFile: Record<string, string>) => {
 const placeEach = (file: string, lineList: string[]) =>
 	lineList.map((_, index) => `${file}:${index + 1} test-fake`).sort();
 
-test("accepts an import of e2e/support/ and of a package", () => {
-	const result = runStaticCheck({
+test("accepts an import of e2e/support/ and of a package", async () => {
+	const result = await runStaticCheck({
 		"src/count.ts": "export const count = 1;\n",
 		"e2e/support/case.ts": "export const name = 1;\n",
 		"e2e/support/deep/case.ts": 'import "../case.ts";\n',
@@ -41,7 +41,7 @@ test("accepts an import of e2e/support/ and of a package", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses every form of an import that leaves e2e/", () => {
+test("edge: refuses every form of an import that leaves e2e/", async () => {
 	const lineList = [
 		'import "../src/count.ts";',
 		'import type * as first from "../src/count.ts";',
@@ -54,12 +54,12 @@ test("edge: refuses every form of an import that leaves e2e/", () => {
 		"export const fifth = import(String(1));",
 	];
 	assert.deepEqual(
-		listFake({ "e2e/leaving.ts": writeFile(lineList) }),
+		await listFake({ "e2e/leaving.ts": writeFile(lineList) }),
 		placeEach("e2e/leaving.ts", lineList),
 	);
 });
 
-test("edge: refuses every form of a mock, in e2e/ and in a test", () => {
+test("edge: refuses every form of a mock, in e2e/ and in a test", async () => {
 	const lineList = [
 		'import { mock } from "node:test";',
 		'import { mock as first } from "node:test";',
@@ -70,7 +70,7 @@ test("edge: refuses every form of a mock, in e2e/ and in a test", () => {
 		"export const sixth = ({ mock }: { mock: number }) => mock;",
 	];
 	assert.deepEqual(
-		listFake({
+		await listFake({
 			"e2e/support/case.ts": writeFile(lineList),
 			"src/store.test.ts": writeFile(lineList),
 		}),

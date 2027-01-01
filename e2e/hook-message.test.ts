@@ -8,19 +8,19 @@ import {
 	stageText,
 } from "./support/hook.ts";
 
-test("makes a commit with a right subject", () => {
-	using directory = makeRepository("exit 0");
-	stageText(directory.path, { note: "note\n" });
-	const result = commit(directory.path, "docs: add a note");
+test("makes a commit with a right subject", async () => {
+	await using directory = await makeRepository("exit 0");
+	await stageText(directory.path, { note: "note\n" });
+	const result = await commit(directory.path, "docs: add a note");
 	assert.equal(result.status, 0, result.stderr);
-	assert.equal(readSubject(directory.path), "docs: add a note");
+	assert.equal(await readSubject(directory.path), "docs: add a note");
 });
 
-test("edge: refuses a commit with a wrong subject", () => {
-	using directory = makeRepository("exit 0");
-	stageText(directory.path, { note: "note\n" });
-	const result = commit(directory.path, "add a note");
+test("edge: refuses a commit with a wrong subject", async () => {
+	await using directory = await makeRepository("exit 0");
+	await stageText(directory.path, { note: "note\n" });
+	const result = await commit(directory.path, "add a note");
 	assert.equal(result.status, 1, result.stderr);
 	assert.ok(result.stderr.startsWith("commit: "), result.stderr);
-	assert.equal(readSubject(directory.path), firstSubject);
+	assert.equal(await readSubject(directory.path), firstSubject);
 });

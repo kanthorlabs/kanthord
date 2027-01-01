@@ -5,8 +5,8 @@ import { runStaticCheck } from "./support/repository.ts";
 
 const writeText = (lineList: string[]) => `${lineList.join("\n")}\n`;
 
-const listRefusal = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listRefusal = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	return listPluginRefusal(result.output);
 };
@@ -18,20 +18,20 @@ const placeEach = (place: string, lineList: string[]) =>
 		`${place}:${index + 1} boundaries`,
 	]);
 
-test("accepts a member whose name only starts with require", () => {
+test("accepts a member whose name only starts with require", async () => {
 	const textByFile = writeText([
 		'const record = { required: "node:fs" };',
 		"",
 		"export const first = record.required;",
 	]);
-	const result = runStaticCheck({
+	const result = await runStaticCheck({
 		"src/store/file.ts": textByFile,
 		"checks/outside.ts": textByFile,
 	});
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: judges every form of a member require like require", () => {
+test("edge: judges every form of a member require like require", async () => {
 	const lineList = [
 		'export const first = module.require("node:fs");',
 		'export const second = module?.require("fs");',
@@ -41,7 +41,7 @@ test("edge: judges every form of a member require like require", () => {
 	];
 	const keyList = ['export const sixth = module["require"]("node:fs");'];
 	assert.deepEqual(
-		listRefusal({
+		await listRefusal({
 			"src/member.ts": writeText(lineList),
 			"src/common.cts": writeText(lineList),
 			"src/key.ts": writeText(keyList),
@@ -59,7 +59,7 @@ test("edge: judges every form of a member require like require", () => {
 	);
 });
 
-test("edge: refuses a name of a member require that is not a plain string", () => {
+test("edge: refuses a name of a member require that is not a plain string", async () => {
 	const lineList = [
 		'const name = "node:path";',
 		"export const first = module.require(name);",
@@ -68,7 +68,7 @@ test("edge: refuses a name of a member require that is not a plain string", () =
 		"export const fourth = module.require();",
 	];
 	assert.deepEqual(
-		listRefusal({ "src/plain.ts": writeText(lineList) }),
+		await listRefusal({ "src/plain.ts": writeText(lineList) }),
 		[2, 2, 3, 3, 4, 4, 5, 5].map((line) => `src/plain.ts:${line} boundaries`),
 	);
 });

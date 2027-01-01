@@ -5,8 +5,8 @@ import { runStaticCheck } from "./support/repository.ts";
 
 const writeText = (lineList: string[]) => `${lineList.join("\n")}\n`;
 
-const listBoundary = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listBoundary = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	return listPluginRefusal(result.output).filter((refusal) =>
 		refusal.endsWith(" boundaries"),
@@ -41,7 +41,7 @@ const listForm = (name: string) => [
 	`import fourth = require("${name}");`,
 ];
 
-test("accepts an import of node:path and a relative import outside src/", () => {
+test("accepts an import of node:path and a relative import outside src/", async () => {
 	const text = writeText([
 		'import { join } from "node:path";',
 		'import { value } from "./near.ts";',
@@ -50,7 +50,7 @@ test("accepts an import of node:path and a relative import outside src/", () => 
 		'export const later = import("node:path");',
 		'export const other = import("./near.ts");',
 	]);
-	const result = runStaticCheck(
+	const result = await runStaticCheck(
 		Object.fromEntries(
 			folderList.flatMap((folder) => [
 				[`${folder}/near.ts`, "export const value = 1;\n"],
@@ -61,7 +61,7 @@ test("accepts an import of node:path and a relative import outside src/", () => 
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses the name of a loader outside src/", () => {
+test("edge: refuses the name of a loader outside src/", async () => {
 	const lineList = [
 		"export const load = process.getBuiltinModule;",
 		"export const second = require;",
@@ -72,14 +72,14 @@ test("edge: refuses the name of a loader outside src/", () => {
 		"export type Seventh = typeof require;",
 	];
 	assert.deepEqual(
-		listBoundary(writeEach("name.ts", lineList)),
+		await listBoundary(writeEach("name.ts", lineList)),
 		placeFolder("name.ts", lineList),
 	);
 });
 
-test("edge: refuses every form of node:module outside src/", () => {
+test("edge: refuses every form of node:module outside src/", async () => {
 	assert.deepEqual(
-		listBoundary({
+		await listBoundary({
 			...writeEach("prefixed.ts", listForm("node:module")),
 			...writeEach("bare.ts", listForm("module")),
 		}),
@@ -90,18 +90,18 @@ test("edge: refuses every form of node:module outside src/", () => {
 	);
 });
 
-test("edge: refuses Function as a reference outside src/", () => {
+test("edge: refuses Function as a reference outside src/", async () => {
 	const lineList = [
 		'export const first = new Function("return 1")();',
 		"export const second = globalThis.Function;",
 	];
 	assert.deepEqual(
-		listBoundary(writeEach("built.ts", lineList)),
+		await listBoundary(writeEach("built.ts", lineList)),
 		placeFolder("built.ts", lineList),
 	);
 });
 
-test("edge: refuses a name of a module that is not plain outside src/", () => {
+test("edge: refuses a name of a module that is not plain outside src/", async () => {
 	const lineList = [
 		'const name = "node:path";',
 		"export const first = import(name);",
@@ -109,7 +109,7 @@ test("edge: refuses a name of a module that is not plain outside src/", () => {
 		'export const third = import("node:" + "path");',
 	];
 	assert.deepEqual(
-		listBoundary(writeEach("plain.ts", lineList)),
+		await listBoundary(writeEach("plain.ts", lineList)),
 		folderList.flatMap((folder) =>
 			[2, 3, 4].map((line) => `${folder}/plain.ts:${line} boundaries`),
 		),

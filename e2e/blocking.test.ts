@@ -6,8 +6,8 @@ import { runStaticCheck } from "./support/repository.ts";
 
 const passingList = ["child_process", "crypto", "fs", "sqlite", "zlib"];
 
-const listBlocking = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listBlocking = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	return listPluginRefusal(result.output).filter((refusal) =>
 		refusal.endsWith(" blocking"),
@@ -17,8 +17,8 @@ const listBlocking = (textByFile: Record<string, string>) => {
 const placeEach = (file: string, lineList: string[]) =>
 	lineList.map((_, index) => `${file}:${index + 1} blocking`).sort();
 
-test("accepts asynchronous calls in src, and blocking calls outside it", () => {
-	const result = runStaticCheck({
+test("accepts asynchronous calls in src, and blocking calls outside it", async () => {
+	const result = await runStaticCheck({
 		"src/store/file.ts": [
 			'import "node:fs";',
 			'import { promises, readFile } from "node:fs";',
@@ -54,7 +54,7 @@ test("accepts asynchronous calls in src, and blocking calls outside it", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses a name that ends with Sync, also DatabaseSync", () => {
+test("edge: refuses a name that ends with Sync, also DatabaseSync", async () => {
 	const lineList = [
 		'import { execFileSync } from "node:child_process";',
 		'import { readFileSync as read } from "fs";',
@@ -64,12 +64,12 @@ test("edge: refuses a name that ends with Sync, also DatabaseSync", () => {
 		'import fs, { statSync } from "node:path";',
 	];
 	assert.deepEqual(
-		listBlocking({ "src/name.ts": `${lineList.join("\n")}\n` }),
+		await listBlocking({ "src/name.ts": `${lineList.join("\n")}\n` }),
 		placeEach("src/name.ts", lineList),
 	);
 });
 
-test("edge: refuses a default or * import and a re-export", () => {
+test("edge: refuses a default or * import and a re-export", async () => {
 	const textByFile = Object.fromEntries(
 		passingList.flatMap((name) => [
 			[`src/${name}-default.ts`, `import tool from "node:${name}";\n`],
@@ -78,14 +78,14 @@ test("edge: refuses a default or * import and a re-export", () => {
 		]),
 	);
 	assert.deepEqual(
-		listBlocking(textByFile),
+		await listBlocking(textByFile),
 		Object.keys(textByFile)
 			.map((file) => `${file}:1 blocking`)
 			.sort(),
 	);
 });
 
-test("edge: refuses every other way to reach the whole module", () => {
+test("edge: refuses every other way to reach the whole module", async () => {
 	const lineListByFile = {
 		"src/whole.ts": [
 			'import { default as first } from "node:fs";',
@@ -104,7 +104,7 @@ test("edge: refuses every other way to reach the whole module", () => {
 	};
 	const caseList = Object.entries(lineListByFile);
 	assert.deepEqual(
-		listBlocking(
+		await listBlocking(
 			Object.fromEntries(
 				caseList.map(([file, lineList]) => [file, `${lineList.join("\n")}\n`]),
 			),
@@ -113,7 +113,7 @@ test("edge: refuses every other way to reach the whole module", () => {
 	);
 });
 
-test("edge: refuses Atomics.wait", () => {
+test("edge: refuses Atomics.wait", async () => {
 	const lineList = [
 		"export const first = Atomics.wait;",
 		"export const second = globalThis.Atomics.wait;",
@@ -122,12 +122,12 @@ test("edge: refuses Atomics.wait", () => {
 		"export const { wait: fourth } = globalThis.Atomics;",
 	];
 	assert.deepEqual(
-		listBlocking({ "src/wait.ts": `${lineList.join("\n")}\n` }),
+		await listBlocking({ "src/wait.ts": `${lineList.join("\n")}\n` }),
 		placeEach("src/wait.ts", lineList),
 	);
 });
 
-test("edge: refuses a Sync name of every module of Node", () => {
+test("edge: refuses a Sync name of every module of Node", async () => {
 	const textByFile = Object.fromEntries(
 		moduleList.map((name, index) => [
 			`src/every-${index}.ts`,
@@ -135,7 +135,7 @@ test("edge: refuses a Sync name of every module of Node", () => {
 		]),
 	);
 	assert.deepEqual(
-		[...new Set(listBlocking(textByFile))],
+		[...new Set(await listBlocking(textByFile))],
 		Object.keys(textByFile)
 			.map((file) => `${file}:1 blocking`)
 			.sort(),

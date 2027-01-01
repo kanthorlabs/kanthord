@@ -5,8 +5,8 @@ import { runStaticCheck } from "./support/repository.ts";
 
 const writeText = (lineList: string[]) => `${lineList.join("\n")}\n`;
 
-const listBoundary = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listBoundary = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	return listPluginRefusal(result.output).filter((refusal) =>
 		refusal.endsWith(" boundaries"),
 	);
@@ -32,7 +32,7 @@ const stringList = [
 	"export const fourteenth = String.raw`require`;",
 ];
 
-test("accepts other strings in src/ and in checks/", () => {
+test("accepts other strings in src/ and in checks/", async () => {
 	const text = writeText([
 		'export const first = "required";',
 		"export const second = `getBuiltinModule of process`;",
@@ -41,14 +41,14 @@ test("accepts other strings in src/ and in checks/", () => {
 		'export type Fifth = "Require";',
 	]);
 	assert.deepEqual(
-		listBoundary({ "checks/outside.ts": text, "src/other.ts": text }),
+		await listBoundary({ "checks/outside.ts": text, "src/other.ts": text }),
 		[],
 	);
 });
 
-test("edge: refuses the name of a loader as a value and as a type", () => {
+test("edge: refuses the name of a loader as a value and as a type", async () => {
 	assert.deepEqual(
-		listBoundary({
+		await listBoundary({
 			"checks/outside.ts": writeText(stringList),
 			"src/string.ts": writeText(stringList),
 		}),
@@ -59,7 +59,7 @@ test("edge: refuses the name of a loader as a value and as a type", () => {
 	);
 });
 
-test("edge: refuses the name of a loader as the key of a direct call", () => {
+test("edge: refuses the name of a loader as the key of a direct call", async () => {
 	const pathList = [
 		'export const first = process["getBuiltinModule"]("node:path");',
 		'export const second = module["require"]("node:path");',
@@ -69,7 +69,7 @@ test("edge: refuses the name of a loader as the key of a direct call", () => {
 		'export const second = module["require"]("node:fs");',
 	];
 	assert.deepEqual(
-		listBoundary({
+		await listBoundary({
 			"src/path.ts": writeText(pathList),
 			"src/file.ts": writeText(fileList),
 		}),

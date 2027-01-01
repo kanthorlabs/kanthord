@@ -8,8 +8,8 @@ const comment = "// allow-regex: a letter";
 const caseTest =
 	'import { test } from "node:test";\n\ntest("reads", () => {});\n';
 
-test("accepts the comment on the line above a regular expression", () => {
-	const result = runStaticCheck({
+test("accepts the comment on the line above a regular expression", async () => {
+	const result = await runStaticCheck({
 		"lib/letter.ts": [
 			comment,
 			"export const first = /a/;",
@@ -23,8 +23,8 @@ test("accepts the comment on the line above a regular expression", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses the comment where no expression follows on the next line", () => {
-	const result = runStaticCheck({
+test("edge: refuses the comment where no expression follows on the next line", async () => {
+	const result = await runStaticCheck({
 		"src/plain.ts": `${comment}\nexport const first = 1;\n`,
 		"src/end.ts": `export const first = 1;\n${comment}\n`,
 		"src/blank.ts": `${comment}\n\nexport const first = /a/;\n`,
@@ -53,8 +53,8 @@ test("edge: refuses the comment where no expression follows on the next line", (
 	);
 });
 
-test("edge: refuses the comment in a test file", () => {
-	const result = runStaticCheck({
+test("edge: refuses the comment in a test file", async () => {
+	const result = await runStaticCheck({
 		"e2e/letter.test.ts": `${comment}\nexport const first = /a/;\n${caseTest}`,
 		"e2e/count.test.ts": `${comment}\nexport const first = 1;\n${caseTest}`,
 	});

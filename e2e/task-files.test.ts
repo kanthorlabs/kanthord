@@ -75,7 +75,7 @@ test("edge: asks git once for each address and branch of the command", async () 
 	);
 
 	assert.equal(result.status, 0, result.stderr);
-	const lineList = readText(home.path, logName).trim().split("\n");
+	const lineList = (await readText(home.path, logName)).trim().split("\n");
 	assert.deepEqual(lineList.map((line) => line.split(" ").at(-1)).sort(), [
 		"refs/heads/main",
 		"refs/heads/release",

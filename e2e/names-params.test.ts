@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { listPluginRefusal } from "./support/refusal.ts";
 import { runStaticCheck } from "./support/repository.ts";
 
-test("accepts the word params wherever it stands in a name", () => {
-	const result = runStaticCheck({
+test("accepts the word params wherever it stands in a name", async () => {
+	const result = await runStaticCheck({
 		"lib/params.ts": [
 			'import { z } from "zod";',
 			"",
@@ -19,8 +19,8 @@ test("accepts the word params wherever it stands in a name", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses another plural word next to params", () => {
-	const result = runStaticCheck({
+test("edge: refuses another plural word next to params", async () => {
+	const result = await runStaticCheck({
 		"lib/word.ts": [
 			"export const itemsParams = 1;",
 			"export const paramsFiles = 1;",

@@ -5,8 +5,8 @@ import { runStaticCheck } from "./support/repository.ts";
 
 const writeText = (lineList: string[]) => `${lineList.join("\n")}\n`;
 
-const listBoundary = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listBoundary = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	return listPluginRefusal(result.output).filter((refusal) =>
 		refusal.endsWith(" boundaries"),
@@ -22,23 +22,23 @@ const callList = [
 	'export const third = module.require("node:path");',
 ];
 
-test("accepts the same module from an import in src/ and in checks/", () => {
+test("accepts the same module from an import in src/ and in checks/", async () => {
 	const text = writeText([
 		'import { join } from "node:path";',
 		"",
 		"export const toolList = [join];",
 		'export const later = import("node:path");',
 	]);
-	const result = runStaticCheck({
+	const result = await runStaticCheck({
 		"checks/outside.ts": text,
 		"src/other.ts": text,
 	});
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses each call of a loader in src/ and in checks/", () => {
+test("edge: refuses each call of a loader in src/ and in checks/", async () => {
 	assert.deepEqual(
-		listBoundary({
+		await listBoundary({
 			"checks/outside.ts": writeText(callList),
 			"src/other.ts": writeText(callList),
 		}),
@@ -49,10 +49,10 @@ test("edge: refuses each call of a loader in src/ and in checks/", () => {
 	);
 });
 
-test("edge: refuses the require of an import that TypeScript assigns", () => {
+test("edge: refuses the require of an import that TypeScript assigns", async () => {
 	const lineList = ['import first = require("node:path");'];
 	assert.deepEqual(
-		listBoundary({
+		await listBoundary({
 			"checks/outside.ts": writeText(lineList),
 			"src/other.cts": writeText(lineList),
 		}),

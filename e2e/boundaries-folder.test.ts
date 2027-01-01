@@ -5,8 +5,8 @@ import { runStaticCheck } from "./support/repository.ts";
 
 const value = "export const value = 1;\n";
 
-test("accepts a repository without a folder src inside src/", () => {
-	const result = runStaticCheck({
+test("accepts a repository without a folder src inside src/", async () => {
+	const result = await runStaticCheck({
 		"src/src.ts": value,
 		"src/store/file.ts": value,
 		"src/git/source/file.ts": value,
@@ -17,8 +17,8 @@ test("accepts a repository without a folder src inside src/", () => {
 	assert.deepEqual(listScriptRefusal(result.output, "boundaries"), []);
 });
 
-test("edge: refuses each file in a folder src inside src/", () => {
-	const result = runStaticCheck({
+test("edge: refuses each file in a folder src inside src/", async () => {
+	const result = await runStaticCheck({
 		"src/src/value.ts": value,
 		"src/git/src/store/file.ts": value,
 		"src/git/src/note.md": "# Note\n",

@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { listPluginRefusal } from "./support/refusal.ts";
 import { runStaticCheck } from "./support/repository.ts";
 
-const listBoundary = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listBoundary = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	return listPluginRefusal(result.output).filter((refusal) =>
 		refusal.endsWith(" boundaries"),
@@ -60,8 +60,8 @@ const importFile = [
 	"",
 ].join("\n");
 
-test("accepts each import of the table inside its folders", () => {
-	const result = runStaticCheck({
+test("accepts each import of the table inside its folders", async () => {
+	const result = await runStaticCheck({
 		"src/harness/pi.ts": importPi,
 		"src/harness/deep/pi.ts": importPi,
 		"src/git/run.ts": importProcess,
@@ -82,14 +82,14 @@ test("accepts each import of the table inside its folders", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses inside its folders only the forms that name a loader", () => {
+test("edge: refuses inside its folders only the forms that name a loader", async () => {
 	const textByFile = {
 		"src/harness/pi.ts": `${listForm(pi).join("\n")}\n`,
 		"src/git/run.ts": `${listForm("node:child_process").join("\n")}\n`,
 		"src/store/file.ts": `${listForm("node:fs").join("\n")}\n`,
 		"src/config/file.ts": `${listForm("fs/promises").join("\n")}\n`,
 	};
-	const result = runStaticCheck(textByFile);
+	const result = await runStaticCheck(textByFile);
 	assert.deepEqual(
 		listPluginRefusal(result.output).filter((refusal) =>
 			refusal.endsWith(" boundaries"),
@@ -99,31 +99,31 @@ test("edge: refuses inside its folders only the forms that name a loader", () =>
 	);
 });
 
-test("edge: refuses every form of an import of pi outside src/harness/", () => {
+test("edge: refuses every form of an import of pi outside src/harness/", async () => {
 	const lineList = listForm(pi);
 	assert.deepEqual(
-		listBoundary({ "src/store/pi.ts": `${lineList.join("\n")}\n` }),
+		await listBoundary({ "src/store/pi.ts": `${lineList.join("\n")}\n` }),
 		placeForm("src/store/pi.ts"),
 	);
 });
 
-test("edge: refuses every form of node:child_process outside its folders", () => {
+test("edge: refuses every form of node:child_process outside its folders", async () => {
 	const lineList = listForm("node:child_process");
 	assert.deepEqual(
-		listBoundary({ "src/harness/run.ts": `${lineList.join("\n")}\n` }),
+		await listBoundary({ "src/harness/run.ts": `${lineList.join("\n")}\n` }),
 		placeForm("src/harness/run.ts"),
 	);
 });
 
-test("edge: refuses every form of node:fs outside its folders", () => {
+test("edge: refuses every form of node:fs outside its folders", async () => {
 	const lineList = listForm("node:fs");
 	assert.deepEqual(
-		listBoundary({ "src/git/file.ts": `${lineList.join("\n")}\n` }),
+		await listBoundary({ "src/git/file.ts": `${lineList.join("\n")}\n` }),
 		placeForm("src/git/file.ts"),
 	);
 });
 
-test("edge: treats a module with and without node: the same", () => {
+test("edge: treats a module with and without node: the same", async () => {
 	const lineList = [
 		'export * from "fs";',
 		'export * from "fs/promises";',
@@ -132,14 +132,14 @@ test("edge: treats a module with and without node: the same", () => {
 		'export * from "@earendil-works/pi-ai";',
 	];
 	assert.deepEqual(
-		listBoundary({ "src/name.ts": `${lineList.join("\n")}\n` }),
+		await listBoundary({ "src/name.ts": `${lineList.join("\n")}\n` }),
 		placeEach("src/name.ts", lineList),
 	);
 });
 
-test("edge: refuses a file that only has the name of a folder", () => {
+test("edge: refuses a file that only has the name of a folder", async () => {
 	assert.deepEqual(
-		listBoundary({
+		await listBoundary({
 			"src/harness.ts": `export * from "${pi}";\n`,
 			"src/store.ts": 'export * from "node:fs";\n',
 			"src/git-tool/run.ts": 'export * from "node:child_process";\n',
@@ -152,7 +152,7 @@ test("edge: refuses a file that only has the name of a folder", () => {
 	);
 });
 
-test("edge: refuses a name of a module that is not a plain string", () => {
+test("edge: refuses a name of a module that is not a plain string", async () => {
 	const lineList = [
 		'const name = "node:path";',
 		"export const first = import(name);",
@@ -164,7 +164,7 @@ test("edge: refuses a name of a module that is not a plain string", () => {
 		'export const seventh = import("node:f\\u0073");',
 	];
 	assert.deepEqual(
-		listBoundary({ "src/plain.ts": `${lineList.join("\n")}\n` }),
+		await listBoundary({ "src/plain.ts": `${lineList.join("\n")}\n` }),
 		[
 			...placeEach("src/plain.ts", lineList).slice(1),
 			...[3, 5, 6, 7].map((line) => `src/plain.ts:${line} boundaries`),

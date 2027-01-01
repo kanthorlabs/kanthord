@@ -9,8 +9,8 @@ const wrongModuleText = 'export const count: number = "one";\n';
 const wrongCommonText =
 	'const count: number = "one";\nmodule.exports = { count };\n';
 
-test("accepts correct .mts and .cts files, also below .agents/", () => {
-	const result = runStaticCheck({
+test("accepts correct .mts and .cts files, also below .agents/", async () => {
+	const result = await runStaticCheck({
 		"src/count.mts": correctModuleText,
 		"src/total.cts": correctCommonText,
 		".agents/skills/sample/scripts/run.mts": correctModuleText,
@@ -19,8 +19,8 @@ test("accepts correct .mts and .cts files, also below .agents/", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses a type error in a .mts and in a .cts file", () => {
-	const result = runStaticCheck({
+test("edge: refuses a type error in a .mts and in a .cts file", async () => {
+	const result = await runStaticCheck({
 		"src/count.mts": wrongModuleText,
 		"src/total.cts": wrongCommonText,
 	});
@@ -35,8 +35,8 @@ test("edge: refuses a type error in a .mts and in a .cts file", () => {
 	);
 });
 
-test("edge: refuses a type error in a .mts and a .cts file below .agents/", () => {
-	const result = runStaticCheck({
+test("edge: refuses a type error in a .mts and a .cts file below .agents/", async () => {
+	const result = await runStaticCheck({
 		".agents/skills/sample/scripts/run.mts": wrongModuleText,
 		".agents/skills/sample/scripts/load.cts": wrongCommonText,
 	});

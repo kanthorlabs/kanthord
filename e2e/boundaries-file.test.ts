@@ -21,8 +21,8 @@ const importPi = [
 const writeEach = (fileList: string[]) =>
 	Object.fromEntries(fileList.map((file) => [file, importFile]));
 
-test("accepts node:fs and pi in the folders of their rows", () => {
-	const result = runStaticCheck({
+test("accepts node:fs and pi in the folders of their rows", async () => {
+	const result = await runStaticCheck({
 		...writeEach([
 			"checks/outside.ts",
 			".agents/eval/outside.ts",
@@ -33,14 +33,14 @@ test("accepts node:fs and pi in the folders of their rows", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses node:fs and node:fs/promises in every other folder", () => {
+test("edge: refuses node:fs and node:fs/promises in every other folder", async () => {
 	const fileList = [
 		".agents/skills/sample/eval/outside.ts",
 		"lib/count.ts",
 		"outside.ts",
 		"src/git/outside.ts",
 	];
-	const result = runStaticCheck(writeEach(fileList));
+	const result = await runStaticCheck(writeEach(fileList));
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
 		listPluginRefusal(result.output),
@@ -52,9 +52,9 @@ test("edge: refuses node:fs and node:fs/promises in every other folder", () => {
 	);
 });
 
-test("edge: refuses pi outside src/harness/", () => {
+test("edge: refuses pi outside src/harness/", async () => {
 	const fileList = ["checks/outside.ts", "lib/count.ts", "outside.ts"];
-	const result = runStaticCheck(
+	const result = await runStaticCheck(
 		Object.fromEntries(fileList.map((file) => [file, importPi])),
 	);
 	assert.equal(result.status, 1, result.output);

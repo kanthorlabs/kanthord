@@ -5,8 +5,8 @@ import { runStaticCheck } from "./support/repository.ts";
 
 const method = "\tlist(kind: string): Promise<string[]>;";
 
-test("accepts an interface with a method, as an export and as the type of a parameter", () => {
-	const result = runStaticCheck({
+test("accepts an interface with a method, as an export and as the type of a parameter", async () => {
+	const result = await runStaticCheck({
 		"lib/store.ts": ["export interface Store {", method, "}", ""].join("\n"),
 		"lib/use.ts": [
 			"interface Store {",
@@ -74,8 +74,8 @@ test("accepts an interface with a method, as an export and as the type of a para
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses every other function that an interface or an object type holds", () => {
-	const result = runStaticCheck({
+test("edge: refuses every other function that an interface or an object type holds", async () => {
+	const result = await runStaticCheck({
 		"lib/taking.ts": [
 			"export interface Store {",
 			"\twatch(handler: () => void): void;",

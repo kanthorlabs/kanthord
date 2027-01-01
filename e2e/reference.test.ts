@@ -23,8 +23,8 @@ const assertRefusedAndWritten = async (folder: string) => {
 	const written = await runReferenceCheck(folder, ["--write"]);
 	assert.equal(written.status, 0, written.stderr);
 	assert.deepEqual(
-		readText(folder, referencePath),
-		readText(root, referencePath),
+		await readText(folder, referencePath),
+		await readText(root, referencePath),
 	);
 	assert.equal((await runReferenceCheck(folder)).status, 0);
 };
@@ -33,7 +33,7 @@ test("accepts the reference of the repository, which has the help text", async (
 	const result = await runReferenceCheck(root);
 
 	assert.equal(result.status, 0, result.stderr);
-	const lineList = readText(root, referencePath).split("\n");
+	const lineList = (await readText(root, referencePath)).split("\n");
 	for (const line of runCommand(["--help"]).stdout.split("\n")) {
 		assert.ok(lineList.includes(line), line);
 	}
@@ -42,7 +42,7 @@ test("accepts the reference of the repository, which has the help text", async (
 test("edge: refuses a changed line and writes the file again", async () => {
 	await using directory = await copyReferenceProgram();
 	const file = join(directory.path, referencePath);
-	const text = readText(directory.path, referencePath);
+	const text = await readText(directory.path, referencePath);
 	writeText(file, text.replace("Wrong usage", "Wrong use"));
 
 	await assertRefusedAndWritten(directory.path);

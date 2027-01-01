@@ -11,8 +11,8 @@ const branchCode = [
 	"",
 ].join("\n");
 
-test("accepts a .gitignore that is a file, and a link with another name that points to it", () => {
-	const result = runStaticCheck(
+test("accepts a .gitignore that is a file, and a link with another name that points to it", async () => {
+	const result = await runStaticCheck(
 		{
 			".gitignore": "built/\n",
 			"built/item.ts": branchCode,
@@ -26,8 +26,8 @@ test("accepts a .gitignore that is a file, and a link with another name that poi
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses a link named .gitignore at the root, which hides a tracked file from Biome", () => {
-	const result = runStaticCheck(
+test("edge: refuses a link named .gitignore at the root, which hides a tracked file from Biome", async () => {
+	const result = await runStaticCheck(
 		{ "lib/list": "src/read.ts\n", "src/read.ts": branchCode },
 		{
 			targetByLink: { ".gitignore": "lib/list" },
@@ -43,8 +43,8 @@ test("edge: refuses a link named .gitignore at the root, which hides a tracked f
 	);
 });
 
-test("edge: refuses a link named .gitignore in a folder, tracked or not, also without its target", () => {
-	const result = runStaticCheck(
+test("edge: refuses a link named .gitignore in a folder, tracked or not, also without its target", async () => {
+	const result = await runStaticCheck(
 		{ "lib/list": "read.ts\n", "src/count.ts": "export const count = 1;\n" },
 		{
 			targetByLink: {

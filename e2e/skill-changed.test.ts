@@ -13,11 +13,11 @@ const skillFile = (name: string) => `.agents/skills/${name}/SKILL.md`;
 const resultFile = (name: string) =>
 	`.agents/skills/${name}/eval/primary.jsonl`;
 
-const assertRefused = (
+const assertRefused = async (
 	textByFile: Record<string, string>,
 	nameList: string[],
 ) => {
-	const result = runStaticCheck(textByFile);
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
 		listScriptRefusal(result.output, "skill-measure"),
@@ -30,8 +30,8 @@ const assertRefused = (
 	}
 };
 
-test("refuses a SKILL.md that changed after its measurement", () => {
-	assertRefused(
+test("refuses a SKILL.md that changed after its measurement", async () => {
+	await assertRefused(
 		{
 			[skillFile("changed")]: `${skillText}One more rule.\n`,
 			[resultFile("changed")]: current,
@@ -42,8 +42,8 @@ test("refuses a SKILL.md that changed after its measurement", () => {
 	);
 });
 
-test("edge: refuses a missing and an empty result", () => {
-	assertRefused(
+test("edge: refuses a missing and an empty result", async () => {
+	await assertRefused(
 		{
 			[skillFile("missing")]: skillText,
 			".agents/skills/missing/eval/secondary.jsonl": current,
@@ -54,7 +54,7 @@ test("edge: refuses a missing and an empty result", () => {
 	);
 });
 
-test("edge: refuses a last line that is not a result with a skill", () => {
+test("edge: refuses a last line that is not a result with a skill", async () => {
 	const lineByName = {
 		cut: '{"skill":',
 		unnamed: '{"note":"no skill"}',
@@ -67,9 +67,9 @@ test("edge: refuses a last line that is not a result with a skill", () => {
 			[resultFile(name), `${current}${line}\n`],
 		]),
 	);
-	assertRefused(textByFile, Object.keys(lineByName));
+	await assertRefused(textByFile, Object.keys(lineByName));
 });
 
-test("edge: refuses a result of a skill without SKILL.md", () => {
-	assertRefused({ [resultFile("gone")]: current }, ["gone"]);
+test("edge: refuses a result of a skill without SKILL.md", async () => {
+	await assertRefused({ [resultFile("gone")]: current }, ["gone"]);
 });

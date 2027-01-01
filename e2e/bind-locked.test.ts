@@ -12,7 +12,7 @@ import { readText } from "./support/hook.ts";
 import { locateProject } from "./support/project.ts";
 import { listFile } from "./support/remote.ts";
 
-test("refuses to write a locked state and leaves it and the lock", () => {
+test("refuses to write a locked state and leaves it and the lock", async () => {
 	using home = createBindable();
 	const folder = locateProject(home.path, home.id);
 	const stateFile = join(folder, "state.json");
@@ -28,7 +28,7 @@ test("refuses to write a locked state and leaves it and the lock", () => {
 		status: 1,
 	});
 	assert.equal(readBoundState(home), before);
-	assert.equal(readText(folder, "state.json.lock"), "other");
+	assert.equal(await readText(folder, "state.json.lock"), "other");
 	assert.deepEqual(listFile(folder), [
 		"record.md",
 		"state.json",
