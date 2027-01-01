@@ -21,13 +21,16 @@ const otherRecord = repositoryRecord.replaceAll(
 	"acme/api",
 );
 
-test("prints the record of epic 0 as one JSON object", () => {
-	using home = createHome();
-	writeConfig(locateConfig(home.path), { version: 1 });
+test("prints the record of epic 0 as one JSON object", async () => {
+	await using home = await createHome();
+	await writeConfig(locateConfig(home.path), { version: 1 });
 	const store = locateStore(home.path);
-	writeText(locateRecord(store, "kanthorlabs/kanthord"), repositoryRecord);
+	await writeText(
+		locateRecord(store, "kanthorlabs/kanthord"),
+		repositoryRecord,
+	);
 
-	const result = runAtHome(home.path, argumentList);
+	const result = await runAtHome(home.path, argumentList);
 
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stderr, "");
@@ -44,14 +47,17 @@ test("prints the record of epic 0 as one JSON object", () => {
 	);
 });
 
-test("edge: sorts the repositories by name", () => {
-	using home = createHome();
-	writeConfig(locateConfig(home.path), { version: 1 });
+test("edge: sorts the repositories by name", async () => {
+	await using home = await createHome();
+	await writeConfig(locateConfig(home.path), { version: 1 });
 	const store = locateStore(home.path);
-	writeText(locateRecord(store, "kanthorlabs/kanthord"), repositoryRecord);
-	writeText(locateRecord(store, "acme/api"), otherRecord);
+	await writeText(
+		locateRecord(store, "kanthorlabs/kanthord"),
+		repositoryRecord,
+	);
+	await writeText(locateRecord(store, "acme/api"), otherRecord);
 
-	const result = runAtHome(home.path, argumentList);
+	const result = await runAtHome(home.path, argumentList);
 
 	assert.equal(result.status, 0, result.stderr);
 	const nameList = readLineList(result.stdout).map((record) => record.name);
@@ -59,11 +65,11 @@ test("edge: sorts the repositories by name", () => {
 });
 
 test("edge: prints nothing for an empty store", async () => {
-	using home = createHome();
-	writeConfig(locateConfig(home.path), { version: 1 });
-	const absent = runAtHome(home.path, argumentList);
+	await using home = await createHome();
+	await writeConfig(locateConfig(home.path), { version: 1 });
+	const absent = await runAtHome(home.path, argumentList);
 	await makeFolder(join(locateStore(home.path), "repository"));
-	const empty = runAtHome(home.path, argumentList);
+	const empty = await runAtHome(home.path, argumentList);
 
 	for (const result of [absent, empty]) {
 		assert.equal(result.status, 0, result.stderr);
@@ -72,13 +78,16 @@ test("edge: prints nothing for an empty store", async () => {
 	}
 });
 
-test("edge: prints text for a person without --json", () => {
-	using home = createHome();
-	writeConfig(locateConfig(home.path), { version: 1 });
+test("edge: prints text for a person without --json", async () => {
+	await using home = await createHome();
+	await writeConfig(locateConfig(home.path), { version: 1 });
 	const store = locateStore(home.path);
-	writeText(locateRecord(store, "kanthorlabs/kanthord"), repositoryRecord);
+	await writeText(
+		locateRecord(store, "kanthorlabs/kanthord"),
+		repositoryRecord,
+	);
 
-	const result = runAtHome(home.path, ["repository", "list"]);
+	const result = await runAtHome(home.path, ["repository", "list"]);
 
 	assert.equal(result.status, 0, result.stderr);
 	assert.ok(result.stdout.includes("kanthorlabs/kanthord"), result.stdout);

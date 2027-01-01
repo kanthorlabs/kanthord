@@ -10,51 +10,51 @@
 	},
 	"plugins": [
 		{
-			"path": "./checks/branches.ts",
+			"path": "./checks/plugin/branches.ts",
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		},
 		{
-			"path": "./checks/parameters.ts",
+			"path": "./checks/plugin/parameters.ts",
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		},
 		{
-			"path": "./checks/imports.ts",
+			"path": "./checks/plugin/imports.ts",
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		},
 		{
-			"path": "./checks/nesting.ts",
+			"path": "./checks/plugin/nesting.ts",
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		},
 		{
-			"path": "./checks/comments.ts",
+			"path": "./checks/plugin/comments.ts",
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		},
 		{
-			"path": "./checks/names.ts",
+			"path": "./checks/plugin/names.ts",
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		},
 		{
-			"path": "./checks/escapes.ts",
+			"path": "./checks/plugin/escapes.ts",
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		},
 		{
-			"path": "./checks/regex.ts",
+			"path": "./checks/plugin/regex.ts",
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		},
 		{
-			"path": "./checks/callbacks.ts",
+			"path": "./checks/plugin/callbacks.ts",
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		},
 		{
-			"path": "./checks/test-order.ts",
+			"path": "./checks/plugin/test-order.ts",
 			"includes": ["**/*.test.ts", "!.agents/skills/kanthord/scripts/**"]
 		},
 		{
-			"path": "./checks/test-import.ts",
+			"path": "./checks/plugin/test-import.ts",
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		},
 		{
-			"path": "./checks/test-fake.ts",
+			"path": "./checks/plugin/test-fake.ts",
 			"includes": [
 				"**/*.test.ts",
 				"e2e/**",
@@ -62,25 +62,32 @@
 			]
 		},
 		{
-			"path": "./checks/test-clock.ts",
+			"path": "./checks/plugin/test-clock.ts",
 			"includes": [
 				"**/*.test.ts",
 				"e2e/**",
 				"!.agents/skills/kanthord/scripts/**"
 			]
 		},
-		{ "path": "./checks/inputs.ts", "includes": ["src/**"] },
 		{
-			"path": "./checks/blocking.ts",
-			"includes": ["**", "!.agents/skills/kanthord/scripts/**", "!e2e/**"]
+			"path": "./checks/plugin/inputs.ts",
+			"includes": [
+				"**",
+				"!.agents/skills/kanthord/scripts/**",
+				"!checks/plugin/**"
+			]
 		},
 		{
-			"path": "./checks/boundaries.ts",
+			"path": "./checks/plugin/blocking.ts",
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		},
-		{ "path": "./checks/boundaries-source.ts", "includes": ["src/**"] },
 		{
-			"path": "./checks/boundaries-process.ts",
+			"path": "./checks/plugin/boundaries.ts",
+			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
+		},
+		{ "path": "./checks/plugin/boundaries-source.ts", "includes": ["src/**"] },
+		{
+			"path": "./checks/plugin/boundaries-process.ts",
 			"includes": [
 				"**",
 				"!src/git/**",
@@ -90,11 +97,11 @@
 				"!.agents/eval/**",
 				"!.agents/skills/*/scripts/**",
 				"!.agents/skills/kanthord/scripts/**",
-				"!e2e/support/**"
+				"!e2e/support/process/**"
 			]
 		},
 		{
-			"path": "./checks/boundaries-file.ts",
+			"path": "./checks/plugin/boundaries-file.ts",
 			"includes": [
 				"**",
 				"!src/store/**",
@@ -107,7 +114,7 @@
 			]
 		},
 		{
-			"path": "./checks/boundaries-pi.ts",
+			"path": "./checks/plugin/boundaries-pi.ts",
 			"includes": [
 				"**",
 				"!src/harness/**",

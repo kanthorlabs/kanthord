@@ -9,31 +9,34 @@ import {
 
 const pathText = "src/command.ts\ndocs/reference/entities/task.md\n";
 
-test("accepts a code block under Data structures when a reference changes", () => {
+test("accepts a code block under Data structures when a reference changes", async () => {
 	const body = writeBody({
 		"## Data structures": `The record of a task.\n\n${codeBlock}`,
 	});
-	assertAccepted(checkBody(body, pathText));
+	assertAccepted(await checkBody(body, pathText));
 	assertAccepted(
-		checkBody(body.replaceAll("\n", "\r\n"), pathText.replaceAll("\n", "\r\n")),
+		await checkBody(
+			body.replaceAll("\n", "\r\n"),
+			pathText.replaceAll("\n", "\r\n"),
+		),
 	);
 });
 
-test("edge: refuses Data structures without a code block", () => {
-	assertRefused(checkBody(writeBody(), pathText));
+test("edge: refuses Data structures without a code block", async () => {
+	assertRefused(await checkBody(writeBody(), pathText));
 	const inline = writeBody({ "## Data structures": "The key ```name```." });
-	assertRefused(checkBody(inline, pathText));
+	assertRefused(await checkBody(inline, pathText));
 });
 
-test("edge: refuses a code block that only another part holds", () => {
+test("edge: refuses a code block that only another part holds", async () => {
 	const body = writeBody({
 		"## One-way decisions": codeBlock,
 		"## Details": codeBlock,
 	});
-	assertRefused(checkBody(body, pathText));
+	assertRefused(await checkBody(body, pathText));
 });
 
-test("edge: refuses a code block that does not end", () => {
+test("edge: refuses a code block that does not end", async () => {
 	const body = [
 		"## Conclusion",
 		"None",
@@ -44,5 +47,5 @@ test("edge: refuses a code block that does not end", () => {
 		"## Data structures",
 		"```json",
 	].join("\n");
-	assertRefused(checkBody(body, pathText), 2);
+	assertRefused(await checkBody(body, pathText), 2);
 });

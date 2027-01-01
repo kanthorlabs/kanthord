@@ -1,5 +1,11 @@
+import { z } from "zod";
+import { textSchema } from "./schema.ts";
+
 export const listPluginRefusal = (output: string) => {
-	const lineList = output.split("\n").filter((line) => line.trim() !== "");
+	const checkedOutput = z.parse(textSchema, output);
+	const lineList = checkedOutput
+		.split("\n")
+		.filter((line) => line.trim() !== "");
 	return lineList
 		.flatMap((line, index) => {
 			const [place = "", category] = line.split(" ");
@@ -11,9 +17,12 @@ export const listPluginRefusal = (output: string) => {
 		.sort();
 };
 
-export const listScriptRefusal = (output: string, check: string) =>
-	output
+export const listScriptRefusal = (output: string, check: string) => {
+	const checkedOutput = z.parse(textSchema, output);
+	const checkedCheck = z.parse(textSchema, check);
+	return checkedOutput
 		.split("\n")
-		.filter((line) => line.includes(`: ${check}: `))
-		.map((line) => line.split(`: ${check}: `)[0])
+		.filter((line) => line.includes(`: ${checkedCheck}: `))
+		.map((line) => line.split(`: ${checkedCheck}: `)[0])
 		.sort();
+};

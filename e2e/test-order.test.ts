@@ -9,8 +9,8 @@ const happy = 'test("reads", () => {});';
 
 const writeFile = (lineList: string[]) => `${lineList.join("\n")}\n`;
 
-const listOrder = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listOrder = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	return listPluginRefusal(result.output).filter((refusal) =>
 		refusal.endsWith(" test-order"),
@@ -22,8 +22,8 @@ const placeEach = (textByFile: Record<string, string>, line: number) =>
 		.map((file) => `${file}:${line} test-order`)
 		.sort();
 
-test("accepts one happy case followed by edge cases", () => {
-	const result = runStaticCheck({
+test("accepts one happy case followed by edge cases", async () => {
+	const result = await runStaticCheck({
 		"e2e/store.test.ts": writeFile([
 			'import type { TestContext } from "node:test";',
 			'import { before, test } from "node:test";',
@@ -43,17 +43,17 @@ test("accepts one happy case followed by edge cases", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses a file without a test", () => {
+test("edge: refuses a file without a test", async () => {
 	const textByFile = {
 		"e2e/empty.test.ts": "export const one = 1;\n",
 		"e2e/unused.test.ts": writeFile([importTest]),
 	};
-	assert.deepEqual(listOrder(textByFile), placeEach(textByFile, 1));
+	assert.deepEqual(await listOrder(textByFile), placeEach(textByFile, 1));
 });
 
-test("edge: refuses an edge case first and a second happy case", () => {
+test("edge: refuses an edge case first and a second happy case", async () => {
 	assert.deepEqual(
-		listOrder({
+		await listOrder({
 			"e2e/first.test.ts": writeFile([
 				importTest,
 				"",
@@ -70,7 +70,7 @@ test("edge: refuses an edge case first and a second happy case", () => {
 	);
 });
 
-test("edge: refuses a title that is not a plain string", () => {
+test("edge: refuses a title that is not a plain string", async () => {
 	const textByFile = Object.fromEntries(
 		["`reads`", '"re" + "ads"', "title"].map((title, index) => [
 			`e2e/title-${index}.test.ts`,
@@ -81,10 +81,10 @@ test("edge: refuses a title that is not a plain string", () => {
 			]),
 		]),
 	);
-	assert.deepEqual(listOrder(textByFile), placeEach(textByFile, 3));
+	assert.deepEqual(await listOrder(textByFile), placeEach(textByFile, 3));
 });
 
-test("edge: refuses a test that is not at the top level", () => {
+test("edge: refuses a test that is not at the top level", async () => {
 	const textByFile = Object.fromEntries(
 		[
 			'if (process.env.CI) test("edge: a", () => {});',
@@ -96,10 +96,10 @@ test("edge: refuses a test that is not at the top level", () => {
 			writeFile([importTest, happy, line]),
 		]),
 	);
-	assert.deepEqual(listOrder(textByFile), placeEach(textByFile, 3));
+	assert.deepEqual(await listOrder(textByFile), placeEach(textByFile, 3));
 });
 
-test("edge: refuses every form that hides a test", () => {
+test("edge: refuses every form that hides a test", async () => {
 	const lineList = [
 		'import { describe } from "node:test";',
 		'import { it } from "node:test";',
@@ -137,14 +137,14 @@ test("edge: refuses every form that hides a test", () => {
 		]),
 	);
 	assert.deepEqual(
-		[...new Set(listOrder(textByFile))],
+		[...new Set(await listOrder(textByFile))],
 		placeEach(textByFile, 3),
 	);
 });
 
-test("edge: looks at a test outside e2e/, and at no other file", () => {
+test("edge: looks at a test outside e2e/, and at no other file", async () => {
 	assert.deepEqual(
-		listOrder({
+		await listOrder({
 			"src/store.test.ts": "export const one = 1;\n",
 			"src/store.ts": "export const one = 1;\n",
 			"e2e/support/case.ts": "export const one = 1;\n",

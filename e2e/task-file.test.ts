@@ -39,14 +39,14 @@ const freshCommand = "fresh-link: node --test e2e/reset-fresh.test.ts";
 
 const verification = `verification:\n  ${freshCommand}\n  used-link: node --test e2e/reset-used.test.ts\n`;
 
-const assertInvalid = (changeList: Change[]) => {
-	using home = createTaskHome();
+const assertInvalid = async (changeList: Change[]) => {
+	await using home = await createTaskHome();
 	for (const { from, to, property } of changeList) {
 		assert.ok(taskText.includes(from), from);
 		const text = taskText.replace(from, () => to);
-		const file = writeTaskFile(home.path, text);
+		const file = await writeTaskFile(home.path, text);
 
-		const result = createTask(home.path, file);
+		const result = await createTask(home.path, file);
 
 		assert.equal(result.status, 1, `${text}${result.stdout}`);
 		assertRefused(result, {
@@ -54,7 +54,7 @@ const assertInvalid = (changeList: Change[]) => {
 			detail: { file, property },
 		});
 	}
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 };
 
 const addLine = (line: string, property: string) => ({
@@ -69,18 +69,18 @@ const replaceItem = (to: string) => ({
 	property: "criterion",
 });
 
-test("refuses a file that does not exist and stores nothing", () => {
-	using home = createTaskHome();
+test("refuses a file that does not exist and stores nothing", async () => {
+	await using home = await createTaskHome();
 	const file = join(home.path, "missing.md");
 
-	const result = createTask(home.path, "missing.md");
+	const result = await createTask(home.path, "missing.md");
 
 	assertRefused(result, { code: unreadable, detail: { file } });
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 });
 
-test("edge: refuses a file without frontmatter or with YAML that cannot be read", () => {
-	using home = createTaskHome();
+test("edge: refuses a file without frontmatter or with YAML that cannot be read", async () => {
+	await using home = await createTaskHome();
 
 	for (const text of [
 		"",
@@ -89,17 +89,17 @@ test("edge: refuses a file without frontmatter or with YAML that cannot be read"
 		taskText.replace("version: 1", "version: 1\nversion: 1"),
 		taskText.replace("  llm:", "  llm:\n    name: luna\n  llm:"),
 	]) {
-		const file = writeTaskFile(home.path, text);
+		const file = await writeTaskFile(home.path, text);
 
-		const result = createTask(home.path, file);
+		const result = await createTask(home.path, file);
 
 		assertRefused(result, { code: unreadable, detail: { file } });
 	}
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 });
 
-test("edge: refuses a frontmatter with the key __proto__ at any depth", () => {
-	using home = createTaskHome();
+test("edge: refuses a frontmatter with the key __proto__ at any depth", async () => {
+	await using home = await createTaskHome();
 
 	for (const [from, to] of [
 		["labels: {}", "labels: { __proto__: x }"],
@@ -110,34 +110,34 @@ test("edge: refuses a frontmatter with the key __proto__ at any depth", () => {
 		["verification:\n", "verification:\n  __proto__: node x\n"],
 	] as const) {
 		assert.ok(taskText.includes(from), from);
-		const file = writeTaskFile(
+		const file = await writeTaskFile(
 			home.path,
 			taskText.replace(from, () => to),
 		);
 
-		const result = createTask(home.path, file);
+		const result = await createTask(home.path, file);
 
 		assertRefused(result, { code: unreadable, detail: { file } });
 	}
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 });
 
 test("edge: refuses a folder and a file without permission", async () => {
-	using home = createTaskHome();
+	await using home = await createTaskHome();
 	const folder = join(home.path, "folder.md");
 	await makeFolder(folder);
-	const file = writeTaskFile(home.path, taskText);
+	const file = await writeTaskFile(home.path, taskText);
 	await setMode(file, 0);
 
 	for (const path of [folder, file]) {
-		const result = createTask(home.path, path);
+		const result = await createTask(home.path, path);
 
 		assertRefused(result, { code: unreadable, detail: { file: path } });
 	}
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 });
 
-test("edge: names the property of the frontmatter that is wrong", () => {
+test("edge: names the property of the frontmatter that is wrong", async () => {
 	const caseList: Case[] = [
 		["version: 1", "version: 2", "version"],
 		[name, "name: a--b", "name"],
@@ -170,7 +170,7 @@ test("edge: names the property of the frontmatter that is wrong", () => {
 		[freshCommand, "a--b: node x", "verification.a--b"],
 	];
 
-	assertInvalid([
+	await assertInvalid([
 		addLine("colour: red", "colour"),
 		addLine("id: task_01a2a0a9-8db5-7000-8000-000000000002", "id"),
 		addLine(
@@ -181,10 +181,10 @@ test("edge: names the property of the frontmatter that is wrong", () => {
 	]);
 });
 
-test("edge: refuses a body with a wrong title", () => {
+test("edge: refuses a body with a wrong title", async () => {
 	const property = "title";
 
-	assertInvalid([
+	await assertInvalid([
 		{ from: `${title}\n`, to: "", property },
 		{ from: title, to: "#", property },
 		{ from: title, to: `${title}\n\nText`, property },
@@ -194,10 +194,10 @@ test("edge: refuses a body with a wrong title", () => {
 	]);
 });
 
-test("edge: refuses a body with a wrong Requirement", () => {
+test("edge: refuses a body with a wrong Requirement", async () => {
 	const property = "requirement";
 
-	assertInvalid([
+	await assertInvalid([
 		{ from: `## Requirement\n\n${requirementText}\n\n`, to: "", property },
 		{ from: `${requirementText}\n\n`, to: "", property },
 		{ from: "## Requirement", to: "## Objective", property },
@@ -205,14 +205,14 @@ test("edge: refuses a body with a wrong Requirement", () => {
 	]);
 });
 
-test("edge: names the Requirement and the Criterion for another section in the place of the list", () => {
-	using home = createTaskHome();
-	const file = writeTaskFile(
+test("edge: names the Requirement and the Criterion for another section in the place of the list", async () => {
+	await using home = await createTaskHome();
+	const file = await writeTaskFile(
 		home.path,
 		taskText.replace(criterionSection, "## Notes\n\nText\n"),
 	);
 
-	const result = createTask(home.path, file);
+	const result = await createTask(home.path, file);
 
 	assert.equal(result.status, 1, result.stdout);
 	assert.deepEqual(
@@ -224,10 +224,10 @@ test("edge: names the Requirement and the Criterion for another section in the p
 	);
 });
 
-test("edge: refuses a body with a wrong Criterion list", () => {
+test("edge: refuses a body with a wrong Criterion list", async () => {
 	const property = "criterion";
 
-	assertInvalid([
+	await assertInvalid([
 		{ from: criterionSection, to: "", property },
 		{ from: criterionSection, to: "## Criterion\n", property },
 		{ from: lastItem, to: `${lastItem}\nText\n`, property },

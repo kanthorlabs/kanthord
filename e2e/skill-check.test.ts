@@ -25,16 +25,16 @@ const checkInput = {
 	task: {},
 };
 
-const createCheckHome = () => {
-	const home = createScriptHome();
-	writeText(join(home.path, "plan.md"), checkPlan);
-	writeText(join(home.path, "input.json"), JSON.stringify(checkInput));
+const createCheckHome = async () => {
+	const home = await createScriptHome();
+	await writeText(join(home.path, "plan.md"), checkPlan);
+	await writeText(join(home.path, "input.json"), JSON.stringify(checkInput));
 	return home;
 };
 
-const createTaskByCommand = (home: string) => {
-	addScriptProject(home);
-	mustBind(home, [
+const createTaskByCommand = async (home: string) => {
+	await addScriptProject(home);
+	await mustBind(home, [
 		scriptProject,
 		"repository",
 		"kanthord",
@@ -45,15 +45,15 @@ const createTaskByCommand = (home: string) => {
 		"ok=true",
 	]);
 	const llm = ["llm", "sonnet", "scripted/happy-path:high"];
-	mustBind(home, [scriptProject, ...llm]);
-	const written = runWriteTask(home, "task");
+	await mustBind(home, [scriptProject, ...llm]);
+	const written = await runWriteTask(home, "task");
 	assert.equal(written.status, 0, written.stderr);
-	const created = createFromFolder(home, "task");
+	const created = await createFromFolder(home, "task");
 	assert.equal(created.status, 0, created.stderr);
 };
 
-const readReport = (home: string) => {
-	const result = runCheck(home);
+const readReport = async (home: string) => {
+	const result = await runCheck(home);
 	const context = `${result.stderr}${result.stdout}`;
 	assert.equal(result.status, 1, context);
 	assert.equal(result.stderr, "", context);
@@ -78,15 +78,15 @@ const assertSound = (lineList: string[]) => {
 };
 
 test("checks the tasks that the commands created, before and after a start", async () => {
-	using home = createCheckHome();
-	createTaskByCommand(home.path);
+	await using home = await createCheckHome();
+	await createTaskByCommand(home.path);
 	const scriptFolder = ".agents/skills/kanthord/scripts";
 	const storeScript = join(home.path, "script", scriptFolder, "store.ts");
 	assert.equal(await hasPath(storeScript), false);
 
-	const stopped = readReport(home.path);
-	const start = runAtHome(home.path, ["project", "start", scriptProject]);
-	const started = readReport(home.path);
+	const stopped = await readReport(home.path);
+	const start = await runAtHome(home.path, ["project", "start", scriptProject]);
+	const started = await readReport(home.path);
 
 	assertSound(stopped);
 	assert.equal(start.status, 0, start.stderr);
@@ -98,18 +98,18 @@ test("checks the tasks that the commands created, before and after a start", asy
 	);
 });
 
-test("edge: reports a task that got another title", () => {
-	using home = createCheckHome();
-	createTaskByCommand(home.path);
+test("edge: reports a task that got another title", async () => {
+	await using home = await createCheckHome();
+	await createTaskByCommand(home.path);
 	const file = join(home.path, "task", "csv-writer.md");
-	changeFile(file, {
+	await changeFile(file, {
 		from: "# write a report as CSV",
 		to: "# write a report as text",
 	});
 	const task = `${scriptProject}/csv-writer`;
-	mustRunTask(home.path, ["update", task, file]);
+	await mustRunTask(home.path, ["update", task, file]);
 
-	const lineList = readReport(home.path);
+	const lineList = await readReport(home.path);
 
 	assert.ok(
 		lineList.some((line) => line.startsWith("DIFFERENT task csv-writer")),
@@ -117,10 +117,10 @@ test("edge: reports a task that got another title", () => {
 	);
 });
 
-test("edge: reports a project that the store does not have", () => {
-	using home = createCheckHome();
+test("edge: reports a project that the store does not have", async () => {
+	await using home = await createCheckHome();
 
-	const lineList = readReport(home.path);
+	const lineList = await readReport(home.path);
 
 	const difference = `DIFFERENT project ${scriptProject}: `;
 	assert.ok(

@@ -7,15 +7,15 @@ const nameList = ["exec", "execFile", "fork", "spawn"];
 
 const writeFile = (lineList: string[]) => `${lineList.join("\n")}\n`;
 
-const listClock = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listClock = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	return listPluginRefusal(result.output).filter((refusal) =>
 		refusal.endsWith(" test-clock"),
 	);
 };
 
-const assertEachRefused = (
+const assertEachRefused = async (
 	headList: string[],
 	lineListByName: Record<string, string[]>,
 ) => {
@@ -33,14 +33,16 @@ const assertEachRefused = (
 		},
 	);
 	assert.deepEqual(
-		listClock(Object.fromEntries(caseList.map((one) => [one.file, one.text]))),
+		await listClock(
+			Object.fromEntries(caseList.map((one) => [one.file, one.text])),
+		),
 		caseList.flatMap((one) => one.placeList).sort(),
 	);
 };
 
-test("accepts a call with a timeout in an object of the call, also next to a spread", () => {
-	const result = runStaticCheck({
-		"e2e/support/run.ts": writeFile([
+test("accepts a call with a timeout in an object of the call, also next to a spread", async () => {
+	const result = await runStaticCheck({
+		"e2e/support/process/run.ts": writeFile([
 			`import { ${nameList.join(", ")} } from "node:child_process";`,
 			"",
 			"const option = {};",
@@ -61,8 +63,8 @@ test("accepts a call with a timeout in an object of the call, also next to a spr
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses each call without a timeout in an object of the call", () => {
-	assertEachRefused(
+test("edge: refuses each call without a timeout in an object of the call", async () => {
+	await assertEachRefused(
 		["const option = { timeout: 1000 };"],
 		Object.fromEntries(
 			nameList.map((name) => [
@@ -77,8 +79,8 @@ test("edge: refuses each call without a timeout in an object of the call", () =>
 	);
 });
 
-test("edge: refuses a use that is no direct call", () => {
-	assertEachRefused(
+test("edge: refuses a use that is no direct call", async () => {
+	await assertEachRefused(
 		['import { promisify } from "node:util";'],
 		Object.fromEntries(
 			nameList.map((name) => [

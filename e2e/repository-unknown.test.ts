@@ -16,9 +16,9 @@ type FailureParams = { code: string; detail: Record<string, string> };
 
 const unknown = "error.store.repository.unknown";
 
-const assertRefused = (folder: string, params: FailureParams) => {
+const assertRefused = async (folder: string, params: FailureParams) => {
 	const { code, detail } = params;
-	const result = runAtHome(folder, [
+	const result = await runAtHome(folder, [
 		"--json",
 		"repository",
 		"get",
@@ -31,22 +31,22 @@ const assertRefused = (folder: string, params: FailureParams) => {
 	assert.deepEqual(failure.detail, detail, result.stderr);
 };
 
-test("refuses a name without a record", () => {
-	using home = createHome();
-	writeConfig(locateConfig(home.path), { version: 1 });
+test("refuses a name without a record", async () => {
+	await using home = await createHome();
+	await writeConfig(locateConfig(home.path), { version: 1 });
 	const store = locateStore(home.path);
-	writeText(
+	await writeText(
 		locateRecord(store, "acme/api"),
 		repositoryRecord.replaceAll("kanthorlabs/kanthord", "acme/api"),
 	);
 
-	assertRefused(home.path, {
+	await assertRefused(home.path, {
 		code: unknown,
 		detail: { repository: "kanthorlabs/kanthord" },
 	});
 });
 
-test("edge: refuses a broken record with its own code and detail", () => {
+test("edge: refuses a broken record with its own code and detail", async () => {
 	const caseList = [
 		{
 			text: "name: kanthorlabs/kanthord\n",
@@ -65,35 +65,35 @@ test("edge: refuses a broken record with its own code and detail", () => {
 		},
 	];
 	for (const { text, code, property } of caseList) {
-		using home = createHome();
-		writeConfig(locateConfig(home.path), { version: 1 });
+		await using home = await createHome();
+		await writeConfig(locateConfig(home.path), { version: 1 });
 		const file = locateRecord(locateStore(home.path), "kanthorlabs/kanthord");
-		writeText(file, text);
+		await writeText(file, text);
 		const detail: Record<string, string> = { file };
 		if (property !== undefined) detail.property = property;
 
-		assertRefused(home.path, { code, detail });
+		await assertRefused(home.path, { code, detail });
 	}
 });
 
-test("edge: does not know a name in an empty store or below a file", () => {
-	using home = createHome();
-	writeConfig(locateConfig(home.path), { version: 1 });
+test("edge: does not know a name in an empty store or below a file", async () => {
+	await using home = await createHome();
+	await writeConfig(locateConfig(home.path), { version: 1 });
 	const detail = { repository: "kanthorlabs/kanthord" };
 
-	assertRefused(home.path, { code: unknown, detail });
-	writeText(`${locateStore(home.path)}/repository/kanthorlabs`, "junk");
-	assertRefused(home.path, { code: unknown, detail });
+	await assertRefused(home.path, { code: unknown, detail });
+	await writeText(`${locateStore(home.path)}/repository/kanthorlabs`, "junk");
+	await assertRefused(home.path, { code: unknown, detail });
 });
 
-test("edge: refuses a store that is a file", () => {
-	using home = createHome();
+test("edge: refuses a store that is a file", async () => {
+	await using home = await createHome();
 	const path = `${home.path}/store`;
-	writeText(path, "");
+	await writeText(path, "");
 	const store = pathToFileURL(path).href;
-	writeConfig(locateConfig(home.path), { version: 1, store });
+	await writeConfig(locateConfig(home.path), { version: 1, store });
 
-	assertRefused(home.path, {
+	await assertRefused(home.path, {
 		code: "error.store.connection.failed",
 		detail: { store },
 	});

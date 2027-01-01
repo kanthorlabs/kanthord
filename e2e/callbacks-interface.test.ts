@@ -5,15 +5,20 @@ import { runStaticCheck } from "./support/repository.ts";
 
 const method = "\tlist(kind: string): Promise<string[]>;";
 
-test("accepts an interface with a method, as an export and as the type of a parameter", () => {
-	const result = runStaticCheck({
+test("accepts an interface with a method, as an export and as the type of a parameter", async () => {
+	const result = await runStaticCheck({
 		"lib/store.ts": ["export interface Store {", method, "}", ""].join("\n"),
 		"lib/use.ts": [
+			'import { z } from "zod";',
+			"",
 			"interface Store {",
 			method,
 			"}",
 			"",
-			'export const show = (store: Store) => store.list("repository");',
+			"export const show = (store: Store) => {",
+			"\tconst checked = z.parse(z.custom<Store>(), store);",
+			'\treturn checked.list("repository");',
+			"};",
 			"",
 		].join("\n"),
 		"lib/declared.ts": [
@@ -53,11 +58,16 @@ test("accepts an interface with a method, as an export and as the type of a para
 			"",
 		].join("\n"),
 		"lib/optional.ts": [
+			'import { z } from "zod";',
+			"",
 			"export interface Store {",
 			"\tlist?(kind: string): Promise<string[]>;",
 			"}",
 			"",
-			"export const show = (store: Store) => store.list;",
+			"export const show = (store: Store) => {",
+			"\tconst checked = z.parse(z.custom<Store>(), store);",
+			"\treturn checked.list;",
+			"};",
 			"",
 		].join("\n"),
 		"lib/extended.ts": [
@@ -74,8 +84,8 @@ test("accepts an interface with a method, as an export and as the type of a para
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses every other function that an interface or an object type holds", () => {
-	const result = runStaticCheck({
+test("edge: refuses every other function that an interface or an object type holds", async () => {
+	const result = await runStaticCheck({
 		"lib/taking.ts": [
 			"export interface Store {",
 			"\twatch(handler: () => void): void;",
@@ -95,7 +105,7 @@ test("edge: refuses every other function that an interface or an object type hol
 			"\treader(): Read;",
 			"}",
 			"",
-			"export const show = (store: Store) => store.reader();",
+			"const show = (store: Store) => store.reader();",
 			"",
 		].join("\n"),
 		"lib/nested.ts": [
@@ -139,7 +149,7 @@ test("edge: refuses every other function that an interface or an object type hol
 		].join("\n"),
 		"lib/type.ts": "export type Option = { done(): void };\n",
 		"lib/inline.ts":
-			"export const run = (option: { done(): void }) => option.done();\n",
+			"const run = (option: { done(): void }) => option.done();\n",
 	});
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(

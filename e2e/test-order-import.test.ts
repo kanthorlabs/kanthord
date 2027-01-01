@@ -11,8 +11,8 @@ const caseTest = [
 
 const writeFile = (lineList: string[]) => `${lineList.join("\n")}\n`;
 
-const listOrder = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listOrder = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	return listPluginRefusal(result.output).filter((refusal) =>
 		refusal.endsWith(" test-order"),
@@ -22,8 +22,8 @@ const listOrder = (textByFile: Record<string, string>) => {
 const placeEach = (file: string, lineList: string[]) =>
 	lineList.map((_, index) => `${file}:${index + 1} test-order`).sort();
 
-test("accepts a test file that imports a file of e2e/support/", () => {
-	const result = runStaticCheck({
+test("accepts a test file that imports a file of e2e/support/", async () => {
+	const result = await runStaticCheck({
 		"e2e/support/case.ts": "export const name = 1;\n",
 		"e2e/support/deep.ts": 'import "./case.ts";\n',
 		"e2e/store.test.ts": writeFile([
@@ -35,7 +35,7 @@ test("accepts a test file that imports a file of e2e/support/", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses every form of an import of a test file", () => {
+test("edge: refuses every form of an import of a test file", async () => {
 	const lineList = [
 		'import "../store.test.ts";',
 		'import { first } from "../store.test.ts";',
@@ -48,7 +48,7 @@ test("edge: refuses every form of an import of a test file", () => {
 		'import seventh = require("../store.test.ts");',
 	];
 	assert.deepEqual(
-		listOrder({
+		await listOrder({
 			"e2e/support/case.ts": writeFile(lineList),
 			"e2e/support/first.test.ts": writeFile([...lineList, ...caseTest]),
 			"src/git/case.ts": writeFile(lineList),
@@ -61,9 +61,9 @@ test("edge: refuses every form of an import of a test file", () => {
 	);
 });
 
-test("edge: refuses the tests that a test file gets from other files", () => {
+test("edge: refuses the tests that a test file gets from other files", async () => {
 	assert.deepEqual(
-		listOrder({
+		await listOrder({
 			"e2e/support/declare.ts": writeFile([
 				'import { test } from "node:test";',
 				"",

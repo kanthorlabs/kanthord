@@ -11,8 +11,8 @@ const branchCode = [
 	"",
 ].join("\n");
 
-test("accepts a .gitignore that names only files that git does not track", () => {
-	const result = runStaticCheck(
+test("accepts a .gitignore that names only files that git does not track", async () => {
+	const result = await runStaticCheck(
 		{
 			".gitignore": "built/\n",
 			"built/item.ts": branchCode,
@@ -23,8 +23,8 @@ test("accepts a .gitignore that names only files that git does not track", () =>
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses a file named .ignore, at the root and in src/", () => {
-	const result = runStaticCheck({
+test("edge: refuses a file named .ignore, at the root and in src/", async () => {
+	const result = await runStaticCheck({
 		".ignore": "read.ts\n",
 		"src/.ignore": "read.ts\n",
 		"src/read.ts": branchCode,
@@ -37,8 +37,8 @@ test("edge: refuses a file named .ignore, at the root and in src/", () => {
 	);
 });
 
-test("edge: refuses a link named .ignore, which Biome follows at the root", () => {
-	const result = runStaticCheck(
+test("edge: refuses a link named .ignore, which Biome follows at the root", async () => {
+	const result = await runStaticCheck(
 		{ "lib/list": "read.ts\n", "src/read.ts": branchCode },
 		{ targetByLink: { ".ignore": "lib/list" } },
 	);
@@ -50,8 +50,8 @@ test("edge: refuses a link named .ignore, which Biome follows at the root", () =
 	);
 });
 
-test("edge: refuses a tracked file that a .gitignore at the root or in its folder names", () => {
-	const result = runStaticCheck(
+test("edge: refuses a tracked file that a .gitignore at the root or in its folder names", async () => {
+	const result = await runStaticCheck(
 		{
 			".gitignore": "lib/total.ts\n",
 			"lib/total.ts": branchCode,

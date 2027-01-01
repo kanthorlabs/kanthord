@@ -11,28 +11,28 @@ import {
 	writeNamedFile,
 } from "./support/task.ts";
 
-type Home = ReturnType<typeof createTaskHome>;
+type Home = Awaited<ReturnType<typeof createTaskHome>>;
 
-const writeChain = (home: Home) => [
-	writeNamedFile(home.path, "below"),
-	writeDependent(home.path, { name: "above", dependencyList: ["below"] }),
+const writeChain = async (home: Home) => [
+	await writeNamedFile(home.path, "below"),
+	await writeDependent(home.path, { name: "above", dependencyList: ["below"] }),
 ];
 
-const createChain = (home: Home) => {
-	const fileList = writeChain(home);
-	const result = createTaskList(home.path, fileList);
+const createChain = async (home: Home) => {
+	const fileList = await writeChain(home);
+	const result = await createTaskList(home.path, fileList);
 	assert.equal(result.status, 0, result.stderr);
 	const [below, above] = readLineList(result.stdout);
 	return { fileList, below: below.id, above: above.id };
 };
 
-test("skips two discarded tasks when the command runs again", () => {
-	using home = createTaskHome();
-	const { fileList, below } = createChain(home);
-	mustRunTask(home.path, ["discard", below, "--force"]);
-	const before = readStoreText(home.path);
+test("skips two discarded tasks when the command runs again", async () => {
+	await using home = await createTaskHome();
+	const { fileList, below } = await createChain(home);
+	await mustRunTask(home.path, ["discard", below, "--force"]);
+	const before = await readStoreText(home.path);
 
-	const result = createTaskList(home.path, fileList);
+	const result = await createTaskList(home.path, fileList);
 
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stderr, "");
@@ -40,20 +40,20 @@ test("skips two discarded tasks when the command runs again", () => {
 		({ name, state }) => `${name} ${state.status}`,
 	);
 	assert.deepEqual(statusList, ["below discarded", "above discarded"]);
-	assert.deepEqual(readStoreText(home.path), before);
+	assert.deepEqual(await readStoreText(home.path), before);
 });
 
-test("edge: refuses a new task that depends on a discarded one", () => {
-	using home = createTaskHome();
-	const { below, above } = createChain(home);
-	mustRunTask(home.path, ["discard", below, "--force"]);
-	const valid = writeNamedFile(home.path, "valid");
-	const file = writeDependent(home.path, {
+test("edge: refuses a new task that depends on a discarded one", async () => {
+	await using home = await createTaskHome();
+	const { below, above } = await createChain(home);
+	await mustRunTask(home.path, ["discard", below, "--force"]);
+	const valid = await writeNamedFile(home.path, "valid");
+	const file = await writeDependent(home.path, {
 		name: "next",
 		dependencyList: ["above"],
 	});
 
-	const result = createTaskList(home.path, [valid, file]);
+	const result = await createTaskList(home.path, [valid, file]);
 
 	assert.equal(result.status, 1, result.stderr);
 	assert.equal(result.stdout, "");
@@ -67,5 +67,5 @@ test("edge: refuses a new task that depends on a discarded one", () => {
 			detail: { file, dependency: "above" },
 		},
 	]);
-	assert.deepEqual(listTask(home.path, home.id), [below, above].sort());
+	assert.deepEqual(await listTask(home.path, home.id), [below, above].sort());
 });

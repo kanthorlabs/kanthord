@@ -13,59 +13,59 @@ import {
 	writeTaskFile,
 } from "./support/task.ts";
 
-type Home = ReturnType<typeof createTaskHome>;
+type Home = Awaited<ReturnType<typeof createTaskHome>>;
 
 type Stored = { file: string; output: string };
 
-const create = (home: Home) => {
-	const file = writeTaskFile(home.path, taskText);
-	const result = createTask(home.path, file);
+const create = async (home: Home) => {
+	const file = await writeTaskFile(home.path, taskText);
+	const result = await createTask(home.path, file);
 	assert.equal(result.status, 0, result.stderr);
 	return { file, output: result.stdout };
 };
 
-const assertNotNew = (home: Home, { file, output }: Stored) => {
-	const before = readStoreText(home.path);
+const assertNotNew = async (home: Home, { file, output }: Stored) => {
+	const before = await readStoreText(home.path);
 
-	const result = createTask(home.path, file);
+	const result = await createTask(home.path, file);
 
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stderr, "");
 	assert.equal(result.stdout, output);
-	assert.equal(listTask(home.path, home.id).length, 1);
-	assert.deepEqual(readStoreText(home.path), before);
+	assert.equal((await listTask(home.path, home.id)).length, 1);
+	assert.deepEqual(await readStoreText(home.path), before);
 };
 
-test("keeps a null ref_target as the stored branch after another --ref-base", () => {
-	using home = createTaskHome();
-	const stored = create(home);
-	addBranch(locateRemote(home.path, "api"), "release");
-	const bound = bindApi(home.path, ["--ref-base", "release"]);
+test("keeps a null ref_target as the stored branch after another --ref-base", async () => {
+	await using home = await createTaskHome();
+	const stored = await create(home);
+	await addBranch(locateRemote(home.path, "api"), "release");
+	const bound = await bindApi(home.path, ["--ref-base", "release"]);
 	assert.equal(bound.status, 0, bound.stderr);
 
-	assertNotNew(home, stored);
+	await assertNotNew(home, stored);
 	assert.equal(
 		JSON.parse(stored.output).bindings.repository.ref_target,
 		"main",
 	);
 });
 
-test("edge: does not check the bindings of a file that is not new", () => {
-	using home = createTaskHome();
-	const stored = create(home);
-	const state = JSON.parse(readProjectState(home.path, home.id));
-	writeText(
+test("edge: does not check the bindings of a file that is not new", async () => {
+	await using home = await createTaskHome();
+	const stored = await create(home);
+	const state = JSON.parse(await readProjectState(home.path, home.id));
+	await writeText(
 		join(locateProject(home.path, home.id), "state.json"),
 		JSON.stringify({ ...state, bindings: { ...state.bindings, llm: [] } }),
 	);
 
-	assertNotNew(home, stored);
+	await assertNotNew(home, stored);
 });
 
-test("edge: does not ask git for a file that is not new", () => {
-	using home = createTaskHome();
-	const stored = create(home);
-	writeText(join(locateRemote(home.path, "api"), "HEAD"), "junk");
+test("edge: does not ask git for a file that is not new", async () => {
+	await using home = await createTaskHome();
+	const stored = await create(home);
+	await writeText(join(locateRemote(home.path, "api"), "HEAD"), "junk");
 
-	assertNotNew(home, stored);
+	await assertNotNew(home, stored);
 });

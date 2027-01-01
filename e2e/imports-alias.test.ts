@@ -27,8 +27,8 @@ const writeEach = (text: string) =>
 		]),
 	);
 
-const assertRefused = (lineList: string[]) => {
-	const result = runStaticCheck(writeEach(writeFile(lineList)));
+const assertRefused = async (lineList: string[]) => {
+	const result = await runStaticCheck(writeEach(writeFile(lineList)));
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
 		listPluginRefusal(result.output).filter((refusal) =>
@@ -48,8 +48,8 @@ const assertRefused = (lineList: string[]) => {
 	);
 };
 
-test("accepts another name in the import, and every other use of an imported name", () => {
-	const result = runStaticCheck(
+test("accepts another name in the import, and every other use of an imported name", async () => {
+	const result = await runStaticCheck(
 		writeEach(
 			writeFile([
 				...importList,
@@ -85,8 +85,8 @@ test("accepts another name in the import, and every other use of an imported nam
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses each import as the whole value of a variable", () => {
-	assertRefused([
+test("edge: refuses each import as the whole value of a variable", async () => {
+	await assertRefused([
 		...importList,
 		"const first = tool;",
 		"const second = space;",
@@ -102,8 +102,8 @@ test("edge: refuses each import as the whole value of a variable", () => {
 	]);
 });
 
-test("edge: refuses each import as the right side of an assignment", () => {
-	assertRefused([
+test("edge: refuses each import as the right side of an assignment", async () => {
+	await assertRefused([
 		...importList,
 		"run = tool;",
 		"run = space;",

@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
-import { type SpawnSyncReturns, spawnSync } from "node:child_process";
-import { mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { mkdtempDisposable, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { childLimit } from "./limit.ts";
+import { z } from "zod";
+import { runProgram } from "./process/run.ts";
+import {
+	resultSchema,
+	textByNameSchema,
+	textListSchema,
+	textSchema,
+} from "./schema.ts";
 
 const check = resolve(
 	import.meta.dirname,
@@ -24,46 +30,59 @@ export const codeBlock = ["```json", '{ "name": "kanthord" }', "```"].join(
 	"\n",
 );
 
-export const writePart = (heading: string, text = "None") =>
-	`${heading}\n${text}\n`;
+export const writePart = (heading: string, text = "None") => {
+	const checkedHeading = z.parse(textSchema, heading);
+	const checkedText = z.parse(textSchema, text);
+	return `${checkedHeading}\n${checkedText}\n`;
+};
 
-export const writeBody = (textByHeading: Record<string, string> = {}) =>
-	headingList
-		.map((heading) => writePart(heading, textByHeading[heading]))
+export const writeBody = (textByHeading: Record<string, string> = {}) => {
+	const checkedTextByHeading = z.parse(textByNameSchema, textByHeading);
+	return headingList
+		.map((heading) => writePart(heading, checkedTextByHeading[heading]))
 		.join("\n");
+};
 
-export const runBodyCheck = (argumentList: string[]) =>
-	spawnSync("node", [check, ...argumentList], {
-		encoding: "utf8",
-		timeout: childLimit,
-	});
+export const runBodyCheck = (argumentList: string[]) => {
+	const checkedArgumentList = z.parse(textListSchema, argumentList);
+	return runProgram("node", [check, ...checkedArgumentList]);
+};
 
-export const checkBody = (body: string, pathText = "src/command.ts\n") => {
-	using directory = mkdtempDisposableSync(join(tmpdir(), "body-"));
+export const checkBody = async (
+	body: string,
+	pathText = "src/command.ts\n",
+) => {
+	const checkedBody = z.parse(textSchema, body);
+	const checkedPathText = z.parse(textSchema, pathText);
+	await using directory = await mkdtempDisposable(join(tmpdir(), "body-"));
 	const bodyFile = join(directory.path, "body");
 	const pathFile = join(directory.path, "path");
-	writeFileSync(bodyFile, body);
-	writeFileSync(pathFile, pathText);
-	return runBodyCheck([bodyFile, pathFile]);
+	await writeFile(bodyFile, checkedBody);
+	await writeFile(pathFile, checkedPathText);
+	return await runBodyCheck([bodyFile, pathFile]);
 };
 
-export const assertAccepted = (result: SpawnSyncReturns<string>) => {
-	assert.equal(result.status, 0, result.stderr);
-	assert.equal(result.stdout, "");
-	assert.equal(result.stderr, "");
+type BodyResult = Awaited<ReturnType<typeof runBodyCheck>>;
+
+const ruleCountSchema = z.int().min(0);
+
+export const assertAccepted = (result: BodyResult) => {
+	const checkedResult = z.parse(resultSchema, result);
+	assert.equal(checkedResult.status, 0, checkedResult.stderr);
+	assert.equal(checkedResult.stdout, "");
+	assert.equal(checkedResult.stderr, "");
 };
 
-export const assertRefused = (
-	result: SpawnSyncReturns<string>,
-	ruleCount = 1,
-) => {
-	assert.equal(result.status, 1, result.stderr);
-	assert.equal(result.stdout, "");
-	const lineList = result.stderr.split("\n");
-	assert.equal(lineList.pop(), "", result.stderr);
-	assert.equal(lineList.length, ruleCount, result.stderr);
+export const assertRefused = (result: BodyResult, ruleCount = 1) => {
+	const checkedResult = z.parse(resultSchema, result);
+	const checkedRuleCount = z.parse(ruleCountSchema, ruleCount);
+	assert.equal(checkedResult.status, 1, checkedResult.stderr);
+	assert.equal(checkedResult.stdout, "");
+	const lineList = checkedResult.stderr.split("\n");
+	assert.equal(lineList.pop(), "", checkedResult.stderr);
+	assert.equal(lineList.length, checkedRuleCount, checkedResult.stderr);
 	assert.ok(
 		lineList.every((line) => line.startsWith("pull-request-body: ")),
-		result.stderr,
+		checkedResult.stderr,
 	);
 };

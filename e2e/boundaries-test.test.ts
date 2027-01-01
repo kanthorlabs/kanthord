@@ -24,6 +24,14 @@ const useType = [
 	"",
 ].join("\n");
 
+const useFile = [
+	'import { constants } from "node:fs";',
+	'import { readFile } from "node:fs/promises";',
+	"",
+	"export const toolList = [constants, readFile];",
+	"",
+].join("\n");
+
 const importPi = [
 	'import { VERSION } from "@earendil-works/pi-coding-agent";',
 	"",
@@ -31,8 +39,8 @@ const importPi = [
 	"",
 ].join("\n");
 
-const listBoundary = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listBoundary = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	return listPluginRefusal(result.output).filter((refusal) =>
 		refusal.endsWith(" boundaries"),
@@ -46,40 +54,41 @@ const placeEach = (fileList: string[]) =>
 		)
 		.sort();
 
-test("accepts node:fs and node:child_process in e2e/support/", () => {
-	const result = runStaticCheck({
-		"e2e/support/use.ts": useModule,
-		"e2e/support/type.ts": useType,
-		"e2e/support/deep/use.ts": useModule,
+test("accepts node:fs in e2e/support/, and node:child_process in its folder process/", async () => {
+	const result = await runStaticCheck({
+		"e2e/support/file.ts": useFile,
+		"e2e/support/process/use.ts": useModule,
+		"e2e/support/process/type.ts": useType,
+		"e2e/support/process/deep/use.ts": useModule,
 	});
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses each import and each import type in a test file of e2e/", () => {
+test("edge: refuses each import and each import type in a test file of e2e/", async () => {
 	const textByFile = {
 		"e2e/use.test.ts": useModule,
 		"e2e/type.test.ts": useType,
 	};
 	assert.deepEqual(
-		listBoundary(textByFile),
+		await listBoundary(textByFile),
 		placeEach(Object.keys(textByFile)),
 	);
 });
 
-test("edge: refuses the modules in another file of e2e/ outside e2e/support/", () => {
+test("edge: refuses the modules in another file of e2e/ outside e2e/support/", async () => {
 	const textByFile = {
 		"e2e/helper.ts": useModule,
 		"e2e/fixture/support/type.ts": useType,
 	};
 	assert.deepEqual(
-		listBoundary(textByFile),
+		await listBoundary(textByFile),
 		placeEach(Object.keys(textByFile)),
 	);
 });
 
-test("edge: refuses pi in e2e/support/ and in a test file of e2e/", () => {
+test("edge: refuses pi in e2e/support/ and in a test file of e2e/", async () => {
 	assert.deepEqual(
-		listBoundary({
+		await listBoundary({
 			"e2e/support/pi.ts": importPi,
 			"e2e/pi.test.ts": importPi,
 		}),

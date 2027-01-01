@@ -16,25 +16,25 @@ const code = "error.task.comment.inline";
 const findLine = (text: string, part: string) =>
 	text.split("\n").findIndex((line) => line.includes(part)) + 1;
 
-test("accepts a comment on a line of its own and does not store it", () => {
-	using home = createTaskHome();
+test("accepts a comment on a line of its own and does not store it", async () => {
+	await using home = await createTaskHome();
 	const text = taskText
 		.replace("version: 1\n", "# first\nversion: 1\n")
 		.replace("  llm:\n", "  llm:\n      # indented\n")
 		.replace("verification:\n", "verification:\n  # inside a map\n");
-	const file = writeTaskFile(home.path, text);
+	const file = await writeTaskFile(home.path, text);
 
-	const result = createTask(home.path, file);
+	const result = await createTask(home.path, file);
 
 	assert.equal(result.status, 0, result.stderr);
 	const { id } = JSON.parse(result.stdout);
-	const record = readTaskFile(locateTask(home, id), "record.md");
+	const record = await readTaskFile(locateTask(home, id), "record.md");
 	const [, frontmatter = ""] = record.split("---\n");
 	assert.ok(!frontmatter.includes("#"), record);
 });
 
-test("edge: refuses a comment after a value and one after a key without a value", () => {
-	using home = createTaskHome();
+test("edge: refuses a comment after a value and one after a key without a value", async () => {
+	await using home = await createTaskHome();
 
 	for (const [from, to] of [
 		["version: 1", "version: 1 # one"],
@@ -49,10 +49,10 @@ test("edge: refuses a comment after a value and one after a key without a value"
 	] as const) {
 		assert.ok(taskText.includes(from), from);
 		const text = taskText.replace(from, () => to);
-		const file = writeTaskFile(home.path, text);
+		const file = await writeTaskFile(home.path, text);
 		const line = findLine(text, to.includes("\t#") ? "\t#" : " # ");
 
-		const result = createTask(home.path, file);
+		const result = await createTask(home.path, file);
 
 		assert.equal(result.status, 1, `${text}${result.stdout}`);
 		const comment = result.stderr
@@ -66,29 +66,29 @@ test("edge: refuses a comment after a value and one after a key without a value"
 			`${text}${result.stderr}`,
 		);
 	}
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 });
 
-test("edge: names the line of the comment in the file", () => {
-	using home = createTaskHome();
-	const file = writeTaskFile(
+test("edge: names the line of the comment in the file", async () => {
+	await using home = await createTaskHome();
+	const file = await writeTaskFile(
 		home.path,
 		taskText.replace("version: 1", "version: 1 # one"),
 	);
 
-	const result = createTask(home.path, file);
+	const result = await createTask(home.path, file);
 
 	assertRefused(result, { code, detail: { file, line: 2 } });
 });
 
-test("edge: stores a command with a # that is not a comment", () => {
-	using home = createTaskHome();
+test("edge: stores a command with a # that is not a comment", async () => {
+	await using home = await createTaskHome();
 	const text = taskText
 		.replace("node --test e2e/reset-fresh.test.ts", "node x#12")
 		.replace("node --test e2e/reset-used.test.ts", '"node x #12"');
-	const file = writeTaskFile(home.path, text);
+	const file = await writeTaskFile(home.path, text);
 
-	const result = createTask(home.path, file);
+	const result = await createTask(home.path, file);
 
 	assert.equal(result.status, 0, result.stderr);
 	assert.deepEqual(JSON.parse(result.stdout).verification, {

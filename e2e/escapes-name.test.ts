@@ -81,23 +81,25 @@ const listRefused = () =>
 const listEscape = (output: string) =>
 	listPluginRefusal(output).filter((refusal) => refusal.endsWith(" escapes"));
 
-test("accepts a name that is written with its letters", () => {
-	const result = runStaticCheck(
+test("accepts a name that is written with its letters", async () => {
+	const result = await runStaticCheck(
 		writeCase("e", ["export { mark as lastName, size as folderName };"]),
 	);
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses an escape in each place where a name is written", () => {
+test("edge: refuses an escape in each place where a name is written", async () => {
 	for (const letter of ["\\u0065", "\\u{65}"]) {
-		const result = runStaticCheck(writeCase(letter, writeSourceExport(letter)));
+		const result = await runStaticCheck(
+			writeCase(letter, writeSourceExport(letter)),
+		);
 		assert.equal(result.status, 1, result.output);
 		assert.deepEqual(listEscape(result.output), listRefused(), result.output);
 	}
 });
 
-test("edge: refuses each name that hid a module, an expression or a timer", () => {
-	const result = runStaticCheck({
+test("edge: refuses each name that hid a module, an expression or a timer", async () => {
+	const result = await runStaticCheck({
 		"src/require.ts": 'export const first = requir\\u0065("node:fs");\n',
 		"src/builtin.ts":
 			'export const second = process.getBuiltinModul\\u{65}("node:fs");\n',
@@ -126,13 +128,13 @@ test("edge: refuses each name that hid a module, an expression or a timer", () =
 	);
 });
 
-test("edge: judges a label, which other checks refuse without an escape", () => {
+test("edge: judges a label, which other checks refuse without an escape", async () => {
 	for (const [letter, lineList] of new Map([
 		["e", []],
 		["\\u0065", [1, 2]],
 		["\\u{65}", [1, 2]],
 	])) {
-		const result = runStaticCheck({
+		const result = await runStaticCheck({
 			"src/label.ts": `scanLo${letter}p: for (;;) {\n\tbreak scanLo${letter}p;\n}\n`,
 		});
 		assert.deepEqual(
@@ -143,9 +145,9 @@ test("edge: judges a label, which other checks refuse without an escape", () => 
 	}
 });
 
-test("edge: skips the temporary runner", () => {
+test("edge: skips the temporary runner", async () => {
 	const text = "export const valu\\u0065 = 1;\n";
-	const result = runStaticCheck({
+	const result = await runStaticCheck({
 		".agents/skills/kanthord/scripts/run.ts": text,
 		".agents/skills/sample/scripts/run.ts": text,
 	});

@@ -21,61 +21,61 @@ const unknown = "error.store.project.unknown";
 
 const absentId = "project_01a2a0a9-8db5-7000-8000-000000000009";
 
-const createStore = () => {
-	const home = createInstance();
-	writeStoredProject(home.path, epicId, {
+const createStore = async () => {
+	const home = await createInstance();
+	await writeStoredProject(home.path, epicId, {
 		record: epicRecord,
 		state: epicState,
 	});
 	return home;
 };
 
-const assertUnknown = (home: string, project: string) => {
-	readRefusal(showProject(home, project), {
+const assertUnknown = async (home: string, project: string) => {
+	readRefusal(await showProject(home, project), {
 		code: unknown,
 		detail: { project },
 		status: 1,
 	});
 };
 
-test("refuses an id and a name without a project", () => {
-	using home = createStore();
+test("refuses an id and a name without a project", async () => {
+	await using home = await createStore();
 
-	assertUnknown(home.path, absentId);
-	assertUnknown(home.path, "account-recovery");
+	await assertUnknown(home.path, absentId);
+	await assertUnknown(home.path, "account-recovery");
 });
 
-test("edge: does not know a project in an empty store", () => {
-	using home = createInstance();
+test("edge: does not know a project in an empty store", async () => {
+	await using home = await createInstance();
 
-	assertUnknown(home.path, absentId);
-	assertUnknown(home.path, "2026");
+	await assertUnknown(home.path, absentId);
+	await assertUnknown(home.path, "2026");
 });
 
-test("edge: does not know an id in another case", () => {
-	using home = createStore();
+test("edge: does not know an id in another case", async () => {
+	await using home = await createStore();
 
-	assertUnknown(home.path, epicId.replace("adaa-de38", "ADAA-DE38"));
+	await assertUnknown(home.path, epicId.replace("adaa-de38", "ADAA-DE38"));
 });
 
-test("edge: refuses a missing and a second argument", () => {
-	using home = createStore();
+test("edge: refuses a missing and a second argument", async () => {
+	await using home = await createStore();
 
-	readRefusal(runAtHome(home.path, ["--json", "project", "get"]), {
+	readRefusal(await runAtHome(home.path, ["--json", "project", "get"]), {
 		code: "error.cli.argument.missing",
 		detail: { argument: "project" },
 		status: 2,
 	});
 	const second = ["--json", "project", "get", "skeleton", "word"];
-	readRefusal(runAtHome(home.path, second), {
+	readRefusal(await runAtHome(home.path, second), {
 		code: "error.cli.argument.unexpected",
 		detail: { argument: "word" },
 		status: 2,
 	});
 });
 
-test("edge: refuses an argument that is no id and no name", () => {
-	using home = createStore();
+test("edge: refuses an argument that is no id and no name", async () => {
+	await using home = await createStore();
 
 	for (const project of [
 		"",
@@ -87,7 +87,7 @@ test("edge: refuses an argument that is no id and no name", () => {
 		"Skeleton",
 		"a--b",
 	]) {
-		readRefusal(showProject(home.path, project), {
+		readRefusal(await showProject(home.path, project), {
 			code: "error.cli.argument.invalid",
 			detail: { argument: "project" },
 			status: 2,
@@ -95,12 +95,12 @@ test("edge: refuses an argument that is no id and no name", () => {
 	}
 });
 
-test("edge: refuses a store that is a file", () => {
-	using home = createInstance();
+test("edge: refuses a store that is a file", async () => {
+	await using home = await createInstance();
 	const path = `${home.path}/store`;
-	writeText(path, "");
+	await writeText(path, "");
 	const store = pathToFileURL(path).href;
-	writeConfig(locateConfig(home.path), { version: 1, store });
+	await writeConfig(locateConfig(home.path), { version: 1, store });
 	const refusal = {
 		code: "error.store.connection.failed",
 		detail: { store },
@@ -108,9 +108,9 @@ test("edge: refuses a store that is a file", () => {
 	};
 
 	for (const project of [epicId, "skeleton"]) {
-		readRefusal(showProject(home.path, project), refusal);
+		readRefusal(await showProject(home.path, project), refusal);
 	}
-	const listed = showProjectList(home.path);
+	const listed = await showProjectList(home.path);
 	assert.equal(listed.status, 1, listed.stderr);
 	readRefusal(listed, refusal);
 });

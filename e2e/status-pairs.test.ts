@@ -120,7 +120,8 @@ type Result = Awaited<ReturnType<typeof startAtHome>>;
 
 type OutcomeParams = { result: Result; before: string };
 
-const readState = ({ home, stateFile }: Place) => readText(home, stateFile);
+const readState = async ({ home, stateFile }: Place) =>
+	await readText(home, stateFile);
 
 const readOutputStatus = (command: Command, output: string) => {
 	const shown = JSON.parse(output);
@@ -129,7 +130,7 @@ const readOutputStatus = (command: Command, output: string) => {
 		: shown.state.status;
 };
 
-const assertRefused = (
+const assertRefused = async (
 	place: Place,
 	[, status, , code]: Row,
 	params: OutcomeParams,
@@ -138,7 +139,7 @@ const assertRefused = (
 	const failure = JSON.parse(result.stderr);
 	assert.equal(failure.code, code, result.stderr);
 	assert.equal(failure.detail.status, status, result.stderr);
-	assert.equal(readState(place), before);
+	assert.equal(await readState(place), before);
 };
 
 const assertRemoved = async ({ home }: Place) => {
@@ -148,18 +149,18 @@ const assertRemoved = async ({ home }: Place) => {
 	assert.equal(JSON.parse(result.stderr).code, "error.store.task.unknown");
 };
 
-const assertUpdated = (
+const assertUpdated = async (
 	place: Place,
 	[, , , , after]: Row,
 	params: OutcomeParams,
 ) => {
 	const shown = JSON.parse(params.result.stdout).state;
-	const stored = JSON.parse(readState(place));
+	const stored = JSON.parse(await readState(place));
 	assert.deepEqual([shown.status, shown.worker_id], [after, worker]);
 	assert.deepEqual([stored.status, stored.worker_id], [after, worker]);
 };
 
-const assertStatus = (
+const assertStatus = async (
 	place: Place,
 	[command, status, , , after]: Row,
 	params: OutcomeParams,
@@ -167,41 +168,41 @@ const assertStatus = (
 	const { result, before } = params;
 	const isKept = after === status;
 	const isPrinted = command === "task list" || command === "task get";
-	if (isKept) assert.equal(readState(place), before);
+	if (isKept) assert.equal(await readState(place), before);
 	if (isKept && !isPrinted) return;
 	assert.equal(readOutputStatus(command, result.stdout), after);
-	assert.equal(JSON.parse(readState(place)).status, after);
+	assert.equal(JSON.parse(await readState(place)).status, after);
 };
 
 const assertCase = async (place: Place, row: Row) => {
 	const [command, , exit, code, after] = row;
-	const before = readState(place);
+	const before = await readState(place);
 	const argumentList = ["--json", ...argumentListByCommand[command]];
 	const result = await startAtHome(place.home, argumentList);
 	assert.equal(result.status, exit, `${result.stderr}${result.stdout}`);
 	const outcome = { result, before };
-	if (code !== null) return assertRefused(place, row, outcome);
+	if (code !== null) return await assertRefused(place, row, outcome);
 	assert.equal(result.stderr, "");
 	if (after === null) return assertRemoved(place);
 	if (command === "task update") {
-		return assertUpdated(place, row, outcome);
+		return await assertUpdated(place, row, outcome);
 	}
-	assertStatus(place, row, outcome);
+	await assertStatus(place, row, outcome);
 };
 
-const makeStore = (place: Place, status: Status) => {
+const makeStore = async (place: Place, status: Status) => {
 	for (const argumentList of reachListByStatus[status]) {
-		const result = runAtHome(place.home, ["--json", ...argumentList]);
+		const result = await runAtHome(place.home, ["--json", ...argumentList]);
 		assert.equal(result.status, 0, result.stderr);
 	}
-	assert.equal(JSON.parse(readState(place)).status, status);
+	assert.equal(JSON.parse(await readState(place)).status, status);
 };
 
 test("runs each task command with a task in each status", async () => {
-	using base = createTaskHome();
-	using root = createHome();
-	mustChangeProject(base.path, "start");
-	const { id } = mustCreateTask(base.path, {
+	await using base = await createTaskHome();
+	await using root = await createHome();
+	await mustChangeProject(base.path, "start");
+	const { id } = await mustCreateTask(base.path, {
 		name: taskName,
 		project: projectName,
 	});
@@ -210,7 +211,7 @@ test("runs each task command with a task in each status", async () => {
 	const statusList = Object.keys(reachListByStatus) as Status[];
 	for (const status of statusList) {
 		const home = await copyFolder(base.path, join(root.path, status));
-		makeStore({ home, stateFile }, status);
+		await makeStore({ home, stateFile }, status);
 	}
 	const pairList = Object.keys(argumentListByCommand).flatMap((command) =>
 		statusList.map((status) => `${command}, ${status}`),

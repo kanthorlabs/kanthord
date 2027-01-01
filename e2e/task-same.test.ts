@@ -14,9 +14,9 @@ import {
 	writeVariant,
 } from "./support/task.ts";
 
-type Home = ReturnType<typeof createStored>;
+type Home = Awaited<ReturnType<typeof createStored>>;
 
-type Run = ReturnType<typeof createTaskList>;
+type Run = Awaited<ReturnType<typeof createTaskList>>;
 
 type Refused = { code: string; detail: object };
 
@@ -25,21 +25,21 @@ const changedRequirement = taskText.replace(
 	"Something else.",
 );
 
-const createStored = () => {
-	const home = createTaskHome();
-	const fileList = ["first", "second"].map((name) =>
-		writeNamedFile(home.path, name),
+const createStored = async () => {
+	const home = await createTaskHome();
+	const fileList = await Promise.all(
+		["first", "second"].map((name) => writeNamedFile(home.path, name)),
 	);
-	const result = createTaskList(home.path, fileList);
+	const result = await createTaskList(home.path, fileList);
 	assert.equal(result.status, 0, result.stderr);
 	return Object.assign(home, { fileList, output: result.stdout });
 };
 
-const assertSame = (home: Home, result: Run) => {
+const assertSame = async (home: Home, result: Run) => {
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stderr, "");
 	assert.equal(result.stdout, home.output);
-	assert.equal(listTask(home.path, home.id).length, 2);
+	assert.equal((await listTask(home.path, home.id)).length, 2);
 };
 
 const assertRefused = (result: Run, { code, detail }: Refused) => {
@@ -50,54 +50,54 @@ const assertRefused = (result: Run, { code, detail }: Refused) => {
 	assert.deepEqual(failure.detail, detail, result.stderr);
 };
 
-test("prints the stored tasks and writes nothing on a second run", () => {
-	using home = createStored();
-	const before = readStoreText(home.path);
+test("prints the stored tasks and writes nothing on a second run", async () => {
+	await using home = await createStored();
+	const before = await readStoreText(home.path);
 
-	const result = createTaskList(home.path, home.fileList);
+	const result = await createTaskList(home.path, home.fileList);
 
-	assertSame(home, result);
-	assert.deepEqual(readStoreText(home.path), before);
+	await assertSame(home, result);
+	assert.deepEqual(await readStoreText(home.path), before);
 });
 
-test("edge: does not change a stored task for --worker", () => {
-	using home = createStored();
-	const before = readStoreText(home.path);
+test("edge: does not change a stored task for --worker", async () => {
+	await using home = await createStored();
+	const before = await readStoreText(home.path);
 
-	const result = createTaskList(home.path, home.fileList, {
+	const result = await createTaskList(home.path, home.fileList, {
 		optionList: ["--worker", "homelab"],
 	});
 
-	assertSame(home, result);
-	assert.deepEqual(readStoreText(home.path), before);
+	await assertSame(home, result);
+	assert.deepEqual(await readStoreText(home.path), before);
 });
 
-test("edge: ignores a comment and the order of the keys", () => {
-	using home = createStored();
-	const before = readStoreText(home.path);
+test("edge: ignores a comment and the order of the keys", async () => {
+	await using home = await createStored();
+	const before = await readStoreText(home.path);
 	const text = taskText
 		.replace("limits_time: 60m\nlimits_retry: 3\n", "")
 		.replace(
 			"version: 1\n",
 			"# another comment\nlimits_retry: 3\nlimits_time: 60m\nversion: 1\n",
 		);
-	const fileList = ["first", "second"].map((name) =>
-		writeVariant(home.path, { name, text }),
+	const fileList = await Promise.all(
+		["first", "second"].map((name) => writeVariant(home.path, { name, text })),
 	);
 
-	const result = createTaskList(home.path, fileList);
+	const result = await createTaskList(home.path, fileList);
 
-	assertSame(home, result);
-	assert.deepEqual(readStoreText(home.path), before);
+	await assertSame(home, result);
+	assert.deepEqual(await readStoreText(home.path), before);
 });
 
-test("edge: stores only a new file next to the stored ones", () => {
-	using home = createStored();
-	const before = readStoreText(home.path);
+test("edge: stores only a new file next to the stored ones", async () => {
+	await using home = await createStored();
+	const before = await readStoreText(home.path);
 	const [first = "", second = ""] = home.fileList;
-	const third = writeNamedFile(home.path, "third");
+	const third = await writeNamedFile(home.path, "third");
 
-	const result = createTaskList(home.path, [second, third, first]);
+	const result = await createTaskList(home.path, [second, third, first]);
 
 	assert.equal(result.status, 0, result.stderr);
 	const [storedFirst, storedSecond] = readLineList(home.output);
@@ -107,60 +107,60 @@ test("edge: stores only a new file next to the stored ones", () => {
 	assert.deepEqual(printedFirst, storedFirst);
 	assert.deepEqual(printedSecond, storedSecond);
 	assert.equal(printedThird.name, "third");
-	const idList = listTask(home.path, home.id);
+	const idList = await listTask(home.path, home.id);
 	assert.equal(idList.length, 3);
 	assert.ok(idList.includes(printedThird.id), result.stdout);
-	const after = new Map(readStoreText(home.path) as [string, string][]);
+	const after = new Map((await readStoreText(home.path)) as [string, string][]);
 	for (const [path = "", text] of before) {
 		assert.equal(after.get(path), text, path);
 	}
 });
 
-test("edge: refuses a stored name with another Requirement", () => {
-	using home = createStored();
-	const before = readStoreText(home.path);
-	const file = writeVariant(home.path, {
+test("edge: refuses a stored name with another Requirement", async () => {
+	await using home = await createStored();
+	const before = await readStoreText(home.path);
+	const file = await writeVariant(home.path, {
 		name: "first",
 		text: changedRequirement,
 	});
-	const third = writeNamedFile(home.path, "third");
+	const third = await writeNamedFile(home.path, "third");
 
-	const result = createTaskList(home.path, [third, file]);
+	const result = await createTaskList(home.path, [third, file]);
 
 	assertRefused(result, {
 		code: "error.task.name.taken",
 		detail: { file, name: "first" },
 	});
-	assert.deepEqual(readStoreText(home.path), before);
+	assert.deepEqual(await readStoreText(home.path), before);
 });
 
-test("edge: ends with the error of a stored task that cannot be read", () => {
-	using home = createStored();
+test("edge: ends with the error of a stored task that cannot be read", async () => {
+	await using home = await createStored();
 	const [id] = readLineList(home.output).map((task) => task.id);
 	const state = join(locateTask(home, id), "state.json");
-	writeText(state, "junk");
-	const before = readStoreText(home.path);
-	const third = writeNamedFile(home.path, "third");
+	await writeText(state, "junk");
+	const before = await readStoreText(home.path);
+	const third = await writeNamedFile(home.path, "third");
 
-	const result = createTaskList(home.path, [third, ...home.fileList]);
+	const result = await createTaskList(home.path, [third, ...home.fileList]);
 
 	assertRefused(result, {
 		code: "error.task.record.unreadable",
 		detail: { file: state },
 	});
-	assert.deepEqual(readStoreText(home.path), before);
+	assert.deepEqual(await readStoreText(home.path), before);
 });
 
-test("edge: refuses another content for a name with a broken state.json", () => {
-	using home = createStored();
+test("edge: refuses another content for a name with a broken state.json", async () => {
+	await using home = await createStored();
 	const [id] = readLineList(home.output).map((task) => task.id);
-	writeText(join(locateTask(home, id), "state.json"), "junk");
-	const file = writeTaskFile(
+	await writeText(join(locateTask(home, id), "state.json"), "junk");
+	const file = await writeTaskFile(
 		home.path,
 		changedRequirement.replace("password-reset-endpoint", "first"),
 	);
 
-	const result = createTaskList(home.path, [file]);
+	const result = await createTaskList(home.path, [file]);
 
 	assertRefused(result, {
 		code: "error.task.name.taken",

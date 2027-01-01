@@ -25,14 +25,14 @@ const objectiveText =
 
 const keySection = `## Key Results\n\n${firstItem}\n${lastItem}`;
 
-const assertInvalid = (changeList: Change[]) => {
-	using home = createInstance();
+const assertInvalid = async (changeList: Change[]) => {
+	await using home = await createInstance();
 	for (const { from, to, property } of changeList) {
 		assert.ok(projectText.includes(from), from);
 		const text = projectText.replace(from, () => to);
-		const file = writeProjectFile(home.path, text);
+		const file = await writeProjectFile(home.path, text);
 
-		const result = createProject(home.path, file);
+		const result = await createProject(home.path, file);
 
 		assert.equal(result.status, 1, `${text}${result.stdout}`);
 		assertRefused(result, {
@@ -40,7 +40,7 @@ const assertInvalid = (changeList: Change[]) => {
 			detail: { file, property },
 		});
 	}
-	assert.equal(hasStore(home.path), false);
+	assert.equal(await hasStore(home.path), false);
 };
 
 const addAfterList = (text: string, property: string) => ({
@@ -55,19 +55,19 @@ const replaceItem = (to: string) => ({
 	property: "key_results",
 });
 
-test("refuses a file that does not exist and stores nothing", () => {
-	using home = createInstance();
+test("refuses a file that does not exist and stores nothing", async () => {
+	await using home = await createInstance();
 	const file = join(home.path, "missing.md");
 
-	const result = createProject(home.path, "missing.md");
+	const result = await createProject(home.path, "missing.md");
 
 	assertRefused(result, { code: unreadable, detail: { file } });
-	assert.deepEqual(listProject(home.path), []);
-	assert.equal(hasStore(home.path), false);
+	assert.deepEqual(await listProject(home.path), []);
+	assert.equal(await hasStore(home.path), false);
 });
 
-test("edge: refuses a file without frontmatter or with YAML that cannot be read", () => {
-	using home = createInstance();
+test("edge: refuses a file without frontmatter or with YAML that cannot be read", async () => {
+	await using home = await createInstance();
 
 	for (const text of [
 		"",
@@ -76,50 +76,50 @@ test("edge: refuses a file without frontmatter or with YAML that cannot be read"
 		projectText.replace("version: 1", "version: 1\nversion: 1"),
 		projectText.replace("version: 1\nname: account-recovery", "- version"),
 	]) {
-		const file = writeProjectFile(home.path, text);
+		const file = await writeProjectFile(home.path, text);
 
-		const result = createProject(home.path, file);
+		const result = await createProject(home.path, file);
 
 		assertRefused(result, { code: unreadable, detail: { file } });
 	}
-	assert.equal(hasStore(home.path), false);
+	assert.equal(await hasStore(home.path), false);
 });
 
-test("edge: refuses a frontmatter with the key __proto__ at any depth", () => {
-	using home = createInstance();
+test("edge: refuses a frontmatter with the key __proto__ at any depth", async () => {
+	await using home = await createInstance();
 
 	for (const text of [
 		projectText.replace("version: 1", "version: 1\n__proto__: x"),
 		projectText.replace("version: 1", "version: 1\nlist: [{ __proto__: x }]"),
 	]) {
-		const file = writeProjectFile(home.path, text);
+		const file = await writeProjectFile(home.path, text);
 
-		const result = createProject(home.path, file);
+		const result = await createProject(home.path, file);
 
 		assertRefused(result, { code: unreadable, detail: { file } });
 	}
-	assert.equal(hasStore(home.path), false);
+	assert.equal(await hasStore(home.path), false);
 });
 
 test("edge: refuses a folder and a file without permission", async () => {
-	using home = createInstance();
+	await using home = await createInstance();
 	const folder = join(home.path, "folder.md");
 	await makeFolder(folder);
-	const file = writeProjectFile(home.path, projectText);
+	const file = await writeProjectFile(home.path, projectText);
 	await setMode(file, 0);
 
 	for (const path of [folder, file]) {
-		const result = createProject(home.path, path);
+		const result = await createProject(home.path, path);
 
 		assertRefused(result, { code: unreadable, detail: { file: path } });
 	}
-	assert.equal(hasStore(home.path), false);
+	assert.equal(await hasStore(home.path), false);
 });
 
-test("edge: names the property of the frontmatter that is wrong", () => {
+test("edge: names the property of the frontmatter that is wrong", async () => {
 	const name = "name: account-recovery";
 
-	assertInvalid([
+	await assertInvalid([
 		{ from: "version: 1", to: "version: 2", property: "version" },
 		{ from: "version: 1\n", to: "", property: "version" },
 		{ from: name, to: "name: a--b", property: "name" },
@@ -130,11 +130,11 @@ test("edge: names the property of the frontmatter that is wrong", () => {
 	]);
 });
 
-test("edge: refuses a body with a wrong title", () => {
+test("edge: refuses a body with a wrong title", async () => {
 	const title = "# Account recovery";
 	const property = "title";
 
-	assertInvalid([
+	await assertInvalid([
 		{ from: `${title}\n`, to: "", property },
 		{ from: title, to: "## Account recovery", property: "title" },
 		{ from: title, to: "#", property },
@@ -150,10 +150,10 @@ test("edge: refuses a body with a wrong title", () => {
 	]);
 });
 
-test("edge: refuses a body with a wrong Objective", () => {
+test("edge: refuses a body with a wrong Objective", async () => {
 	const property = "objective";
 
-	assertInvalid([
+	await assertInvalid([
 		{ from: `## Objective\n\n${objectiveText}\n\n`, to: "", property },
 		{ from: `${objectiveText}\n\n`, to: "", property },
 		{ from: "## Objective", to: "## Goal", property },
@@ -162,11 +162,11 @@ test("edge: refuses a body with a wrong Objective", () => {
 	]);
 });
 
-test("edge: refuses a body with wrong Key Results", () => {
+test("edge: refuses a body with wrong Key Results", async () => {
 	const property = "key_results";
 	const defined = `[a]: /one\n\n${objectiveText}`;
 
-	assertInvalid([
+	await assertInvalid([
 		{ from: keySection, to: "", property },
 		{ from: keySection, to: "## Key Results\n", property },
 		{ from: keySection, to: "## Key Results\n\nText\n", property },

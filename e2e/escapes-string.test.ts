@@ -39,8 +39,8 @@ const listCase = () =>
 		]),
 	);
 
-test("accepts the escapes of the list, two backslashes and a regular expression", () => {
-	const result = runStaticCheck({
+test("accepts the escapes of the list, two backslashes and a regular expression", async () => {
+	const result = await runStaticCheck({
 		"lib/text.ts": [
 			'export const value = "\\\\ \\n \\r \\t \\0 \\\\u0065";',
 			'export const double = "\' \\"";',
@@ -57,9 +57,9 @@ test("accepts the escapes of the list, two backslashes and a regular expression"
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses every other escape in every string and template", () => {
+test("edge: refuses every other escape in every string and template", async () => {
 	const caseList = listCase();
-	const result = runStaticCheck(Object.fromEntries(caseList));
+	const result = await runStaticCheck(Object.fromEntries(caseList));
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
 		listPluginRefusal(result.output).filter((refusal) =>
@@ -70,8 +70,8 @@ test("edge: refuses every other escape in every string and template", () => {
 	);
 });
 
-test("edge: reports the line where the part of a template starts", () => {
-	const result = runStaticCheck({
+test("edge: reports the line where the part of a template starts", async () => {
+	const result = await runStaticCheck({
 		"lib/part.ts": `export const value = \`\n\${1}\n\\x65\${2}\n\\n\`;\n`,
 	});
 	assert.equal(result.status, 1, result.output);

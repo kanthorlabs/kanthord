@@ -5,12 +5,12 @@ import { readText } from "./support/hook.ts";
 import { runStaticCheck } from "./support/repository.ts";
 import { listPlace, workflow, writeWorkflow } from "./support/workflow.ts";
 
-const ourText = readText(resolve(import.meta.dirname, ".."), workflow);
+const ourText = await readText(resolve(import.meta.dirname, ".."), workflow);
 
 const exact = "npm install --global corepack@0.35.0 && corepack enable";
 
-test("accepts our workflow, a comment with corepack and the exact line", () => {
-	const result = runStaticCheck({
+test("accepts our workflow, a comment with corepack and the exact line", async () => {
+	const result = await runStaticCheck({
 		[workflow]: ourText,
 		".github/workflows/case.yml": writeWorkflow([
 			"      # corepack enable",
@@ -26,7 +26,7 @@ test("accepts our workflow, a comment with corepack and the exact line", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses every other line with corepack, with its place", () => {
+test("edge: refuses every other line with corepack, with its place", async () => {
 	const stepList = [
 		"      - run: corepack enable",
 		"      - run: npm install --global corepack@latest && corepack enable",
@@ -43,7 +43,7 @@ test("edge: refuses every other line with corepack, with its place", () => {
 		`      -  run: ${exact}`,
 		"      - name: corepack",
 	];
-	const result = runStaticCheck({ [workflow]: writeWorkflow(stepList) });
+	const result = await runStaticCheck({ [workflow]: writeWorkflow(stepList) });
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
 		listPlace(result.output),

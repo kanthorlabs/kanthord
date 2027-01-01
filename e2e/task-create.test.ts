@@ -22,33 +22,33 @@ const uuidStart = "task_".length;
 const plainRequirement =
 	"What exists now, what to build, and what must not change.";
 
-const create = (home: string, text: string) => {
-	const result = createTask(home, writeTaskFile(home, text));
+const create = async (home: string, text: string) => {
+	const result = await createTask(home, await writeTaskFile(home, text));
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stderr, "");
 	return JSON.parse(result.stdout);
 };
 
-test("stores the two files of a task as pending and prints it", () => {
-	using home = createTaskHome();
+test("stores the two files of a task as pending and prints it", async () => {
+	await using home = await createTaskHome();
 	const before = Date.now();
-	const file = writeTaskFile(home.path, taskText);
+	const file = await writeTaskFile(home.path, taskText);
 
-	const result = createTask(home.path, file);
+	const result = await createTask(home.path, file);
 
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stderr, "");
-	const [id = "", ...otherList] = listTask(home.path, home.id);
+	const [id = "", ...otherList] = await listTask(home.path, home.id);
 	assert.deepEqual(otherList, []);
 	assert.ok(id.startsWith("task_"), id);
 	assert.equal(id.slice(uuidStart).length, 36);
 	assert.equal(id.charAt(uuidStart + 14), "7");
 	const folder = locateTask(home, id);
-	assert.deepEqual(listFile(folder), ["record.md", "state.json"]);
-	const state = JSON.parse(readTaskFile(folder, "state.json"));
+	assert.deepEqual(await listFile(folder), ["record.md", "state.json"]);
+	const state = JSON.parse(await readTaskFile(folder, "state.json"));
 	assert.ok(state.updated_at >= before && state.updated_at <= Date.now());
 	assert.equal(
-		readTaskFile(folder, "state.json"),
+		await readTaskFile(folder, "state.json"),
 		`{
   "status": "pending",
   "worker_id": null,
@@ -61,7 +61,7 @@ test("stores the two files of a task as pending and prints it", () => {
 `,
 	);
 	assert.equal(
-		readTaskFile(folder, "record.md"),
+		await readTaskFile(folder, "record.md"),
 		storedTaskText.replace(storedTaskId, id).replace(storedProjectId, home.id),
 	);
 	const printed = {
@@ -95,8 +95,8 @@ test("stores the two files of a task as pending and prints it", () => {
 	assert.equal(result.stdout, `${JSON.stringify(printed)}\n`);
 });
 
-test("edge: keeps a heading in a code fence and a heading of level 3 as text", () => {
-	using home = createTaskHome();
+test("edge: keeps a heading in a code fence and a heading of level 3 as text", async () => {
+	await using home = await createTaskHome();
 	const requirement = [
 		"### Scope",
 		"",
@@ -107,7 +107,7 @@ test("edge: keeps a heading in a code fence and a heading of level 3 as text", (
 		"```",
 	].join("\n");
 
-	const task = create(
+	const task = await create(
 		home.path,
 		taskText.replace(plainRequirement, `\n\n${requirement}\n\n`),
 	);
@@ -115,23 +115,23 @@ test("edge: keeps a heading in a code fence and a heading of level 3 as text", (
 	assert.equal(task.requirement, requirement);
 	assert.deepEqual(Object.keys(task.criterion), ["fresh-link", "used-link"]);
 	const folder = locateTask(home, task.id);
-	const record = readTaskFile(folder, "record.md");
+	const record = await readTaskFile(folder, "record.md");
 	assert.ok(
 		record.includes(`## Requirement\n\n${requirement}\n\n## Criterion\n\n`),
 		record,
 	);
 });
 
-test("edge: stores the Criterion list in the order of the file", () => {
-	using home = createTaskHome();
+test("edge: stores the Criterion list in the order of the file", async () => {
+	await using home = await createTaskHome();
 	const text = taskText
 		.replace("- **used-link**:", "- **1**:")
 		.replace("  used-link:", '  "1":');
 
-	const task = create(home.path, text);
+	const task = await create(home.path, text);
 
 	const folder = locateTask(home, task.id);
-	const record = readTaskFile(folder, "record.md");
+	const record = await readTaskFile(folder, "record.md");
 	assert.ok(
 		record.endsWith(
 			"- **fresh-link**: A fresh link changes the password.\n- **1**: A used link is refused with 410.\n",
@@ -140,16 +140,16 @@ test("edge: stores the Criterion list in the order of the file", () => {
 	);
 });
 
-test("edge: stores a branch, labels and a dependency list of the file", () => {
-	using home = createTaskHome();
-	addBranch(locateRemote(home.path, "api"), "release");
+test("edge: stores a branch, labels and a dependency list of the file", async () => {
+	await using home = await createTaskHome();
+	await addBranch(locateRemote(home.path, "api"), "release");
 	const text = taskText
 		.replace("ref_target: null", "ref_target: release")
 		.replace("labels: {}", 'labels: { os: linux, year: "2026" }')
 		.replace("limits_time: 60m", "limits_time: 2h")
 		.replace("limits_retry: 3", "limits_retry: 0");
 
-	const task = create(home.path, text);
+	const task = await create(home.path, text);
 
 	assert.equal(task.bindings.repository.ref_target, "release");
 	assert.deepEqual(task.labels, { os: "linux", year: "2026" });
@@ -157,20 +157,20 @@ test("edge: stores a branch, labels and a dependency list of the file", () => {
 	assert.equal(task.limits_retry, 0);
 });
 
-test("edge: prints an empty waiting for a started project", () => {
-	using home = createTaskHome();
-	mustChangeProject(home.path, "start");
+test("edge: prints an empty waiting for a started project", async () => {
+	await using home = await createTaskHome();
+	await mustChangeProject(home.path, "start");
 
-	const task = create(home.path, taskText);
+	const task = await create(home.path, taskText);
 
 	assert.deepEqual(task.waiting, []);
 });
 
-test("edge: prints text for a person without --json", () => {
-	using home = createTaskHome();
-	const file = writeTaskFile(home.path, taskText);
+test("edge: prints text for a person without --json", async () => {
+	await using home = await createTaskHome();
+	const file = await writeTaskFile(home.path, taskText);
 
-	const result = runAtHome(home.path, [
+	const result = await runAtHome(home.path, [
 		"task",
 		"create",
 		file,

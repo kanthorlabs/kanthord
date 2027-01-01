@@ -49,23 +49,22 @@ const folderList = [
 	"lib",
 ];
 
-test("accepts asynchronous calls in checks, and blocking calls in e2e and the temporary runner", () => {
-	const result = runStaticCheck({
+test("accepts asynchronous calls in checks, and blocking calls in the temporary runner", async () => {
+	const result = await runStaticCheck({
 		"checks/outside.ts": asynchronousText,
-		"e2e/support/outside.ts": blockingFileText,
 		".agents/skills/kanthord/scripts/outside.ts": blockingText,
 	});
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses a blocking call in checks, .agents and lib", () => {
+test("edge: refuses a blocking call in checks, .agents and lib", async () => {
 	const caseList = folderList.flatMap((folder) =>
 		Object.entries(refusedTextByName).map(([name, text]) => ({
 			file: `${folder}/${name}`,
 			text,
 		})),
 	);
-	const result = runStaticCheck(
+	const result = await runStaticCheck(
 		Object.fromEntries(caseList.map(({ file, text }) => [file, text])),
 	);
 	assert.equal(result.status, 1, result.output);

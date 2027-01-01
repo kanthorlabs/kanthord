@@ -20,14 +20,14 @@ const availableAt = Date.UTC(2027, 11, 31, 8);
 
 const optionList = ["--worker", "homelab", "--available-at", time];
 
-test("sets the worker and the time and keeps the record", () => {
-	using home = createTaskHome();
-	const { id, folder } = createUpdatable(home);
-	const [record, state] = readBoth(folder);
+test("sets the worker and the time and keeps the record", async () => {
+	await using home = await createTaskHome();
+	const { id, folder } = await createUpdatable(home);
+	const [record, state] = await readBoth(folder);
 
-	const output = mustRunTask(home.path, ["update", id, ...optionList]);
+	const output = await mustRunTask(home.path, ["update", id, ...optionList]);
 
-	const [sameRecord, changed] = readBoth(folder);
+	const [sameRecord, changed] = await readBoth(folder);
 	assert.deepEqual(sameRecord, record);
 	const next = JSON.parse(changed?.text ?? "");
 	assert.deepEqual(next, {
@@ -39,51 +39,54 @@ test("sets the worker and the time and keeps the record", () => {
 	assert.deepEqual(JSON.parse(output).state, next);
 });
 
-test("edge: changes both files for a file with --worker", () => {
-	using home = createTaskHome();
-	const { id } = createUpdatable(home);
-	const file = writeChanged(home.path, [retitle]);
+test("edge: changes both files for a file with --worker", async () => {
+	await using home = await createTaskHome();
+	const { id } = await createUpdatable(home);
+	const file = await writeChanged(home.path, [retitle]);
 	const argumentList = ["update", id, file, "--worker", "homelab"];
 
-	const task = JSON.parse(mustRunTask(home.path, argumentList));
+	const task = JSON.parse(await mustRunTask(home.path, argumentList));
 
 	assert.equal(task.title, "Add the endpoint that resets a password");
 	assert.equal(task.state.worker_id, "homelab");
 	assert.equal(task.state.available_at < availableAt, true);
 });
 
-test("edge: asks for a file without a file and without an option", () => {
-	using home = createTaskHome();
-	const { id } = createUpdatable(home);
-	const before = readStoreText(home.path);
+test("edge: asks for a file without a file and without an option", async () => {
+	await using home = await createTaskHome();
+	const { id } = await createUpdatable(home);
+	const before = await readStoreText(home.path);
 
-	const result = runTask(home.path, ["update", id]);
+	const result = await runTask(home.path, ["update", id]);
 
 	readRefusal(result, {
 		code: "error.cli.argument.missing",
 		detail: { argument: "file" },
 		status: 2,
 	});
-	assert.deepEqual(readStoreText(home.path), before);
+	assert.deepEqual(await readStoreText(home.path), before);
 });
 
-test("edge: refuses a wrong argument and a wrong option", () => {
-	using home = createTaskHome();
-	const { id } = createUpdatable(home);
+test("edge: refuses a wrong argument and a wrong option", async () => {
+	await using home = await createTaskHome();
+	const { id } = await createUpdatable(home);
 
-	readRefusal(runTask(home.path, ["update"]), {
+	readRefusal(await runTask(home.path, ["update"]), {
 		code: "error.cli.argument.missing",
 		detail: { argument: "task" },
 		status: 2,
 	});
-	readRefusal(runTask(home.path, ["update", id, "a.md", "b.md"]), {
+	readRefusal(await runTask(home.path, ["update", id, "a.md", "b.md"]), {
 		code: "error.cli.argument.unexpected",
 		detail: { argument: "b.md" },
 		status: 2,
 	});
-	readRefusal(runTask(home.path, ["update", id, "--available-at", "2027"]), {
-		code: "error.cli.option.invalid",
-		detail: { option: "--available-at" },
-		status: 2,
-	});
+	readRefusal(
+		await runTask(home.path, ["update", id, "--available-at", "2027"]),
+		{
+			code: "error.cli.option.invalid",
+			detail: { option: "--available-at" },
+			status: 2,
+		},
+	);
 });

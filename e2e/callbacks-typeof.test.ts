@@ -11,8 +11,8 @@ const source = [
 	"",
 ].join("\n");
 
-test("accepts an imported value below keyof, in an index, in z.infer and in a derived type", () => {
-	const result = runStaticCheck({
+test("accepts an imported value below keyof, in an index, in z.infer and in a derived type", async () => {
+	const result = await runStaticCheck({
 		"lib/run.ts": source,
 		"lib/schema.ts": [
 			'import { z } from "zod";',
@@ -53,61 +53,64 @@ test("accepts an imported value below keyof, in an index, in z.infer and in a de
 			"",
 			"export type Name = typeof name;",
 			"",
-			"export const read = (state: State, task: z.infer<typeof schema>) => [",
-			"\tstate,",
-			"\ttask,",
-			"];",
+			"const read = (state: State, task: z.infer<typeof schema>) => [state, task];",
 			"",
 			"type TextParams = { text: typeof name };",
 			"",
-			"export const show = (",
+			"const show = (",
 			"\tstate: (typeof stateList)[number],",
 			"\tkey: keyof typeof tool,",
 			"\tparams: TextParams,",
 			") => [state, key, params.text];",
 			"",
-			"export const copy = (text = name) => text;",
+			"const copy = (text = name) => text;",
+			"",
+			"export const resultList = [",
+			'\tread("open", { name: "a" }),',
+			'\tshow("open", "run", { text: "a" }),',
+			"\tcopy(),",
+			"];",
 			"",
 		].join("\n"),
 	});
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses each way to reach an imported value", () => {
-	const result = runStaticCheck({
+test("edge: refuses each way to reach an imported value", async () => {
+	const result = await runStaticCheck({
 		"lib/run.ts": source,
 		"lib/query.ts": [
 			'import { run } from "./run.ts";',
 			"",
-			"export const start = (handler: typeof run) => handler;",
+			"const start = (handler: typeof run) => handler;",
 			"",
 		].join("\n"),
 		"lib/namespace.ts": [
 			'import * as tool from "./run.ts";',
 			"",
-			"export const start = (handler: typeof tool.run) => handler;",
+			"const start = (handler: typeof tool.run) => handler;",
 			"",
 		].join("\n"),
 		"lib/written.ts":
-			'export const start = (handler: typeof import("./run.ts").run) => handler;\n',
+			'const start = (handler: typeof import("./run.ts").run) => handler;\n',
 		"lib/again.ts": [
 			'import { run } from "./run.ts";',
 			"",
 			"const again = run;",
 			"",
-			"export const start = (handler: typeof again) => handler;",
+			"const start = (handler: typeof again) => handler;",
 			"",
 		].join("\n"),
 		"lib/fallback.ts": [
 			'import { run } from "./run.ts";',
 			"",
-			"export const start = (handler = run) => handler;",
+			"const start = (handler = run) => handler;",
 			"",
 		].join("\n"),
 		"lib/member.ts": [
 			'import * as tool from "./run.ts";',
 			"",
-			"export const start = (handler = tool.run) => handler;",
+			"const start = (handler = tool.run) => handler;",
 			"",
 		].join("\n"),
 		"lib/property.ts": [
@@ -115,13 +118,13 @@ test("edge: refuses each way to reach an imported value", () => {
 			"",
 			"type Option = { done: typeof run };",
 			"",
-			'export const start = (done: Option["done"]) => done;',
+			'const start = (done: Option["done"]) => done;',
 			"",
 		].join("\n"),
 		"lib/type-import.ts": [
 			'import type { run } from "./run.ts";',
 			"",
-			"export const start = (handler: typeof run) => handler;",
+			"const start = (handler: typeof run) => handler;",
 			"",
 		].join("\n"),
 		"lib/exported.ts": [
@@ -143,13 +146,13 @@ test("edge: refuses each way to reach an imported value", () => {
 		"lib/index.ts": [
 			"type Option = { run: () => void };",
 			"",
-			'export const start = (run: Option["run"]) => run;',
+			'const start = (run: Option["run"]) => run;',
 			"",
 		].join("\n"),
 		"lib/local.ts": [
 			"const read = () => 1;",
 			"",
-			"export const start = (done: typeof read) => done;",
+			"const start = (done: typeof read) => done;",
 			"",
 		].join("\n"),
 		"lib/local-index.ts": [
@@ -157,7 +160,7 @@ test("edge: refuses each way to reach an imported value", () => {
 			"",
 			"const readList: Read[] = [];",
 			"",
-			"export const start = (done: (typeof readList)[number]) => done;",
+			"const start = (done: (typeof readList)[number]) => done;",
 			"",
 		].join("\n"),
 	});

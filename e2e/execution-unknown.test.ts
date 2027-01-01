@@ -10,17 +10,22 @@ const unknownExecutionId = "execution_01a2a0a9-8db5-7000-8000-000000000003";
 
 const unknownTaskId = "task_01a2a0a9-8db5-7000-8000-000000000002";
 
-const create = (home: string, name: string) =>
-	mustCreateTask(home, { name, project: projectName }).id;
+const create = async (home: string, name: string) =>
+	(await mustCreateTask(home, { name, project: projectName })).id;
 
-test("refuses an execution that the task does not have and a task that does not exist", () => {
-	using home = createTaskHome();
-	const task = create(home.path, "reset-table");
-	const other = create(home.path, "reset-endpoint");
-	const foreign = blockTask(home.path, other);
+test("refuses an execution that the task does not have and a task that does not exist", async () => {
+	await using home = await createTaskHome();
+	const task = await create(home.path, "reset-table");
+	const other = await create(home.path, "reset-endpoint");
+	const foreign = await blockTask(home.path, other);
 
 	for (const execution of [unknownExecutionId, foreign]) {
-		const result = runExecution(home.path, ["get", execution, "--task", task]);
+		const result = await runExecution(home.path, [
+			"get",
+			execution,
+			"--task",
+			task,
+		]);
 
 		readRefusal(result, {
 			code: "error.store.execution.unknown",
@@ -29,7 +34,7 @@ test("refuses an execution that the task does not have and a task that does not 
 		});
 	}
 	for (const argumentList of [["list"], ["get", foreign]]) {
-		const result = runExecution(home.path, [
+		const result = await runExecution(home.path, [
 			...argumentList,
 			"--task",
 			unknownTaskId,
@@ -40,13 +45,13 @@ test("refuses an execution that the task does not have and a task that does not 
 			detail: { task: unknownTaskId },
 			status: 1,
 		});
-		readRefusal(runExecution(home.path, argumentList), {
+		readRefusal(await runExecution(home.path, argumentList), {
 			code: "error.cli.option.missing",
 			detail: { option: "--task" },
 			status: 2,
 		});
 	}
-	const result = runExecution(home.path, [
+	const result = await runExecution(home.path, [
 		"get",
 		"execution_nope",
 		"--task",
@@ -59,11 +64,11 @@ test("refuses an execution that the task does not have and a task that does not 
 	});
 });
 
-test("edge: refuses a task with a wrong form", () => {
-	using home = createTaskHome();
+test("edge: refuses a task with a wrong form", async () => {
+	await using home = await createTaskHome();
 
 	for (const argumentList of [["list"], ["get", unknownExecutionId]]) {
-		const result = runExecution(home.path, [
+		const result = await runExecution(home.path, [
 			...argumentList,
 			"--task",
 			"task_nope",
@@ -77,15 +82,19 @@ test("edge: refuses a task with a wrong form", () => {
 	}
 });
 
-test("edge: ends with the error of a broken task", () => {
-	using home = createTaskHome();
-	const task = create(home.path, "reset-table");
-	const execution = blockTask(home.path, task);
+test("edge: ends with the error of a broken task", async () => {
+	await using home = await createTaskHome();
+	const task = await create(home.path, "reset-table");
+	const execution = await blockTask(home.path, task);
 	const file = join(locateTask(home, task), "state.json");
-	writeText(file, "{");
+	await writeText(file, "{");
 
 	for (const argumentList of [["list"], ["get", execution]]) {
-		const result = runExecution(home.path, [...argumentList, "--task", task]);
+		const result = await runExecution(home.path, [
+			...argumentList,
+			"--task",
+			task,
+		]);
 
 		readRefusal(result, {
 			code: "error.task.record.unreadable",

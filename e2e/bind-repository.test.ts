@@ -11,12 +11,12 @@ import {
 import { runAtHome } from "./support/home.ts";
 import { showProject } from "./support/project-store.ts";
 
-test("binds a repository, stores the binding, prints and shows the project", () => {
-	using home = createBindable();
-	const created = JSON.parse(readBoundState(home));
+test("binds a repository, stores the binding, prints and shows the project", async () => {
+	await using home = await createBindable();
+	const created = JSON.parse(await readBoundState(home));
 	const before = Date.now();
 
-	const result = bindApi(home.path, [
+	const result = await bindApi(home.path, [
 		"--ref-base",
 		"main",
 		"--setup",
@@ -29,7 +29,7 @@ test("binds a repository, stores the binding, prints and shows the project", () 
 
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stderr, "");
-	const state = JSON.parse(readBoundState(home));
+	const state = JSON.parse(await readBoundState(home));
 	assert.ok(state.updated_at >= before && state.updated_at <= Date.now());
 	assert.ok(state.updated_at >= created.updated_at);
 	const expected = {
@@ -51,19 +51,22 @@ test("binds a repository, stores the binding, prints and shows the project", () 
 		},
 		updated_at: state.updated_at,
 	};
-	assert.equal(readBoundState(home), `${JSON.stringify(expected, null, 2)}\n`);
+	assert.equal(
+		await readBoundState(home),
+		`${JSON.stringify(expected, null, 2)}\n`,
+	);
 	const printed = JSON.parse(result.stdout);
 	assert.deepEqual(printed.state, expected);
 	assert.equal(result.stdout, `${JSON.stringify(printed)}\n`);
-	const shown = showProject(home.path, projectName);
+	const shown = await showProject(home.path, projectName);
 	assert.equal(shown.status, 0, shown.stderr);
 	assert.equal(shown.stdout, result.stdout);
 });
 
-test("edge: takes the id of a project and gives no setup and no regression", () => {
-	using home = createBindable();
+test("edge: takes the id of a project and gives no setup and no regression", async () => {
+	await using home = await createBindable();
 
-	const project = mustBind(home.path, [
+	const project = await mustBind(home.path, [
 		home.id,
 		"repository",
 		"api",
@@ -82,10 +85,10 @@ test("edge: takes the id of a project and gives no setup and no regression", () 
 	]);
 });
 
-test("edge: takes an option before the command and prints text without --json", () => {
-	using home = createBindable();
+test("edge: takes an option before the command and prints text without --json", async () => {
+	await using home = await createBindable();
 
-	const result = runAtHome(home.path, [
+	const result = await runAtHome(home.path, [
 		"--setup",
 		"-first",
 		"project",
@@ -102,9 +105,9 @@ test("edge: takes an option before the command and prints text without --json", 
 
 	assert.equal(result.status, 0, result.stderr);
 	assert.ok(result.stdout.includes(projectName), result.stdout);
-	const [binding] = JSON.parse(readBoundState(home)).bindings.repository;
+	const [binding] = JSON.parse(await readBoundState(home)).bindings.repository;
 	assert.deepEqual(binding.setup, ["-first", "second"]);
-	const unchanged = bind(home.path, [
+	const unchanged = await bind(home.path, [
 		projectName,
 		"repository",
 		"api",
