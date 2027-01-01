@@ -9,18 +9,18 @@ import {
 	redirectGithub,
 } from "./support/remote.ts";
 
-const createGithub = () => {
-	const home = createInstance();
+const createGithub = async () => {
+	const home = await createInstance();
 	const folder = join(home.path, "github");
-	createRemote(join(folder, "Acme", "API.git"));
-	redirectGithub(home.path, folder);
+	await createRemote(join(folder, "Acme", "API.git"));
+	await redirectGithub(home.path, folder);
 	return home;
 };
 
-const assertGithub = (address: string) => {
-	using home = createGithub();
+const assertGithub = async (address: string) => {
+	await using home = await createGithub();
 
-	const result = create(home.path, [address]);
+	const result = await create(home.path, [address]);
 
 	assert.equal(result.status, 0, result.stderr);
 	const record = JSON.parse(result.stdout);
@@ -28,24 +28,24 @@ const assertGithub = (address: string) => {
 	assert.equal(record.name, "acme/api");
 	assert.equal(record.address, address);
 	assert.ok(
-		readRecord(home.path, "acme/api").includes(`address: ${address}\n`),
+		(await readRecord(home.path, "acme/api")).includes(`address: ${address}\n`),
 	);
 };
 
-test("stores each of the three forms of a GitHub address", () => {
+test("stores each of the three forms of a GitHub address", async () => {
 	for (const address of [
 		"git@github.com:Acme/API.git",
 		"ssh://git@github.com/Acme/API.git",
 		"https://github.com/Acme/API.git",
 	]) {
-		assertGithub(address);
+		await assertGithub(address);
 	}
 });
 
-test("edge: takes a host below github.com as GitHub", () => {
-	assertGithub("git@kanthorlabs.github.com:Acme/API.git");
+test("edge: takes a host below github.com as GitHub", async () => {
+	await assertGithub("git@kanthorlabs.github.com:Acme/API.git");
 });
 
-test("edge: takes an address without .git", () => {
-	assertGithub("https://github.com/Acme/API");
+test("edge: takes an address without .git", async () => {
+	await assertGithub("https://github.com/Acme/API");
 });

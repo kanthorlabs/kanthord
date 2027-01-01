@@ -12,28 +12,28 @@ import {
 	runTask,
 } from "./support/task.ts";
 
-test("refuses to write a locked state and leaves it and the lock", () => {
-	using home = createTaskHome();
-	const { id } = mustCreateTask(home.path, {
+test("refuses to write a locked state and leaves it and the lock", async () => {
+	await using home = await createTaskHome();
+	const { id } = await mustCreateTask(home.path, {
 		name: "reset-table",
 		project: projectName,
 	});
 	const folder = locateTask(home, id);
 	const stateFile = join(folder, "state.json");
 	const lockFile = `${stateFile}.lock`;
-	writeText(lockFile, "other");
-	const before = readTaskFile(folder, "state.json");
+	await writeText(lockFile, "other");
+	const before = await readTaskFile(folder, "state.json");
 
-	const result = runTask(home.path, ["pause", id]);
+	const result = await runTask(home.path, ["pause", id]);
 
 	readRefusal(result, {
 		code: "error.store.task.locked",
 		detail: { file: stateFile },
 		status: 1,
 	});
-	assert.equal(readTaskFile(folder, "state.json"), before);
-	assert.equal(readTaskFile(folder, "state.json.lock"), "other");
-	assert.deepEqual(listFile(folder), [
+	assert.equal(await readTaskFile(folder, "state.json"), before);
+	assert.equal(await readTaskFile(folder, "state.json.lock"), "other");
+	assert.deepEqual(await listFile(folder), [
 		"record.md",
 		"state.json",
 		"state.json.lock",

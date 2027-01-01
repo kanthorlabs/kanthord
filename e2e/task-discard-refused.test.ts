@@ -15,7 +15,7 @@ import {
 	runTask,
 } from "./support/task.ts";
 
-type Home = ReturnType<typeof createTaskHome>;
+type Home = Awaited<ReturnType<typeof createTaskHome>>;
 
 const commandList = ["discard", "delete"];
 
@@ -25,35 +25,35 @@ const listPair = (taskList: string[]) =>
 const createOne = (home: Home, name: string) =>
 	mustCreateTask(home.path, { name, project: projectName });
 
-const lockTask = (home: Home, id: string) => {
+const lockTask = async (home: Home, id: string) => {
 	const stateFile = join(locateTask(home, id), "state.json");
-	writeText(`${stateFile}.lock`, "other");
+	await writeText(`${stateFile}.lock`, "other");
 	return stateFile;
 };
 
-test("refuses to discard and to delete a task that does not exist", () => {
-	using home = createTaskHome();
-	createOne(home, "reset-table");
-	const before = readStoreText(home.path);
+test("refuses to discard and to delete a task that does not exist", async () => {
+	await using home = await createTaskHome();
+	await createOne(home, "reset-table");
+	const before = await readStoreText(home.path);
 	const taskList = [
 		"task_01a2a0a9-8db5-7000-8000-00000000dead",
 		`${projectName}/gone`,
 	];
 
 	for (const [command = "", task = ""] of listPair(taskList)) {
-		readRefusal(runTask(home.path, [command, task]), {
+		readRefusal(await runTask(home.path, [command, task]), {
 			code: "error.store.task.unknown",
 			detail: { task },
 			status: 1,
 		});
 	}
-	assert.deepEqual(readStoreText(home.path), before);
+	assert.deepEqual(await readStoreText(home.path), before);
 });
 
-test("edge: refuses --force with a value and on another command", () => {
-	using home = createTaskHome();
-	const { id } = createOne(home, "reset-table");
-	const before = readStoreText(home.path);
+test("edge: refuses --force with a value and on another command", async () => {
+	await using home = await createTaskHome();
+	const { id } = await createOne(home, "reset-table");
+	const before = await readStoreText(home.path);
 	const caseList = [
 		["discard", id, "--force=1"],
 		["delete", id, "--force=1"],
@@ -61,17 +61,17 @@ test("edge: refuses --force with a value and on another command", () => {
 	];
 
 	for (const argumentList of caseList) {
-		readRefusal(runTask(home.path, argumentList), {
+		readRefusal(await runTask(home.path, argumentList), {
 			code: "error.cli.option.unknown",
 			detail: { option: "--force" },
 			status: 2,
 		});
 	}
-	assert.deepEqual(readStoreText(home.path), before);
+	assert.deepEqual(await readStoreText(home.path), before);
 });
 
-test("edge: shows --force in the help without a value", () => {
-	const result = runCommand(["--help"]);
+test("edge: shows --force in the help without a value", async () => {
+	const result = await runCommand(["--help"]);
 
 	const lineList = result.stdout
 		.split("\n")
@@ -81,29 +81,29 @@ test("edge: shows --force in the help without a value", () => {
 	assert.ok(!lineList.join("").includes("<"), result.stdout);
 });
 
-test("edge: refuses to delete a task with a locked state", () => {
-	using home = createTaskHome();
-	const { id } = createOne(home, "reset-table");
-	const stateFile = lockTask(home, id);
-	const before = readStoreText(home.path);
+test("edge: refuses to delete a task with a locked state", async () => {
+	await using home = await createTaskHome();
+	const { id } = await createOne(home, "reset-table");
+	const stateFile = await lockTask(home, id);
+	const before = await readStoreText(home.path);
 
-	const result = runTask(home.path, ["delete", id]);
+	const result = await runTask(home.path, ["delete", id]);
 
 	readRefusal(result, {
 		code: "error.store.task.locked",
 		detail: { file: stateFile },
 		status: 1,
 	});
-	assert.deepEqual(readStoreText(home.path), before);
+	assert.deepEqual(await readStoreText(home.path), before);
 });
 
-test("edge: prints what it removed before a locked task", () => {
-	using home = createTaskHome();
-	const idByName = mustCreateGraph(home.path, { a: [], b: ["a"] });
+test("edge: prints what it removed before a locked task", async () => {
+	await using home = await createTaskHome();
+	const idByName = await mustCreateGraph(home.path, { a: [], b: ["a"] });
 	const id = idByName.get("a") ?? "";
-	const stateFile = lockTask(home, id);
+	const stateFile = await lockTask(home, id);
 
-	const result = runTask(home.path, ["delete", id, "--force"]);
+	const result = await runTask(home.path, ["delete", id, "--force"]);
 
 	assert.equal(result.status, 1, result.stderr);
 	const nameList = readLineList(result.stdout).map(({ name }) => name);
@@ -111,42 +111,42 @@ test("edge: prints what it removed before a locked task", () => {
 	const failure = JSON.parse(result.stderr);
 	assert.equal(failure.code, "error.store.task.locked");
 	assert.deepEqual(failure.detail, { file: stateFile });
-	assert.deepEqual(listTask(home.path, home.id), [id]);
+	assert.deepEqual(await listTask(home.path, home.id), [id]);
 });
 
-test("edge: refuses while another task has a broken state", () => {
-	using home = createTaskHome();
-	const { id } = createOne(home, "reset-table");
-	const other = createOne(home, "other-task");
+test("edge: refuses while another task has a broken state", async () => {
+	await using home = await createTaskHome();
+	const { id } = await createOne(home, "reset-table");
+	const other = await createOne(home, "other-task");
 	const stateFile = join(locateTask(home, other.id), "state.json");
-	writeText(stateFile, "{");
-	const before = readStoreText(home.path);
+	await writeText(stateFile, "{");
+	const before = await readStoreText(home.path);
 
 	const argumentList = listPair([id, `${projectName}/reset-table`]);
 
 	for (const pair of argumentList) {
-		readRefusal(runTask(home.path, pair), {
+		readRefusal(await runTask(home.path, pair), {
 			code: "error.task.record.unreadable",
 			detail: { file: stateFile },
 			status: 1,
 		});
 	}
-	assert.deepEqual(readStoreText(home.path), before);
+	assert.deepEqual(await readStoreText(home.path), before);
 });
 
-test("edge: names the broken task that the task depends on", () => {
-	using home = createTaskHome();
-	const idByName = mustCreateGraph(home.path, { a: [], b: ["a"] });
+test("edge: names the broken task that the task depends on", async () => {
+	await using home = await createTaskHome();
+	const idByName = await mustCreateGraph(home.path, { a: [], b: ["a"] });
 	const stateFile = join(
 		locateTask(home, idByName.get("a") ?? ""),
 		"state.json",
 	);
-	writeText(stateFile, "{");
+	await writeText(stateFile, "{");
 
 	const argumentList = listPair([idByName.get("b") ?? "", `${projectName}/b`]);
 
 	for (const pair of argumentList) {
-		readRefusal(runTask(home.path, pair), {
+		readRefusal(await runTask(home.path, pair), {
 			code: "error.task.record.unreadable",
 			detail: { file: stateFile },
 			status: 1,

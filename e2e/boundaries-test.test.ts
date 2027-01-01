@@ -24,6 +24,14 @@ const useType = [
 	"",
 ].join("\n");
 
+const useFile = [
+	'import { constants } from "node:fs";',
+	'import { readFile } from "node:fs/promises";',
+	"",
+	"export const toolList = [constants, readFile];",
+	"",
+].join("\n");
+
 const importPi = [
 	'import { VERSION } from "@earendil-works/pi-coding-agent";',
 	"",
@@ -46,11 +54,12 @@ const placeEach = (fileList: string[]) =>
 		)
 		.sort();
 
-test("accepts node:fs and node:child_process in e2e/support/", async () => {
+test("accepts node:fs in e2e/support/, and node:child_process in its folder process/", async () => {
 	const result = await runStaticCheck({
-		"e2e/support/use.ts": useModule,
-		"e2e/support/type.ts": useType,
-		"e2e/support/deep/use.ts": useModule,
+		"e2e/support/file.ts": useFile,
+		"e2e/support/process/use.ts": useModule,
+		"e2e/support/process/type.ts": useType,
+		"e2e/support/process/deep/use.ts": useModule,
 	});
 	assert.equal(result.status, 0, result.output);
 });

@@ -32,7 +32,7 @@ const applyChange = (changeList: Change[]) =>
 		return text.replace(from, () => to);
 	}, taskText);
 
-const listError = (result: ReturnType<typeof createTask>) => {
+const listError = (result: Awaited<ReturnType<typeof createTask>>) => {
 	assert.equal(result.status, 1, `${result.stderr}${result.stdout}`);
 	assert.equal(result.stdout, "");
 	return readLineList(result.stderr)
@@ -50,25 +50,28 @@ const sortError = (errorList: object[]) =>
 		JSON.stringify(first).localeCompare(JSON.stringify(second)),
 	);
 
-const assertError = (changeList: Change[], errorList: [string, object][]) => {
-	using home = createTaskHome();
-	const file = writeTaskFile(home.path, applyChange(changeList));
+const assertError = async (
+	changeList: Change[],
+	errorList: [string, object][],
+) => {
+	await using home = await createTaskHome();
+	const file = await writeTaskFile(home.path, applyChange(changeList));
 
-	const result = createTask(home.path, file);
+	const result = await createTask(home.path, file);
 
 	const expected = errorList.map(([code, detail]) => ({
 		code,
 		detail: { file, ...detail },
 	}));
 	assert.deepEqual(listError(result), sortError(expected), result.stderr);
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 };
 
-test("prints one line for each wrong fact of a file and stores nothing", () => {
-	using home = createTaskHome();
-	const file = writeTaskFile(home.path, applyChange(fourChangeList));
+test("prints one line for each wrong fact of a file and stores nothing", async () => {
+	await using home = await createTaskHome();
+	const file = await writeTaskFile(home.path, applyChange(fourChangeList));
 
-	const result = createTask(home.path, file);
+	const result = await createTask(home.path, file);
 
 	assert.deepEqual(
 		listError(result),
@@ -79,7 +82,7 @@ test("prints one line for each wrong fact of a file and stores nothing", () => {
 			{ code: unmatched, detail: { file, key: "used-link" } },
 		]),
 	);
-	const text = runAtHome(home.path, [
+	const text = await runAtHome(home.path, [
 		"task",
 		"create",
 		file,
@@ -94,11 +97,11 @@ test("prints one line for each wrong fact of a file and stores nothing", () => {
 		lineList.every((line) => line.startsWith("error.task.")),
 		text.stderr,
 	);
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 });
 
-test("edge: prints one line for each binding that the project does not have", () => {
-	assertError(
+test("edge: prints one line for each binding that the project does not have", async () => {
+	await assertError(
 		[
 			["name: api", "name: web"],
 			["name: luna", "name: sol"],
@@ -110,11 +113,14 @@ test("edge: prints one line for each binding that the project does not have", ()
 	);
 });
 
-test("edge: prints the branch, the name and each dependency next to a binding", () => {
-	using home = createTaskHome();
-	const stored = createTask(home.path, writeTaskFile(home.path, taskText));
+test("edge: prints the branch, the name and each dependency next to a binding", async () => {
+	await using home = await createTaskHome();
+	const stored = await createTask(
+		home.path,
+		await writeTaskFile(home.path, taskText),
+	);
 	assert.equal(stored.status, 0, stored.stderr);
-	const file = writeTaskFile(
+	const file = await writeTaskFile(
 		home.path,
 		applyChange([
 			["ref_target: null", "ref_target: release"],
@@ -123,7 +129,7 @@ test("edge: prints the branch, the name and each dependency next to a binding", 
 		]),
 	);
 
-	const result = createTask(home.path, file);
+	const result = await createTask(home.path, file);
 
 	const unknown = "error.task.dependency.unknown";
 	assert.deepEqual(
@@ -145,11 +151,11 @@ test("edge: prints the branch, the name and each dependency next to a binding", 
 			{ code: unknown, detail: { file, dependency: "second" } },
 		]),
 	);
-	assert.equal(listTask(home.path, home.id).length, 1);
+	assert.equal((await listTask(home.path, home.id)).length, 1);
 });
 
-test("edge: prints one error for each property, also with several faults", () => {
-	assertError(
+test("edge: prints one error for each property, also with several faults", async () => {
+	await assertError(
 		[
 			["version: 1", "version: 1\ncolour: red\nsize: 2"],
 			["dependencies: []", "dependencies: [a--b, c--d]"],
@@ -166,8 +172,8 @@ test("edge: prints one error for each property, also with several faults", () =>
 	);
 });
 
-test("edge: prints every wrong part of the body", () => {
-	assertError(
+test("edge: prints every wrong part of the body", async () => {
+	await assertError(
 		[
 			["# Add the password reset endpoint\n", ""],
 			["What exists now, what to build, and what must not change.\n\n", ""],
@@ -181,8 +187,8 @@ test("edge: prints every wrong part of the body", () => {
 	);
 });
 
-test("edge: prints a title that would be stored as another one", () => {
-	assertError(
+test("edge: prints a title that would be stored as another one", async () => {
+	await assertError(
 		[
 			["# Add the password reset endpoint", "Add the endpoint #\n==="],
 			["limits_retry: 3", "limits_retry: -1"],
@@ -194,8 +200,8 @@ test("edge: prints a title that would be stored as another one", () => {
 	);
 });
 
-test("edge: compares the keys only when both sides are valid", () => {
-	assertError(
+test("edge: compares the keys only when both sides are valid", async () => {
+	await assertError(
 		[
 			[usedCommand, "  other: node x\n"],
 			["limits_retry: 3", "limits_retry: -1"],
@@ -206,11 +212,11 @@ test("edge: compares the keys only when both sides are valid", () => {
 			[unmatched, { key: "other" }],
 		],
 	);
-	assertError(
+	await assertError(
 		[[usedCommand, '  other: ""\n']],
 		[[invalid, { property: "verification.other" }]],
 	);
-	assertError(
+	await assertError(
 		[
 			[usedCommand, ""],
 			["- **fresh-link**: ", "- "],
@@ -219,9 +225,9 @@ test("edge: compares the keys only when both sides are valid", () => {
 	);
 });
 
-test("edge: asks neither the project nor git for a file with a wrong form", () => {
-	using home = createTaskHome();
-	const file = writeTaskFile(
+test("edge: asks neither the project nor git for a file with a wrong form", async () => {
+	await using home = await createTaskHome();
+	const file = await writeTaskFile(
 		home.path,
 		applyChange([
 			["name: api", "name: web"],
@@ -229,7 +235,7 @@ test("edge: asks neither the project nor git for a file with a wrong form", () =
 		]),
 	);
 
-	const result = runAtHome(home.path, [
+	const result = await runAtHome(home.path, [
 		"--json",
 		"task",
 		"create",
@@ -243,17 +249,17 @@ test("edge: asks neither the project nor git for a file with a wrong form", () =
 	]);
 });
 
-test("edge: prints only that a file cannot be read", () => {
-	using home = createTaskHome();
+test("edge: prints only that a file cannot be read", async () => {
+	await using home = await createTaskHome();
 
 	for (const file of [
 		join(home.path, "missing.md"),
-		writeTaskFile(
+		await writeTaskFile(
 			home.path,
 			applyChange([["version: 1", 'version: "1 # open\nkind: x # y']]),
 		),
 	]) {
-		const result = createTask(home.path, file);
+		const result = await createTask(home.path, file);
 
 		assert.deepEqual(listError(result), [
 			{ code: "error.task.record.unreadable", detail: { file } },

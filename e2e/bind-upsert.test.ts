@@ -43,12 +43,12 @@ const storedOption = [
 	"--regression=unit=node --test",
 ];
 
-test("replaces each given property and keeps the others and the place", () => {
-	using home = createBindable();
-	addBranch(locateRemote(home.path, "api"), "release/next");
-	mustBind(home.path, [...api, ...storedOption]);
-	mustBind(home.path, [...web, "--ref-base=main"]);
-	assert.deepEqual(readList(readBoundState(home)), [stored, other]);
+test("replaces each given property and keeps the others and the place", async () => {
+	await using home = await createBindable();
+	await addBranch(locateRemote(home.path, "api"), "release/next");
+	await mustBind(home.path, [...api, ...storedOption]);
+	await mustBind(home.path, [...web, "--ref-base=main"]);
+	assert.deepEqual(readList(await readBoundState(home)), [stored, other]);
 	const changedBranch = { ...stored, ref_base: "release/next" };
 	const changedSetup = { ...changedBranch, setup: ["third"] };
 	const changedMap = { ...changedSetup, regression: { lint: "biome ci" } };
@@ -59,24 +59,32 @@ test("replaces each given property and keeps the others and the place", () => {
 	];
 
 	for (const { option, expected } of caseList) {
-		const before = JSON.parse(readBoundState(home)).updated_at;
+		const before = JSON.parse(await readBoundState(home)).updated_at;
 
-		const project = mustBind(home.path, [...api, option]);
+		const project = await mustBind(home.path, [...api, option]);
 
-		assert.deepEqual(readList(readBoundState(home)), [expected, other], option);
-		assert.deepEqual(project.state, JSON.parse(readBoundState(home)), option);
+		assert.deepEqual(
+			readList(await readBoundState(home)),
+			[expected, other],
+			option,
+		);
+		assert.deepEqual(
+			project.state,
+			JSON.parse(await readBoundState(home)),
+			option,
+		);
 		assert.ok(project.state.updated_at >= before, option);
 	}
 });
 
-test("edge: refuses another repository for a binding and changes nothing", () => {
-	using home = createBindable();
-	addRepository(home.path, "web");
-	mustBind(home.path, [...api, "--ref-base=main"]);
-	const before = readBoundState(home);
+test("edge: refuses another repository for a binding and changes nothing", async () => {
+	await using home = await createBindable();
+	await addRepository(home.path, "web");
+	await mustBind(home.path, [...api, "--ref-base=main"]);
+	const before = await readBoundState(home);
 
 	for (const optionList of [[], ["--ref-base=main"], ["--ref-base=absent"]]) {
-		const result = bind(home.path, [
+		const result = await bind(home.path, [
 			projectName,
 			"repository",
 			"api",
@@ -89,18 +97,18 @@ test("edge: refuses another repository for a binding and changes nothing", () =>
 			detail: { binding: "api" },
 			status: 1,
 		});
-		assert.equal(readBoundState(home), before);
+		assert.equal(await readBoundState(home), before);
 	}
 });
 
 test("edge: changes a binding without --ref-base without asking git", async () => {
-	using home = createBindable();
-	mustBind(home.path, [...api, "--ref-base=main"]);
+	await using home = await createBindable();
+	await mustBind(home.path, [...api, "--ref-base=main"]);
 	await removePath(locateRemote(home.path, "api"));
 
-	mustBind(home.path, [...api, "--setup=third"]);
+	await mustBind(home.path, [...api, "--setup=third"]);
 
-	const [binding] = readList(readBoundState(home));
+	const [binding] = readList(await readBoundState(home));
 	assert.deepEqual(binding.setup, ["third"]);
 	assert.equal(binding.ref_base, "main");
 });

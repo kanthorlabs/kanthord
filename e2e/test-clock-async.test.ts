@@ -42,7 +42,7 @@ const assertEachRefused = async (
 
 test("accepts a call with a timeout in an object of the call, also next to a spread", async () => {
 	const result = await runStaticCheck({
-		"e2e/support/run.ts": writeFile([
+		"e2e/support/process/run.ts": writeFile([
 			`import { ${nameList.join(", ")} } from "node:child_process";`,
 			"",
 			"const option = {};",

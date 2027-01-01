@@ -14,22 +14,22 @@ type RefusedParams = {
 export const unbind = (home: string, argumentList: string[]) =>
 	runAtHome(home, ["--json", "project", "unbind", ...argumentList]);
 
-export const mustUnbind = (home: string, argumentList: string[]) => {
-	const result = unbind(home, argumentList);
+export const mustUnbind = async (home: string, argumentList: string[]) => {
+	const result = await unbind(home, argumentList);
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stderr, "");
 	return JSON.parse(result.stdout);
 };
 
-export const assertUnbindRefused = (
+export const assertUnbindRefused = async (
 	{ path, id }: Home,
 	argumentList: string[],
 	params: RefusedParams,
 ) => {
 	const { code, detail, status } = params;
-	const before = readProjectState(path, id);
+	const before = await readProjectState(path, id);
 
-	const result = unbind(path, argumentList);
+	const result = await unbind(path, argumentList);
 
 	const context = `${result.stderr}${result.stdout}`;
 	assert.equal(result.status, status, context);
@@ -37,16 +37,16 @@ export const assertUnbindRefused = (
 	const failure = JSON.parse(result.stderr);
 	assert.equal(failure.code, code, context);
 	assert.deepEqual(failure.detail, detail, context);
-	assert.equal(readProjectState(path, id), before);
+	assert.equal(await readProjectState(path, id), before);
 };
 
-export const assertUsed = (home: Home, tasks: string[]) => {
+export const assertUsed = async (home: Home, tasks: string[]) => {
 	const bindingList = [
 		{ kind: "repository", binding: "api" },
 		{ kind: "llm", binding: "luna" },
 	];
 	for (const { kind, binding } of bindingList) {
-		assertUnbindRefused(home, [projectName, kind, binding], {
+		await assertUnbindRefused(home, [projectName, kind, binding], {
 			code: "error.project.binding.in_use",
 			detail: { kind, binding, tasks },
 			status: 1,

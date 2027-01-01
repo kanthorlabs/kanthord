@@ -23,62 +23,62 @@ const listName = (output: string): string[] =>
 	readLineList(output).map(({ name }) => name);
 
 test("deletes a blocked task with its execution and prints it", async () => {
-	using home = createTaskHome();
-	const { id } = mustCreateTask(home.path, {
+	await using home = await createTaskHome();
+	const { id } = await mustCreateTask(home.path, {
 		name: "reset-table",
 		project: projectName,
 	});
-	blockTask(home.path, id);
-	mustRunTask(home.path, ["block", id, "--note", "wait"]);
+	await blockTask(home.path, id);
+	await mustRunTask(home.path, ["block", id, "--note", "wait"]);
 	const folder = locateTask(home, id);
-	assert.equal(listExecution(folder).length, 2);
-	const stored = mustRunTask(home.path, ["get", id]);
+	assert.equal((await listExecution(folder)).length, 2);
+	const stored = await mustRunTask(home.path, ["get", id]);
 
-	const output = mustRunTask(home.path, ["delete", id]);
+	const output = await mustRunTask(home.path, ["delete", id]);
 
 	assert.equal(output, stored);
 	assert.equal(await hasPath(folder), false);
-	assert.deepEqual(listTask(home.path, home.id), []);
-	readRefusal(runTask(home.path, ["get", id]), {
+	assert.deepEqual(await listTask(home.path, home.id), []);
+	readRefusal(await runTask(home.path, ["get", id]), {
 		code: "error.store.task.unknown",
 		detail: { task: id },
 		status: 1,
 	});
 });
 
-test("edge: refuses to delete a task with a discarded dependent", () => {
-	using home = createTaskHome();
-	const idByName = mustCreateGraph(home.path, chain);
+test("edge: refuses to delete a task with a discarded dependent", async () => {
+	await using home = await createTaskHome();
+	const idByName = await mustCreateGraph(home.path, chain);
 	const id = idByName.get("a") ?? "";
-	mustRunTask(home.path, ["discard", idByName.get("c") ?? ""]);
-	mustRunTask(home.path, ["discard", idByName.get("b") ?? ""]);
-	const before = readStoreText(home.path);
+	await mustRunTask(home.path, ["discard", idByName.get("c") ?? ""]);
+	await mustRunTask(home.path, ["discard", idByName.get("b") ?? ""]);
+	const before = await readStoreText(home.path);
 
-	const result = runTask(home.path, ["delete", id]);
+	const result = await runTask(home.path, ["delete", id]);
 
 	readRefusal(result, {
 		code: "error.task.record.in_use",
 		detail: { task: id, dependents: ["b", "c"] },
 		status: 1,
 	});
-	assert.deepEqual(readStoreText(home.path), before);
+	assert.deepEqual(await readStoreText(home.path), before);
 });
 
-test("edge: deletes a task with its dependents, from the last one", () => {
-	using home = createTaskHome();
-	const idByName = mustCreateGraph(home.path, chain);
-	mustRunTask(home.path, ["discard", idByName.get("c") ?? ""]);
+test("edge: deletes a task with its dependents, from the last one", async () => {
+	await using home = await createTaskHome();
+	const idByName = await mustCreateGraph(home.path, chain);
+	await mustRunTask(home.path, ["discard", idByName.get("c") ?? ""]);
 	const argumentList = ["delete", `${projectName}/a`, "--force"];
 
-	const output = mustRunTask(home.path, argumentList);
+	const output = await mustRunTask(home.path, argumentList);
 
 	assert.deepEqual(listName(output), ["c", "b", "a"]);
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 });
 
 test("edge: deletes a task for 10 commands at the same moment", async () => {
-	using home = createTaskHome();
-	const { id } = mustCreateTask(home.path, {
+	await using home = await createTaskHome();
+	const { id } = await mustCreateTask(home.path, {
 		name: "reset-table",
 		project: projectName,
 	});
@@ -93,5 +93,5 @@ test("edge: deletes a task for 10 commands at the same moment", async () => {
 		assert.equal(status, 1, stderr);
 		assert.equal(JSON.parse(stderr).code, "error.store.task.unknown", stderr);
 	}
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 });

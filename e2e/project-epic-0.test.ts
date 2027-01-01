@@ -40,15 +40,15 @@ const printed = {
 	tasks: [],
 };
 
-test("shows and lists the project of epic 0", () => {
-	using home = createInstance();
-	writeStoredProject(home.path, epicId, {
+test("shows and lists the project of epic 0", async () => {
+	await using home = await createInstance();
+	await writeStoredProject(home.path, epicId, {
 		record: epicRecord,
 		state: epicState,
 	});
 
-	const shown = showProject(home.path, "skeleton");
-	const listed = showProjectList(home.path);
+	const shown = await showProject(home.path, "skeleton");
+	const listed = await showProjectList(home.path);
 
 	for (const result of [shown, listed]) {
 		assert.equal(result.status, 0, result.stderr);

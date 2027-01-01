@@ -24,7 +24,7 @@ const listClock = async (textByFile: Record<string, string>) => {
 
 test("accepts a call with a timeout in an object, spawn and an import of a type", async () => {
 	const result = await runStaticCheck({
-		"e2e/support/run.ts": writeFile([
+		"e2e/support/process/run.ts": writeFile([
 			"import {",
 			"	type SpawnOptions,",
 			"	type SpawnSyncReturns,",

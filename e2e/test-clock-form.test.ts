@@ -42,7 +42,7 @@ const listExportForm = (name: string) => [
 test("accepts a named import, and gives a command a limit below the one of a test", async () => {
 	assert.equal(childLimit, 50_000);
 	const result = await runStaticCheck({
-		"e2e/support/run.ts": writeFile([
+		"e2e/support/process/run.ts": writeFile([
 			'import { spawn } from "node:child_process";',
 			"",
 			"export const run = () => [",

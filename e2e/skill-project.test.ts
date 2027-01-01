@@ -26,19 +26,19 @@ A user can export a report without help.
 - Every export has the \`csv\` format.
 `;
 
-test("prints the file of the project, which project create accepts", () => {
-	using home = createScriptHome();
-	const before = listProject(home.path);
+test("prints the file of the project, which project create accepts", async () => {
+	await using home = await createScriptHome();
+	const before = await listProject(home.path);
 
-	const result = runCreate(home.path, ["--project"]);
+	const result = await runCreate(home.path, ["--project"]);
 
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stderr, "");
 	assert.equal(result.stdout, projectFile);
-	assert.deepEqual(listProject(home.path), before);
+	assert.deepEqual(await listProject(home.path), before);
 	const file = join(home.path, "report-export.md");
-	writeText(file, result.stdout);
-	const created = createProject(home.path, file);
+	await writeText(file, result.stdout);
+	const created = await createProject(home.path, file);
 	assert.equal(created.status, 0, created.stderr);
 	const project = JSON.parse(created.stdout);
 	assert.equal(project.name, scriptProject);

@@ -192,17 +192,17 @@ const assertCase = async (place: Place, row: Row) => {
 
 const makeStore = async (place: Place, status: Status) => {
 	for (const argumentList of reachListByStatus[status]) {
-		const result = runAtHome(place.home, ["--json", ...argumentList]);
+		const result = await runAtHome(place.home, ["--json", ...argumentList]);
 		assert.equal(result.status, 0, result.stderr);
 	}
 	assert.equal(JSON.parse(await readState(place)).status, status);
 };
 
 test("runs each task command with a task in each status", async () => {
-	using base = createTaskHome();
-	using root = createHome();
-	mustChangeProject(base.path, "start");
-	const { id } = mustCreateTask(base.path, {
+	await using base = await createTaskHome();
+	await using root = await createHome();
+	await mustChangeProject(base.path, "start");
+	const { id } = await mustCreateTask(base.path, {
 		name: taskName,
 		project: projectName,
 	});

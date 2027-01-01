@@ -49,10 +49,9 @@ const folderList = [
 	"lib",
 ];
 
-test("accepts asynchronous calls in checks, and blocking calls in e2e and the temporary runner", async () => {
+test("accepts asynchronous calls in checks, and blocking calls in the temporary runner", async () => {
 	const result = await runStaticCheck({
 		"checks/outside.ts": asynchronousText,
-		"e2e/support/home.ts": blockingFileText,
 		".agents/skills/kanthord/scripts/outside.ts": blockingText,
 	});
 	assert.equal(result.status, 0, result.output);

@@ -20,7 +20,7 @@ const placeEach = (file: string, lineList: string[]) =>
 
 test("accepts waiting for an event, and the limit of a command", async () => {
 	const result = await runStaticCheck({
-		"e2e/support/event.ts": writeFile([
+		"e2e/support/process/event.ts": writeFile([
 			'import { spawn } from "node:child_process";',
 			'import { once } from "node:events";',
 			"",

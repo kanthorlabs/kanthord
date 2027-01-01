@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, readdirSync, symlinkSync } from "node:fs";
+import { cp, readdir, symlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createBindable } from "./bind.ts";
 import {
@@ -9,7 +8,7 @@ import {
 	writeConfig,
 	writeText,
 } from "./home.ts";
-import { childLimit } from "./limit.ts";
+import { runProgram } from "./process/run.ts";
 import { createProject } from "./project.ts";
 import { runTask } from "./task.ts";
 
@@ -89,7 +88,7 @@ export const scriptInput = {
 	task: { "csv-command": { limits_time: "2h", limits_retry: 1 } },
 };
 
-const createScriptRepository = (folder: string) => {
+const createScriptRepository = async (folder: string) => {
 	const environment = {
 		...homeEnvironment(folder),
 		GIT_AUTHOR_NAME: "Test",
@@ -99,9 +98,9 @@ const createScriptRepository = (folder: string) => {
 	};
 	const repository = join(folder, "script");
 	for (const path of copiedList) {
-		cpSync(join(root, path), join(repository, path));
+		await cp(join(root, path), join(repository, path));
 	}
-	writeText(join(repository, ".agents", "plan", "README.md"), "# Plan\n");
+	await writeText(join(repository, ".agents", "plan", "README.md"), "# Plan\n");
 	const argumentListList = [
 		["init", "--quiet"],
 		["add", ".agents", "package.json"],
@@ -109,33 +108,31 @@ const createScriptRepository = (folder: string) => {
 		["update-ref", "refs/remotes/origin/main", "HEAD"],
 	];
 	for (const argumentList of argumentListList) {
-		execFileSync("git", argumentList, {
+		const result = await runProgram("git", argumentList, {
 			cwd: repository,
-			env: environment,
-			timeout: childLimit,
+			environment,
 		});
+		assert.equal(result.status, 0, result.stderr);
 	}
 	for (const name of linkedList) {
-		symlinkSync(join(root, name), join(repository, name), "dir");
+		await symlink(join(root, name), join(repository, name), "dir");
 	}
 };
 
-export const createScriptHome = () => {
-	const home = createBindable();
+export const createScriptHome = async () => {
+	const home = await createBindable();
 	const config = { version: 1, worker: { name: "test" } };
-	writeConfig(locateConfig(home.path), config);
-	createScriptRepository(home.path);
-	writeText(join(home.path, "plan.md"), planText);
-	writeText(join(home.path, "input.json"), JSON.stringify(scriptInput));
+	await writeConfig(locateConfig(home.path), config);
+	await createScriptRepository(home.path);
+	await writeText(join(home.path, "plan.md"), planText);
+	await writeText(join(home.path, "input.json"), JSON.stringify(scriptInput));
 	return home;
 };
 
 const runScript = (folder: string, argumentList: string[]) =>
-	spawnSync(process.execPath, argumentList, {
+	runProgram(process.execPath, argumentList, {
 		cwd: folder,
-		env: { ...homeEnvironment(folder), TMPDIR: folder },
-		encoding: "utf8",
-		timeout: childLimit,
+		environment: { ...homeEnvironment(folder), TMPDIR: folder },
 	});
 
 const listScriptArgument = (folder: string, script: string) => ({
@@ -158,16 +155,16 @@ export const runCheck = (folder: string) => {
 	return runScript(folder, [script, ...fileList]);
 };
 
-export const addScriptProject = (folder: string) => {
+export const addScriptProject = async (folder: string) => {
 	const file = join(folder, "report-export.md");
-	writeText(file, runCreate(folder, ["--project"]).stdout);
-	const created = createProject(folder, file);
+	const rendered = await runCreate(folder, ["--project"]);
+	await writeText(file, rendered.stdout);
+	const created = await createProject(folder, file);
 	assert.equal(created.status, 0, created.stderr);
 };
 
-export const createFromFolder = (folder: string, target: string) => {
-	const fileList = readdirSync(join(folder, target))
-		.sort()
-		.map((name) => join(folder, target, name));
+export const createFromFolder = async (folder: string, target: string) => {
+	const entryList = await readdir(join(folder, target));
+	const fileList = entryList.sort().map((name) => join(folder, target, name));
 	return runTask(folder, ["create", ...fileList, "--project", scriptProject]);
 };
