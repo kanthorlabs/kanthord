@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
 import { test } from "node:test";
 import { runAtHome } from "./support/home.ts";
 import {
@@ -11,7 +10,7 @@ import {
 	readProjectState,
 	writeProjectFile,
 } from "./support/project.ts";
-import { createInstance } from "./support/remote.ts";
+import { createInstance, listFile } from "./support/remote.ts";
 
 const uuidStart = "project_".length;
 
@@ -39,7 +38,7 @@ test("stores the two files of a project as stopped and prints it", () => {
 	assert.ok(id.startsWith("project_"), id);
 	assert.equal(id.slice(uuidStart).length, 36);
 	assert.equal(id.charAt(uuidStart + 14), "7");
-	assert.deepEqual(readdirSync(locateProject(home.path, id)).sort(), [
+	assert.deepEqual(listFile(locateProject(home.path, id)), [
 		"record.md",
 		"state.json",
 	]);

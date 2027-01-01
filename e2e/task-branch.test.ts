@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { addBranch, locateRemote } from "./support/bind.ts";
+import { removeBranch } from "./support/branch.ts";
+import { removePath } from "./support/file.ts";
 import { locateRecord, locateStore, writeText } from "./support/home.ts";
-import { childLimit } from "./support/limit.ts";
 import { assertRefused } from "./support/project.ts";
 import {
 	createTask,
@@ -57,19 +56,9 @@ test("edge: refuses a ref_target that the repository does not have", () => {
 	assert.deepEqual(listTask(home.path, home.id), []);
 });
 
-test("edge: refuses a null ref_target when the ref_base is gone", () => {
+test("edge: refuses a null ref_target when the ref_base is gone", async () => {
 	using home = createTaskHome();
-	const removed = spawnSync(
-		"git",
-		[
-			"--git-dir",
-			locateRemote(home.path, "api"),
-			"update-ref",
-			"-d",
-			"refs/heads/main",
-		],
-		{ timeout: childLimit },
-	);
+	const removed = await removeBranch(locateRemote(home.path, "api"), "main");
 	assert.equal(removed.status, 0);
 	const file = writeTaskFile(home.path, taskText);
 
@@ -82,9 +71,9 @@ test("edge: refuses a null ref_target when the ref_base is gone", () => {
 	assert.deepEqual(listTask(home.path, home.id), []);
 });
 
-test("edge: refuses a repository whose folder is gone", () => {
+test("edge: refuses a repository whose folder is gone", async () => {
 	using home = createTaskHome();
-	rmSync(locateRemote(home.path, "api"), { recursive: true });
+	await removePath(locateRemote(home.path, "api"));
 	const file = writeTaskFile(home.path, taskText);
 
 	const result = createTask(home.path, file);
@@ -96,7 +85,7 @@ test("edge: refuses a repository whose folder is gone", () => {
 	assert.deepEqual(listTask(home.path, home.id), []);
 });
 
-test("edge: refuses a repository record that was removed or cannot be read", () => {
+test("edge: refuses a repository record that was removed or cannot be read", async () => {
 	using home = createTaskHome();
 	const file = writeTaskFile(home.path, taskText);
 	const record = locateApi(home.path);
@@ -106,7 +95,7 @@ test("edge: refuses a repository record that was removed or cannot be read", () 
 		code: "error.repository.record.unreadable",
 		detail: { file: record },
 	});
-	rmSync(join(record, ".."), { recursive: true });
+	await removePath(join(record, ".."));
 	assertRefused(createTask(home.path, file), {
 		code: "error.store.repository.unknown",
 		detail: { file, repository },

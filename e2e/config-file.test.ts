@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+import { makeFolder } from "./support/file.ts";
 import {
 	createHome,
 	locateConfig,
@@ -55,10 +55,10 @@ test("edge: refuses a config file that is not a JSON object", () => {
 	}
 });
 
-test("edge: refuses a config file that cannot be read", () => {
+test("edge: refuses a config file that cannot be read", async () => {
 	using home = createHome();
 	const file = locateConfig(home.path);
-	mkdirSync(file, { recursive: true });
+	await makeFolder(file);
 	assertFailure(home.path, {
 		code: "error.config.file.unreadable",
 		detail: { file },

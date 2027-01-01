@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { makeFolder } from "./support/file.ts";
 import {
 	createHome,
 	locateConfig,
@@ -58,11 +58,11 @@ test("edge: sorts the repositories by name", () => {
 	assert.deepEqual(nameList, ["acme/api", "kanthorlabs/kanthord"]);
 });
 
-test("edge: prints nothing for an empty store", () => {
+test("edge: prints nothing for an empty store", async () => {
 	using home = createHome();
 	writeConfig(locateConfig(home.path), { version: 1 });
 	const absent = runAtHome(home.path, argumentList);
-	mkdirSync(join(locateStore(home.path), "repository"), { recursive: true });
+	await makeFolder(join(locateStore(home.path), "repository"));
 	const empty = runAtHome(home.path, argumentList);
 
 	for (const result of [absent, empty]) {

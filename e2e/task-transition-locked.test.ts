@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { projectName } from "./support/bind.ts";
-import { readRefusal } from "./support/remote.ts";
+import { writeText } from "./support/home.ts";
+import { listFile, readRefusal } from "./support/remote.ts";
 import {
 	createTaskHome,
 	locateTask,
@@ -21,7 +21,7 @@ test("refuses to write a locked state and leaves it and the lock", () => {
 	const folder = locateTask(home, id);
 	const stateFile = join(folder, "state.json");
 	const lockFile = `${stateFile}.lock`;
-	writeFileSync(lockFile, "other");
+	writeText(lockFile, "other");
 	const before = readTaskFile(folder, "state.json");
 
 	const result = runTask(home.path, ["pause", id]);
@@ -32,8 +32,8 @@ test("refuses to write a locked state and leaves it and the lock", () => {
 		status: 1,
 	});
 	assert.equal(readTaskFile(folder, "state.json"), before);
-	assert.equal(readFileSync(lockFile, "utf8"), "other");
-	assert.deepEqual(readdirSync(folder).sort(), [
+	assert.equal(readTaskFile(folder, "state.json.lock"), "other");
+	assert.deepEqual(listFile(folder), [
 		"record.md",
 		"state.json",
 		"state.json.lock",

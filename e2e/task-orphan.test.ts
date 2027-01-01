@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { removePath } from "./support/file.ts";
 import { readLineList } from "./support/home.ts";
 import { readRefusal } from "./support/remote.ts";
 import {
@@ -18,7 +18,7 @@ type Home = ReturnType<typeof createTaskHome>;
 
 const invalid = "error.task.record.invalid";
 
-const createOrphan = (home: Home) => {
+const createOrphan = async (home: Home) => {
 	const fileList = [
 		writeNamedFile(home.path, "base"),
 		writeDependent(home.path, { name: "middle", dependencyList: ["base"] }),
@@ -28,7 +28,7 @@ const createOrphan = (home: Home) => {
 	assert.equal(result.status, 0, result.stderr);
 	const [base, middle, top] = readLineList(result.stdout);
 	const [baseFile = "", middleFile = ""] = fileList;
-	rmSync(locateTask(home, base.id), { recursive: true });
+	await removePath(locateTask(home, base.id));
 	const file = join(locateTask(home, middle.id), "record.md");
 	const detail = { file, property: "dependencies" };
 	return { middle, top, baseFile, middleFile, detail };
@@ -39,9 +39,10 @@ const listName = (output: string) =>
 		.map(({ name }) => name)
 		.sort();
 
-test("says that a stored task lost its dependency until it is stored again", () => {
+test("says that a stored task lost its dependency until it is stored again", async () => {
 	using home = createTaskHome();
-	const { middle, top, baseFile, middleFile, detail } = createOrphan(home);
+	const { middle, top, baseFile, middleFile, detail } =
+		await createOrphan(home);
 	const refused = { code: invalid, detail, status: 1 };
 
 	const shown = runTask(home.path, ["get", middle.id]);
@@ -66,9 +67,9 @@ test("says that a stored task lost its dependency until it is stored again", () 
 	assert.deepEqual(listName(output), ["base", "middle", "top"]);
 });
 
-test("edge: stores the dependency again next to the file of its task", () => {
+test("edge: stores the dependency again next to the file of its task", async () => {
 	using home = createTaskHome();
-	const { middle, baseFile, middleFile } = createOrphan(home);
+	const { middle, baseFile, middleFile } = await createOrphan(home);
 
 	const result = createTaskList(home.path, [middleFile, baseFile]);
 
@@ -85,9 +86,9 @@ test("edge: stores the dependency again next to the file of its task", () => {
 	assert.deepEqual(listName(output), ["base", "middle", "top"]);
 });
 
-test("edge: finds a cycle through a task that lost its dependency", () => {
+test("edge: finds a cycle through a task that lost its dependency", async () => {
 	using home = createTaskHome();
-	createOrphan(home);
+	await createOrphan(home);
 	const file = writeDependent(home.path, {
 		name: "base",
 		dependencyList: ["top"],

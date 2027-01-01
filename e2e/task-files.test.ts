@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, readFileSync } from "node:fs";
-import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { addBranch, locateRemote, projectName } from "./support/bind.ts";
 import { runCommand } from "./support/command.ts";
-import { readLineList, runAtHome, writeText } from "./support/home.ts";
-import { childLimit } from "./support/limit.ts";
+import { readLineList, runAtHome } from "./support/home.ts";
+import { readText } from "./support/hook.ts";
+import { writeGitShim } from "./support/shim.ts";
 import {
 	createTaskHome,
 	createTaskList,
@@ -29,23 +27,6 @@ const nameList = [
 	"golf",
 	"echo",
 ];
-
-const writeShim = (home: string) => {
-	const found = spawnSync("sh", ["-c", "command -v git"], {
-		encoding: "utf8",
-		timeout: childLimit,
-	});
-	assert.equal(found.status, 0, found.stderr);
-	const folder = join(home, "shim");
-	const log = join(home, "git.log");
-	const shim = join(folder, "git");
-	writeText(
-		shim,
-		`#!/bin/sh\necho "$@" >> "${log}"\nexec "${found.stdout.trim()}" "$@"\n`,
-	);
-	chmodSync(shim, 0o755);
-	return { log, path: `${folder}${delimiter}${process.env.PATH}` };
-};
 
 test("stores ten files and prints them in the order of the command line", () => {
 	using home = createTaskHome();
@@ -75,7 +56,7 @@ test("edge: shows that the file argument repeats", () => {
 	assert.ok(result.stdout.includes("task create <file>... "), result.stdout);
 });
 
-test("edge: asks git once for each address and branch of the command", () => {
+test("edge: asks git once for each address and branch of the command", async () => {
 	using home = createTaskHome();
 	addBranch(locateRemote(home.path, "api"), "release");
 	const release = taskText.replace("ref_target: null", "ref_target: release");
@@ -85,7 +66,7 @@ test("edge: asks git once for each address and branch of the command", () => {
 		writeNamedFile(home.path, "third"),
 		writeVariant(home.path, { name: "fourth", text: release }),
 	];
-	const { log, path } = writeShim(home.path);
+	const { logName, path } = await writeGitShim(home.path);
 
 	const result = runAtHome(
 		home.path,
@@ -94,7 +75,7 @@ test("edge: asks git once for each address and branch of the command", () => {
 	);
 
 	assert.equal(result.status, 0, result.stderr);
-	const lineList = readFileSync(log, "utf8").trim().split("\n");
+	const lineList = readText(home.path, logName).trim().split("\n");
 	assert.deepEqual(lineList.map((line) => line.split(" ").at(-1)).sort(), [
 		"refs/heads/main",
 		"refs/heads/release",

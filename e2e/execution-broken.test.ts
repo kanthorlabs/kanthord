@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { projectName } from "./support/bind.ts";
@@ -10,6 +9,7 @@ import {
 	readExecutionFile,
 	runExecution,
 } from "./support/execution.ts";
+import { removePath } from "./support/file.ts";
 import { readLineList, writeText } from "./support/home.ts";
 import { readRefusal } from "./support/remote.ts";
 import {
@@ -105,7 +105,7 @@ test("lists each broken execution as one line next to a valid one", () => {
 	}
 });
 
-test("edge: cannot read a state that is missing or is no JSON object", () => {
+test("edge: cannot read a state that is missing or is no JSON object", async () => {
 	using home = createTaskHome();
 	const task = create(home);
 	const execution = blockTask(home.path, task.id);
@@ -117,7 +117,7 @@ test("edge: cannot read a state that is missing or is no JSON object", () => {
 
 		assertBroken(home, expected);
 	}
-	rmSync(file);
+	await removePath(file);
 	assertBroken(home, expected);
 });
 

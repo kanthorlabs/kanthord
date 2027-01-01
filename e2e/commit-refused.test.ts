@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import type { SpawnSyncReturns } from "node:child_process";
 import { test } from "node:test";
 import { checkMessage, runCommitCheck } from "./support/commit.ts";
 
-const assertRefusal = (result: SpawnSyncReturns<string>) => {
+type Result = ReturnType<typeof runCommitCheck>;
+
+const assertRefusal = (result: Result) => {
 	assert.equal(result.status, 1, result.stderr);
 	assert.equal(result.stdout, "");
 	const lineList = result.stderr.split("\n");

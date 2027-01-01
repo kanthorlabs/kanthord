@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
@@ -10,7 +9,7 @@ import {
 	projectName,
 	readBoundState,
 } from "./support/bind.ts";
-import { locateRecord, locateStore } from "./support/home.ts";
+import { locateRecord, locateStore, writeText } from "./support/home.ts";
 import { locateProject } from "./support/project.ts";
 
 const api = [projectName, "repository", "api", "local/api"];
@@ -145,7 +144,7 @@ test("edge: refuses a broken project and a broken repository", () => {
 	const stateFile = join(locateProject(home.path, home.id), "state.json");
 	const recordFile = locateRecord(store, "local/api");
 	const before = readBoundState(home);
-	writeFileSync(recordFile, "junk\n");
+	writeText(recordFile, "junk\n");
 
 	assertBindRefused(bindApi(home.path, ["--ref-base=main"]), {
 		code: "error.repository.record.unreadable",
@@ -154,7 +153,7 @@ test("edge: refuses a broken project and a broken repository", () => {
 	});
 	assert.equal(readBoundState(home), before);
 
-	writeFileSync(stateFile, "junk\n");
+	writeText(stateFile, "junk\n");
 
 	assertBindRefused(bind(home.path, api.with(0, home.id)), {
 		code: "error.project.record.unreadable",

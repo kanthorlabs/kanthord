@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { writeText } from "./support/home.ts";
 import { mustChangeProject } from "./support/project-change.ts";
 import { readRefusal } from "./support/remote.ts";
 import {
@@ -73,7 +73,7 @@ test("edge: refuses to write a locked record", () => {
 	using home = createTaskHome();
 	const { id, folder } = createUpdatable(home);
 	const recordFile = join(folder, "record.md");
-	writeFileSync(`${recordFile}.lock`, "other");
+	writeText(`${recordFile}.lock`, "other");
 	const file = writeChanged(home.path, [retitle]);
 	const before = readStoreText(home.path);
 	const argumentList = ["update", id, file, "--worker", "homelab"];

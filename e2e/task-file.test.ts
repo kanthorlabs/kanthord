@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { makeFolder, setMode } from "./support/file.ts";
 import { readLineList } from "./support/home.ts";
 import { assertRefused } from "./support/project.ts";
 import {
@@ -122,12 +122,12 @@ test("edge: refuses a frontmatter with the key __proto__ at any depth", () => {
 	assert.deepEqual(listTask(home.path, home.id), []);
 });
 
-test("edge: refuses a folder and a file without permission", () => {
+test("edge: refuses a folder and a file without permission", async () => {
 	using home = createTaskHome();
 	const folder = join(home.path, "folder.md");
-	mkdirSync(folder);
+	await makeFolder(folder);
 	const file = writeTaskFile(home.path, taskText);
-	chmodSync(file, 0);
+	await setMode(file, 0);
 
 	for (const path of [folder, file]) {
 		const result = createTask(home.path, path);

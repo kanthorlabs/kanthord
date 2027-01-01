@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { projectName } from "./support/bind.ts";
+import { writeText } from "./support/home.ts";
 import {
 	assertRefused,
 	createProject,
@@ -80,7 +80,7 @@ test("refuses another name, a wrong file, an unknown project and a locked record
 		},
 	});
 	const record = join(locateProject(home.path, home.id), "record.md");
-	writeFileSync(`${record}.lock`, "other");
+	writeText(`${record}.lock`, "other");
 	assertKept(home, {
 		argumentList: [projectName, file],
 		refused: {

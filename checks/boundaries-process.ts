@@ -13,7 +13,7 @@ export const crossedProcess = defineRule({
 		registerDiagnostic(
 			node,
 			"error",
-			`boundaries: import ${name} only in src/git/, src/platform/, src/sandbox/, checks/process/, .agents/eval/ or the scripts/ folder of a skill.`,
+			`boundaries: import ${name} only in src/git/, src/platform/, src/sandbox/, checks/process/, e2e/support/, .agents/eval/ or the scripts/ folder of a skill.`,
 		);
 	},
 });
