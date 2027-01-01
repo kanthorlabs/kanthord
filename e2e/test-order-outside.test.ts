@@ -23,7 +23,7 @@ const placeEach = (file: string, lineList: string[]) =>
 test("accepts a test file that imports test of node:test by its name", () => {
 	const result = runStaticCheck({
 		"e2e/store.test.ts": writeFile([importTest, "", happy]),
-		"e2e/support/case.ts": writeFile(['export * from "node:test/reporters";']),
+		"e2e/support/case.ts": writeFile(['import "node:test/reporters";']),
 		".agents/skills/kanthord/scripts/run.ts": writeFile([
 			'import "node:test";',
 		]),

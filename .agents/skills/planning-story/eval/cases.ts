@@ -3,8 +3,6 @@ import { goalCaseList } from "./cases-goal.ts";
 import { interfaceCaseList } from "./cases-interface.ts";
 import { ruleCaseList } from "./cases-rules.ts";
 
-export type { Case };
-
 type EpicParams = { goalList: string[] };
 
 const epic = (title: string, objective: string, params: EpicParams) =>

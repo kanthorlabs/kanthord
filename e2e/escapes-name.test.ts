@@ -3,13 +3,17 @@ import { test } from "node:test";
 import { listPluginRefusal } from "./support/refusal.ts";
 import { runStaticCheck } from "./support/repository.ts";
 
-const writeValue = (e: string) => [
+const writeSourceExport = (e: string) => [
+	`export { basenam${e} as lastName } from "node:path";`,
+	`export { pathToFileURL as folderNam${e} } from "node:url";`,
+];
+
+const writeValue = (e: string, exportList: string[]) => [
 	`import * as pathHelp${e}r from "node:path";`,
 	`import { fil${e}URLToPath as moveTo } from "node:url";`,
 	`import { insp${e}ct as show } from "node:util";`,
 	"",
-	`export { basenam${e} as lastName } from "node:path";`,
-	`export { pathToFileURL as folderNam${e} } from "node:url";`,
+	...exportList,
 	`export const valu${e} = [moveTo, show];`,
 	`export const copy = valu${e};`,
 	`export const mark = pathHelper.d${e}limiter;`,
@@ -51,9 +55,9 @@ const lineListByFile = new Map([
 const caseTest =
 	'import { test } from "node:test";\n\ntest("reads", () => {});\n';
 
-const writeCase = (letter: string) => {
+const writeCase = (letter: string, exportList: string[]) => {
 	const textByName = new Map([
-		["name", writeValue(letter).join("\n")],
+		["name", writeValue(letter, exportList).join("\n")],
 		["type", writeType(letter).join("\n")],
 	]);
 	return Object.fromEntries(
@@ -78,13 +82,15 @@ const listEscape = (output: string) =>
 	listPluginRefusal(output).filter((refusal) => refusal.endsWith(" escapes"));
 
 test("accepts a name that is written with its letters", () => {
-	const result = runStaticCheck(writeCase("e"));
+	const result = runStaticCheck(
+		writeCase("e", ["export { mark as lastName, size as folderName };"]),
+	);
 	assert.equal(result.status, 0, result.output);
 });
 
 test("edge: refuses an escape in each place where a name is written", () => {
 	for (const letter of ["\\u0065", "\\u{65}"]) {
-		const result = runStaticCheck(writeCase(letter));
+		const result = runStaticCheck(writeCase(letter, writeSourceExport(letter)));
 		assert.equal(result.status, 1, result.output);
 		assert.deepEqual(listEscape(result.output), listRefused(), result.output);
 	}

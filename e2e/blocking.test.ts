@@ -30,7 +30,7 @@ test("accepts asynchronous calls in src, and blocking calls outside it", () => {
 		"src/git/run.ts": [
 			'import { execFile } from "node:child_process";',
 			"",
-			"export const run = execFile;",
+			"export const toolList = [execFile];",
 			"",
 		].join("\n"),
 		"src/other.ts": [
@@ -87,21 +87,30 @@ test("edge: refuses a default or * import and a re-export", () => {
 });
 
 test("edge: refuses every other way to reach the whole module", () => {
-	const lineList = [
-		'import { default as first } from "node:fs";',
-		'import second, { constants } from "node:crypto";',
-		'import type * as third from "zlib";',
-		'export { constants as fourth } from "node:fs";',
-		'export type { Stats } from "fs";',
-		'export const fifth = import("node:child_process");',
-		'export const sixth = require("sqlite");',
-		'export const seventh = process.getBuiltinModule("node:fs");',
-		'export const eighth = process["getBuiltinModule"]("crypto");',
-		'export type Ninth = typeof import("node:fs");',
-	];
+	const lineListByFile = {
+		"src/whole.ts": [
+			'import { default as first } from "node:fs";',
+			'import second, { constants } from "node:crypto";',
+			'import type * as third from "zlib";',
+			'export { constants as fourth } from "node:fs";',
+			'export type { Stats } from "fs";',
+		],
+		"src/reached.ts": [
+			'export const fifth = import("node:child_process");',
+			'export const sixth = require("sqlite");',
+			'export const seventh = process.getBuiltinModule("node:fs");',
+			'export const eighth = process["getBuiltinModule"]("crypto");',
+			'export type Ninth = typeof import("node:fs");',
+		],
+	};
+	const caseList = Object.entries(lineListByFile);
 	assert.deepEqual(
-		listBlocking({ "src/whole.ts": `${lineList.join("\n")}\n` }),
-		placeEach("src/whole.ts", lineList),
+		listBlocking(
+			Object.fromEntries(
+				caseList.map(([file, lineList]) => [file, `${lineList.join("\n")}\n`]),
+			),
+		),
+		caseList.flatMap(([file, lineList]) => placeEach(file, lineList)).sort(),
 	);
 });
 
@@ -120,20 +129,16 @@ test("edge: refuses Atomics.wait", () => {
 });
 
 test("edge: refuses a Sync name of every module of Node", () => {
-	const batchSize = 9;
-	const batchCount = Math.ceil(moduleList.length / batchSize);
-	for (let batch = 0; batch < batchCount; batch += 1) {
-		const lineList = moduleList
-			.slice(batch * batchSize, (batch + 1) * batchSize)
-			.map(
-				(name, index) => `export { runSync as run${index} } from "${name}";`,
-			);
-		const refusalList = listBlocking({
-			"src/every.ts": `${lineList.join("\n")}\n`,
-		});
-		assert.deepEqual(
-			[...new Set(refusalList)],
-			placeEach("src/every.ts", lineList),
-		);
-	}
+	const textByFile = Object.fromEntries(
+		moduleList.map((name, index) => [
+			`src/every-${index}.ts`,
+			`export { runSync } from "${name}";\n`,
+		]),
+	);
+	assert.deepEqual(
+		[...new Set(listBlocking(textByFile))],
+		Object.keys(textByFile)
+			.map((file) => `${file}:1 blocking`)
+			.sort(),
+	);
 });

@@ -5,6 +5,11 @@ import { runStaticCheck } from "./support/repository.ts";
 
 const value = "export const value = 1;\n";
 
+const listBoundary = (output: string) =>
+	listPluginRefusal(output).filter((refusal) =>
+		refusal.endsWith(" boundaries"),
+	);
+
 test("accepts an import inside src/, and package.json in src/command.ts", () => {
 	const result = runStaticCheck({
 		"src/value.ts": value,
@@ -16,15 +21,17 @@ test("accepts an import inside src/, and package.json in src/command.ts", () => 
 		].join("\n"),
 		"src/store/near.ts": value,
 		"src/store/file.ts": [
-			'export { value as first } from "../../src/value.ts";',
-			'export { value as second } from "../git/../value.ts";',
-			'export { value as third } from "../value.ts";',
-			'export { value as fourth } from "./near.ts";',
+			'import { value as first } from "../../src/value.ts";',
+			'import { value as second } from "../git/../value.ts";',
+			'import { value as third } from "../value.ts";',
+			'import { value as fourth } from "./near.ts";',
+			"",
+			"export const valueList = [first, second, third, fourth];",
 			'export const later = import("../value.ts");',
 			"",
 		].join("\n"),
 		"e2e/support/value.ts": value,
-		"checks/outside.ts": 'export * from "../e2e/support/value.ts";\n',
+		"checks/outside.ts": 'import "../e2e/support/value.ts";\n',
 	});
 	assert.equal(result.status, 0, result.output);
 });
@@ -49,7 +56,7 @@ test("edge: refuses every form of an import that leaves src/", () => {
 	});
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
-		listPluginRefusal(result.output),
+		listBoundary(result.output),
 		lineList.map((_, index) => `src/leaving.ts:${index + 1} boundaries`).sort(),
 		result.output,
 	);
@@ -67,7 +74,7 @@ test("edge: refuses package.json outside src/command.ts", () => {
 	});
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
-		listPluginRefusal(result.output),
+		listBoundary(result.output),
 		[
 			"src/command.ts:1 boundaries",
 			"src/other.ts:1 boundaries",

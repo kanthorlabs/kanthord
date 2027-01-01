@@ -32,14 +32,14 @@ const importPi = [
 	`import { VERSION } from "${pi}";`,
 	"",
 	"export type Api = ExtensionAPI;",
-	"export const version = VERSION;",
+	"export const versionList = [VERSION];",
 	"",
 ].join("\n");
 
 const importProcess = [
 	'import { execFile } from "node:child_process";',
 	"",
-	"export const run = execFile;",
+	"export const toolList = [execFile];",
 	"",
 ].join("\n");
 
@@ -68,7 +68,7 @@ test("accepts each import of the table inside its folders", () => {
 			"export const toolList = [join, z];",
 			"",
 		].join("\n"),
-		"checks/outside.ts": `${importPi}export * from "node:child_process";\n`,
+		"checks/outside.ts": `import "node:child_process";\n${importPi}`,
 	});
 	assert.equal(result.status, 0, result.output);
 });
