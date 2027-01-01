@@ -16,8 +16,12 @@ A command that needs the store needs a config file: the default one, or the one 
   "store": "file:///srv/kanthord",
   "worker": {
     "name": "homelab",
-    "labels": { "os": "linux" },
-    "parallel": 3
+    "labels": { "os": "macos" },
+    "parallel": 3,
+    "sandbox": {
+      "kind": "seatbelt",
+      "home_read": [".nvm/versions/node/v26.15.1"]
+    }
   }
 }
 ```
@@ -30,6 +34,9 @@ A command that needs the store needs a config file: the default one, or the one 
 | <a id="worker.name"></a>`worker.name` | key | required | The [worker_id](entities/task.md#state.worker_id) of its tasks. Unique among the instances that share a store. |
 | <a id="worker.labels"></a>`worker.labels` | map of text to text | optional, `{}` | Facts about the machine. Claiming compares them with the [labels](entities/task.md#labels) of a task. |
 | <a id="worker.parallel"></a>`worker.parallel` | number, 1 or more | optional, `1` | How many tasks run at once |
+| <a id="worker.sandbox"></a>`worker.sandbox` | object | required | The [sandbox](sandbox.md) of the commands of a task. It has no default: a worker never runs a command without a sandbox that its config did not name. |
+| <a id="worker.sandbox.kind"></a>`worker.sandbox.kind` | `seatbelt` or `none` | required | `seatbelt` is the sandbox of macOS. `none` runs a command without one, for a machine that is a sandbox itself. |
+| <a id="worker.sandbox.home_read"></a>`worker.sandbox.home_read` | list of paths below the home of the user, each once | optional, `[]`. Refused with `none`. | Folders of the home that a sandboxed command can read, such as the folder of Node. A path is relative to the home, has no empty part, no `.` and no `..`, and is not the home itself. Never name a folder that holds a login. |
 
 - **An unknown property is refused.**
 - **It never holds a credential.** The worker uses the logins of git, `gh` and pi on the machine.
@@ -49,6 +56,8 @@ The state of a worker:
 ~/.local/state/kanthord/homelab/
   repository/<org>/<name>.git   the clone
   worktree/<task id>/           the files of a task
+  temporary/<task id>/          the temporary folder of the commands of a task
+  home/                         the home of the commands of every task
   session/<task id>/            the pi sessions of a task
   log/                          the logs of the daemon and its tasks
   daemon.lock                   held while the daemon runs
