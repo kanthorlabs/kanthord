@@ -38,6 +38,7 @@ The execute part of `task run` becomes a command, and `run.ts` is deleted with i
 | The agent can read the login of pi, because the whole pi process runs in the sandbox | The runner is temporary. The harness can run only `bash` in the sandbox. |
 | An agent that lacks information cannot ask. Its task ends with a limit error, which hides the real reason. | pi has no built-in way to ask |
 | A task whose dependencies are all `completed` becomes `available`. Epic 2 builds the rule, and tests only a task without a dependency and a task with an unfinished dependency. | No command makes a task `completed` before this epic |
+| Three tests of epic 2 wrote the status `completed` into a state by hand, and a review removed them: that a `completed` dependency leaves `waiting`, and that `project unbind` removes a binding that only a `completed` task names. The plan forbade such a test, and no Requirement said so. | The first epic that completes a task with a command brings these tests back. A rule of a plan that every story must follow belongs in the sentence that ends every story. |
 | A command that changes a task refuses one that is `reviewing` or `completed`, and no pair with these statuses has a test. This epic gives each pair its result and its test. | This epic has the first commands that make these statuses |
 | `submit.mjs` and `complete.mjs` read the last line of the log that `run.ts` writes, and feedback reaches a task only through `run.ts --feedback`. Without `run.ts`, neither works. | The two scripts stay until epic 6, and this epic deletes `run.ts` |
 
