@@ -3,11 +3,12 @@ import {
 	cp,
 	mkdir,
 	mkdtempDisposable,
+	readdir,
 	symlink,
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { z } from "zod";
 import { runProgram } from "./process/run.ts";
@@ -38,6 +39,22 @@ const runSetup = async (cwd: string, argumentList: string[]) => {
 	assert.equal(result.status, 0, result.stderr);
 };
 
+const excludeCopied = async (repository: string, givenList: string[]) => {
+	const entryList = await readdir(join(repository, "checks"), {
+		recursive: true,
+		withFileTypes: true,
+	});
+	const givenSet = new Set(givenList);
+	const lineList = entryList
+		.filter((entry) => entry.isFile())
+		.map((entry) => relative(repository, join(entry.parentPath, entry.name)))
+		.filter((path) => !givenSet.has(path))
+		.map((path) => `/${path}\n`);
+	const folder = join(repository, ".git", "info");
+	await mkdir(folder, { recursive: true });
+	await writeFile(join(folder, "exclude"), lineList.join(""));
+};
+
 export const runStaticCheck = async (
 	textByFile: Record<string, string>,
 	params: StaticCheckParams = {},
@@ -59,6 +76,11 @@ export const runStaticCheck = async (
 		join(repository, "node_modules"),
 		"dir",
 	);
+	await excludeCopied(repository, [
+		...Object.keys(checkedTextByFile),
+		...Object.keys(checkedParams.targetByLink ?? {}),
+		...(checkedParams.trackedList ?? []),
+	]);
 	for (const [file, text] of Object.entries(checkedTextByFile)) {
 		await mkdir(join(repository, dirname(file)), { recursive: true });
 		await writeFile(join(repository, file), text);
