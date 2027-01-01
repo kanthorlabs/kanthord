@@ -7,5 +7,3 @@ export type Case = {
 	prompt: string;
 	expect: Record<string, string>;
 };
-
-export type CaseModule = { caseList: Case[] };

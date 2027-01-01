@@ -12,9 +12,12 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import type { Case, CaseModule } from "./case.ts";
+import { caseList as grillingCaseList } from "../skills/grilling/eval/cases.ts";
+import { caseList as planningEpicCaseList } from "../skills/planning-epic/eval/cases.ts";
+import { caseList as planningReviewCaseList } from "../skills/planning-review/eval/cases.ts";
+import { caseList as planningStoryCaseList } from "../skills/planning-story/eval/cases.ts";
+import type { Case } from "./case.ts";
 
 type Arm = "with" | "without";
 type Reply = { text: string; cost: number; readList: string[] };
@@ -72,9 +75,21 @@ if (
 	);
 	process.exit(2);
 }
-const { caseList } = (await import(
-	pathToFileURL(join(here, "cases.ts")).href
-)) as CaseModule;
+const caseListByName = new Map(
+	Object.entries({
+		grilling: grillingCaseList,
+		"planning-epic": planningEpicCaseList,
+		"planning-review": planningReviewCaseList,
+		"planning-story": planningStoryCaseList,
+	}),
+);
+const caseList = caseListByName.get(skillName);
+if (!caseList) {
+	console.error(
+		`The runner has no cases for the skill ${skillName}. Add them to .agents/eval/run.ts.`,
+	);
+	process.exit(2);
+}
 const skillFile = valueByName.skill ?? join(here, "../SKILL.md");
 const role =
 	valueByName.model === "anthropic/claude-haiku-5-5:high"
