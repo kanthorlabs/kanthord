@@ -7,6 +7,7 @@ import {
 	rm,
 	utimes,
 } from "node:fs/promises";
+import { join } from "node:path";
 import { z } from "zod";
 
 const pathSchema = z.string().min(1);
@@ -23,13 +24,30 @@ export const hasPath = async (path: string) => {
 	);
 };
 
-export const listFileBelow = async (folder: string) => {
+export const listEntry = async (folder: string) => {
 	const checkedFolder = z.parse(pathSchema, folder);
-	const entryList = await readdir(checkedFolder, {
+	const entryList = await readdir(checkedFolder);
+	return entryList.sort();
+};
+
+const listFileEntry = async (folder: string) => {
+	const entryList = await readdir(folder, {
 		recursive: true,
 		withFileTypes: true,
 	});
-	return entryList.filter((entry) => entry.isFile()).map((entry) => entry.name);
+	return entryList.filter((entry) => entry.isFile());
+};
+
+export const listFileBelow = async (folder: string) => {
+	const checkedFolder = z.parse(pathSchema, folder);
+	const entryList = await listFileEntry(checkedFolder);
+	return entryList.map((entry) => entry.name);
+};
+
+export const listPathBelow = async (folder: string) => {
+	const checkedFolder = z.parse(pathSchema, folder);
+	const entryList = await listFileEntry(checkedFolder);
+	return entryList.map((entry) => join(entry.parentPath, entry.name));
 };
 
 export const makeFolder = async (path: string) => {
