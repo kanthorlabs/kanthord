@@ -64,10 +64,10 @@ test("edge: refuses every form of a mock, in e2e/ and in a test", async () => {
 		'import { mock } from "node:test";',
 		'import { mock as first } from "node:test";',
 		'export { mock as second } from "node:test";',
-		"export const third = (context: { mock: number }) => context.mock;",
-		'export const fourth = (context: { mock: number }) => context["mock"];',
+		"const third = (context: { mock: number }) => context.mock;",
+		'const fourth = (context: { mock: number }) => context["mock"];',
 		"export const { mock: fifth } = { mock: 1 };",
-		"export const sixth = ({ mock }: { mock: number }) => mock;",
+		"const sixth = ({ mock }: { mock: number }) => mock;",
 	];
 	assert.deepEqual(
 		await listFake({

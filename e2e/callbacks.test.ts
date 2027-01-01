@@ -71,7 +71,7 @@ test("edge: refuses a parameter whose type is a function", async () => {
 		"lib/signature.ts": "type Run = (done: () => void) => void;\n",
 		"lib/passed.ts":
 			"export const list = [1].map((item, index, all, done?: () => void) => done);\n",
-		"e2e/written.ts": "export const run = (done: () => void) => done();\n",
+		"e2e/written.ts": "const run = (done: () => void) => done();\n",
 		".agents/skills/kanthord/scripts/run.ts":
 			"export const run = (done: () => void) => done();\n",
 	});

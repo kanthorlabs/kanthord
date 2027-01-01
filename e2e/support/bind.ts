@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { z } from "zod";
 import { locatePi, runAtHome, startAtHome, writeConfig } from "./home.ts";
 import { runProgram } from "./process/run.ts";
 import {
@@ -14,6 +15,13 @@ import {
 	createInstance,
 	createRemote,
 } from "./remote.ts";
+import {
+	placeSchema,
+	resultSchema,
+	textByNameSchema,
+	textListSchema,
+	textSchema,
+} from "./schema.ts";
 
 type Bindable = { path: string; id: string };
 
@@ -24,6 +32,12 @@ type Refused = {
 };
 
 export const projectName = "account-recovery";
+
+const refusedSchema = z.object({
+	code: textSchema,
+	detail: textByNameSchema,
+	status: z.int(),
+});
 
 const scripted = {
 	baseUrl: "http://127.0.0.1:9/v1",
@@ -38,24 +52,31 @@ const modelConfig = {
 	},
 };
 
-export const locateRemote = (home: string, name: string) =>
-	join(home, "remote", `${name}.git`);
+export const locateRemote = (home: string, name: string) => {
+	const checkedHome = z.parse(textSchema, home);
+	const checkedName = z.parse(textSchema, name);
+	return join(checkedHome, "remote", `${checkedName}.git`);
+};
 
 export const addRepository = async (home: string, name: string) => {
-	const folder = locateRemote(home, name);
+	const checkedHome = z.parse(textSchema, home);
+	const checkedName = z.parse(textSchema, name);
+	const folder = locateRemote(checkedHome, checkedName);
 	const address = await createRemote(folder);
 	await commitToRemote(folder);
-	const result = await create(home, [address]);
+	const result = await create(checkedHome, [address]);
 	assert.equal(result.status, 0, result.stderr);
 	return address;
 };
 
 export const addBranch = async (folder: string, branch: string) => {
+	const checkedFolder = z.parse(textSchema, folder);
+	const checkedBranch = z.parse(textSchema, branch);
 	const argumentList = [
 		"--git-dir",
-		folder,
+		checkedFolder,
 		"update-ref",
-		`refs/heads/${branch}`,
+		`refs/heads/${checkedBranch}`,
 		"refs/heads/main",
 	];
 	const result = await runProgram("git", argumentList);
@@ -73,33 +94,65 @@ export const createBindable = async () => {
 	return Object.assign(home, { address, id });
 };
 
-export const readBoundState = ({ path, id }: Bindable) =>
-	readProjectState(path, id);
+export const readBoundState = (bindable: Bindable) => {
+	const checkedBindable = z.parse(placeSchema, bindable);
+	return readProjectState(checkedBindable.path, checkedBindable.id);
+};
 
-export const bind = (home: string, argumentList: string[]) =>
-	runAtHome(home, ["--json", "project", "bind", ...argumentList]);
+export const bind = (home: string, argumentList: string[]) => {
+	const checkedHome = z.parse(textSchema, home);
+	const checkedArgumentList = z.parse(textListSchema, argumentList);
+	return runAtHome(checkedHome, [
+		"--json",
+		"project",
+		"bind",
+		...checkedArgumentList,
+	]);
+};
 
-export const bindApi = (home: string, optionList: string[]) =>
-	bind(home, [projectName, "repository", "api", "local/api", ...optionList]);
+export const bindApi = (home: string, optionList: string[]) => {
+	const checkedHome = z.parse(textSchema, home);
+	const checkedOptionList = z.parse(textListSchema, optionList);
+	return bind(checkedHome, [
+		projectName,
+		"repository",
+		"api",
+		"local/api",
+		...checkedOptionList,
+	]);
+};
 
 export const mustBind = async (home: string, argumentList: string[]) => {
-	const result = await bind(home, argumentList);
+	const checkedHome = z.parse(textSchema, home);
+	const checkedArgumentList = z.parse(textListSchema, argumentList);
+	const result = await bind(checkedHome, checkedArgumentList);
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stderr, "");
 	return JSON.parse(result.stdout);
 };
 
-export const startBind = (home: string, argumentList: string[]) =>
-	startAtHome(home, ["--json", "project", "bind", ...argumentList]);
+export const startBind = (home: string, argumentList: string[]) => {
+	const checkedHome = z.parse(textSchema, home);
+	const checkedArgumentList = z.parse(textListSchema, argumentList);
+	return startAtHome(checkedHome, [
+		"--json",
+		"project",
+		"bind",
+		...checkedArgumentList,
+	]);
+};
 
 export const assertBindRefused = (
 	result: Awaited<ReturnType<typeof bind>>,
-	{ code, detail, status }: Refused,
+	refused: Refused,
 ) => {
-	const context = `${result.stderr}${result.stdout}`;
-	assert.equal(result.status, status, context);
-	assert.equal(result.stdout, "", context);
-	const failure = JSON.parse(result.stderr);
+	const checkedResult = z.parse(resultSchema, result);
+	const checkedRefused = z.parse(refusedSchema, refused);
+	const { code, detail, status } = checkedRefused;
+	const context = `${checkedResult.stderr}${checkedResult.stdout}`;
+	assert.equal(checkedResult.status, status, context);
+	assert.equal(checkedResult.stdout, "", context);
+	const failure = JSON.parse(checkedResult.stderr);
 	assert.equal(failure.code, code, context);
 	assert.deepEqual(failure.detail, detail, context);
 };
