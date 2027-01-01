@@ -43,6 +43,7 @@ The claim and prepare parts of `task run` become commands. `run.ts` keeps only e
 | A command of epic 2 that changes a task refuses one that is `executing`, and no pair with that status has a test. This epic gives each pair its result and its test. Epic 4 makes the running work stop. | `task claim` is the first command that makes a task `executing` |
 | `project bind` verifies a model and the login of its provider on the machine where it runs. A claim must check both again, each with its own error code and before anything runs. pi 1.10.0 answers both without a call to the model: `getModel` and `hasConfiguredAuth` of its `ModelRuntime`. It cannot tell whether a stored key is right or has credit. | A login can be removed after `project bind`, the worker can be another machine, and no worker claims a task before this epic |
 | Nothing separates the branch of a task from a branch of a person since the prefix `kanthord/` is gone. A task builds on a branch that exists under its name, also when a person made it. | It needs a person who names a branch `<type>/<project>/<task>` |
+| `task update` checks the status of a task and then writes `record.md` with the version of that file only. A claim between the two is not seen: the task runs while its record is replaced, and the worker has the old text or the new one. The update and the claim of one task need one file where only one of them wins. | Epic 2 has no claim. `task claim` is the first command that takes a task between the check and the write. |
 
 ## One-way decisions
 
