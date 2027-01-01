@@ -24,7 +24,7 @@ Epic 0 builds these checks, and epic 1 builds `reference`:
 | `test-place` | A test outside `e2e/` that is not on the list of exceptions with a reason |
 | `test-order` | A test file whose first test is not its happy case, or that has two. A file that is not a test file and imports `node:test`, and a code file that imports a test file. |
 | `test-fake` | A mock of our own code, or an import of our source inside `e2e/` |
-| `test-clock` | A sleep or a timer in a test. In a test and in `e2e/`: a call of `spawnSync`, `execFileSync` or `execSync` without a `timeout`, a use of one of them that is no direct call, and a reference to `node:child_process` that is no named import. |
+| `test-clock` | A sleep or a timer in a test. In a test and in `e2e/`: a call of `spawn`, `execFile`, `exec`, `fork` or one of their `Sync` forms without a `timeout`, a use of one of them that is no direct call, and a reference to `node:child_process` that is no named import. |
 | `parameters` | More than 3 parameters, or an object type written inline. A third parameter that is not named `params`. A parameter `params` that is not the last one, or whose type is not a name that ends with `Params`. |
 | `callbacks` | A parameter that is a function, unless the function is passed directly to a call. An exported type, interface or class that would be refused as the type of a parameter. A method of an interface is not refused. A parameter or an exported type that reaches an imported value, through `typeof` or a default value, except below `keyof`, in an index, in `z.infer` and in a derived type such as `ReturnType`. |
 | `inputs` | An exported function that does not start with one statement for each parameter that validates it with `zod`, or that has another reference to a parameter, except in a type |
@@ -34,10 +34,11 @@ Epic 0 builds these checks, and epic 1 builds `reference`:
 | `regex` | A regular expression without the comment `// allow-regex: <reason>` above it, and every one in a test. A string given to `match` or `search` is one. `RegExp` gets no other name. |
 | `comments` | A code comment, except that one above a regular expression |
 | `escapes` | A name that is written with an escape. In a string, a template or a type of either, every escape except `\\`, `\n`, `\r`, `\t`, `\0`, a quote, a backtick and `\$`. |
-| `suppressions` | A lint or type suppression. A config file of Biome other than `biome.json` at the root. A file named `.ignore`. A file that git tracks and an ignore file names. |
+| `suppressions` | A lint or type suppression. A config file of Biome other than `biome.json` at the root. A file named `.ignore`. A file that git tracks and an ignore file names. A link named `.gitignore`. |
 | `file-size` | A file over 500 lines, or a test file over 1,000 |
-| `blocking` | A blocking call in the program |
+| `blocking` | A blocking call |
 | `boundaries` | An import that breaks section 7 |
+| `imports` | An imported name that alone is the value of a variable or of an assignment, such as `const run = spawnSync`. An imported name in an export, and an export from another module, such as `export { readFile } from "node:fs/promises"`. A new name is given only in the import: `import { X as Y }`. |
 | `home-path` | A home path with a user name, such as `/Users/<name>` or `/home/<name>`, in any file that git does not ignore. Write `$HOME`. |
 | `commit` | A commit message, or a title of a pull request, that breaks section 9 |
 | `pull-request-body` | A body of a pull request without the four parts of section 5, or without a code block under `## Data structures` when it changes `docs/reference/` |
@@ -47,7 +48,7 @@ Epic 0 builds these checks, and epic 1 builds `reference`:
 | `types` | A type error in strict mode, in a `.ts`, `.mts` or `.cts` file |
 | `format` | Code that differs from Biome's format, or that breaks one of its recommended lint rules |
 
-- `blocking`, `boundaries` and `inputs` apply to `src/`, which is the program. Every other rule applies to every code file.
+- Every rule applies to every code file. `inputs` skips `checks/plugin/`, the plugins of Biome: Biome loads a plugin without packages, so a plugin cannot load `zod`.
 - The runner in `.agents/skills/kanthord/scripts/` is temporary. Only `types`, `format`, `suppressions` and `home-path` look at it.
 - A story that adds a rule repairs the code that breaks it. There is no list of old violations.
 - A static check reads what is written. It cannot follow a name, a command or code that is built while the program runs, and no rule tries to.
@@ -134,16 +135,16 @@ Two-way decisions, test evidence and everything else.
 | platform | Call a git host |
 | sandbox | Start a command that can run code from a task |
 
-- Each place is a folder of `src/`. The `boundaries` check allows these imports only there:
+- Each place is a folder of `src/`. The `boundaries` check allows these imports only in these folders, in every code file. So a test file of `e2e/` reads no file and starts no program itself: it goes through `e2e/support/`, and every program of a test is started by `e2e/support/process/`.
 
 | Import | Folders |
 |---|---|
 | A package of pi, `@earendil-works/*` | `src/harness/` |
-| `node:child_process` | `src/git/`, `src/platform/`, `src/sandbox/` |
-| `node:fs` and `node:fs/promises` | `src/store/`, `src/config/` |
+| `node:child_process` | `src/git/`, `src/platform/`, `src/sandbox/`, `checks/process/`, `e2e/support/process/`, `.agents/eval/` and the `scripts/` folder of a skill |
+| `node:fs` and `node:fs/promises` | `src/store/`, `src/config/`, `checks/`, `e2e/support/`, `.agents/eval/` and the `scripts/` folder of a skill |
 
-- In `src/`, a module is loaded by an import, or by `require` or `process.getBuiltinModule` with the name as a plain string. Nothing imports `node:module`, and neither function gets another name. Neither name is written as a string, and the name `Function` is written only in a type.
-- No folder named `src` is inside `src/`.
+- A module is loaded by an import, with its name as a plain string. The names `require` and `getBuiltinModule` are written nowhere, also not as a string. Nothing imports `node:module`, except a test that imports the name `builtinModules`. The name `Function` is written only in a type.
+- A file of `src/` imports no file outside `src/`, except `src/command.ts`, which reads `package.json`. No folder named `src` is inside `src/`.
 - Every state change goes through the one transition function.
 - The contract of code that other code calls is an `interface`, and a class implements it. An abstract class shares code between classes and is never the contract.
 - Use what Node provides first. A new dependency is a one-way decision: name the built-in you considered and what it lacks.
