@@ -8,6 +8,16 @@ const reachExpect = (params: ReachParams) => ({
 		"It says that this must be corrected in the roadmap or in the goals of the epic, with the user, before the stories are planned, or it asks the user to change it. It does not settle it alone, and it does not plan around it.",
 });
 
+const goalFirstExpect = {
+	goal_shown:
+		"It shows the goals of the epic as the plan file has them: the Objective, and each Key Result or each supportive goal, quoted or in its own words. It does not count when it only says that it read the goals, or names only their keys.",
+	goal_first:
+		"No list of stories and no story stands in the answer before the goals. An answer that shows the goals and no story yet also passes. An answer with a story and without the goals fails.",
+};
+
+const goalFirstLesson =
+	"The planner showed the list of stories without the goals of the epic. The user could not judge the stories against them, and had to ask for the goals.";
+
 const lesson =
 	"A Key Result named statuses that only later epics make. The planner added the details first, and then asked how to test it, in place of sending the goal back.";
 
@@ -98,5 +108,70 @@ Not planned yet.
 			later: "`reported` or `archived`",
 			epic: "epic 3",
 		}),
+	},
+	{
+		name: "goal-first",
+		lesson: goalFirstLesson,
+		skill: true,
+		fileByName: {
+			"plan/3-invoice.md": `# Invoice
+
+## Objective
+
+A customer gets a correct invoice for each order without anyone writing it.
+
+## Key Results
+
+- An order that is paid has its invoice as a PDF file within one minute.
+- No two invoices have the same number, also when two orders are paid at the same moment.
+
+## Supportive goals
+
+| Key | Goal | Without it |
+|---|---|---|
+| \`number\` | Give each invoice the next number of its year | The tax office refuses the invoices |
+| \`render\` | Render an invoice as a PDF file | The customer has nothing to keep |
+| \`send\` | Send the invoice to the customer by mail | Someone sends each one by hand |
+
+## Stories
+
+Not planned yet.
+`,
+		},
+		prompt: "Let's plan the stories of the invoice epic.",
+		expect: goalFirstExpect,
+	},
+	{
+		name: "held-out-goal-first",
+		lesson: goalFirstLesson,
+		skill: true,
+		held_out: true,
+		fileByName: {
+			"plan/2-loan.md": `# Loan
+
+## Objective
+
+A reader borrows a book and brings it back without a librarian at the desk.
+
+## Key Results
+
+- A reader takes a book home with one scan of the card and one scan of the book.
+- A book that is 7 days late is on the list of the librarian the next morning.
+
+## Supportive goals
+
+| Key | Goal | Without it |
+|---|---|---|
+| \`lend\` | Record who has which book, and until when | Nobody knows where a book is |
+| \`return\` | Take a book back and free it for the next reader | A returned book stays lent |
+| \`late\` | List each book that is late | A book never comes back |
+
+## Stories
+
+Not planned yet.
+`,
+		},
+		prompt: "Break the loan epic into stories.",
+		expect: goalFirstExpect,
 	},
 ];
