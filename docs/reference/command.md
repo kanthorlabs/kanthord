@@ -1,6 +1,6 @@
 # Command line
 
-This file is rendered from the help text of `kanthord`. Do not write it by hand: run `node checks/reference.ts --write`.
+This file is rendered from the help text of `kanthord`. Do not write it by hand: run `node checks/process/reference.ts --write`.
 
 ```text
 Usage: kanthord [command] [argument] [option]

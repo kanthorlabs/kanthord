@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { z } from "zod";
-import { fileList } from "./file-list.ts";
+import { fileList } from "./process/file-list.ts";
 
 const listFile = "checks/test-place.json";
 

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { codeFileList } from "./file-list.ts";
+import { codeFileList } from "./process/file-list.ts";
 
 const skippedFolder = ".agents/skills/kanthord/scripts/";
 

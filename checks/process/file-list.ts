@@ -20,3 +20,11 @@ export const linkList = pathList.filter((path) =>
 export const codeFileList = fileList.filter((file) =>
 	codeSuffixList.some((suffix) => file.endsWith(suffix)),
 );
+
+export const hiddenList = execFileSync(
+	"git",
+	["ls-files", "-ci", "--exclude-per-directory=.gitignore", "-z"],
+	{ encoding: "utf8" },
+)
+	.split("\0")
+	.filter((file) => file !== "");

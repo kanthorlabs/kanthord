@@ -1,4 +1,4 @@
-import { fileList } from "./file-list.ts";
+import { fileList } from "./process/file-list.ts";
 
 const program = "src";
 
