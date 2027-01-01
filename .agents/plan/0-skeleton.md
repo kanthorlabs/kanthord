@@ -90,6 +90,8 @@ No step is replaced. Every later task is verified by all the checks.
 | The setup of the project is `pnpm install --frozen-lockfile` | It passes on the code of today |
 | The sandbox of the runner lets pnpm write its lock in `/private/tmp` | Without it the install fails there. With it, the install and both tools ran in the sandbox. |
 | The hash of the cases of an evaluation covers the cases and not the file | Formatting must not change it |
+| The helpers give each `kanthord` command of a test the compile cache folder `kanthord-compile-cache` in the temporary directory of the system. Nothing removes it. | A test starts the command about 2,600 times, and each start compiled the same files again. With the folder, all tests took 197 seconds and not 237. |
+| A test gets a copy of a home that its test file built once with the real commands | The tests built the same two homes 288 times, which was 218 of the 584 seconds of all tests. The commands that build a home have their own tests. |
 
 ## Not verified by a task
 
@@ -98,6 +100,7 @@ No step is replaced. Every later task is verified by all the checks.
 - The workflow. It runs only on GitHub: the pull request of `ci` proves it.
 - The two repaired evaluation scripts. Running them costs money, so the assistant compares the change by reading it.
 - A commit with `--no-verify`. CI still checks its pull request.
+- The time of the tests. The assistant measures it after `compile-cache` and after `home-copy`, and reports it.
 
 ## By hand
 
@@ -1599,3 +1602,85 @@ A test with a sample in `e2e/` that `inputs` refuses now is repaired, so that it
 #### Criterion
 
 - **support**: An exported function with a parameter that nothing validates is refused by `inputs` in a file of `e2e/support/` and in another file of `e2e/`. A function that validates each parameter first is accepted there. → `node --test e2e/inputs-support.test.ts`
+
+### compile-cache
+
+- title: give each kanthord command of a test a compile cache
+- goal: `automatic`
+- type: test
+- dependencies: [spawn-async]
+
+#### Requirement
+
+**Today:** `homeEnvironment` of `e2e/support/home.ts` returns the whole environment of a `kanthord` command that a test starts in a home: `HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `PI_CODING_AGENT_DIR` and `PATH`. `runAtHome` and `startAtHome` of that file and two helpers of `e2e/support/skill-script.ts` build the environment of their program from it. `runAtHome` puts the `environment` of its params after it, so a test replaces a variable. The command is `src/command.ts`, which Node runs without a build step. Each start removes the types of the 64 code files of `src/` and compiles them and their packages again. Node keeps this work in the folder that the variable `NODE_COMPILE_CACHE` names, and a later start reads it there. Node resolves a relative value from the working directory of each program, so only an absolute path names one folder for every program. `tmpdir()` of `node:os` reads the variable `TMPDIR`.
+
+Measured on macOS with 10 cores and Node 26.15.1:
+
+| Case | Result |
+|---|---|
+| `kanthord --version` | 111 ms, and 68 ms with a filled folder |
+| `node --run test`, 680 tests, two runs | 244 and 229 seconds |
+| The same, with the variable for each `kanthord` command that a test starts | 197 seconds |
+| The same, with the variable for every program that a test starts | 197 seconds |
+| The same, with the variable for the test files too | 181 seconds |
+
+All 680 tests passed in each run, and each run started with an empty folder. The tests started `kanthord` 2,621 times, which was 82% of the time of all their programs. In CI, the slowest shard of a run took 283 seconds at the 90th percentile of 39 runs, and one shard was stopped at its limit of 300 seconds.
+
+**Build:**
+
+1. `e2e/support/home.ts` exports `compileCache`: the path of the folder `kanthord-compile-cache` in the folder that `tmpdir()` gives. It is computed once, when the file is loaded.
+2. `homeEnvironment` also returns `NODE_COMPILE_CACHE`, with the value of `compileCache`. A value that a test gives in the `environment` of `runAtHome` still replaces it.
+
+Nothing removes the folder. Every test file and every run shares it: in the runs above, up to 9 test files wrote it at the same moment. No file of `src/` changes, and `package.json` and the workflow stay as they are.
+
+**Tests:** the test makes a temporary folder and writes a sample test file into it. The sample imports `createHome` and `runAtHome` by their full path and runs `kanthord --version` in a home. The test starts `node --test` with the sample through `runProgram` of `e2e/support/process/run.ts`, with the environment of the test and `TMPDIR` set to the temporary folder. The test file imports neither `node:fs` nor `node:child_process`: it uses the helpers of `e2e/support/`. A helper that you add is asynchronous, imports from `node:fs/promises`, starts a program only through `runProgram`, and validates each parameter with `zod`.
+
+**Not in this story:** a program of a test that is not `kanthord`, such as `node --run check:static`: the variable saved nothing there. The test files themselves: they need the variable before Node starts them. A cache that one CI run passes to the next.
+
+**You may decide:** the name of the sample file, and the helpers that you add. List such decisions in your last message.
+
+#### Criterion
+
+- **cache**: A test file that is started with `TMPDIR` set to an empty folder, and that runs `kanthord --version` through `runAtHome`, ends with 0 and leaves the folder `kanthord-compile-cache` there, with at least one entry. When the test file gives `NODE_COMPILE_CACHE` in the `environment` of `runAtHome`, with a folder of its own, the entries are in that folder. → `node --test e2e/compile-cache.test.ts`
+
+### home-copy
+
+- title: give each test a copy of a home that its file builds once
+- goal: `automatic`
+- type: test
+- dependencies: [inputs-support, compile-cache]
+
+#### Requirement
+
+**Today:** three helpers of `e2e/support/` make the home of a test. After the stories before this one they are asynchronous, they start each program through `runProgram`, and a test takes the home with `await using`.
+
+| Helper | Makes |
+|---|---|
+| `createInstance` of `remote.ts` | A temporary folder with `config/kanthord/config.json` |
+| `createBindable` of `bind.ts` | That, and `pi/models.json`, the bare git repository `remote/api.git` with one commit on `main`, `kanthord repository create` with its address, a project file and `kanthord project create`. The home has `path`, `address` and `id`, the id of the project. |
+| `createTaskHome` of `task.ts` | That, and `project bind` for the repository `api` with `--ref-base main` and for the model `luna` |
+
+Each call builds its home again, with every command. Measured before those stories, with 647 tests that ran one after another:
+
+| Helper | Calls | Test files | One call |
+|---|---|---|---|
+| `createTaskHome` | 197 | 52 | 0.93 seconds |
+| `createBindable`, not through `createTaskHome` | 91 | 13 | 0.38 seconds |
+
+Together that was 218 of the 584 seconds of all tests. `e2e/bind-refused.test.ts` built 43 homes for 9 tests. Tried on a home of `createTaskHome`: it has 29 files with 28 KB, and only `data/kanthord/repository/local/api/record.md` holds the path of the home, in `address`. To copy the folder and to replace that path in the copy took 6 ms, and to build the home took 1,179 ms. In the copy, `project get`, `repository get` and `task create` ended with 0. After a branch `next` was added to the remote of the copy only, `project bind` with `--ref-base next` ended with 0 in the copy, and with 1 and `error.repository.branch.unknown` in the first home. A handler of the `beforeExit` event of `process` that removed a folder without a blocking call left nothing behind after `node --test` of a test file.
+
+**Build:**
+
+1. **One build for each test file.** The first call of `createBindable` in a test file builds its home with the commands, as today. That home is the prepared home. No test gets it, and nothing changes it after it is built. `createTaskHome` has a prepared home of its own in the same way.
+2. **A copy for each call.** Every call, also the first, returns a new temporary folder with a copy of the prepared home. In the files of the copy, each occurrence of the path of the prepared home is the path of the copy. The home that a call returns has what it has today: its own `path`, the `address` of its own remote, the `id` of the project, and its removal when the test leaves it.
+3. **The end of the test file.** When the test file ends, its prepared homes are removed. A file of `e2e/support/` imports no `node:test`, and it has no blocking call.
+4. **The tests.** No test changes what it does after it got its home, and none changes what it asserts. `node --run check` shows each test that fails with a copy. Repair its use of the helper, so that it still shows what its title says, and name each such test in your last message.
+
+**Not in this story:** `createInstance`, which starts no program. The temporary repository of `runStaticCheck` and of the hook tests. A home that two tests share, and a prepared home that two test files share. Any change of `src/`.
+
+**You may decide:** the names and the files of new helpers, whether the prepared home of `createTaskHome` starts as a copy of the one of `createBindable`, and how the prepared homes are removed. List such decisions in your last message.
+
+#### Criterion
+
+- **copy**: Two homes of `createTaskHome` in one test file have different paths and the same project id. The repository record of each names the remote of its own home. A task that is created in the first home is not listed in the second. After a branch is added to the remote of the second home only, `project bind` with that branch as `--ref-base` ends with 0 in the second home and with 1 in the first. → `node --test e2e/home-copy.test.ts`
+- **clean**: A test file that is started with `TMPDIR` set to an empty folder, and that takes two homes of `createTaskHome` and one of `createBindable`, ends with 0 and leaves no entry in that folder but `kanthord-compile-cache`. → `node --test e2e/home-clean.test.ts`
