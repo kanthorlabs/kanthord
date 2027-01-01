@@ -18,10 +18,15 @@ const root = resolve(import.meta.dirname, "..");
 
 const reference = "docs/reference/command.md";
 
-const copiedList = ["package.json", "src", "checks/reference.ts", reference];
+const copiedList = [
+	"package.json",
+	"src",
+	"checks/process/reference.ts",
+	reference,
+];
 
 const runCheck = (folder: string, argumentList: string[] = []) =>
-	spawnSync("node", ["checks/reference.ts", ...argumentList], {
+	spawnSync("node", ["checks/process/reference.ts", ...argumentList], {
 		cwd: folder,
 		encoding: "utf8",
 		timeout: childLimit,
@@ -44,7 +49,7 @@ const assertRefusedAndWritten = (folder: string) => {
 	const refused = runCheck(folder);
 	assert.equal(refused.status, 1, refused.stderr);
 	assert.ok(
-		refused.stderr.includes("node checks/reference.ts --write"),
+		refused.stderr.includes("node checks/process/reference.ts --write"),
 		refused.stderr,
 	);
 

@@ -76,7 +76,8 @@ test("accepts each import of the table inside its folders", () => {
 			"export const toolList = [join, z];",
 			"",
 		].join("\n"),
-		"checks/outside.ts": `import "node:child_process";\n${importPi}`,
+		"checks/process/run.ts": importProcess,
+		"checks/outside.ts": importFile,
 	});
 	assert.equal(result.status, 0, result.output);
 });

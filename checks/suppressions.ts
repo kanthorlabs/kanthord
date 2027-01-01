@@ -1,7 +1,11 @@
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { codeFileList, fileList, linkList } from "./file-list.ts";
+import {
+	codeFileList,
+	fileList,
+	hiddenList,
+	linkList,
+} from "./process/file-list.ts";
 
 const suppressionList = [
 	["biome", "ignore"].join("-"),
@@ -16,14 +20,6 @@ const configNameList = [
 	".biome.json",
 	".biome.jsonc",
 ];
-
-const hiddenList = execFileSync(
-	"git",
-	["ls-files", "-ci", "--exclude-per-directory=.gitignore", "-z"],
-	{ encoding: "utf8" },
-)
-	.split("\0")
-	.filter((file) => file !== "");
 
 const lineRefusalList = codeFileList.flatMap((file) =>
 	readFileSync(file, "utf8")
