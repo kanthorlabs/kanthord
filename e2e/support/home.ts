@@ -1,5 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
-import { once } from "node:events";
+import { spawnSync } from "node:child_process";
 import {
 	mkdirSync,
 	mkdtempDisposableSync,
@@ -9,9 +8,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { text } from "node:stream/consumers";
 import { commandPath } from "./command.ts";
 import { childLimit } from "./limit.ts";
+import { runProgram } from "./process/run.ts";
 
 type RunParams = { environment?: Record<string, string | undefined> };
 
@@ -61,18 +60,11 @@ export const runAtHome = (
 		timeout: childLimit,
 	});
 
-export const startAtHome = async (folder: string, argumentList: string[]) => {
-	const child = spawn(commandPath, argumentList, {
+export const startAtHome = (folder: string, argumentList: string[]) =>
+	runProgram(commandPath, argumentList, {
 		cwd: folder,
-		env: homeEnvironment(folder),
+		environment: homeEnvironment(folder),
 	});
-	const [stdout, stderr, [status]] = await Promise.all([
-		text(child.stdout),
-		text(child.stderr),
-		once(child, "close"),
-	]);
-	return { status, stdout, stderr };
-};
 
 export const readLineList = (output: string) =>
 	output

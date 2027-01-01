@@ -45,7 +45,7 @@ test("accepts a call with a timeout in an object, spawn and an import of a type"
 			'	execFileSync("node", { timeout: 1000 }),',
 			'	execSync("node", { timeout: 1000 } satisfies ExecSyncOptions),',
 			'	start("node", [], { timeout: 1000 }),',
-			'	spawn("node"),',
+			'	spawn("node", [], { timeout: 1000 }),',
 			"];",
 			"",
 			"export type Result = SpawnSyncReturns<string>;",

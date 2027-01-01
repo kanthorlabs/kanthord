@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { commandPath } from "./support/command.ts";
+import { runProgram } from "./support/process/run.ts";
 import {
 	create,
 	createInstance,
@@ -33,19 +33,18 @@ const wrongAddress = {
 	status: 2,
 };
 
-const startCreate = (home: string, address: string) =>
-	new Promise<number | null>((done) => {
-		const child = spawn(commandPath, ["repository", "create", address], {
-			env: {
-				HOME: join(home, "home"),
-				XDG_CONFIG_HOME: join(home, "config"),
-				XDG_DATA_HOME: join(home, "data"),
-				PATH: process.env.PATH,
-			},
-			stdio: "ignore",
-		});
-		child.once("exit", done);
+const startCreate = async (home: string, address: string) => {
+	const argumentList = ["repository", "create", address];
+	const { status } = await runProgram(commandPath, argumentList, {
+		environment: {
+			HOME: join(home, "home"),
+			XDG_CONFIG_HOME: join(home, "config"),
+			XDG_DATA_HOME: join(home, "data"),
+			PATH: process.env.PATH,
+		},
 	});
+	return status;
+};
 
 test("refuses a second repository with the same name", () => {
 	using home = createInstance();
