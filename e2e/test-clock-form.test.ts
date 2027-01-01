@@ -43,7 +43,7 @@ test("accepts a named import, and gives a command a limit below the one of a tes
 			'import { spawn, spawnSync } from "node:child_process";',
 			"",
 			"export const run = () => [",
-			'	spawn("node"),',
+			'	spawn("node", { timeout: 1000 }),',
 			'	spawnSync("node", [], { timeout: 1000 }),',
 			"];",
 		]),

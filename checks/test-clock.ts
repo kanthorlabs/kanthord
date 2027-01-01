@@ -26,7 +26,15 @@ const timerModuleList = ["timers", "timers/promises"];
 
 const processModule = "child_process";
 
-const blockingCallList = ["execFileSync", "execSync", "spawnSync"];
+const programCallList = [
+	"exec",
+	"execFile",
+	"execFileSync",
+	"execSync",
+	"fork",
+	"spawn",
+	"spawnSync",
+];
 
 const ownerListByMember = new Map([
 	["timeout", ["AbortSignal", "globalThis.AbortSignal"]],
@@ -188,7 +196,7 @@ const findCallReason = (name: string, expression: AnyJsAstNode | undefined) => {
 	}
 	return call.arguments?.args.some(isLimited)
 		? undefined
-		: `give ${name} a timeout in an object of the call, such as { timeout: childLimit }. Node cannot stop a test that waits in it.`;
+		: `give ${name} a timeout in an object of the call, such as { timeout: childLimit }. Without it, a program that never ends keeps the test run from ending.`;
 };
 
 export const unlimitedCall = defineRule({
@@ -196,7 +204,7 @@ export const unlimitedCall = defineRule({
 	run(node, context) {
 		const declaration = findDeclaration(node, context.model);
 		const name = readProcessImport(declaration?.parent) ?? "";
-		if (!blockingCallList.includes(name) || !isOutsideType(node)) return;
+		if (!programCallList.includes(name) || !isOutsideType(node)) return;
 		const reason = findCallReason(name, node.parent);
 		if (reason === undefined) return;
 		refuse(node, reason);
