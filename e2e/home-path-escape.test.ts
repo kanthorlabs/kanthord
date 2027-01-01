@@ -1,27 +1,8 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempDisposableSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { runHomePathCheck } from "./support/home-path.ts";
 
-const check = resolve(import.meta.dirname, "..", "checks", "home-path.ts");
-const timeout = 30_000;
-
-const run = (textByFile: Record<string, string>) => {
-	using directory = mkdtempDisposableSync(join(tmpdir(), "home-path-escape-"));
-	execFileSync("git", ["init", "--quiet"], { cwd: directory.path, timeout });
-	for (const [file, text] of Object.entries(textByFile)) {
-		writeFileSync(join(directory.path, file), text);
-	}
-	return spawnSync("node", [check], {
-		cwd: directory.path,
-		encoding: "utf8",
-		timeout,
-	});
-};
-
-test("accepts a URL and a relative path that follow an escaped line end or tab", () => {
+test("accepts a URL and a relative path that follow an escaped line end or tab", async () => {
 	const textList = [
 		"https://example.com/home/page",
 		"src/home/list.ts",
@@ -29,7 +10,7 @@ test("accepts a URL and a relative path that follow an escaped line end or tab",
 		"cwd:\tsrc/home/list.ts",
 		"cwd:\r$HOME/docs",
 	];
-	const result = run({
+	const result = await runHomePathCheck({
 		"result.jsonl": textList
 			.map((answer) => JSON.stringify({ answer }))
 			.join("\n"),
@@ -38,11 +19,11 @@ test("accepts a URL and a relative path that follow an escaped line end or tab",
 	assert.equal(result.stderr, "");
 });
 
-test("edge: refuses a home path right after an escaped line end or tab, names each line and does not repeat the user name", () => {
+test("edge: refuses a home path right after an escaped line end or tab, names each line and does not repeat the user name", async () => {
 	const mac = ["", "Users", "someone", "docs"].join("/");
 	const linux = ["", "home", "someone", "docs"].join("/");
 	const textList = [`cwd:\n${mac}`, `cwd:\t${linux}`, `cwd:\r${mac}`];
-	const result = run({
+	const result = await runHomePathCheck({
 		"result.jsonl": textList
 			.map((answer) => JSON.stringify({ answer }))
 			.join("\n"),

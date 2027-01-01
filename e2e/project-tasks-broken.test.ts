@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { chmodSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { mustBind, projectName } from "./support/bind.ts";
+import { setMode } from "./support/file.ts";
 import { readLineList, writeText } from "./support/home.ts";
 import { showProject, showProjectList } from "./support/project-store.ts";
 import {
@@ -77,11 +77,11 @@ test("edge: prints the error of task list for each broken task", () => {
 	assert.deepEqual(bound.tasks, lineList);
 });
 
-test("edge: prints the project when a task file has no permission", () => {
+test("edge: prints the project when a task file has no permission", async () => {
 	using home = createTaskHome();
 	const locked = create(home, "locked");
 	const valid = create(home, "valid");
-	chmodSync(join(locked.folder, "state.json"), 0);
+	await setMode(join(locked.folder, "state.json"), 0);
 
 	const [item, other] = readTasks(home.path);
 

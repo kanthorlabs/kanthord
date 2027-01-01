@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { cpSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { test } from "node:test";
 import { projectName } from "./support/bind.ts";
+import { copyFolder } from "./support/file.ts";
 import { createHome, runAtHome, startAtHome } from "./support/home.ts";
+import { readText } from "./support/hook.ts";
 import { mustChangeProject } from "./support/project-change.ts";
 import { createTaskHome, locateTask, mustCreateTask } from "./support/task.ts";
 
@@ -119,8 +120,7 @@ type Result = Awaited<ReturnType<typeof startAtHome>>;
 
 type OutcomeParams = { result: Result; before: string };
 
-const readState = ({ home, stateFile }: Place) =>
-	readFileSync(join(home, stateFile), "utf8");
+const readState = ({ home, stateFile }: Place) => readText(home, stateFile);
 
 const readOutputStatus = (command: Command, output: string) => {
 	const shown = JSON.parse(output);
@@ -189,11 +189,6 @@ const assertCase = async (place: Place, row: Row) => {
 	assertStatus(place, row, outcome);
 };
 
-const copyHome = (from: string, to: string) => {
-	cpSync(from, to, { recursive: true });
-	return to;
-};
-
 const makeStore = (place: Place, status: Status) => {
 	for (const argumentList of reachListByStatus[status]) {
 		const result = runAtHome(place.home, ["--json", ...argumentList]);
@@ -214,7 +209,7 @@ test("runs each task command with a task in each status", async () => {
 	const stateFile = join(folder, "state.json");
 	const statusList = Object.keys(reachListByStatus) as Status[];
 	for (const status of statusList) {
-		const home = copyHome(base.path, join(root.path, status));
+		const home = await copyFolder(base.path, join(root.path, status));
 		makeStore({ home, stateFile }, status);
 	}
 	const pairList = Object.keys(argumentListByCommand).flatMap((command) =>
@@ -224,10 +219,10 @@ test("runs each task command with a task in each status", async () => {
 	assert.deepEqual(namedList, pairList);
 
 	const resultList = await Promise.allSettled(
-		rowList.map((row, index) => {
+		rowList.map(async (row, index) => {
 			const [, status] = row;
 			const from = join(root.path, status);
-			const home = copyHome(from, join(root.path, `${index}`));
+			const home = await copyFolder(from, join(root.path, `${index}`));
 			return assertCase({ home, stateFile }, row);
 		}),
 	);

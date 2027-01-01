@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { projectName } from "./support/bind.ts";
+import { removePath } from "./support/file.ts";
 import { readLineList, writeText } from "./support/home.ts";
 import { locateProject } from "./support/project.ts";
 import { readRefusal } from "./support/remote.ts";
@@ -64,7 +64,7 @@ const assertChanged = (name: string, changeList: Change[]) => {
 	}
 };
 
-test("lists each broken task as one line next to a valid one", () => {
+test("lists each broken task as one line next to a valid one", async () => {
 	using home = createTaskHome();
 	const wrong = create(home, "wrong-record");
 	const foreign = create(home, "foreign");
@@ -82,7 +82,7 @@ test("lists each broken task as one line next to a valid one", () => {
 		from: home.id,
 		to: otherProjectId,
 	});
-	rmSync(join(stateless.folder, "state.json"));
+	await removePath(join(stateless.folder, "state.json"));
 	writeText(join(garbled.folder, "state.json"), "{");
 	changeFile(join(extra.folder, "state.json"), {
 		from: "{",
@@ -200,7 +200,7 @@ test("edge: names the property of a state that is wrong", () => {
 	]);
 });
 
-test("edge: refuses a dependency that cannot be found", () => {
+test("edge: refuses a dependency that cannot be found", async () => {
 	using home = createTaskHome();
 	const table = create(home, "reset-table");
 	const endpoint = create(home, "reset-endpoint");
@@ -214,7 +214,7 @@ test("edge: refuses a dependency that cannot be found", () => {
 	writeText(join(table.folder, "state.json"), "{");
 	assertBroken(home, found);
 
-	rmSync(table.folder, { recursive: true });
+	await removePath(table.folder);
 	assertBroken(home, found);
 });
 

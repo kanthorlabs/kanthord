@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { projectName } from "./support/bind.ts";
@@ -28,7 +27,7 @@ const createOne = (home: Home, name: string) =>
 
 const lockTask = (home: Home, id: string) => {
 	const stateFile = join(locateTask(home, id), "state.json");
-	writeFileSync(`${stateFile}.lock`, "other");
+	writeText(`${stateFile}.lock`, "other");
 	return stateFile;
 };
 

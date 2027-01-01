@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { fileList } from "./file-list.ts";
+import { fileList } from "./process/file-list.ts";
 
 // allow-regex: finds a personal home path at any place in a line, also right after an escaped line end or tab
 const homePath = /(?:(?<![\w.~-])|(?<=\\[nrt]))\/(?:Users|home)\/[\w.-]+/;

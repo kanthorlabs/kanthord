@@ -1,0 +1,45 @@
+import { access, chmod, cp, mkdir, rm, utimes } from "node:fs/promises";
+import { z } from "zod";
+
+const pathSchema = z.string().min(1);
+
+const modeSchema = z.int().min(0).max(0o7777);
+
+const timeSchema = z.number().min(0);
+
+export const hasPath = async (path: string) => {
+	const checkedPath = z.parse(pathSchema, path);
+	return access(checkedPath).then(
+		() => true,
+		() => false,
+	);
+};
+
+export const makeFolder = async (path: string) => {
+	const checkedPath = z.parse(pathSchema, path);
+	await mkdir(checkedPath, { recursive: true });
+};
+
+export const copyFolder = async (from: string, to: string) => {
+	const checkedFrom = z.parse(pathSchema, from);
+	const checkedTo = z.parse(pathSchema, to);
+	await cp(checkedFrom, checkedTo, { recursive: true });
+	return checkedTo;
+};
+
+export const removePath = async (path: string) => {
+	const checkedPath = z.parse(pathSchema, path);
+	await rm(checkedPath, { recursive: true });
+};
+
+export const setMode = async (path: string, mode: number) => {
+	const checkedPath = z.parse(pathSchema, path);
+	const checkedMode = z.parse(modeSchema, mode);
+	await chmod(checkedPath, checkedMode);
+};
+
+export const setTime = async (path: string, time: number) => {
+	const checkedPath = z.parse(pathSchema, path);
+	const checkedTime = z.parse(timeSchema, time);
+	await utimes(checkedPath, checkedTime, checkedTime);
+};

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { runAtHome, writeText } from "./support/home.ts";
@@ -57,7 +56,7 @@ test("edge: refuses to write a locked project and moves no task", () => {
 	using home = createTaskHome();
 	createFirst(home.path, "reset-table");
 	const file = join(locateProject(home.path, home.id), "state.json");
-	writeFileSync(`${file}.lock`, "other");
+	writeText(`${file}.lock`, "other");
 	const before = readStoreText(home.path);
 
 	const result = changeProject(home.path, "start");

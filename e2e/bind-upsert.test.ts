@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
 import { test } from "node:test";
 import {
 	addBranch,
@@ -12,6 +11,7 @@ import {
 	projectName,
 	readBoundState,
 } from "./support/bind.ts";
+import { removePath } from "./support/file.ts";
 
 const readList = (state: string) => JSON.parse(state).bindings.repository;
 
@@ -93,10 +93,10 @@ test("edge: refuses another repository for a binding and changes nothing", () =>
 	}
 });
 
-test("edge: changes a binding without --ref-base without asking git", () => {
+test("edge: changes a binding without --ref-base without asking git", async () => {
 	using home = createBindable();
 	mustBind(home.path, [...api, "--ref-base=main"]);
-	rmSync(locateRemote(home.path, "api"), { recursive: true });
+	await removePath(locateRemote(home.path, "api"));
 
 	mustBind(home.path, [...api, "--setup=third"]);
 

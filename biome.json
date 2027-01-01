@@ -75,7 +75,42 @@
 			"path": "./checks/boundaries.ts",
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		},
-		{ "path": "./checks/boundaries-source.ts", "includes": ["src/**"] }
+		{ "path": "./checks/boundaries-source.ts", "includes": ["src/**"] },
+		{
+			"path": "./checks/boundaries-process.ts",
+			"includes": [
+				"**",
+				"!src/git/**",
+				"!src/platform/**",
+				"!src/sandbox/**",
+				"!checks/process/**",
+				"!.agents/eval/**",
+				"!.agents/skills/*/scripts/**",
+				"!.agents/skills/kanthord/scripts/**",
+				"!e2e/support/**"
+			]
+		},
+		{
+			"path": "./checks/boundaries-file.ts",
+			"includes": [
+				"**",
+				"!src/store/**",
+				"!src/config/**",
+				"!checks/**",
+				"!.agents/eval/**",
+				"!.agents/skills/*/scripts/**",
+				"!.agents/skills/kanthord/scripts/**",
+				"!e2e/support/**"
+			]
+		},
+		{
+			"path": "./checks/boundaries-pi.ts",
+			"includes": [
+				"**",
+				"!src/harness/**",
+				"!.agents/skills/kanthord/scripts/**"
+			]
+		}
 	],
 	"linter": {
 		"rules": {

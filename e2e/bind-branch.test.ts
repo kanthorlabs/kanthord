@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
 import { test } from "node:test";
 import {
 	addBranch,
@@ -9,6 +8,7 @@ import {
 	locateRemote,
 	readBoundState,
 } from "./support/bind.ts";
+import { removePath } from "./support/file.ts";
 
 const assertUnknown = (result: ReturnType<typeof bindApi>, branch: string) => {
 	assertBindRefused(result, {
@@ -51,9 +51,9 @@ test("edge: refuses another branch for a binding that exists", () => {
 	assert.equal(readBoundState(home), before);
 });
 
-test("edge: refuses a repository whose folder is gone", () => {
+test("edge: refuses a repository whose folder is gone", async () => {
 	using home = createBindable();
-	rmSync(locateRemote(home.path, "api"), { recursive: true });
+	await removePath(locateRemote(home.path, "api"));
 	const before = readBoundState(home);
 
 	const result = bindApi(home.path, ["--ref-base", "main"]);

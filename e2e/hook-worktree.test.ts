@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempDisposableSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { hasPath } from "./support/file.ts";
+import { createHome } from "./support/home.ts";
 import {
 	commit,
 	firstSubject,
@@ -27,12 +27,12 @@ process.exitCode = existsSync("bad") ? 1 : 0;
 `;
 
 const addWorktree = (repository: string) => {
-	const directory = mkdtempDisposableSync(join(tmpdir(), "worktree-"));
+	const directory = createHome();
 	mustRunGit(repository, ["worktree", "add", "--quiet", directory.path]);
 	return directory;
 };
 
-test("gives check:static no variable of git in a worktree", () => {
+test("gives check:static no variable of git in a worktree", async () => {
 	using repository = makeRepository("node check.js", {
 		"check.js": checkProgram,
 	});
@@ -42,7 +42,7 @@ test("gives check:static no variable of git in a worktree", () => {
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(readSubject(worktree.path), "docs: add a note");
 	assert.equal(readText(worktree.path, "seen"), "");
-	assert.ok(existsSync(join(worktree.path, "fresh", ".git")));
+	assert.ok(await hasPath(join(worktree.path, "fresh", ".git")));
 });
 
 test("edge: refuses a bad change in a worktree", () => {

@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 
 const file = "docs/reference/command.md";
 
-const writeCommand = "node checks/reference.ts --write";
+const writeCommand = "node checks/process/reference.ts --write";
 
 const helpText = execFileSync(process.execPath, ["src/command.ts", "--help"], {
 	encoding: "utf8",

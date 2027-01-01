@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { projectName } from "./support/bind.ts";
 import { blockTask, listExecution } from "./support/execution.ts";
+import { hasPath } from "./support/file.ts";
 import { readLineList } from "./support/home.ts";
 import { readRefusal } from "./support/remote.ts";
 import {
@@ -22,7 +22,7 @@ const chain = { a: [], b: ["a"], c: ["b"] };
 const listName = (output: string): string[] =>
 	readLineList(output).map(({ name }) => name);
 
-test("deletes a blocked task with its execution and prints it", () => {
+test("deletes a blocked task with its execution and prints it", async () => {
 	using home = createTaskHome();
 	const { id } = mustCreateTask(home.path, {
 		name: "reset-table",
@@ -37,7 +37,7 @@ test("deletes a blocked task with its execution and prints it", () => {
 	const output = mustRunTask(home.path, ["delete", id]);
 
 	assert.equal(output, stored);
-	assert.equal(existsSync(folder), false);
+	assert.equal(await hasPath(folder), false);
 	assert.deepEqual(listTask(home.path, home.id), []);
 	readRefusal(runTask(home.path, ["get", id]), {
 		code: "error.store.task.unknown",

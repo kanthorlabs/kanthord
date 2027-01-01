@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { mustBind } from "./support/bind.ts";
+import { hasPath } from "./support/file.ts";
 import { runAtHome, writeText } from "./support/home.ts";
 import {
 	addScriptProject,
@@ -77,12 +77,12 @@ const assertSound = (lineList: string[]) => {
 	assert.deepEqual(otherList, [], report);
 };
 
-test("checks the tasks that the commands created, before and after a start", () => {
+test("checks the tasks that the commands created, before and after a start", async () => {
 	using home = createCheckHome();
 	createTaskByCommand(home.path);
 	const scriptFolder = ".agents/skills/kanthord/scripts";
 	const storeScript = join(home.path, "script", scriptFolder, "store.ts");
-	assert.equal(existsSync(storeScript), false);
+	assert.equal(await hasPath(storeScript), false);
 
 	const stopped = readReport(home.path);
 	const start = runAtHome(home.path, ["project", "start", scriptProject]);
