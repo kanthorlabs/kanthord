@@ -21,9 +21,9 @@ const optionUnknown = {
 	detail: { option: "" },
 };
 
-const assertHidden = (argumentList: string[], params: HiddenParams) => {
-	using home = createHome();
-	const json = runAtHome(home.path, ["--json", ...argumentList]);
+const assertHidden = async (argumentList: string[], params: HiddenParams) => {
+	await using home = await createHome();
+	const json = await runAtHome(home.path, ["--json", ...argumentList]);
 	assert.equal(json.status, 2, json.stderr);
 	assert.equal(json.stdout, "");
 	assert.equal(json.stderr.includes("secret"), false, json.stderr);
@@ -31,33 +31,39 @@ const assertHidden = (argumentList: string[], params: HiddenParams) => {
 	assert.equal(failure.code, params.code, json.stderr);
 	assert.deepEqual(failure.detail, params.detail, json.stderr);
 
-	const text = runAtHome(home.path, argumentList);
+	const text = await runAtHome(home.path, argumentList);
 	assert.equal(text.status, 2, text.stderr);
 	assert.equal(text.stdout, "");
 	assert.equal(text.stderr.includes("secret"), false, text.stderr);
 	assert.equal(text.stderr.split(": ")[0], params.code, text.stderr);
 };
 
-test("hides an address that is a second argument", () => {
-	assertHidden(["repository", "get", "acme/api", address], argumentUnexpected);
+test("hides an address that is a second argument", async () => {
+	await assertHidden(
+		["repository", "get", "acme/api", address],
+		argumentUnexpected,
+	);
 });
 
-test("edge: hides an address that is the first or the second word", () => {
-	assertHidden([address], commandUnknown);
-	assertHidden(["repository", address], commandUnknown);
+test("edge: hides an address that is the first or the second word", async () => {
+	await assertHidden([address], commandUnknown);
+	await assertHidden(["repository", address], commandUnknown);
 });
 
-test("edge: hides an option that is no name before its first =", () => {
-	assertHidden(["--tok:en=secret"], optionUnknown);
+test("edge: hides an option that is no name before its first =", async () => {
+	await assertHidden(["--tok:en=secret"], optionUnknown);
 });
 
-test("edge: hides an argument with a = or a @", () => {
+test("edge: hides an argument with a = or a @", async () => {
 	for (const word of ["token=secret", "user@secret"]) {
-		assertHidden(["repository", "get", "acme/api", word], argumentUnexpected);
+		await assertHidden(
+			["repository", "get", "acme/api", word],
+			argumentUnexpected,
+		);
 	}
 });
 
-test("edge: hides a first word with a = or a space", () => {
-	assertHidden(["token=secret"], commandUnknown);
-	assertHidden(["my secret"], commandUnknown);
+test("edge: hides a first word with a = or a space", async () => {
+	await assertHidden(["token=secret"], commandUnknown);
+	await assertHidden(["my secret"], commandUnknown);
 });

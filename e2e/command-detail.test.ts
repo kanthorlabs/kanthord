@@ -4,58 +4,61 @@ import { runCommand } from "./support/command.ts";
 
 type FailureParams = { code: string; detail: Record<string, string> };
 
-const assertDetail = (argumentList: string[], params: FailureParams) => {
+const assertDetail = async (argumentList: string[], params: FailureParams) => {
 	const { code, detail } = params;
-	const result = runCommand(argumentList);
+	const result = await runCommand(argumentList);
 	assert.equal(result.status, 2, result.stderr);
 	const failure = JSON.parse(result.stderr);
 	assert.equal(failure.code, code, result.stderr);
 	assert.deepEqual(failure.detail, detail, result.stderr);
 };
 
-test("names the unknown command in detail", () => {
-	assertDetail(["--json", "unknown"], {
+test("names the unknown command in detail", async () => {
+	await assertDetail(["--json", "unknown"], {
 		code: "error.cli.command.unknown",
 		detail: { command: "unknown" },
 	});
 });
 
-test("edge: names only the first of two unknown words", () => {
-	assertDetail(["--json", "first", "second"], {
+test("edge: names only the first of two unknown words", async () => {
+	await assertDetail(["--json", "first", "second"], {
 		code: "error.cli.command.unknown",
 		detail: { command: "first" },
 	});
 });
 
-test("edge: names an unknown option without its value", () => {
+test("edge: names an unknown option without its value", async () => {
 	const code = "error.cli.option.unknown";
-	assertDetail(["--json", "--unknown"], {
+	await assertDetail(["--json", "--unknown"], {
 		code,
 		detail: { option: "--unknown" },
 	});
-	assertDetail(["--json", "-x"], { code, detail: { option: "-x" } });
-	assertDetail(["--json", "--port=8080"], {
+	await assertDetail(["--json", "-x"], { code, detail: { option: "-x" } });
+	await assertDetail(["--json", "--port=8080"], {
 		code,
 		detail: {
 			option: "--port",
 		},
 	});
-	assertDetail(["--json", "--store", "file:///tmp/store"], {
+	await assertDetail(["--json", "--store", "file:///tmp/store"], {
 		code,
 		detail: {
 			option: "--store",
 		},
 	});
-	assertDetail(["--unknown", "word", "--json"], {
+	await assertDetail(["--unknown", "word", "--json"], {
 		code,
 		detail: { option: "--unknown" },
 	});
 });
 
-test("edge: names the option that is repeated", () => {
+test("edge: names the option that is repeated", async () => {
 	const code = "error.cli.option.repeated";
-	assertDetail(["--json", "--json"], { code, detail: { option: "--json" } });
-	assertDetail(["--version", "--json", "--version"], {
+	await assertDetail(["--json", "--json"], {
+		code,
+		detail: { option: "--json" },
+	});
+	await assertDetail(["--version", "--json", "--version"], {
 		code,
 		detail: {
 			option: "--version",

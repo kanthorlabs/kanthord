@@ -1,20 +1,21 @@
-import { spawnSync } from "node:child_process";
-import { mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { mkdtempDisposable, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { childLimit } from "./limit.ts";
+import { z } from "zod";
+import { runProgram } from "./process/run.ts";
+import { textListSchema, textSchema } from "./schema.ts";
 
 const check = resolve(import.meta.dirname, "..", "..", "checks", "commit.ts");
 
-export const runCommitCheck = (argumentList: string[]) =>
-	spawnSync("node", [check, ...argumentList], {
-		encoding: "utf8",
-		timeout: childLimit,
-	});
+export const runCommitCheck = (argumentList: string[]) => {
+	const checkedArgumentList = z.parse(textListSchema, argumentList);
+	return runProgram("node", [check, ...checkedArgumentList]);
+};
 
-export const checkMessage = (message: string) => {
-	using directory = mkdtempDisposableSync(join(tmpdir(), "commit-"));
+export const checkMessage = async (message: string) => {
+	const checkedMessage = z.parse(textSchema, message);
+	await using directory = await mkdtempDisposable(join(tmpdir(), "commit-"));
 	const file = join(directory.path, "COMMIT_EDITMSG");
-	writeFileSync(file, message);
-	return runCommitCheck([file]);
+	await writeFile(file, checkedMessage);
+	return await runCommitCheck([file]);
 };

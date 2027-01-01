@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { listPluginRefusal } from "./support/refusal.ts";
 import { runStaticCheck } from "./support/repository.ts";
 
-test("accepts singular, collection and field names, and a key that is not of a schema", () => {
-	const result = runStaticCheck({
+test("accepts singular, collection and field names, and a key that is not of a schema", async () => {
+	const result = await runStaticCheck({
 		"lib/name.ts": [
 			'import { parseArgs, types } from "node:util";',
 			'import { z } from "zod";',
@@ -28,11 +28,11 @@ test("accepts singular, collection and field names, and a key that is not of a s
 			"",
 			"export const plain = { items: 1, meta: { files: 2 } };",
 			"",
-			"export const statusAlias = (address: string, analysis: string) => [",
-			"\taddress,",
-			"\tanalysis,",
-			"\ttypes.isDate(plain.items),",
-			"];",
+			"export const statusAlias = (address: string, analysis: string) => {",
+			"\tconst checkedAddress = z.parse(z.string(), address);",
+			"\tconst checkedAnalysis = z.parse(z.string(), analysis);",
+			"\treturn [checkedAddress, checkedAnalysis, types.isDate(plain.items)];",
+			"};",
 			"",
 			"export class HTTPSCanvas {",
 			"\t#isNews = true;",
@@ -46,15 +46,15 @@ test("accepts singular, collection and field names, and a key that is not of a s
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses a plural word in every kind of declared name", () => {
-	const result = runStaticCheck({
+test("edge: refuses a plural word in every kind of declared name", async () => {
+	const result = await runStaticCheck({
 		"lib/variable.ts": "export const items = [];\n",
 		"lib/destructured.ts":
 			'import { parseArgs } from "node:util";\n\nexport const { values } = parseArgs();\n',
 		"lib/renamed.ts":
 			'export { join } from "node:path";\nimport { join as paths } from "node:path";\n',
 		"lib/default.ts": 'import items from "./variable.ts";\n',
-		"lib/parameter.ts": "export const read = (files: string) => files;\n",
+		"lib/parameter.ts": "const read = (files: string) => files;\n",
 		"lib/function.ts": "export function listRuns() {}\n",
 		"lib/class.ts": "export class Items {}\n",
 		"lib/type.ts": "export type Options = string;\n",
@@ -94,8 +94,8 @@ test("edge: refuses a plural word in every kind of declared name", () => {
 	);
 });
 
-test("edge: finds a plural word inside a name, also an irregular one", () => {
-	const result = runStaticCheck({
+test("edge: finds a plural word inside a name, also an irregular one", async () => {
+	const result = await runStaticCheck({
 		"lib/word.ts": [
 			"export const filesIn = 1;",
 			"export const HTTPItems = 1;",
@@ -118,8 +118,8 @@ test("edge: finds a plural word inside a name, also an irregular one", () => {
 	);
 });
 
-test("edge: refuses a plural key of a schema", () => {
-	const result = runStaticCheck({
+test("edge: refuses a plural key of a schema", async () => {
+	const result = await runStaticCheck({
 		"lib/schema.ts": [
 			'import { z } from "zod";',
 			"",
@@ -140,8 +140,8 @@ test("edge: refuses a plural key of a schema", () => {
 	);
 });
 
-test("edge: skips the temporary runner", () => {
-	const result = runStaticCheck({
+test("edge: skips the temporary runner", async () => {
+	const result = await runStaticCheck({
 		".agents/skills/kanthord/scripts/run.ts": "export const items = 1;\n",
 		".agents/skills/sample/scripts/run.ts": "export const items = 1;\n",
 	});

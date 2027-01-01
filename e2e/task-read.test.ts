@@ -14,22 +14,22 @@ import {
 
 const stopped = { reason: "project_stopped" };
 
-const readWaiting = (home: string, task: string) =>
-	JSON.parse(mustRunTask(home, ["get", task])).waiting;
+const readWaiting = async (home: string, task: string) =>
+	JSON.parse(await mustRunTask(home, ["get", task])).waiting;
 
-test("finds a task by its id and its name and lists the tasks of two projects", () => {
-	using home = createTaskHome();
-	const empty = mustRunTask(home.path, ["list"]);
-	const billing = createSecondProject(home.path);
-	const last = mustCreateTask(home.path, {
+test("finds a task by its id and its name and lists the tasks of two projects", async () => {
+	await using home = await createTaskHome();
+	const empty = await mustRunTask(home.path, ["list"]);
+	const billing = await createSecondProject(home.path);
+	const last = await mustCreateTask(home.path, {
 		name: "invoice",
 		project: secondProjectName,
 	});
-	const first = mustCreateTask(home.path, {
+	const first = await mustCreateTask(home.path, {
 		name: "reset-table",
 		project: projectName,
 	});
-	const second = mustCreateTask(home.path, {
+	const second = await mustCreateTask(home.path, {
 		name: "reset-endpoint",
 		project: projectName,
 	});
@@ -47,19 +47,19 @@ test("finds a task by its id and its name and lists the tasks of two projects", 
 
 	assert.equal(empty, "");
 	for (const { given, line } of givenList) {
-		assert.equal(mustRunTask(home.path, ["get", given]), line, given);
+		assert.equal(await mustRunTask(home.path, ["get", given]), line, given);
 	}
 	const sortedList = caseList
 		.toSorted((one, other) =>
 			`${one.id}/${one.task.id}` < `${other.id}/${other.task.id}` ? -1 : 1,
 		)
 		.map(({ task }) => task.line);
-	assert.equal(mustRunTask(home.path, ["list"]), sortedList.join(""));
+	assert.equal(await mustRunTask(home.path, ["list"]), sortedList.join(""));
 });
 
-test("edge: computes waiting when the task is printed", () => {
-	using home = createTaskHome();
-	const idByName = mustCreateGraph(home.path, {
+test("edge: computes waiting when the task is printed", async () => {
+	await using home = await createTaskHome();
+	const idByName = await mustCreateGraph(home.path, {
 		"reset-table": [],
 		"reset-endpoint": ["reset-table"],
 	});
@@ -70,25 +70,28 @@ test("edge: computes waiting when the task is printed", () => {
 		status: "pending",
 	};
 
-	assert.deepEqual(readWaiting(home.path, endpoint), [stopped, unfinished]);
-	mustChangeProject(home.path, "start");
+	assert.deepEqual(await readWaiting(home.path, endpoint), [
+		stopped,
+		unfinished,
+	]);
+	await mustChangeProject(home.path, "start");
 	const started = [{ ...unfinished, status: "available" }];
-	assert.deepEqual(readWaiting(home.path, endpoint), started);
-	const line = readLineList(mustRunTask(home.path, ["list"])).find(
+	assert.deepEqual(await readWaiting(home.path, endpoint), started);
+	const line = readLineList(await mustRunTask(home.path, ["list"])).find(
 		({ id }) => id === endpoint,
 	);
 	assert.deepEqual(line.waiting, started);
 });
 
-test("edge: prints text for a person without --json", () => {
-	using home = createTaskHome();
-	const task = mustCreateTask(home.path, {
+test("edge: prints text for a person without --json", async () => {
+	await using home = await createTaskHome();
+	const task = await mustCreateTask(home.path, {
 		name: "reset-table",
 		project: projectName,
 	});
 
 	for (const argumentList of [["list"], ["get", task.id]]) {
-		const result = runAtHome(home.path, ["task", ...argumentList]);
+		const result = await runAtHome(home.path, ["task", ...argumentList]);
 
 		assert.equal(result.status, 0, result.stderr);
 		assert.ok(result.stdout.includes("reset-table"), result.stdout);

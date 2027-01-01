@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { z } from "zod";
 import { bindApi, createBindable, mustBind, projectName } from "./bind.ts";
+import { hasPath } from "./file.ts";
 import {
 	locateStore,
 	readLineList,
@@ -15,6 +17,7 @@ import {
 	projectText,
 	writeProjectFile,
 } from "./project.ts";
+import { placeSchema, textListSchema, textSchema } from "./schema.ts";
 
 type Place = { path: string; id: string };
 
@@ -27,6 +30,21 @@ type ChangeParams = { from: string; to: string };
 type Variant = { name: string; text: string };
 
 type Dependent = { name: string; dependencyList: string[] };
+
+const createTaskParamsSchema = z.strictObject({ optionList: textListSchema });
+
+const namedSchema = z.object({ name: textSchema, project: textSchema });
+
+const changeSchema = z.object({ from: textSchema, to: textSchema });
+
+const variantSchema = z.object({ name: textSchema, text: textSchema });
+
+const dependentSchema = z.object({
+	name: textSchema,
+	dependencyList: textListSchema,
+});
+
+const dependencyListByNameSchema = z.record(textSchema, textListSchema);
 
 export const secondProjectName = "billing";
 
@@ -42,17 +60,24 @@ export const taskText = storedTaskText
 	.replace("ref_target: main", "ref_target: null")
 	.replace("labels: {}", "# where the task can run\nlabels: {}");
 
-export const createTaskHome = () => {
-	const home = createBindable();
-	const bound = bindApi(home.path, ["--ref-base", "main"]);
+export const createTaskHome = async () => {
+	const home = await createBindable();
+	const bound = await bindApi(home.path, ["--ref-base", "main"]);
 	assert.equal(bound.status, 0, bound.stderr);
-	mustBind(home.path, [projectName, "llm", "luna", "scripted/happy-path:high"]);
+	await mustBind(home.path, [
+		projectName,
+		"llm",
+		"luna",
+		"scripted/happy-path:high",
+	]);
 	return home;
 };
 
-export const writeTaskFile = (home: string, text: string) => {
-	const path = join(home, "task.md");
-	writeText(path, text);
+export const writeTaskFile = async (home: string, text: string) => {
+	const checkedHome = z.parse(textSchema, home);
+	const checkedText = z.parse(textSchema, text);
+	const path = join(checkedHome, "task.md");
+	await writeText(path, checkedText);
 	return path;
 };
 
@@ -60,68 +85,97 @@ export const createTask = (
 	home: string,
 	file: string,
 	params: CreateTaskParams = { optionList: [] },
-) =>
-	runAtHome(home, [
+) => {
+	const checkedHome = z.parse(textSchema, home);
+	const checkedFile = z.parse(textSchema, file);
+	const checkedParams = z.parse(createTaskParamsSchema, params);
+	return runAtHome(checkedHome, [
 		"--json",
 		"task",
 		"create",
-		file,
+		checkedFile,
 		"--project",
 		projectName,
-		...params.optionList,
+		...checkedParams.optionList,
 	]);
+};
 
-export const writeNamedFile = (home: string, name: string) =>
-	writeVariant(home, { name, text: taskText });
+export const writeNamedFile = (home: string, name: string) => {
+	const checkedHome = z.parse(textSchema, home);
+	const checkedName = z.parse(textSchema, name);
+	return writeVariant(checkedHome, { name: checkedName, text: taskText });
+};
 
-export const writeVariant = (home: string, { name, text }: Variant) => {
-	const path = join(home, `${name}.md`);
-	writeText(path, text.replace("password-reset-endpoint", name));
+export const writeVariant = async (home: string, variant: Variant) => {
+	const checkedHome = z.parse(textSchema, home);
+	const checkedVariant = z.parse(variantSchema, variant);
+	const { name, text } = checkedVariant;
+	const path = join(checkedHome, `${name}.md`);
+	await writeText(path, text.replace("password-reset-endpoint", name));
 	return path;
 };
 
-export const dependencyText = (dependencyList: string[]) =>
-	taskText.replace(
+export const dependencyText = (dependencyList: string[]) => {
+	const checkedDependencyList = z.parse(textListSchema, dependencyList);
+	return taskText.replace(
 		"dependencies: []",
-		`dependencies: [${dependencyList.join(", ")}]`,
+		`dependencies: [${checkedDependencyList.join(", ")}]`,
 	);
+};
 
-export const writeDependent = (
-	home: string,
-	{ name, dependencyList }: Dependent,
-) => writeVariant(home, { name, text: dependencyText(dependencyList) });
+export const writeDependent = (home: string, dependent: Dependent) => {
+	const checkedHome = z.parse(textSchema, home);
+	const checkedDependent = z.parse(dependentSchema, dependent);
+	const { name, dependencyList } = checkedDependent;
+	return writeVariant(checkedHome, {
+		name,
+		text: dependencyText(dependencyList),
+	});
+};
 
 export const createTaskList = (
 	home: string,
 	fileList: string[],
 	params: CreateTaskParams = { optionList: [] },
-) =>
-	runAtHome(home, [
+) => {
+	const checkedHome = z.parse(textSchema, home);
+	const checkedFileList = z.parse(textListSchema, fileList);
+	const checkedParams = z.parse(createTaskParamsSchema, params);
+	return runAtHome(checkedHome, [
 		"--json",
 		"task",
 		"create",
-		...fileList,
+		...checkedFileList,
 		"--project",
 		projectName,
-		...params.optionList,
+		...checkedParams.optionList,
 	]);
+};
 
-export const mustCreateGraph = (
+export const mustCreateGraph = async (
 	home: string,
 	dependencyListByName: Record<string, string[]>,
 ) => {
-	const fileList = Object.entries(dependencyListByName).map(
-		([name, dependencyList]) => writeDependent(home, { name, dependencyList }),
+	const checkedHome = z.parse(textSchema, home);
+	const checkedDependencyListByName = z.parse(
+		dependencyListByNameSchema,
+		dependencyListByName,
 	);
-	const result = createTaskList(home, fileList);
+	const fileList = await Promise.all(
+		Object.entries(checkedDependencyListByName).map(([name, dependencyList]) =>
+			writeDependent(checkedHome, { name, dependencyList }),
+		),
+	);
+	const result = await createTaskList(checkedHome, fileList);
 	assert.equal(result.status, 0, result.stderr);
 	return new Map<string, string>(
 		readLineList(result.stdout).map(({ name, id }) => [name, id]),
 	);
 };
 
-export const readStoreText = (home: string) => {
-	const entryList = readdirSync(locateStore(home), {
+export const readStoreText = async (home: string) => {
+	const checkedHome = z.parse(textSchema, home);
+	const entryList = await readdir(locateStore(checkedHome), {
 		recursive: true,
 		withFileTypes: true,
 	});
@@ -129,64 +183,96 @@ export const readStoreText = (home: string) => {
 		.filter((entry) => entry.isFile())
 		.map((entry) => join(entry.parentPath, entry.name))
 		.sort();
-	return pathList.map((path) => [path, readFileSync(path, "utf8")]);
+	return Promise.all(
+		pathList.map(async (path) => [path, await readFile(path, "utf8")]),
+	);
 };
 
 const locateTaskFolder = (home: string, projectId: string) =>
 	join(locateProject(home, projectId), "task");
 
-export const listTask = (home: string, projectId: string) => {
-	const folder = locateTaskFolder(home, projectId);
-	return existsSync(folder) ? readdirSync(folder).sort() : [];
+export const listTask = async (home: string, projectId: string) => {
+	const checkedHome = z.parse(textSchema, home);
+	const checkedProjectId = z.parse(textSchema, projectId);
+	const folder = locateTaskFolder(checkedHome, checkedProjectId);
+	return (await hasPath(folder)) ? (await readdir(folder)).sort() : [];
 };
 
-export const locateTask = ({ path, id }: Place, taskId: string) =>
-	join(locateTaskFolder(path, id), taskId);
+export const locateTask = (place: Place, taskId: string) => {
+	const checkedPlace = z.parse(placeSchema, place);
+	const checkedTaskId = z.parse(textSchema, taskId);
+	const { path, id } = checkedPlace;
+	return join(locateTaskFolder(path, id), checkedTaskId);
+};
 
-export const readTaskFile = (folder: string, name: string) =>
-	readFileSync(join(folder, name), "utf8");
+export const readTaskFile = (folder: string, name: string) => {
+	const checkedFolder = z.parse(textSchema, folder);
+	const checkedName = z.parse(textSchema, name);
+	return readFile(join(checkedFolder, checkedName), "utf8");
+};
 
-export const createSecondProject = (home: string): string => {
+export const createSecondProject = async (home: string): Promise<string> => {
+	const checkedHome = z.parse(textSchema, home);
 	const text = projectText.replace(projectName, secondProjectName);
-	const result = createProject(home, writeProjectFile(home, text));
+	const file = await writeProjectFile(checkedHome, text);
+	const result = await createProject(checkedHome, file);
 	assert.equal(result.status, 0, result.stderr);
 	const bindList = [
 		["repository", "api", "local/api", "--ref-base", "main"],
 		["llm", "luna", "scripted/happy-path:high"],
 	];
 	for (const argumentList of bindList) {
-		mustBind(home, [secondProjectName, ...argumentList]);
+		await mustBind(checkedHome, [secondProjectName, ...argumentList]);
 	}
 	return JSON.parse(result.stdout).id;
 };
 
-export const runTask = (home: string, argumentList: string[]) =>
-	runAtHome(home, ["--json", "task", ...argumentList]);
+export const runTask = (home: string, argumentList: string[]) => {
+	const checkedHome = z.parse(textSchema, home);
+	const checkedArgumentList = z.parse(textListSchema, argumentList);
+	return runAtHome(checkedHome, ["--json", "task", ...checkedArgumentList]);
+};
 
-export const mustCreateTask = (home: string, { name, project }: Named) => {
+export const mustCreateTask = async (home: string, named: Named) => {
+	const checkedHome = z.parse(textSchema, home);
+	const checkedNamed = z.parse(namedSchema, named);
+	const { name, project } = checkedNamed;
 	const text = taskText.replace("password-reset-endpoint", name);
-	const file = writeTaskFile(home, text);
-	const result = runTask(home, ["create", file, "--project", project]);
+	const file = await writeTaskFile(checkedHome, text);
+	const result = await runTask(checkedHome, [
+		"create",
+		file,
+		"--project",
+		project,
+	]);
 	assert.equal(result.status, 0, result.stderr);
 	const id: string = JSON.parse(result.stdout).id;
 	return { id, name, line: result.stdout };
 };
 
-export const mustRunTask = (home: string, argumentList: string[]) => {
-	const result = runTask(home, argumentList);
+export const mustRunTask = async (home: string, argumentList: string[]) => {
+	const checkedHome = z.parse(textSchema, home);
+	const checkedArgumentList = z.parse(textListSchema, argumentList);
+	const result = await runTask(checkedHome, checkedArgumentList);
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stderr, "");
 	return result.stdout;
 };
 
-export const startTask = (home: string, argumentList: string[]) =>
-	startAtHome(home, ["--json", "task", ...argumentList]);
+export const startTask = (home: string, argumentList: string[]) => {
+	const checkedHome = z.parse(textSchema, home);
+	const checkedArgumentList = z.parse(textListSchema, argumentList);
+	return startAtHome(checkedHome, ["--json", "task", ...checkedArgumentList]);
+};
 
-export const changeFile = (path: string, { from, to }: ChangeParams) => {
-	const text = readFileSync(path, "utf8");
-	assert.ok(text.includes(from), `${path}: ${from}`);
-	writeText(
-		path,
+export const changeFile = async (path: string, change: ChangeParams) => {
+	const checkedPath = z.parse(textSchema, path);
+	const checkedChange = z.parse(changeSchema, change);
+	const { from, to } = checkedChange;
+	const text = await readFile(checkedPath, "utf8");
+	assert.ok(text.includes(from), `${checkedPath}: ${from}`);
+	await writeText(
+		checkedPath,
 		text.replace(from, () => to),
 	);
 };

@@ -10,8 +10,8 @@ import {
 } from "./support/task.ts";
 
 test("pauses a task once for 10 commands at the same moment", async () => {
-	using home = createTaskHome();
-	const { id } = mustCreateTask(home.path, {
+	await using home = await createTaskHome();
+	const { id } = await mustCreateTask(home.path, {
 		name: "reset-table",
 		project: projectName,
 	});
@@ -32,6 +32,6 @@ test("pauses a task once for 10 commands at the same moment", async () => {
 			status: "paused",
 		});
 	}
-	const state = readTaskFile(locateTask(home, id), "state.json");
+	const state = await readTaskFile(locateTask(home, id), "state.json");
 	assert.equal(JSON.parse(state).status, "paused");
 });

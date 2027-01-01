@@ -7,8 +7,8 @@ const nap = ["sl", "eep"].join("");
 
 const writeFile = (lineList: string[]) => `${lineList.join("\n")}\n`;
 
-const listClock = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listClock = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	return listPluginRefusal(result.output).filter((refusal) =>
 		refusal.endsWith(" test-clock"),
@@ -18,13 +18,13 @@ const listClock = (textByFile: Record<string, string>) => {
 const placeEach = (file: string, lineList: string[]) =>
 	lineList.map((_, index) => `${file}:${index + 1} test-clock`).sort();
 
-test("accepts waiting for an event, and the limit of a command", () => {
-	const result = runStaticCheck({
-		"e2e/support/event.ts": writeFile([
-			'import { spawnSync } from "node:child_process";',
+test("accepts waiting for an event, and the limit of a command", async () => {
+	const result = await runStaticCheck({
+		"e2e/support/process/event.ts": writeFile([
+			'import { spawn } from "node:child_process";',
 			'import { once } from "node:events";',
 			"",
-			'export const run = () => spawnSync("node", [], { timeout: 1000 });',
+			'export const run = () => spawn("node", [], { timeout: 1000 });',
 			"export const waiting = once(process.stdin, String(Atomics.waitAsync));",
 			`export const text = "a${nap} and ${nap}y, or a ${nap} in prose";`,
 		]),
@@ -41,7 +41,7 @@ test("accepts waiting for an event, and the limit of a command", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses every timer, in e2e/ and in a test", () => {
+test("edge: refuses every timer, in e2e/ and in a test", async () => {
 	const lineList = [
 		"export const first = () => setTimeout(() => {}, 1);",
 		"export const second = () => setInterval(() => {}, 1);",
@@ -61,7 +61,7 @@ test("edge: refuses every timer, in e2e/ and in a test", () => {
 		'export const sixth = import("node:timers/promises");',
 	];
 	assert.deepEqual(
-		listClock({
+		await listClock({
 			"e2e/support/case.ts": writeFile(lineList),
 			"e2e/support/module.ts": writeFile(moduleLineList),
 			"src/module.test.ts": writeFile(moduleLineList),
@@ -76,7 +76,7 @@ test("edge: refuses every timer, in e2e/ and in a test", () => {
 	);
 });
 
-test("edge: refuses a sleep command", () => {
+test("edge: refuses a sleep command", async () => {
 	const lineList = [
 		`export const first = "${nap}";`,
 		`export const second = "${nap} 1";`,
@@ -89,12 +89,12 @@ test("edge: refuses a sleep command", () => {
 		`export const ninth = 'sh -c "${nap} $DELAY"';`,
 	];
 	assert.deepEqual(
-		listClock({ "e2e/support/case.ts": writeFile(lineList) }),
+		await listClock({ "e2e/support/case.ts": writeFile(lineList) }),
 		placeEach("e2e/support/case.ts", lineList),
 	);
 });
 
-test("edge: refuses the timeout of a single test", () => {
+test("edge: refuses the timeout of a single test", async () => {
 	const textByFile = Object.fromEntries(
 		["{ timeout: 1 }", '{ "timeout": 1 }', "{ timeout }"].map(
 			(option, index) => [
@@ -108,7 +108,7 @@ test("edge: refuses the timeout of a single test", () => {
 		),
 	);
 	assert.deepEqual(
-		listClock(textByFile),
+		await listClock(textByFile),
 		Object.keys(textByFile)
 			.map((file) => `${file}:3 test-clock`)
 			.sort(),

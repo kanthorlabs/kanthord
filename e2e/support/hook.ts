@@ -1,13 +1,10 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import {
-	cpSync,
-	mkdtempDisposableSync,
-	readFileSync,
-	writeFileSync,
-} from "node:fs";
+import assert from "node:assert/strict";
+import { cp, mkdtempDisposable, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { childLimit } from "./limit.ts";
+import { z } from "zod";
+import { runProgram } from "./process/run.ts";
+import { textByNameSchema, textListSchema, textSchema } from "./schema.ts";
 
 const root = resolve(import.meta.dirname, "..", "..");
 
@@ -21,72 +18,95 @@ const environment = {
 	GIT_CONFIG_NOSYSTEM: "1",
 };
 
-export const runGit = (folder: string, argumentList: string[]) =>
-	spawnSync("git", argumentList, {
-		cwd: folder,
-		env: environment,
-		encoding: "utf8",
-		timeout: childLimit,
+export const runGit = (folder: string, argumentList: string[]) => {
+	const checkedFolder = z.parse(textSchema, folder);
+	const checkedArgumentList = z.parse(textListSchema, argumentList);
+	return runProgram("git", checkedArgumentList, {
+		cwd: checkedFolder,
+		environment,
 	});
+};
 
-export const mustRunGit = (folder: string, argumentList: string[]) =>
-	execFileSync("git", argumentList, {
-		cwd: folder,
-		env: environment,
-		encoding: "utf8",
-		stdio: "pipe",
-		timeout: childLimit,
-	});
+export const mustRunGit = async (folder: string, argumentList: string[]) => {
+	const checkedFolder = z.parse(textSchema, folder);
+	const checkedArgumentList = z.parse(textListSchema, argumentList);
+	const result = await runGit(checkedFolder, checkedArgumentList);
+	assert.equal(result.status, 0, result.stderr);
+	return result.stdout;
+};
 
-export const writeText = (
+export const writeText = async (
 	folder: string,
 	textByFile: Record<string, string>,
 ) => {
-	for (const [file, text] of Object.entries(textByFile)) {
-		writeFileSync(join(folder, file), text);
+	const checkedFolder = z.parse(textSchema, folder);
+	const checkedTextByFile = z.parse(textByNameSchema, textByFile);
+	for (const [file, text] of Object.entries(checkedTextByFile)) {
+		await writeFile(join(checkedFolder, file), text);
 	}
 };
 
-export const stageText = (
+export const stageText = async (
 	folder: string,
 	textByFile: Record<string, string>,
 ) => {
-	writeText(folder, textByFile);
-	mustRunGit(folder, ["add", "--", ...Object.keys(textByFile)]);
+	const checkedFolder = z.parse(textSchema, folder);
+	const checkedTextByFile = z.parse(textByNameSchema, textByFile);
+	await writeText(checkedFolder, checkedTextByFile);
+	await mustRunGit(checkedFolder, [
+		"add",
+		"--",
+		...Object.keys(checkedTextByFile),
+	]);
 };
 
-export const commit = (folder: string, subject: string) =>
-	runGit(folder, ["commit", "--message", subject]);
+export const commit = (folder: string, subject: string) => {
+	const checkedFolder = z.parse(textSchema, folder);
+	const checkedSubject = z.parse(textSchema, subject);
+	return runGit(checkedFolder, ["commit", "--message", checkedSubject]);
+};
 
-export const readSubject = (folder: string) =>
-	mustRunGit(folder, ["log", "-1", "--format=%s"]).trim();
+export const readSubject = async (folder: string) => {
+	const checkedFolder = z.parse(textSchema, folder);
+	const output = await mustRunGit(checkedFolder, ["log", "-1", "--format=%s"]);
+	return output.trim();
+};
 
-export const readText = (folder: string, file: string) =>
-	readFileSync(join(folder, file), "utf8");
+export const readText = (folder: string, file: string) => {
+	const checkedFolder = z.parse(textSchema, folder);
+	const checkedFile = z.parse(textSchema, file);
+	return readFile(join(checkedFolder, checkedFile), "utf8");
+};
 
 export const firstSubject = "chore: start the repository";
 
-export const makeRepository = (
+export const makeRepository = async (
 	checkStatic: string,
 	textByFile: Record<string, string> = {},
 ) => {
-	const directory = mkdtempDisposableSync(join(tmpdir(), "hook-"));
-	mustRunGit(directory.path, ["init", "--quiet"]);
+	const checkedCheckStatic = z.parse(textSchema, checkStatic);
+	const checkedTextByFile = z.parse(textByNameSchema, textByFile);
+	const directory = await mkdtempDisposable(join(tmpdir(), "hook-"));
+	await mustRunGit(directory.path, ["init", "--quiet"]);
 	for (const path of copiedList) {
-		cpSync(join(root, path), join(directory.path, path), { recursive: true });
+		await cp(join(root, path), join(directory.path, path), { recursive: true });
 	}
 	const manifest = {
 		type: "module",
-		scripts: { "check:static": checkStatic },
+		scripts: { "check:static": checkedCheckStatic },
 	};
-	writeText(directory.path, {
+	await writeText(directory.path, {
 		"package.json": JSON.stringify(manifest),
-		...textByFile,
+		...checkedTextByFile,
 	});
-	mustRunGit(directory.path, ["config", "user.name", "Someone"]);
-	mustRunGit(directory.path, ["config", "user.email", "someone@example.com"]);
-	mustRunGit(directory.path, ["add", "--all"]);
-	mustRunGit(directory.path, ["commit", "--quiet", "-m", firstSubject]);
-	mustRunGit(directory.path, ["config", "core.hooksPath", ".githooks"]);
+	await mustRunGit(directory.path, ["config", "user.name", "Someone"]);
+	await mustRunGit(directory.path, [
+		"config",
+		"user.email",
+		"someone@example.com",
+	]);
+	await mustRunGit(directory.path, ["add", "--all"]);
+	await mustRunGit(directory.path, ["commit", "--quiet", "-m", firstSubject]);
+	await mustRunGit(directory.path, ["config", "core.hooksPath", ".githooks"]);
 	return directory;
 };

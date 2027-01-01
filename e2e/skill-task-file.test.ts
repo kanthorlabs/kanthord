@@ -18,24 +18,29 @@ import {
 } from "./support/skill-script.ts";
 import { mustRunTask, readStoreText } from "./support/task.ts";
 
-const addBoundProject = (home: string) => {
-	addScriptProject(home);
-	addBranch(locateRemote(home, "api"), "release");
-	mustBind(home, [
+const addBoundProject = async (home: string) => {
+	await addScriptProject(home);
+	await addBranch(locateRemote(home, "api"), "release");
+	await mustBind(home, [
 		scriptProject,
 		"repository",
 		"api",
 		"local/api",
 		"--ref-base=release",
 	]);
-	mustBind(home, [scriptProject, "llm", "sol", "scripted/happy-path:high"]);
+	await mustBind(home, [
+		scriptProject,
+		"llm",
+		"sol",
+		"scripted/happy-path:high",
+	]);
 };
 
-const showTask = (home: string, name: string) =>
-	JSON.parse(mustRunTask(home, ["get", `${scriptProject}/${name}`]));
+const showTask = async (home: string, name: string) =>
+	JSON.parse(await mustRunTask(home, ["get", `${scriptProject}/${name}`]));
 
-const pickContent = (home: string, name: string) => {
-	const task = showTask(home, name);
+const pickContent = async (home: string, name: string) => {
+	const task = await showTask(home, name);
 	return {
 		name: task.name,
 		title: task.title,
@@ -58,29 +63,29 @@ const bindings = {
 const renameStory = (text: string) =>
 	text.replaceAll("csv-writer", "2026").replaceAll("csv-command", "true");
 
-const assertRefused = (result: ReturnType<typeof runCreate>) => {
+const assertRefused = (result: Awaited<ReturnType<typeof runCreate>>) => {
 	assert.equal(result.status, 2, `${result.stderr}${result.stdout}`);
 	assert.equal(result.stdout, "");
 };
 
-test("writes one task file for each story, which task create accepts", () => {
-	using home = createScriptHome();
-	addBoundProject(home.path);
-	const before = readStoreText(home.path);
+test("writes one task file for each story, which task create accepts", async () => {
+	await using home = await createScriptHome();
+	await addBoundProject(home.path);
+	const before = await readStoreText(home.path);
 	const first = join(home.path, ".dev", "first");
 
-	const written = runWriteTask(home.path, ".dev/first");
+	const written = await runWriteTask(home.path, ".dev/first");
 
 	assert.equal(written.status, 0, written.stderr);
-	assert.deepEqual(readStoreText(home.path), before);
-	assert.deepEqual(listFile(first), ["csv-command.md", "csv-writer.md"]);
-	const text = readText(first, "csv-writer.md");
+	assert.deepEqual(await readStoreText(home.path), before);
+	assert.deepEqual(await listFile(first), ["csv-command.md", "csv-writer.md"]);
+	const text = await readText(first, "csv-writer.md");
 	assert.ok(text.includes("ref_target: null\n"), text);
 
-	const created = createFromFolder(home.path, ".dev/first");
+	const created = await createFromFolder(home.path, ".dev/first");
 
 	assert.equal(created.status, 0, created.stderr);
-	assert.deepEqual(pickContent(home.path, "csv-writer"), {
+	assert.deepEqual(await pickContent(home.path, "csv-writer"), {
 		name: "csv-writer",
 		title: "write a report as CSV",
 		coding: { type: "feat" },
@@ -92,7 +97,7 @@ test("writes one task file for each story, which task create accepts", () => {
 		criterion: { written: "The writer writes a file." },
 		requirement: "**Build:** a writer.\n\nFollow `AGENTS.md`.",
 	});
-	assert.deepEqual(pickContent(home.path, "csv-command"), {
+	assert.deepEqual(await pickContent(home.path, "csv-command"), {
 		name: "csv-command",
 		title: "export a report with a command",
 		coding: { type: "feat" },
@@ -104,62 +109,60 @@ test("writes one task file for each story, which task create accepts", () => {
 		criterion: { exported: "The command prints the file." },
 		requirement: "**Build:** a command.\n\nFollow `AGENTS.md`.",
 	});
-	const stored = readStoreText(home.path);
+	const stored = await readStoreText(home.path);
 
-	const again = runWriteTask(home.path, ".dev/second");
-	const repeated = createFromFolder(home.path, ".dev/second");
+	const again = await runWriteTask(home.path, ".dev/second");
+	const repeated = await createFromFolder(home.path, ".dev/second");
 
 	assert.equal(again.status, 0, again.stderr);
 	assert.equal(repeated.status, 0, repeated.stderr);
-	assert.deepEqual(readStoreText(home.path), stored);
+	assert.deepEqual(await readStoreText(home.path), stored);
 });
 
-test("edge: refuses a folder that has a file", () => {
-	using home = createScriptHome();
+test("edge: refuses a folder that has a file", async () => {
+	await using home = await createScriptHome();
 	const folder = join(home.path, "task");
-	writeText(join(folder, "note.txt"), "note\n");
+	await writeText(join(folder, "note.txt"), "note\n");
 
-	const result = runWriteTask(home.path, "task");
+	const result = await runWriteTask(home.path, "task");
 
 	assertRefused(result);
-	assert.deepEqual(listFile(folder), ["note.txt"]);
+	assert.deepEqual(await listFile(folder), ["note.txt"]);
 });
 
-test("edge: refuses a call without --project and --task", () => {
-	using home = createScriptHome();
-	addBoundProject(home.path);
-	const before = readStoreText(home.path);
+test("edge: refuses a call without --project and --task", async () => {
+	await using home = await createScriptHome();
+	await addBoundProject(home.path);
+	const before = await readStoreText(home.path);
 
-	const resultList = [[], ["--add"], ["--replace"]].map((optionList) =>
-		runCreate(home.path, optionList),
-	);
-
-	for (const result of resultList) assertRefused(result);
-	assert.deepEqual(readStoreText(home.path), before);
+	for (const optionList of [[], ["--add"], ["--replace"]]) {
+		assertRefused(await runCreate(home.path, optionList));
+	}
+	assert.deepEqual(await readStoreText(home.path), before);
 });
 
 test("edge: refuses a plan and makes no folder", async () => {
-	using home = createScriptHome();
+	await using home = await createScriptHome();
 	const plan = planText.replace("[csv-writer]", "[csv-reader]");
-	writeText(join(home.path, "plan.md"), plan);
+	await writeText(join(home.path, "plan.md"), plan);
 
-	const result = runWriteTask(home.path, "task");
+	const result = await runWriteTask(home.path, "task");
 
 	assertRefused(result);
 	assert.equal(await hasPath(join(home.path, "task")), false);
 });
 
-test("edge: keeps a name that YAML does not read as text", () => {
-	using home = createScriptHome();
-	writeText(join(home.path, "plan.md"), renameStory(planText));
+test("edge: keeps a name that YAML does not read as text", async () => {
+	await using home = await createScriptHome();
+	await writeText(join(home.path, "plan.md"), renameStory(planText));
 	const input = renameStory(JSON.stringify(scriptInput));
-	writeText(join(home.path, "input.json"), input);
-	addBoundProject(home.path);
+	await writeText(join(home.path, "input.json"), input);
+	await addBoundProject(home.path);
 
-	const written = runWriteTask(home.path, "task");
-	const created = createFromFolder(home.path, "task");
+	const written = await runWriteTask(home.path, "task");
+	const created = await createFromFolder(home.path, "task");
 
 	assert.equal(written.status, 0, written.stderr);
 	assert.equal(created.status, 0, created.stderr);
-	assert.deepEqual(showTask(home.path, "true").dependencies, ["2026"]);
+	assert.deepEqual((await showTask(home.path, "true")).dependencies, ["2026"]);
 });

@@ -1,15 +1,17 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import assert from "node:assert/strict";
 import {
-	cpSync,
-	mkdirSync,
-	mkdtempDisposableSync,
-	symlinkSync,
-	writeFileSync,
-} from "node:fs";
+	cp,
+	mkdir,
+	mkdtempDisposable,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { childLimit } from "./limit.ts";
+import { z } from "zod";
+import { runProgram } from "./process/run.ts";
+import { textByNameSchema, textListSchema, textSchema } from "./schema.ts";
 
 const root = resolve(import.meta.dirname, "..", "..");
 
@@ -25,46 +27,54 @@ type StaticCheckParams = {
 	parent?: string;
 };
 
-export const runStaticCheck = (
+const staticCheckParamsSchema = z.strictObject({
+	trackedList: textListSchema.optional(),
+	targetByLink: textByNameSchema.optional(),
+	parent: textSchema.optional(),
+});
+
+const runSetup = async (cwd: string, argumentList: string[]) => {
+	const result = await runProgram("git", argumentList, { cwd, environment });
+	assert.equal(result.status, 0, result.stderr);
+};
+
+export const runStaticCheck = async (
 	textByFile: Record<string, string>,
 	params: StaticCheckParams = {},
 ) => {
-	using directory = mkdtempDisposableSync(join(tmpdir(), "repository-"));
-	const repository = join(directory.path, params.parent ?? "");
-	mkdirSync(repository, { recursive: true });
-	execFileSync("git", ["init", "--quiet"], {
-		cwd: repository,
-		env: environment,
-		timeout: childLimit,
-	});
+	const checkedTextByFile = z.parse(textByNameSchema, textByFile);
+	const checkedParams = z.parse(staticCheckParamsSchema, params);
+	await using directory = await mkdtempDisposable(
+		join(tmpdir(), "repository-"),
+	);
+	const repository = join(directory.path, checkedParams.parent ?? "");
+	await mkdir(repository, { recursive: true });
+	await runSetup(repository, ["init", "--quiet"]);
 	for (const path of copiedList) {
-		cpSync(join(root, path), join(repository, path), { recursive: true });
+		await cp(join(root, path), join(repository, path), { recursive: true });
 	}
-	writeFileSync(join(repository, "checks", "test-place.json"), "[]\n");
-	symlinkSync(
+	await writeFile(join(repository, "checks", "test-place.json"), "[]\n");
+	await symlink(
 		join(root, "node_modules"),
 		join(repository, "node_modules"),
 		"dir",
 	);
-	for (const [file, text] of Object.entries(textByFile)) {
-		mkdirSync(join(repository, dirname(file)), { recursive: true });
-		writeFileSync(join(repository, file), text);
+	for (const [file, text] of Object.entries(checkedTextByFile)) {
+		await mkdir(join(repository, dirname(file)), { recursive: true });
+		await writeFile(join(repository, file), text);
 	}
-	for (const [link, target] of Object.entries(params.targetByLink ?? {})) {
-		symlinkSync(target, join(repository, link));
+	for (const [link, target] of Object.entries(
+		checkedParams.targetByLink ?? {},
+	)) {
+		await symlink(target, join(repository, link));
 	}
-	if (params.trackedList) {
-		execFileSync("git", ["add", "--force", "--", ...params.trackedList], {
-			cwd: repository,
-			env: environment,
-			timeout: 30_000,
-		});
+	const { trackedList } = checkedParams;
+	if (trackedList) {
+		await runSetup(repository, ["add", "--force", "--", ...trackedList]);
 	}
-	const result = spawnSync("node", ["--run", "check:static"], {
+	const result = await runProgram("node", ["--run", "check:static"], {
 		cwd: repository,
-		env: environment,
-		encoding: "utf8",
-		timeout: childLimit,
+		environment,
 	});
 	return {
 		status: result.status,

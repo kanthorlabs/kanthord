@@ -17,8 +17,8 @@ const writeFunction = (parameterText: string, lineList: string[]) =>
 
 const validation = "const checked = z.parse(z.string(), value);";
 
-test("accepts a function that starts with one validation for each parameter", () => {
-	const result = runStaticCheck({
+test("accepts a function that starts with one validation for each parameter", async () => {
+	const result = await runStaticCheck({
 		"src/valid.ts": [
 			zod,
 			"",
@@ -88,7 +88,7 @@ test("accepts a function that starts with one validation for each parameter", ()
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses a function that can use a value that nothing validated", () => {
+test("edge: refuses a function that can use a value that nothing validated", async () => {
 	const value = "value: unknown";
 	const textByFile = {
 		"src/branch.ts": writeFunction(`${value}, flag: unknown`, [
@@ -187,7 +187,7 @@ test("edge: refuses a function that can use a value that nothing validated", () 
 			"",
 		].join("\n"),
 	};
-	const result = runStaticCheck(textByFile);
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
 		listPluginRefusal(result.output).filter((refusal) =>

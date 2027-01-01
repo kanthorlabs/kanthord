@@ -14,32 +14,32 @@ const invalid = {
 	status: 2,
 };
 
-const assertInvalid = (address: string) => {
-	using home = createInstance();
+const assertInvalid = async (address: string) => {
+	await using home = await createInstance();
 
-	const output = readRefusal(create(home.path, ["--", address]), invalid);
+	const output = readRefusal(await create(home.path, ["--", address]), invalid);
 
 	assert.ok(!output.includes("secret"), output);
-	assert.equal(hasStore(home.path), false, address);
+	assert.equal(await hasStore(home.path), false, address);
 };
 
-const assertUnsupported = (address: string, host: string) => {
-	using home = createInstance();
+const assertUnsupported = async (address: string, host: string) => {
+	await using home = await createInstance();
 
-	readRefusal(create(home.path, [address]), {
+	readRefusal(await create(home.path, [address]), {
 		code: "error.repository.platform.unsupported",
 		detail: { host },
 		status: 1,
 	});
 
-	assert.equal(hasStore(home.path), false, address);
+	assert.equal(await hasStore(home.path), false, address);
 };
 
-test("refuses a plain path as an address", () => {
-	assertInvalid("/srv/git/api.git");
+test("refuses a plain path as an address", async () => {
+	await assertInvalid("/srv/git/api.git");
 });
 
-test("edge: refuses another scheme and another form", () => {
+test("edge: refuses another scheme and another form", async () => {
 	for (const address of [
 		"./api",
 		"api",
@@ -52,11 +52,11 @@ test("edge: refuses another scheme and another form", () => {
 		"ext::git@github.com:acme/api",
 		"file:/srv/git/api.git",
 	]) {
-		assertInvalid(address);
+		await assertInvalid(address);
 	}
 });
 
-test("edge: refuses a credential and never prints it", () => {
+test("edge: refuses a credential and never prints it", async () => {
 	for (const address of [
 		"https://secret@github.com/acme/api.git",
 		"https://user:secret@github.com/acme/api.git",
@@ -66,11 +66,11 @@ test("edge: refuses a credential and never prints it", () => {
 		"git@secret@github.com:acme/api.git",
 		"file://user:secret@host/srv/api.git",
 	]) {
-		assertInvalid(address);
+		await assertInvalid(address);
 	}
 });
 
-test("edge: refuses a character, a port and a host that no address has", () => {
+test("edge: refuses a character, a port and a host that no address has", async () => {
 	for (const address of [
 		"https://github.com/acme/api.git?secret=1",
 		"https://github.com/acme/api.git#secret",
@@ -90,11 +90,11 @@ test("edge: refuses a character, a port and a host that no address has", () => {
 		"file://localhost/srv/git/api.git",
 		"file://host/srv/git/api.git",
 	]) {
-		assertInvalid(address);
+		await assertInvalid(address);
 	}
 });
 
-test("edge: refuses a path that is no path of a repository", () => {
+test("edge: refuses a path that is no path of a repository", async () => {
 	for (const address of [
 		"git@github.com:/acme/api.git",
 		"git@github.com:acme/api/",
@@ -110,65 +110,65 @@ test("edge: refuses a path that is no path of a repository", () => {
 		"https://github.com",
 		"git@gitlab.com:acme/../api",
 	]) {
-		assertInvalid(address);
+		await assertInvalid(address);
 	}
 });
 
-test("edge: refuses a GitHub path that is not <org>/<name>", () => {
+test("edge: refuses a GitHub path that is not <org>/<name>", async () => {
 	for (const address of [
 		"git@github.com:api.git",
 		"https://github.com/acme/api/more",
 		"ssh://git@kanthorlabs.github.com/acme",
 	]) {
-		assertInvalid(address);
+		await assertInvalid(address);
 	}
 });
 
-test("edge: refuses an ssh address without the user git", () => {
+test("edge: refuses an ssh address without the user git", async () => {
 	for (const address of [
 		"bob@github.com:acme/api.git",
 		"ssh://bob@github.com/acme/api.git",
 		"ssh://github.com/acme/api.git",
 		"@github.com:acme/api.git",
 	]) {
-		assertInvalid(address);
+		await assertInvalid(address);
 	}
 });
 
-test("edge: refuses an address whose name has another character", () => {
+test("edge: refuses an address whose name has another character", async () => {
 	for (const address of [
 		"git@github.com:acme/a+b.git",
 		"https://github.com/a~b/api",
 		"file:///srv/git/a+b.git",
 		"file:///srv/git/a%20b.git",
 	]) {
-		assertInvalid(address);
+		await assertInvalid(address);
 	}
 });
 
-test("edge: names the host of another platform", () => {
+test("edge: names the host of another platform", async () => {
 	for (const host of [
 		"kanthorlabs.gitlab.com",
 		"github.com.example.org",
 		"notgithub.com",
 		"gitlab.com",
 	]) {
-		assertUnsupported(`git@${host}:acme/api.git`, host);
-		assertUnsupported(`ssh://git@${host}/acme/api.git`, host);
-		assertUnsupported(`https://${host}/group/sub/a+b.git`, host);
+		await assertUnsupported(`git@${host}:acme/api.git`, host);
+		await assertUnsupported(`ssh://git@${host}/acme/api.git`, host);
+		await assertUnsupported(`https://${host}/group/sub/a+b.git`, host);
 	}
 });
 
-test("edge: prints an error of the command line or the config first", () => {
+test("edge: prints an error of the command line or the config first", async () => {
 	const address = "git@gitlab.com:acme/api.git";
-	using home = createInstance();
-	readRefusal(create(home.path, [address, "--name", "Acme/API"]), {
+	await using home = await createInstance();
+	readRefusal(await create(home.path, [address, "--name", "Acme/API"]), {
 		code: "error.cli.option.invalid",
 		detail: { option: "--name" },
 		status: 2,
 	});
-	using bare = createHome();
-	const result = create(bare.path, [address]);
+	await using bare = await createHome();
+	const result = await create(bare.path, [address]);
 	assert.equal(result.status, 1, result.stderr);
 	assert.equal(JSON.parse(result.stderr).code, "error.config.file.missing");
 });

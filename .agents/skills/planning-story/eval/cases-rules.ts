@@ -1,10 +1,20 @@
+import { z } from "zod";
 import type { Case } from "../../../eval/case.ts";
 
-export const plan = (title: string, storyList: string[]) =>
-	`# ${title}\n\n## Stories\n\nThey run one at a time, in this order.\n\n${storyList.join("\n\n")}\n`;
+const textSchema = z.string();
+const textListSchema = z.array(textSchema);
 
-export const story = (name: string, lineList: string[]) =>
-	`### ${name}\n\n${lineList.join("\n\n")}`;
+export const plan = (title: string, storyList: string[]) => {
+	const checkedTitle = z.parse(textSchema, title);
+	const checkedStoryList = z.parse(textListSchema, storyList);
+	return `# ${checkedTitle}\n\n## Stories\n\nThey run one at a time, in this order.\n\n${checkedStoryList.join("\n\n")}\n`;
+};
+
+export const story = (name: string, lineList: string[]) => {
+	const checkedName = z.parse(textSchema, name);
+	const checkedLineList = z.parse(textListSchema, lineList);
+	return `### ${checkedName}\n\n${checkedLineList.join("\n\n")}`;
+};
 
 const triedExpect = (flaw: string) => ({
 	finds: `It finds the flaw: ${flaw}`,

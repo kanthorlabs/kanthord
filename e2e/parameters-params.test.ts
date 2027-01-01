@@ -3,25 +3,25 @@ import { test } from "node:test";
 import { listPluginRefusal } from "./support/refusal.ts";
 import { runStaticCheck } from "./support/repository.ts";
 
-test("accepts params as the last parameter, and any third parameter of a function passed to a call", () => {
-	const result = runStaticCheck({
+test("accepts params as the last parameter, and any third parameter of a function passed to a call", async () => {
+	const result = await runStaticCheck({
 		"lib/params.ts": [
 			"export type UpsertParams = { id: string };",
 			"export type AgentParams<Item> = { item: Item };",
 			"",
-			"export const third = (first: string, second: string, params: UpsertParams) => [",
+			"const third = (first: string, second: string, params: UpsertParams) => [",
 			"\tfirst,",
 			"\tsecond,",
 			"\tparams,",
 			"];",
 			"",
-			"export const second = (first: string, params: UpsertParams) => [first, params];",
+			"const second = (first: string, params: UpsertParams) => [first, params];",
 			"",
-			"export const only = (params: UpsertParams) => params;",
+			"const only = (params: UpsertParams) => params;",
 			"",
-			"export const generic = (params: AgentParams<string>) => params;",
+			"const generic = (params: AgentParams<string>) => params;",
 			"",
-			"export function read(this: Date, a: string, b: string, params: UpsertParams) {",
+			"function read(this: Date, a: string, b: string, params: UpsertParams) {",
 			"\treturn [this, a, b, params];",
 			"}",
 			"",
@@ -31,24 +31,32 @@ test("accepts params as the last parameter, and any third parameter of a functio
 			"",
 			"export const nameList = [1].map((params) => params);",
 			"",
+			"export const resultList = [",
+			'\tthird("a", "b", { id: "c" }),',
+			'\tsecond("a", { id: "b" }),',
+			'\tonly({ id: "a" }),',
+			'\tgeneric({ item: "a" }),',
+			'\tread.call(new Date(), "a", "b", { id: "c" }),',
+			"];",
+			"",
 		].join("\n"),
 	});
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses a third parameter with another name in every kind of function", () => {
+test("edge: refuses a third parameter with another name in every kind of function", async () => {
 	const parameterList = "a: string, b: string, c: string";
-	const result = runStaticCheck({
-		"lib/declaration.ts": `export function run(${parameterList}) {}\n`,
-		"lib/arrow.ts": `export const run = (${parameterList}) => [a, b, c];\n`,
-		"lib/method.ts": `export const task = { run(${parameterList}) {} };\n`,
-		"lib/class-method.ts": `export class Task {\n\trun(${parameterList}) {}\n}\n`,
-		"lib/constructor.ts": `export class Task {\n\tconstructor(${parameterList}) {}\n}\n`,
+	const result = await runStaticCheck({
+		"lib/declaration.ts": `function run(${parameterList}) {}\n`,
+		"lib/arrow.ts": `const run = (${parameterList}) => [a, b, c];\n`,
+		"lib/method.ts": `const task = { run(${parameterList}) {} };\n`,
+		"lib/class-method.ts": `export class Task {\n\tprivate run(${parameterList}) {}\n}\n`,
+		"lib/constructor.ts": `export class Task {\n\tprivate constructor(${parameterList}) {}\n}\n`,
 		"lib/type.ts": `type Run = (${parameterList}) => void;\n`,
 		"lib/interface.ts": `export interface Task {\n\trun(${parameterList}): void;\n}\n`,
-		"lib/rest.ts": `export const run = (a: string, b: string, ...c: string[]) => [a, b, c];\n`,
-		"lib/pattern.ts": `export const run = (a: string, b: string, { c }: CParams) => [a, b, c];\n`,
-		"lib/this.ts": `export function run(this: Date, ${parameterList}) {}\n`,
+		"lib/rest.ts": `const run = (a: string, b: string, ...c: string[]) => [a, b, c];\n`,
+		"lib/pattern.ts": `const run = (a: string, b: string, { c }: CParams) => [a, b, c];\n`,
+		"lib/this.ts": `function run(this: Date, ${parameterList}) {}\n`,
 	});
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
@@ -69,13 +77,13 @@ test("edge: refuses a third parameter with another name in every kind of functio
 	);
 });
 
-test("edge: refuses params before another parameter", () => {
+test("edge: refuses params before another parameter", async () => {
 	const parameterList = "params: RunParams, name: string";
-	const result = runStaticCheck({
-		"lib/declaration.ts": `export function run(${parameterList}) {}\n`,
+	const result = await runStaticCheck({
+		"lib/declaration.ts": `function run(${parameterList}) {}\n`,
 		"lib/type.ts": `type Run = (${parameterList}) => void;\n`,
 		"lib/interface.ts": `export interface Task {\n\trun(${parameterList}): void;\n}\n`,
-		"lib/property.ts": `export class Task {\n\tconstructor(private params: RunParams, name: string) {}\n}\n`,
+		"lib/property.ts": `export class Task {\n\tprivate constructor(private params: RunParams, name: string) {}\n}\n`,
 	});
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
@@ -90,20 +98,20 @@ test("edge: refuses params before another parameter", () => {
 	);
 });
 
-test("edge: refuses params whose type is not one name that ends with Params", () => {
-	const result = runStaticCheck({
-		"lib/untyped.ts": "export const run = (params) => params;\n",
-		"lib/bare.ts": "export const run = params => params;\n",
-		"lib/string.ts": "export const run = (params: string) => params;\n",
-		"lib/option.ts": "export const run = (params: Option) => params;\n",
-		"lib/list.ts": "export const run = (params: UpsertParams[]) => params;\n",
+test("edge: refuses params whose type is not one name that ends with Params", async () => {
+	const result = await runStaticCheck({
+		"lib/untyped.ts": "const run = (params) => params;\n",
+		"lib/bare.ts": "const run = params => params;\n",
+		"lib/string.ts": "const run = (params: string) => params;\n",
+		"lib/option.ts": "const run = (params: Option) => params;\n",
+		"lib/list.ts": "const run = (params: UpsertParams[]) => params;\n",
 		"lib/partial.ts":
-			"export const run = (params: Partial<UpsertParams>) => params;\n",
+			"const run = (params: Partial<UpsertParams>) => params;\n",
 		"lib/union.ts":
-			"export const run = (params: UpsertParams | undefined) => params;\n",
-		"lib/qualified.ts":
-			"export const run = (params: store.UpsertParams) => params;\n",
-		"lib/setter.ts": "export class Task {\n\tset value(params: string) {}\n}\n",
+			"const run = (params: UpsertParams | undefined) => params;\n",
+		"lib/qualified.ts": "const run = (params: store.UpsertParams) => params;\n",
+		"lib/setter.ts":
+			"export class Task {\n\tprivate set value(params: string) {}\n}\n",
 		"lib/type.ts": "type Run = (params: string) => void;\n",
 		"lib/interface.ts":
 			"export interface Task {\n\trun(params: string): void;\n}\n",

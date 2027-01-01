@@ -5,17 +5,17 @@ import { readText } from "./support/hook.ts";
 import { runStaticCheck } from "./support/repository.ts";
 import { listPlace, workflow, writeWorkflow } from "./support/workflow.ts";
 
-const ourText = readText(resolve(import.meta.dirname, ".."), workflow);
+const ourText = await readText(resolve(import.meta.dirname, ".."), workflow);
 
 const commitId = "3d3c42e5aac5ba805825da76410c181273ba90b1";
 
-test("accepts our workflow", () => {
-	const result = runStaticCheck({ [workflow]: ourText });
+test("accepts our workflow", async () => {
+	const result = await runStaticCheck({ [workflow]: ourText });
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses an action pinned to a tag and a workflow without permissions", () => {
-	const result = runStaticCheck({
+test("edge: refuses an action pinned to a tag and a workflow without permissions", async () => {
+	const result = await runStaticCheck({
 		".github/workflows/tag.yml": writeWorkflow([
 			"      - uses: actions/checkout@v5",
 		]),
@@ -29,7 +29,7 @@ test("edge: refuses an action pinned to a tag and a workflow without permissions
 	);
 });
 
-test("edge: refuses every other form that does not name a full commit id", () => {
+test("edge: refuses every other form that does not name a full commit id", async () => {
 	const stepList = [
 		"      - uses: actions/checkout@main",
 		`      - uses: actions/checkout@${commitId.slice(0, 7)}`,
@@ -41,7 +41,7 @@ test("edge: refuses every other form that does not name a full commit id", () =>
 		"      - uses:",
 		`          actions/checkout@${commitId}`,
 	];
-	const result = runStaticCheck({ [workflow]: writeWorkflow(stepList) });
+	const result = await runStaticCheck({ [workflow]: writeWorkflow(stepList) });
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
 		listPlace(result.output),
@@ -50,18 +50,18 @@ test("edge: refuses every other form that does not name a full commit id", () =>
 	);
 });
 
-test("edge: refuses permissions that only a job has", () => {
+test("edge: refuses permissions that only a job has", async () => {
 	const text = writeWorkflow([]).replace(
 		"permissions:\n  contents: read\njobs:\n  case:\n",
 		"jobs:\n  case:\n    permissions:\n      contents: read\n",
 	);
-	const result = runStaticCheck({ [workflow]: text });
+	const result = await runStaticCheck({ [workflow]: text });
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(listPlace(result.output), [workflow], result.output);
 });
 
-test("edge: accepts a local action, a quoted pin and a line in a comment", () => {
-	const result = runStaticCheck({
+test("edge: accepts a local action, a quoted pin and a line in a comment", async () => {
+	const result = await runStaticCheck({
 		[workflow]: writeWorkflow([
 			"      - uses: ./.github/actions/setup",
 			`      - uses: "actions/checkout@${commitId}" # v5`,

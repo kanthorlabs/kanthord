@@ -38,23 +38,23 @@ const twice = epicState.replace(
 	'"llm": [\n      { "name": "sonnet", "model": "a/b:low" },',
 );
 
-const assertBroken = (broken: Broken) => {
-	using home = createInstance();
+const assertBroken = async (broken: Broken) => {
+	await using home = await createInstance();
 	const { record = brokenRecord, state, property } = broken;
-	writeStoredProject(home.path, epicId, {
+	await writeStoredProject(home.path, epicId, {
 		record: epicRecord,
 		state: epicState,
 	});
-	writeStoredProject(home.path, brokenId, { record, state });
+	await writeStoredProject(home.path, brokenId, { record, state });
 	const file = join(locateProject(home.path, brokenId), broken.file);
 	const code = property === undefined ? unreadable : invalid;
 	const detail: Record<string, string> = { file };
 	if (property !== undefined) detail.property = property;
 
-	const listed = showProjectList(home.path);
-	const shown = showProject(home.path, brokenId);
-	const valid = showProject(home.path, "skeleton");
-	const named = showProject(home.path, "broken");
+	const listed = await showProjectList(home.path);
+	const shown = await showProject(home.path, brokenId);
+	const valid = await showProject(home.path, "skeleton");
+	const named = await showProject(home.path, "broken");
 
 	assert.equal(listed.status, 0, listed.stderr);
 	assert.equal(listed.stderr, "");
@@ -75,16 +75,16 @@ const assertBroken = (broken: Broken) => {
 	});
 };
 
-const assertState = (changeList: Change[]) => {
+const assertState = async (changeList: Change[]) => {
 	for (const { from, to, property } of changeList) {
 		assert.ok(epicState.includes(from), from);
 		const state = epicState.replace(from, () => to);
-		assertBroken({ state, file: "state.json", property });
+		await assertBroken({ state, file: "state.json", property });
 	}
 };
 
-test("lists each broken project as one line next to a valid one", () => {
-	using home = createInstance();
+test("lists each broken project as one line next to a valid one", async () => {
+	await using home = await createInstance();
 	const idList = [1, 2, 3, 4].map(
 		(number) => `project_01a2a0a9-8db5-7000-8000-00000000000${number}`,
 	);
@@ -97,14 +97,14 @@ test("lists each broken project as one line next to a valid one", () => {
 	};
 	for (const [index, id] of idList.entries()) {
 		const record = renderStoredRecord(id, `broken-${index}`);
-		writeStoredProject(home.path, id, { record, state: stateById[id] });
+		await writeStoredProject(home.path, id, { record, state: stateById[id] });
 	}
-	writeStoredProject(home.path, epicId, {
+	await writeStoredProject(home.path, epicId, {
 		record: epicRecord,
 		state: epicState,
 	});
 	const bare = "project_01a2a0a9-8db5-7000-8000-000000000005";
-	writeStoredProject(home.path, bare, { state: epicState });
+	await writeStoredProject(home.path, bare, { state: epicState });
 	const caseList = [
 		{ id: wrong, code: invalid, property: "status" },
 		{ id: repeated, code: invalid, property: "bindings.llm.1.name" },
@@ -112,7 +112,7 @@ test("lists each broken project as one line next to a valid one", () => {
 		{ id: garbled, code: unreadable, property: undefined },
 	];
 
-	const listed = showProjectList(home.path);
+	const listed = await showProjectList(home.path);
 
 	assert.equal(listed.status, 0, listed.stderr);
 	const lineList = readLineList(listed.stdout);
@@ -124,37 +124,37 @@ test("lists each broken project as one line next to a valid one", () => {
 		const { error } = lineList[index];
 		assert.equal(error.code, code, listed.stdout);
 		assert.deepEqual(error.detail, detail, listed.stdout);
-		const shown = showProject(home.path, id);
+		const shown = await showProject(home.path, id);
 		readRefusal(shown, { code, detail, status: 1 });
 	}
 	assert.equal(lineList[4].id, epicId);
-	readRefusal(showProject(home.path, bare), {
+	readRefusal(await showProject(home.path, bare), {
 		code: unknown,
 		detail: { project: bare },
 		status: 1,
 	});
-	const valid = showProject(home.path, "skeleton");
+	const valid = await showProject(home.path, "skeleton");
 	assert.equal(valid.status, 0, valid.stderr);
 });
 
-test("edge: cannot read a record without frontmatter or with wrong YAML", () => {
+test("edge: cannot read a record without frontmatter or with wrong YAML", async () => {
 	for (const record of [
 		"",
 		"# Skeleton\n",
 		brokenRecord.replace("version: 1", 'version: "1'),
 		brokenRecord.replace("version: 1", "version: 1\nversion: 1"),
 	]) {
-		assertBroken({ record, state: epicState, file: "record.md" });
+		await assertBroken({ record, state: epicState, file: "record.md" });
 	}
 });
 
-test("edge: cannot read a state that is no JSON object", () => {
+test("edge: cannot read a state that is no JSON object", async () => {
 	for (const state of ["", "[]\n", "null\n", "1\n", '"started"\n']) {
-		assertBroken({ state, file: "state.json" });
+		await assertBroken({ state, file: "state.json" });
 	}
 });
 
-test("edge: names the property of a record that is wrong", () => {
+test("edge: names the property of a record that is wrong", async () => {
 	const caseList = [
 		{ from: "version: 1", to: "version: 2", property: "version" },
 		{ from: brokenId, to: epicId, property: "id" },
@@ -170,14 +170,19 @@ test("edge: names the property of a record that is wrong", () => {
 	for (const { from, to, property } of caseList) {
 		assert.ok(brokenRecord.includes(from), from);
 		const record = brokenRecord.replace(from, () => to);
-		assertBroken({ record, state: epicState, file: "record.md", property });
+		await assertBroken({
+			record,
+			state: epicState,
+			file: "record.md",
+			property,
+		});
 	}
 });
 
-test("edge: names the property of a state that is wrong", () => {
+test("edge: names the property of a state that is wrong", async () => {
 	const updated = '"updated_at": 1798210783355';
 
-	assertState([
+	await assertState([
 		{ from: updated, to: '"updated_at": "now"', property: "updated_at" },
 		{ from: updated, to: `${updated}, "colour": 1`, property: "colour" },
 		{ from: '"llm": [', to: '"git": [], "llm": [', property: "bindings.git" },
@@ -224,7 +229,7 @@ test("edge: names the property of a state that is wrong", () => {
 	]);
 });
 
-test("edge: refuses a model that lacks a part", () => {
+test("edge: refuses a model that lacks a part", async () => {
 	const model = '"anthropic/claude-sonnet-5-6:high"';
 	const property = "bindings.llm.0.model";
 	const changeList = [
@@ -235,32 +240,32 @@ test("edge: refuses a model that lacks a part", () => {
 		'"anthropic/claude:huge"',
 	].map((to) => ({ from: model, to, property }));
 
-	assertState(changeList);
+	await assertState(changeList);
 });
 
-test("edge: refuses a repository binding name that comes twice", () => {
+test("edge: refuses a repository binding name that comes twice", async () => {
 	const value = JSON.parse(epicState);
 	const [binding] = value.bindings.repository;
 	value.bindings.repository.push(binding);
 
-	assertBroken({
+	await assertBroken({
 		state: JSON.stringify(value),
 		file: "state.json",
 		property: "bindings.repository.1.name",
 	});
 });
 
-test("edge: shows a project next to a task that cannot be read", () => {
-	using home = createInstance();
-	writeStoredProject(home.path, epicId, {
+test("edge: shows a project next to a task that cannot be read", async () => {
+	await using home = await createInstance();
+	await writeStoredProject(home.path, epicId, {
 		record: epicRecord,
 		state: epicState,
 	});
 	const folder = locateProject(home.path, epicId);
 	const file = join(folder, "task", "junk", "record.md");
-	writeText(file, "junk\n");
+	await writeText(file, "junk\n");
 
-	const result = showProject(home.path, epicId);
+	const result = await showProject(home.path, epicId);
 
 	assert.equal(result.status, 0, result.stderr);
 	const { id, tasks } = JSON.parse(result.stdout);

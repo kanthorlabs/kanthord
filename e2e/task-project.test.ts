@@ -22,7 +22,7 @@ const run = (home: string, argumentList: string[]) =>
 	runAtHome(home, ["--json", "task", "create", ...argumentList]);
 
 const assertRefused = (
-	result: ReturnType<typeof run>,
+	result: Awaited<ReturnType<typeof run>>,
 	{ code, detail, status }: Refused,
 ) => {
 	const context = `${result.stderr}${result.stdout}`;
@@ -39,68 +39,68 @@ const missing = {
 	status: 2,
 };
 
-test("refuses task create without --project before it reads the config", () => {
-	using home = createTaskHome();
-	const file = writeTaskFile(home.path, taskText);
+test("refuses task create without --project before it reads the config", async () => {
+	await using home = await createTaskHome();
+	const file = await writeTaskFile(home.path, taskText);
 
-	assertRefused(run(home.path, [file]), missing);
-	assertRefused(run(home.path, [file, "--config", "none.json"]), missing);
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assertRefused(await run(home.path, [file]), missing);
+	assertRefused(await run(home.path, [file, "--config", "none.json"]), missing);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 });
 
-test("edge: names every other error of the command line first", () => {
-	using home = createTaskHome();
+test("edge: names every other error of the command line first", async () => {
+	await using home = await createTaskHome();
 
-	assertRefused(run(home.path, ["a.md", "file://b.md"]), {
+	assertRefused(await run(home.path, ["a.md", "file://b.md"]), {
 		code: "error.cli.argument.invalid",
 		detail: { argument: "file" },
 		status: 2,
 	});
-	assertRefused(run(home.path, []), {
+	assertRefused(await run(home.path, []), {
 		code: "error.cli.argument.missing",
 		detail: { argument: "file" },
 		status: 2,
 	});
-	assertRefused(run(home.path, ["a.md", "--project", "A_b"]), {
+	assertRefused(await run(home.path, ["a.md", "--project", "A_b"]), {
 		code: "error.cli.option.invalid",
 		detail: { option: "--project" },
 		status: 2,
 	});
 });
 
-test("edge: refuses a project that does not exist or is broken", () => {
-	using home = createTaskHome();
-	const file = writeTaskFile(home.path, taskText);
+test("edge: refuses a project that does not exist or is broken", async () => {
+	await using home = await createTaskHome();
+	const file = await writeTaskFile(home.path, taskText);
 	const unknownId = "project_01a2a0a9-8db5-7000-8000-000000000001";
 
 	for (const project of ["other", unknownId]) {
-		assertRefused(run(home.path, [file, "--project", project]), {
+		assertRefused(await run(home.path, [file, "--project", project]), {
 			code: "error.store.project.unknown",
 			detail: { project },
 			status: 1,
 		});
 	}
 	const state = join(locateProject(home.path, home.id), "state.json");
-	writeText(state, "junk");
-	assertRefused(run(home.path, [file, "--project", home.id]), {
+	await writeText(state, "junk");
+	assertRefused(await run(home.path, [file, "--project", home.id]), {
 		code: "error.project.record.unreadable",
 		detail: { file: state },
 		status: 1,
 	});
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 });
 
-test("edge: refuses a binding that the project does not have", () => {
-	using home = createTaskHome();
+test("edge: refuses a binding that the project does not have", async () => {
+	await using home = await createTaskHome();
 
 	for (const { from, to, kind, binding } of [
 		{ from: "name: api", to: "name: web", kind: "repository", binding: "web" },
 		{ from: "name: luna", to: "name: sol", kind: "llm", binding: "sol" },
 		{ from: "name: luna", to: "name: api", kind: "llm", binding: "api" },
 	]) {
-		const file = writeTaskFile(home.path, taskText.replace(from, to));
+		const file = await writeTaskFile(home.path, taskText.replace(from, to));
 
-		const result = createTask(home.path, file);
+		const result = await createTask(home.path, file);
 
 		assertRefused(result, {
 			code: "error.task.binding.unknown",
@@ -108,14 +108,14 @@ test("edge: refuses a binding that the project does not have", () => {
 			status: 1,
 		});
 	}
-	assert.deepEqual(listTask(home.path, home.id), []);
+	assert.deepEqual(await listTask(home.path, home.id), []);
 });
 
-test("edge: takes the id of the project for --project", () => {
-	using home = createTaskHome();
-	const file = writeTaskFile(home.path, taskText);
+test("edge: takes the id of the project for --project", async () => {
+	await using home = await createTaskHome();
+	const file = await writeTaskFile(home.path, taskText);
 
-	const result = run(home.path, [file, "--project", home.id]);
+	const result = await run(home.path, [file, "--project", home.id]);
 
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(JSON.parse(result.stdout).project_id, home.id);

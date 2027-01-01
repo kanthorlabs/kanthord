@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 
 type Story = {
@@ -36,20 +36,21 @@ const countWord = (text: string) =>
 const countCriterion = (text: string) =>
 	text.split("\n").filter((line) => line.startsWith("- **")).length;
 
-const readStoryList = (file: string): Story[] =>
-	splitPart(
-		findPart(readFileSync(file, "utf8"), { mark: "##", title: "Stories" }),
-		"###",
-	).map(([name, text]) => ({
-		file: relative(root, file),
-		name,
-		wordCount: countWord(
-			findPart(text, { mark: "####", title: "Requirement" }),
-		),
-		criterionCount: countCriterion(
-			findPart(text, { mark: "####", title: "Criterion" }),
-		),
-	}));
+const readStoryList = async (file: string): Promise<Story[]> => {
+	const plan = await readFile(file, "utf8");
+	return splitPart(findPart(plan, { mark: "##", title: "Stories" }), "###").map(
+		([name, text]) => ({
+			file: relative(root, file),
+			name,
+			wordCount: countWord(
+				findPart(text, { mark: "####", title: "Requirement" }),
+			),
+			criterionCount: countCriterion(
+				findPart(text, { mark: "####", title: "Criterion" }),
+			),
+		}),
+	);
+};
 
 const isLarge = ({ wordCount, criterionCount }: Story) =>
 	wordCount > wordLimit || criterionCount > criterionLimit;
@@ -61,11 +62,13 @@ const describe = (story: Story) => {
 };
 
 const givenList = process.argv.slice(2).map((file) => resolve(file));
-const planList = readdirSync(planFolder)
+const nameList = await readdir(planFolder);
+const planList = nameList
 	.filter((name) => name.endsWith(".md"))
 	.map((name) => join(planFolder, name));
 const fileList = givenList.length > 0 ? givenList : planList;
-const storyList = fileList.flatMap(readStoryList);
+const foundList = await Array.fromAsync(fileList, readStoryList);
+const storyList = foundList.flat();
 const largeList = storyList.filter(isLarge);
 
 console.log(storyList.map(describe).join("\n"));

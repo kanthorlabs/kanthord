@@ -42,20 +42,20 @@ const changeList: [string, string][] = [
 	["type: feat", "type: fix"],
 ];
 
-test("replaces the parts that can change and keeps the state", () => {
-	using home = createTaskHome();
-	const { id, folder } = createUpdatable(home);
-	const state = readTaskFile(folder, "state.json");
-	const file = writeChanged(home.path, changeList);
+test("replaces the parts that can change and keeps the state", async () => {
+	await using home = await createTaskHome();
+	const { id, folder } = await createUpdatable(home);
+	const state = await readTaskFile(folder, "state.json");
+	const file = await writeChanged(home.path, changeList);
 
-	const output = mustRunTask(home.path, ["update", id, file]);
+	const output = await mustRunTask(home.path, ["update", id, file]);
 
 	const stored = changeText(storedTaskText, changeList)
 		.replace(storedTaskId, id)
 		.replace(storedProjectId, home.id);
-	assert.equal(readTaskFile(folder, "record.md"), stored);
-	assert.equal(readTaskFile(folder, "state.json"), state);
-	assert.equal(output, mustRunTask(home.path, ["get", id]));
+	assert.equal(await readTaskFile(folder, "record.md"), stored);
+	assert.equal(await readTaskFile(folder, "state.json"), state);
+	assert.equal(output, await mustRunTask(home.path, ["get", id]));
 	const task = JSON.parse(output);
 	assert.equal(task.id, id);
 	assert.equal(task.project_id, home.id);
@@ -74,34 +74,36 @@ test("replaces the parts that can change and keeps the state", () => {
 	assert.deepEqual(task.coding, { type: "fix" });
 });
 
-test("edge: writes nothing for a file with the stored content", () => {
-	using home = createTaskHome();
-	const { folder } = createUpdatable(home);
-	addBranch(locateRemote(home.path, "api"), "release");
-	const bound = bindApi(home.path, ["--ref-base", "release"]);
+test("edge: writes nothing for a file with the stored content", async () => {
+	await using home = await createTaskHome();
+	const { folder } = await createUpdatable(home);
+	await addBranch(locateRemote(home.path, "api"), "release");
+	const bound = await bindApi(home.path, ["--ref-base", "release"]);
 	assert.equal(bound.status, 0, bound.stderr);
-	const before = readBoth(folder);
-	const file = writeTaskFile(home.path, taskText);
+	const before = await readBoth(folder);
+	const file = await writeTaskFile(home.path, taskText);
 	const argumentList = ["update", `account-recovery/${taskName}`, file];
 
-	const output = mustRunTask(home.path, argumentList);
+	const output = await mustRunTask(home.path, argumentList);
 
 	assert.equal(JSON.parse(output).bindings.repository.ref_target, "main");
-	assert.deepEqual(readBoth(folder), before);
+	assert.deepEqual(await readBoth(folder), before);
 });
 
 test("edge: ends 8 updates of one task at the same moment with 0", async () => {
-	using home = createTaskHome();
-	const { id } = createUpdatable(home);
+	await using home = await createTaskHome();
+	const { id } = await createUpdatable(home);
 	const retryList = Array.from({ length: 8 }, (_, index) => index + 4);
-	const fileList = retryList.map((retry) => {
-		const text = changeText(taskText, [
-			["limits_retry: 3", `limits_retry: ${retry}`],
-		]);
-		const path = join(home.path, `retry-${retry}.md`);
-		writeText(path, text);
-		return path;
-	});
+	const fileList = await Promise.all(
+		retryList.map(async (retry) => {
+			const text = changeText(taskText, [
+				["limits_retry: 3", `limits_retry: ${retry}`],
+			]);
+			const path = join(home.path, `retry-${retry}.md`);
+			await writeText(path, text);
+			return path;
+		}),
+	);
 
 	const resultList = await Promise.all(
 		fileList.map((file) => startTask(home.path, ["update", id, file])),
@@ -110,7 +112,7 @@ test("edge: ends 8 updates of one task at the same moment with 0", async () => {
 	for (const { status, stderr } of resultList) {
 		assert.equal(status, 0, stderr);
 	}
-	const task = JSON.parse(mustRunTask(home.path, ["get", id]));
+	const task = JSON.parse(await mustRunTask(home.path, ["get", id]));
 	assert.ok(retryList.includes(task.limits_retry), `${task.limits_retry}`);
 	assert.equal(task.name, taskName);
 });

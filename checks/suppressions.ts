@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import {
 	codeFileList,
@@ -21,8 +21,9 @@ const configNameList = [
 	".biome.jsonc",
 ];
 
-const lineRefusalList = codeFileList.flatMap((file) =>
-	readFileSync(file, "utf8")
+const findLineRefusalList = async (file: string) => {
+	const text = await readFile(file, "utf8");
+	return text
 		.split("\n")
 		.flatMap((line, index) =>
 			suppressionList.some((suppression) => line.includes(suppression))
@@ -30,8 +31,11 @@ const lineRefusalList = codeFileList.flatMap((file) =>
 						`${file}:${index + 1}: suppressions: a suppression of a check. Repair the code instead.`,
 					]
 				: [],
-		),
-);
+		);
+};
+
+const foundList = await Array.fromAsync(codeFileList, findLineRefusalList);
+const lineRefusalList = foundList.flat();
 
 const configRefusalList = fileList
 	.filter(

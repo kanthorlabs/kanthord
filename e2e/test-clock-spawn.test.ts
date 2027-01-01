@@ -14,49 +14,45 @@ const caseList = fileList.flatMap((file) =>
 
 const writeFile = (lineList: string[]) => `${lineList.join("\n")}\n`;
 
-const listClock = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listClock = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	return listPluginRefusal(result.output).filter((refusal) =>
 		refusal.endsWith(" test-clock"),
 	);
 };
 
-test("accepts a call with a timeout in an object, spawn and an import of a type", () => {
-	const result = runStaticCheck({
-		"e2e/support/run.ts": writeFile([
+test("accepts a call with a timeout in an object, spawn and an import of a type", async () => {
+	const result = await runStaticCheck({
+		"e2e/support/process/run.ts": writeFile([
 			"import {",
-			"	type ExecSyncOptions,",
-			"	execFileSync,",
-			"	execSync,",
+			"	type SpawnOptions,",
 			"	type SpawnSyncReturns,",
 			"	spawn,",
-			"	spawnSync,",
-			"	spawnSync as start,",
+			"	spawn as start,",
 			'} from "node:child_process";',
 			"",
-			"const baseOption: ExecSyncOptions = {};",
+			"const baseOption: SpawnOptions = {};",
 			"const timeout = 1000;",
 			"",
 			"export const run = () => [",
-			'	spawnSync("node", [], { timeout: 1000 }),',
-			'	spawnSync("node", { ...baseOption, timeout }),',
-			'	execFileSync("node", [], { timeout, ...baseOption }),',
-			'	execFileSync("node", { timeout: 1000 }),',
-			'	execSync("node", { timeout: 1000 } satisfies ExecSyncOptions),',
-			'	start("node", [], { timeout: 1000 }),',
 			'	spawn("node", [], { timeout: 1000 }),',
+			'	spawn("node", { ...baseOption, timeout }),',
+			'	spawn("node", [], { timeout, ...baseOption }),',
+			'	spawn("node", { timeout: 1000 }),',
+			'	spawn("node", { timeout: 1000 } satisfies SpawnOptions),',
+			'	start("node", [], { timeout: 1000 }),',
 			"];",
 			"",
 			"export type Result = SpawnSyncReturns<string>;",
 			"",
-			"export type Started = ReturnType<typeof spawnSync>;",
+			"export type Started = ReturnType<typeof spawn>;",
 		]),
 	});
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses each call without a timeout in an object of the call", () => {
+test("edge: refuses each call without a timeout in an object of the call", async () => {
 	for (const { file, name } of caseList) {
 		const headList = [
 			`import { ${name} } from "node:child_process";`,
@@ -70,7 +66,7 @@ test("edge: refuses each call without a timeout in an object of the call", () =>
 			`export const fourth = () => other("node", []);`,
 		];
 		assert.deepEqual(
-			listClock({ [file]: writeFile([...headList, ...lineList]) }),
+			await listClock({ [file]: writeFile([...headList, ...lineList]) }),
 			lineList
 				.map((_, index) => `${file}:${headList.length + index + 1} test-clock`)
 				.sort(),

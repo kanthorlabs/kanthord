@@ -12,12 +12,12 @@ import { createTaskHome, locateTask, readStoreText } from "./support/task.ts";
 
 const actionList = ["start", "stop"] as const;
 
-test("refuses a project that does not exist", () => {
-	using home = createTaskHome();
+test("refuses a project that does not exist", async () => {
+	await using home = await createTaskHome();
 
 	for (const action of actionList) {
 		const argumentList = ["--json", "project", action, "billing"];
-		const result = runAtHome(home.path, argumentList);
+		const result = await runAtHome(home.path, argumentList);
 
 		assertRefused(result, {
 			code: "error.store.project.unknown",
@@ -26,44 +26,44 @@ test("refuses a project that does not exist", () => {
 	}
 });
 
-const assertBothRefused = (status: (typeof actionList)[number]) => {
-	using home = createTaskHome();
-	createFirst(home.path, "reset-table");
-	const broken = createFirst(home.path, "reset-mail");
-	mustChangeProject(home.path, status);
+const assertBothRefused = async (status: (typeof actionList)[number]) => {
+	await using home = await createTaskHome();
+	await createFirst(home.path, "reset-table");
+	const broken = await createFirst(home.path, "reset-mail");
+	await mustChangeProject(home.path, status);
 	const file = join(locateTask(home, broken), "state.json");
-	writeText(file, "{");
-	const before = readStoreText(home.path);
+	await writeText(file, "{");
+	const before = await readStoreText(home.path);
 
 	for (const action of actionList) {
-		const result = changeProject(home.path, action);
+		const result = await changeProject(home.path, action);
 
 		assertRefused(result, {
 			code: "error.task.record.unreadable",
 			detail: { file },
 		});
 	}
-	assert.deepEqual(readStoreText(home.path), before);
+	assert.deepEqual(await readStoreText(home.path), before);
 };
 
-test("edge: refuses both while a task cannot be read and writes nothing", () => {
+test("edge: refuses both while a task cannot be read and writes nothing", async () => {
 	for (const status of actionList) {
-		assertBothRefused(status);
+		await assertBothRefused(status);
 	}
 });
 
-test("edge: refuses to write a locked project and moves no task", () => {
-	using home = createTaskHome();
-	createFirst(home.path, "reset-table");
+test("edge: refuses to write a locked project and moves no task", async () => {
+	await using home = await createTaskHome();
+	await createFirst(home.path, "reset-table");
 	const file = join(locateProject(home.path, home.id), "state.json");
-	writeText(`${file}.lock`, "other");
-	const before = readStoreText(home.path);
+	await writeText(`${file}.lock`, "other");
+	const before = await readStoreText(home.path);
 
-	const result = changeProject(home.path, "start");
+	const result = await changeProject(home.path, "start");
 
 	assertRefused(result, {
 		code: "error.store.project.locked",
 		detail: { file },
 	});
-	assert.deepEqual(readStoreText(home.path), before);
+	assert.deepEqual(await readStoreText(home.path), before);
 });

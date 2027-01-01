@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, readdirSync, symlinkSync } from "node:fs";
+import { cp, readdir, symlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { z } from "zod";
 import { createBindable } from "./bind.ts";
 import {
 	homeEnvironment,
@@ -9,8 +9,9 @@ import {
 	writeConfig,
 	writeText,
 } from "./home.ts";
-import { childLimit } from "./limit.ts";
+import { runProgram } from "./process/run.ts";
 import { createProject } from "./project.ts";
+import { textListSchema, textSchema } from "./schema.ts";
 import { runTask } from "./task.ts";
 
 const root = resolve(import.meta.dirname, "..", "..");
@@ -89,7 +90,7 @@ export const scriptInput = {
 	task: { "csv-command": { limits_time: "2h", limits_retry: 1 } },
 };
 
-const createScriptRepository = (folder: string) => {
+const createScriptRepository = async (folder: string) => {
 	const environment = {
 		...homeEnvironment(folder),
 		GIT_AUTHOR_NAME: "Test",
@@ -99,9 +100,9 @@ const createScriptRepository = (folder: string) => {
 	};
 	const repository = join(folder, "script");
 	for (const path of copiedList) {
-		cpSync(join(root, path), join(repository, path));
+		await cp(join(root, path), join(repository, path));
 	}
-	writeText(join(repository, ".agents", "plan", "README.md"), "# Plan\n");
+	await writeText(join(repository, ".agents", "plan", "README.md"), "# Plan\n");
 	const argumentListList = [
 		["init", "--quiet"],
 		["add", ".agents", "package.json"],
@@ -109,33 +110,31 @@ const createScriptRepository = (folder: string) => {
 		["update-ref", "refs/remotes/origin/main", "HEAD"],
 	];
 	for (const argumentList of argumentListList) {
-		execFileSync("git", argumentList, {
+		const result = await runProgram("git", argumentList, {
 			cwd: repository,
-			env: environment,
-			timeout: childLimit,
+			environment,
 		});
+		assert.equal(result.status, 0, result.stderr);
 	}
 	for (const name of linkedList) {
-		symlinkSync(join(root, name), join(repository, name), "dir");
+		await symlink(join(root, name), join(repository, name), "dir");
 	}
 };
 
-export const createScriptHome = () => {
-	const home = createBindable();
+export const createScriptHome = async () => {
+	const home = await createBindable();
 	const config = { version: 1, worker: { name: "test" } };
-	writeConfig(locateConfig(home.path), config);
-	createScriptRepository(home.path);
-	writeText(join(home.path, "plan.md"), planText);
-	writeText(join(home.path, "input.json"), JSON.stringify(scriptInput));
+	await writeConfig(locateConfig(home.path), config);
+	await createScriptRepository(home.path);
+	await writeText(join(home.path, "plan.md"), planText);
+	await writeText(join(home.path, "input.json"), JSON.stringify(scriptInput));
 	return home;
 };
 
 const runScript = (folder: string, argumentList: string[]) =>
-	spawnSync(process.execPath, argumentList, {
+	runProgram(process.execPath, argumentList, {
 		cwd: folder,
-		env: { ...homeEnvironment(folder), TMPDIR: folder },
-		encoding: "utf8",
-		timeout: childLimit,
+		environment: { ...homeEnvironment(folder), TMPDIR: folder },
 	});
 
 const listScriptArgument = (folder: string, script: string) => ({
@@ -144,30 +143,50 @@ const listScriptArgument = (folder: string, script: string) => ({
 });
 
 export const runCreate = (folder: string, optionList: string[] = []) => {
-	const { script, fileList } = listScriptArgument(folder, createScript);
-	return runScript(folder, [script, ...optionList, ...fileList]);
+	const checkedFolder = z.parse(textSchema, folder);
+	const checkedOptionList = z.parse(textListSchema, optionList);
+	const { script, fileList } = listScriptArgument(checkedFolder, createScript);
+	return runScript(checkedFolder, [script, ...checkedOptionList, ...fileList]);
 };
 
 export const runWriteTask = (folder: string, target: string) => {
-	const { script, fileList } = listScriptArgument(folder, createScript);
-	return runScript(folder, [script, "--task", ...fileList, target]);
+	const checkedFolder = z.parse(textSchema, folder);
+	const checkedTarget = z.parse(textSchema, target);
+	const { script, fileList } = listScriptArgument(checkedFolder, createScript);
+	return runScript(checkedFolder, [
+		script,
+		"--task",
+		...fileList,
+		checkedTarget,
+	]);
 };
 
 export const runCheck = (folder: string) => {
-	const { script, fileList } = listScriptArgument(folder, checkScript);
-	return runScript(folder, [script, ...fileList]);
+	const checkedFolder = z.parse(textSchema, folder);
+	const { script, fileList } = listScriptArgument(checkedFolder, checkScript);
+	return runScript(checkedFolder, [script, ...fileList]);
 };
 
-export const addScriptProject = (folder: string) => {
-	const file = join(folder, "report-export.md");
-	writeText(file, runCreate(folder, ["--project"]).stdout);
-	const created = createProject(folder, file);
+export const addScriptProject = async (folder: string) => {
+	const checkedFolder = z.parse(textSchema, folder);
+	const file = join(checkedFolder, "report-export.md");
+	const rendered = await runCreate(checkedFolder, ["--project"]);
+	await writeText(file, rendered.stdout);
+	const created = await createProject(checkedFolder, file);
 	assert.equal(created.status, 0, created.stderr);
 };
 
-export const createFromFolder = (folder: string, target: string) => {
-	const fileList = readdirSync(join(folder, target))
+export const createFromFolder = async (folder: string, target: string) => {
+	const checkedFolder = z.parse(textSchema, folder);
+	const checkedTarget = z.parse(textSchema, target);
+	const entryList = await readdir(join(checkedFolder, checkedTarget));
+	const fileList = entryList
 		.sort()
-		.map((name) => join(folder, target, name));
-	return runTask(folder, ["create", ...fileList, "--project", scriptProject]);
+		.map((name) => join(checkedFolder, checkedTarget, name));
+	return runTask(checkedFolder, [
+		"create",
+		...fileList,
+		"--project",
+		scriptProject,
+	]);
 };

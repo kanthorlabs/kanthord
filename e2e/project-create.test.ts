@@ -14,8 +14,8 @@ import { createInstance, listFile } from "./support/remote.ts";
 
 const uuidStart = "project_".length;
 
-const create = (home: string, text: string) => {
-	const result = createProject(home, writeProjectFile(home, text));
+const create = async (home: string, text: string) => {
+	const result = await createProject(home, await writeProjectFile(home, text));
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stderr, "");
 	return JSON.parse(result.stdout);
@@ -24,28 +24,28 @@ const create = (home: string, text: string) => {
 const writeBodyText = (objective: string, keyResult: string) =>
 	`---\nversion: 1\nname: api\n---\n# Title\n## Objective\n${objective}\n## Key Results\n${keyResult}`;
 
-test("stores the two files of a project as stopped and prints it", () => {
-	using home = createInstance();
+test("stores the two files of a project as stopped and prints it", async () => {
+	await using home = await createInstance();
 	const before = Date.now();
-	const file = writeProjectFile(home.path, projectText);
+	const file = await writeProjectFile(home.path, projectText);
 
-	const result = createProject(home.path, file);
+	const result = await createProject(home.path, file);
 
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stderr, "");
-	const [id = "", ...otherList] = listProject(home.path);
+	const [id = "", ...otherList] = await listProject(home.path);
 	assert.deepEqual(otherList, []);
 	assert.ok(id.startsWith("project_"), id);
 	assert.equal(id.slice(uuidStart).length, 36);
 	assert.equal(id.charAt(uuidStart + 14), "7");
-	assert.deepEqual(listFile(locateProject(home.path, id)), [
+	assert.deepEqual(await listFile(locateProject(home.path, id)), [
 		"record.md",
 		"state.json",
 	]);
-	const state = JSON.parse(readProjectState(home.path, id));
+	const state = JSON.parse(await readProjectState(home.path, id));
 	assert.ok(state.updated_at >= before && state.updated_at <= Date.now());
 	assert.equal(
-		readProjectState(home.path, id),
+		await readProjectState(home.path, id),
 		`{
   "status": "stopped",
   "bindings": {
@@ -57,7 +57,7 @@ test("stores the two files of a project as stopped and prints it", () => {
 `,
 	);
 	assert.equal(
-		readProjectRecord(home.path, id),
+		await readProjectRecord(home.path, id),
 		projectText.replace("version: 1\n", `version: 1\nid: ${id}\n`),
 	);
 	const printed = {
@@ -76,8 +76,8 @@ test("stores the two files of a project as stopped and prints it", () => {
 	assert.equal(result.stdout, `${JSON.stringify(printed)}\n`);
 });
 
-test("edge: keeps a heading in a code fence and a heading of level 3 as text", () => {
-	using home = createInstance();
+test("edge: keeps a heading in a code fence and a heading of level 3 as text", async () => {
+	await using home = await createInstance();
 	const objective = [
 		"### Scope",
 		"",
@@ -90,14 +90,14 @@ test("edge: keeps a heading in a code fence and a heading of level 3 as text", (
 		"    indented",
 	].join("\n");
 
-	const project = create(
+	const project = await create(
 		home.path,
 		writeBodyText(`\n\n${objective}\n\n\n`, "\n*  first  \n\n* second\n\n"),
 	);
 
 	assert.equal(project.objective, objective);
 	assert.deepEqual(project.key_results, ["first", "second"]);
-	const record = readProjectRecord(home.path, project.id);
+	const record = await readProjectRecord(home.path, project.id);
 	assert.ok(
 		record.endsWith(
 			`# Title\n\n## Objective\n\n${objective}\n\n## Key Results\n\n- first\n- second\n`,
@@ -106,8 +106,8 @@ test("edge: keeps a heading in a code fence and a heading of level 3 as text", (
 	);
 });
 
-test("edge: keeps every line of an Objective with references and quotes", () => {
-	using home = createInstance();
+test("edge: keeps every line of an Objective with references and quotes", async () => {
+	await using home = await createInstance();
 	const objective = [
 		"    code first",
 		"",
@@ -119,7 +119,7 @@ test("edge: keeps every line of an Objective with references and quotes", () => 
 		"[a]: https://example.com/two",
 	].join("\n");
 
-	const project = create(
+	const project = await create(
 		home.path,
 		writeBodyText(objective, "1. first\n2. second"),
 	);
@@ -128,26 +128,30 @@ test("edge: keeps every line of an Objective with references and quotes", () => 
 	assert.deepEqual(project.key_results, ["first", "second"]);
 });
 
-test("edge: stores a name that YAML reads as another type in quotes", () => {
-	using home = createInstance();
+test("edge: stores a name that YAML reads as another type in quotes", async () => {
+	await using home = await createInstance();
 
 	for (const name of ["2026", "true", "null"]) {
-		const project = create(
+		const project = await create(
 			home.path,
 			projectText.replace("name: account-recovery", `name: "${name}"`),
 		);
 
 		assert.equal(project.name, name);
-		const record = readProjectRecord(home.path, project.id);
+		const record = await readProjectRecord(home.path, project.id);
 		assert.ok(record.includes(`\nname: "${name}"\n`), record);
 	}
 });
 
-test("edge: prints text for a person without --json", () => {
-	using home = createInstance();
-	writeProjectFile(home.path, projectText);
+test("edge: prints text for a person without --json", async () => {
+	await using home = await createInstance();
+	await writeProjectFile(home.path, projectText);
 
-	const result = runAtHome(home.path, ["project", "create", "project.md"]);
+	const result = await runAtHome(home.path, [
+		"project",
+		"create",
+		"project.md",
+	]);
 
 	assert.equal(result.status, 0, result.stderr);
 	assert.ok(result.stdout.includes("account-recovery"), result.stdout);

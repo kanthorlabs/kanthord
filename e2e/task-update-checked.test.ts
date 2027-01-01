@@ -16,45 +16,45 @@ const unmatched = "error.task.criterion.unmatched";
 
 const commented: [string, string] = ["kind: coding", "kind: coding # the kind"];
 
-test("refuses a Criterion without its command and writes nothing", () => {
-	using home = createTaskHome();
-	const { id } = createUpdatable(home);
-	const file = writeChanged(home.path, [retitle, [usedCommand, ""]]);
-	const before = readStoreText(home.path);
+test("refuses a Criterion without its command and writes nothing", async () => {
+	await using home = await createTaskHome();
+	const { id } = await createUpdatable(home);
+	const file = await writeChanged(home.path, [retitle, [usedCommand, ""]]);
+	const before = await readStoreText(home.path);
 
-	const result = runTask(home.path, ["update", id, file]);
+	const result = await runTask(home.path, ["update", id, file]);
 
 	readRefusal(result, {
 		code: unmatched,
 		detail: { file, key: "used-link" },
 		status: 1,
 	});
-	assert.deepEqual(readStoreText(home.path), before);
+	assert.deepEqual(await readStoreText(home.path), before);
 });
 
-test("edge: refuses a comment after a value", () => {
-	using home = createTaskHome();
-	const { id } = createUpdatable(home);
-	const file = writeChanged(home.path, [retitle, commented]);
-	const before = readStoreText(home.path);
+test("edge: refuses a comment after a value", async () => {
+	await using home = await createTaskHome();
+	const { id } = await createUpdatable(home);
+	const file = await writeChanged(home.path, [retitle, commented]);
+	const before = await readStoreText(home.path);
 
-	const result = runTask(home.path, ["update", id, file]);
+	const result = await runTask(home.path, ["update", id, file]);
 
 	assert.deepEqual(listError(result), [
 		{ code: "error.task.comment.inline", detail: { file, line: 4 } },
 	]);
-	assert.deepEqual(readStoreText(home.path), before);
+	assert.deepEqual(await readStoreText(home.path), before);
 });
 
-test("edge: refuses a branch that the repository does not have", () => {
-	using home = createTaskHome();
-	const { id } = createUpdatable(home);
-	const file = writeChanged(home.path, [
+test("edge: refuses a branch that the repository does not have", async () => {
+	await using home = await createTaskHome();
+	const { id } = await createUpdatable(home);
+	const file = await writeChanged(home.path, [
 		["ref_target: null", "ref_target: release"],
 	]);
-	const before = readStoreText(home.path);
+	const before = await readStoreText(home.path);
 
-	const result = runTask(home.path, ["update", id, file]);
+	const result = await runTask(home.path, ["update", id, file]);
 
 	assert.deepEqual(
 		listError(result),
@@ -70,19 +70,19 @@ test("edge: refuses a branch that the repository does not have", () => {
 		]),
 		result.stderr,
 	);
-	assert.deepEqual(readStoreText(home.path), before);
+	assert.deepEqual(await readStoreText(home.path), before);
 });
 
-test("edge: names a changed part next to the errors of the form", () => {
-	using home = createTaskHome();
-	const { id } = createUpdatable(home);
-	const file = writeChanged(home.path, [
+test("edge: names a changed part next to the errors of the form", async () => {
+	await using home = await createTaskHome();
+	const { id } = await createUpdatable(home);
+	const file = await writeChanged(home.path, [
 		commented,
 		[usedCommand, ""],
 		["labels: {}", "labels: { os: linux }"],
 	]);
 
-	const result = runTask(home.path, ["update", id, file]);
+	const result = await runTask(home.path, ["update", id, file]);
 
 	assert.deepEqual(
 		listError(result),
@@ -98,12 +98,12 @@ test("edge: names a changed part next to the errors of the form", () => {
 	);
 });
 
-test("edge: prints only that a file cannot be read", () => {
-	using home = createTaskHome();
-	const { id } = createUpdatable(home);
+test("edge: prints only that a file cannot be read", async () => {
+	await using home = await createTaskHome();
+	const { id } = await createUpdatable(home);
 	const file = `${home.path}/missing.md`;
 
-	const result = runTask(home.path, ["update", id, file]);
+	const result = await runTask(home.path, ["update", id, file]);
 
 	readRefusal(result, {
 		code: "error.task.record.unreadable",

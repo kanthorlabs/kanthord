@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { listPluginRefusal } from "./support/refusal.ts";
 import { runStaticCheck } from "./support/repository.ts";
 
-test("accepts an exported type without a function, and a type with one that is not exported", () => {
-	const result = runStaticCheck({
+test("accepts an exported type without a function, and a type with one that is not exported", async () => {
+	const result = await runStaticCheck({
 		"lib/data.ts": [
 			"type Run = () => number;",
 			"",
@@ -46,8 +46,8 @@ test("accepts an exported type without a function, and a type with one that is n
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses an exported type, interface or class that holds a function", () => {
-	const result = runStaticCheck({
+test("edge: refuses an exported type, interface or class that holds a function", async () => {
+	const result = await runStaticCheck({
 		"lib/alias.ts": "export type Run = () => void;\n",
 		"lib/property.ts": "export type Option = { done: () => void };\n",
 		"lib/method.ts": "export interface Option {\n\tdone: () => void;\n}\n",

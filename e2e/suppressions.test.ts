@@ -11,16 +11,16 @@ const suppressionList = [
 	["eslint", "disable"],
 ].map((partList) => partList.join("-"));
 
-test("accepts code without a suppression, and a text that names one", () => {
-	const result = runStaticCheck({
+test("accepts code without a suppression, and a text that names one", async () => {
+	const result = await runStaticCheck({
 		"src/count.ts": "export const count = 1;\n",
 		"guide.md": `Never write ${suppressionList.join(" or ")}.\n`,
 	});
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses each suppression, in a comment and in a string", () => {
-	const result = runStaticCheck(
+test("edge: refuses each suppression, in a comment and in a string", async () => {
+	const result = await runStaticCheck(
 		Object.fromEntries(
 			suppressionList.flatMap((suppression, index) => [
 				[
@@ -44,7 +44,7 @@ test("edge: refuses each suppression, in a comment and in a string", () => {
 	);
 });
 
-test("edge: looks at every kind of code file, also in the temporary runner, and at no ignored file", () => {
+test("edge: looks at every kind of code file, also in the temporary runner, and at no ignored file", async () => {
 	const text = `export const text = "${suppressionList[0]}";\n`;
 	const fileList = [
 		".agents/skills/kanthord/scripts/run.ts",
@@ -54,7 +54,7 @@ test("edge: looks at every kind of code file, also in the temporary runner, and 
 		"src/a.mjs",
 		"src/a.mts",
 	];
-	const result = runStaticCheck({
+	const result = await runStaticCheck({
 		...Object.fromEntries(fileList.map((file) => [file, text])),
 		".gitignore": "built/\n",
 		"built/run.ts": text,

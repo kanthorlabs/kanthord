@@ -29,20 +29,20 @@ const otherType: [string, string] = ["type: feat", "type: fix"];
 const bindSecondModel = (home: string) =>
 	mustBind(home, [projectName, "llm", "sol", "scripted/happy-path:high"]);
 
-test("refuses each part that cannot change and writes nothing", () => {
-	using home = createTaskHome();
-	const { id } = createUpdatable(home);
-	bindSecondModel(home.path);
-	const file = writeChanged(home.path, [
+test("refuses each part that cannot change and writes nothing", async () => {
+	await using home = await createTaskHome();
+	const { id } = await createUpdatable(home);
+	await bindSecondModel(home.path);
+	const file = await writeChanged(home.path, [
 		retitle,
 		otherName,
 		["labels: {}", "labels: { os: linux }"],
 		["dependencies: []", "dependencies: [reset-table]"],
 		["name: luna", "name: sol"],
 	]);
-	const before = readStoreText(home.path);
+	const before = await readStoreText(home.path);
 
-	const result = runTask(home.path, ["update", id, file]);
+	const result = await runTask(home.path, ["update", id, file]);
 
 	const propertyList = ["name", "labels", "dependencies", "bindings.llm.name"];
 	assert.deepEqual(
@@ -55,52 +55,52 @@ test("refuses each part that cannot change and writes nothing", () => {
 		),
 		result.stderr,
 	);
-	assert.deepEqual(readStoreText(home.path), before);
+	assert.deepEqual(await readStoreText(home.path), before);
 });
 
-test("edge: refuses a file with an unknown property", () => {
-	using home = createTaskHome();
-	const { id } = createUpdatable(home);
-	const file = writeChanged(home.path, [
+test("edge: refuses a file with an unknown property", async () => {
+	await using home = await createTaskHome();
+	const { id } = await createUpdatable(home);
+	const file = await writeChanged(home.path, [
 		["version: 1", "version: 1\ncolour: red"],
 	]);
-	const before = readStoreText(home.path);
+	const before = await readStoreText(home.path);
 
-	const result = runTask(home.path, ["update", id, file]);
+	const result = await runTask(home.path, ["update", id, file]);
 
 	readRefusal(result, {
 		code: "error.task.record.invalid",
 		detail: { file, property: "colour" },
 		status: 1,
 	});
-	assert.deepEqual(readStoreText(home.path), before);
+	assert.deepEqual(await readStoreText(home.path), before);
 });
 
-test("edge: refuses another type once the task has an execution", () => {
-	using home = createTaskHome();
-	const { id } = createUpdatable(home);
-	blockTask(home.path, id);
-	const file = writeChanged(home.path, [otherType]);
-	const before = readStoreText(home.path);
+test("edge: refuses another type once the task has an execution", async () => {
+	await using home = await createTaskHome();
+	const { id } = await createUpdatable(home);
+	await blockTask(home.path, id);
+	const file = await writeChanged(home.path, [otherType]);
+	const before = await readStoreText(home.path);
 
-	const result = runTask(home.path, ["update", id, file]);
+	const result = await runTask(home.path, ["update", id, file]);
 
 	readRefusal(result, {
 		code: immutable,
 		detail: { file, property: "coding.type" },
 		status: 1,
 	});
-	assert.deepEqual(readStoreText(home.path), before);
-	const kept = writeChanged(home.path, [retitle]);
-	mustRunTask(home.path, ["update", id, kept]);
+	assert.deepEqual(await readStoreText(home.path), before);
+	const kept = await writeChanged(home.path, [retitle]);
+	await mustRunTask(home.path, ["update", id, kept]);
 });
 
-test("edge: names a binding that the project does not have next to it", () => {
-	using home = createTaskHome();
-	const { id } = createUpdatable(home);
-	const file = writeChanged(home.path, [["name: api", "name: web"]]);
+test("edge: names a binding that the project does not have next to it", async () => {
+	await using home = await createTaskHome();
+	const { id } = await createUpdatable(home);
+	const file = await writeChanged(home.path, [["name: api", "name: web"]]);
 
-	const result = runTask(home.path, ["update", id, file]);
+	const result = await runTask(home.path, ["update", id, file]);
 
 	assert.deepEqual(
 		listError(result),
@@ -118,15 +118,15 @@ test("edge: names a binding that the project does not have next to it", () => {
 	);
 });
 
-test("edge: keeps the state of a file with errors and --worker", () => {
-	using home = createTaskHome();
-	const { id } = createUpdatable(home);
-	const file = writeChanged(home.path, [
+test("edge: keeps the state of a file with errors and --worker", async () => {
+	await using home = await createTaskHome();
+	const { id } = await createUpdatable(home);
+	const file = await writeChanged(home.path, [
 		otherName,
 		["labels: {}", "labels: { os: linux }"],
 	]);
 
-	const result = runTask(home.path, [
+	const result = await runTask(home.path, [
 		"update",
 		id,
 		file,
@@ -135,6 +135,6 @@ test("edge: keeps the state of a file with errors and --worker", () => {
 	]);
 
 	assert.equal(listError(result).length, 2);
-	const task = JSON.parse(mustRunTask(home.path, ["get", id]));
+	const task = JSON.parse(await mustRunTask(home.path, ["get", id]));
 	assert.equal(task.state.worker_id, null);
 });

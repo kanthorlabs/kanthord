@@ -27,71 +27,71 @@ const otherTitle = taskText.replace(
 const withDependency = (text: string, dependencyList: string) =>
 	text.replace("dependencies: []", `dependencies: [${dependencyList}]`);
 
-const createStored = () => {
-	const home = createTaskHome();
-	const file = writeTaskFile(home.path, taskText);
-	const result = createTask(home.path, file);
+const createStored = async () => {
+	const home = await createTaskHome();
+	const file = await writeTaskFile(home.path, taskText);
+	const result = await createTask(home.path, file);
 	assert.equal(result.status, 0, result.stderr);
 	const id: string = JSON.parse(result.stdout).id;
 	return Object.assign(home, { taskId: id });
 };
 
-test("refuses a second file with the same name and another title", () => {
-	using home = createStored();
-	const file = writeTaskFile(home.path, otherTitle);
+test("refuses a second file with the same name and another title", async () => {
+	await using home = await createStored();
+	const file = await writeTaskFile(home.path, otherTitle);
 
-	const result = createTask(home.path, file);
+	const result = await createTask(home.path, file);
 
 	assertRefused(result, { code: taken, detail: { file, name } });
-	assert.deepEqual(listTask(home.path, home.id), [home.taskId]);
+	assert.deepEqual(await listTask(home.path, home.id), [home.taskId]);
 });
 
-test("edge: refuses a dependency that no task has", () => {
-	using home = createStored();
+test("edge: refuses a dependency that no task has", async () => {
+	await using home = await createStored();
 	const other = taskText.replace(`name: ${name}`, "name: other");
-	const file = writeTaskFile(home.path, withDependency(other, "missing"));
+	const file = await writeTaskFile(home.path, withDependency(other, "missing"));
 
-	const result = createTask(home.path, file);
+	const result = await createTask(home.path, file);
 
 	assertRefused(result, {
 		code: unknown,
 		detail: { file, dependency: "missing" },
 	});
-	assert.deepEqual(listTask(home.path, home.id), [home.taskId]);
+	assert.deepEqual(await listTask(home.path, home.id), [home.taskId]);
 });
 
-test("edge: keeps the name of a task with a broken state.json", () => {
-	using home = createStored();
+test("edge: keeps the name of a task with a broken state.json", async () => {
+	await using home = await createStored();
 	const folder = locateTask(home, home.taskId);
-	writeText(join(folder, "state.json"), "junk");
-	const file = writeTaskFile(home.path, otherTitle);
+	await writeText(join(folder, "state.json"), "junk");
+	const file = await writeTaskFile(home.path, otherTitle);
 
-	const result = createTask(home.path, file);
+	const result = await createTask(home.path, file);
 
 	assertRefused(result, { code: taken, detail: { file, name } });
 });
 
 test("edge: skips a task whose record.md cannot be read", async () => {
-	using home = createStored();
+	await using home = await createStored();
 	const record = join(locateTask(home, home.taskId), "record.md");
-	const file = writeTaskFile(home.path, otherTitle);
+	const file = await writeTaskFile(home.path, otherTitle);
 	await setMode(record, 0);
 
-	const locked = createTask(home.path, file);
+	const locked = await createTask(home.path, file);
 
 	assert.equal(locked.status, 0, locked.stderr);
-	writeText(
+	await writeText(
 		join(locateTask(home, JSON.parse(locked.stdout).id), "record.md"),
 		"junk",
 	);
-	const broken = createTask(home.path, file);
+	const broken = await createTask(home.path, file);
 	assert.equal(broken.status, 0, broken.stderr);
-	assert.equal(listTask(home.path, home.id).length, 3);
+	assert.equal((await listTask(home.path, home.id)).length, 3);
 });
 
-test("edge: reports the branch, the name and each dependency at once", () => {
-	using home = createStored();
-	const file = writeTaskFile(
+test("edge: reports the branch, the name and each dependency at once", async () => {
+	await using home = await createStored();
+	const file = await writeTaskFile(
 		home.path,
 		withDependency(otherTitle, "missing, second").replace(
 			"ref_target: null",
@@ -99,7 +99,7 @@ test("edge: reports the branch, the name and each dependency at once", () => {
 		),
 	);
 
-	const result = createTask(home.path, file);
+	const result = await createTask(home.path, file);
 
 	assert.equal(result.status, 1, result.stdout);
 	assert.deepEqual(

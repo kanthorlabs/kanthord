@@ -3,25 +3,26 @@ import { test } from "node:test";
 import { listPluginRefusal } from "./support/refusal.ts";
 import { runStaticCheck } from "./support/repository.ts";
 
-test("accepts RegExp where it gets no other name", () => {
-	const result = runStaticCheck({
+test("accepts RegExp where it gets no other name", async () => {
+	const result = await runStaticCheck({
 		"lib/pattern.ts": [
-			"export const isPattern = (value: unknown) => value instanceof RegExp;",
-			"export const escapeWord = (word: string) => RegExp.escape(word);",
+			"const isPattern = (value: unknown) => value instanceof RegExp;",
+			"const escapeWord = (word: string) => RegExp.escape(word);",
 			"export type Pattern = RegExp;",
 			"export type Builder = typeof RegExp;",
 			"// allow-regex: a letter from a text",
-			"export const build = (text: string) => new RegExp(text);",
+			"const build = (text: string) => new RegExp(text);",
+			'export const resultList = [isPattern("a"), escapeWord("a"), build("a")];',
 			"",
 		].join("\n"),
 	});
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses RegExp under another name", () => {
+test("edge: refuses RegExp under another name", async () => {
 	const caseTest =
 		'import { test } from "node:test";\n\ntest("reads", () => {});\n';
-	const result = runStaticCheck({
+	const result = await runStaticCheck({
 		"src/constant.ts":
 			'const Build = RegExp;\nexport const letter = new Build("a+");\n',
 		"src/argument.ts": 'export const partList = ["a+"].map(RegExp);\n',
@@ -32,8 +33,7 @@ test("edge: refuses RegExp under another name", () => {
 		"src/binding.ts": "export const { RegExp } = globalThis;\n",
 		"src/extended.ts": "export class Letter extends RegExp {}\n",
 		"lib/left.ts": "export const isBuilt = RegExp instanceof Function;\n",
-		"lib/dynamic.ts":
-			'export const read = (key: "escape") => RegExp[key]("a");\n',
+		"lib/dynamic.ts": 'const read = (key: "escape") => RegExp[key]("a");\n',
 		"src/marked.ts": "// allow-regex: a letter\nexport const Build = RegExp;\n",
 		"e2e/alias.test.ts": `export const Build = RegExp;\n${caseTest}`,
 	});
@@ -60,8 +60,8 @@ test("edge: refuses RegExp under another name", () => {
 	);
 });
 
-test("edge: judges a direct call of RegExp as an expression", () => {
-	const result = runStaticCheck({
+test("edge: judges a direct call of RegExp as an expression", async () => {
+	const result = await runStaticCheck({
 		"src/call.ts": 'export const letter = RegExp("a");\n',
 		"src/global.ts": 'export const letter = globalThis.RegExp("a");\n',
 		"src/computed.ts": 'export const letter = globalThis["RegExp"]("a");\n',

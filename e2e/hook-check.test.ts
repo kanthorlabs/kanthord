@@ -12,23 +12,23 @@ import {
 } from "./support/hook.ts";
 
 test("refuses a commit while check:static fails and makes it when it passes", async () => {
-	using directory = makeRepository("test ! -e bad");
-	stageText(directory.path, { bad: "bad\n" });
-	const refused = commit(directory.path, "feat: add a file");
+	await using directory = await makeRepository("test ! -e bad");
+	await stageText(directory.path, { bad: "bad\n" });
+	const refused = await commit(directory.path, "feat: add a file");
 	assert.equal(refused.status, 1, refused.stderr);
-	assert.equal(readSubject(directory.path), firstSubject);
+	assert.equal(await readSubject(directory.path), firstSubject);
 
 	await removePath(join(directory.path, "bad"));
-	runGit(directory.path, ["rm", "--cached", "--quiet", "bad"]);
-	stageText(directory.path, { good: "good\n" });
-	const made = commit(directory.path, "feat: add a file");
+	await runGit(directory.path, ["rm", "--cached", "--quiet", "bad"]);
+	await stageText(directory.path, { good: "good\n" });
+	const made = await commit(directory.path, "feat: add a file");
 	assert.equal(made.status, 0, made.stderr);
-	assert.equal(readSubject(directory.path), "feat: add a file");
+	assert.equal(await readSubject(directory.path), "feat: add a file");
 });
 
 test("edge: the hook runs check:static and no other script", async () => {
-	using directory = makeRepository("touch checked");
-	stageText(directory.path, {
+	await using directory = await makeRepository("touch checked");
+	await stageText(directory.path, {
 		"package.json": JSON.stringify({
 			scripts: {
 				"check:static": "touch checked",
@@ -37,7 +37,7 @@ test("edge: the hook runs check:static and no other script", async () => {
 			},
 		}),
 	});
-	const result = commit(directory.path, "test: add the scripts");
+	const result = await commit(directory.path, "test: add the scripts");
 	assert.equal(result.status, 0, result.stderr);
 	assert.ok(await hasPath(join(directory.path, "checked")));
 	assert.ok(!(await hasPath(join(directory.path, "other"))));

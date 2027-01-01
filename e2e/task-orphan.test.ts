@@ -14,17 +14,23 @@ import {
 	writeNamedFile,
 } from "./support/task.ts";
 
-type Home = ReturnType<typeof createTaskHome>;
+type Home = Awaited<ReturnType<typeof createTaskHome>>;
 
 const invalid = "error.task.record.invalid";
 
 const createOrphan = async (home: Home) => {
 	const fileList = [
-		writeNamedFile(home.path, "base"),
-		writeDependent(home.path, { name: "middle", dependencyList: ["base"] }),
-		writeDependent(home.path, { name: "top", dependencyList: ["middle"] }),
+		await writeNamedFile(home.path, "base"),
+		await writeDependent(home.path, {
+			name: "middle",
+			dependencyList: ["base"],
+		}),
+		await writeDependent(home.path, {
+			name: "top",
+			dependencyList: ["middle"],
+		}),
 	];
-	const result = createTaskList(home.path, fileList);
+	const result = await createTaskList(home.path, fileList);
 	assert.equal(result.status, 0, result.stderr);
 	const [base, middle, top] = readLineList(result.stdout);
 	const [baseFile = "", middleFile = ""] = fileList;
@@ -40,15 +46,15 @@ const listName = (output: string) =>
 		.sort();
 
 test("says that a stored task lost its dependency until it is stored again", async () => {
-	using home = createTaskHome();
+	await using home = await createTaskHome();
 	const { middle, top, baseFile, middleFile, detail } =
 		await createOrphan(home);
 	const refused = { code: invalid, detail, status: 1 };
 
-	const shown = runTask(home.path, ["get", middle.id]);
-	const listed = readLineList(mustRunTask(home.path, ["list"]));
-	const dependent = JSON.parse(mustRunTask(home.path, ["get", top.id]));
-	const alone = createTaskList(home.path, [middleFile]);
+	const shown = await runTask(home.path, ["get", middle.id]);
+	const listed = readLineList(await mustRunTask(home.path, ["list"]));
+	const dependent = JSON.parse(await mustRunTask(home.path, ["get", top.id]));
+	const alone = await createTaskList(home.path, [middleFile]);
 
 	readRefusal(shown, refused);
 	assert.equal(listed.length, 2);
@@ -58,20 +64,20 @@ test("says that a stored task lost its dependency until it is stored again", asy
 	assert.equal(dependent.id, top.id);
 	readRefusal(alone, refused);
 
-	const again = createTaskList(home.path, [baseFile]);
+	const again = await createTaskList(home.path, [baseFile]);
 
 	assert.equal(again.status, 0, again.stderr);
-	const valid = JSON.parse(mustRunTask(home.path, ["get", middle.id]));
+	const valid = JSON.parse(await mustRunTask(home.path, ["get", middle.id]));
 	assert.equal(valid.name, "middle");
-	const output = mustRunTask(home.path, ["list"]);
+	const output = await mustRunTask(home.path, ["list"]);
 	assert.deepEqual(listName(output), ["base", "middle", "top"]);
 });
 
 test("edge: stores the dependency again next to the file of its task", async () => {
-	using home = createTaskHome();
+	await using home = await createTaskHome();
 	const { middle, baseFile, middleFile } = await createOrphan(home);
 
-	const result = createTaskList(home.path, [middleFile, baseFile]);
+	const result = await createTaskList(home.path, [middleFile, baseFile]);
 
 	assert.equal(result.status, 0, result.stderr);
 	const taskList = readLineList(result.stdout);
@@ -82,19 +88,19 @@ test("edge: stores the dependency again next to the file of its task", async () 
 		dependency: "base",
 		status: "pending",
 	});
-	const output = mustRunTask(home.path, ["list"]);
+	const output = await mustRunTask(home.path, ["list"]);
 	assert.deepEqual(listName(output), ["base", "middle", "top"]);
 });
 
 test("edge: finds a cycle through a task that lost its dependency", async () => {
-	using home = createTaskHome();
+	await using home = await createTaskHome();
 	await createOrphan(home);
-	const file = writeDependent(home.path, {
+	const file = await writeDependent(home.path, {
 		name: "base",
 		dependencyList: ["top"],
 	});
 
-	const result = createTaskList(home.path, [file]);
+	const result = await createTaskList(home.path, [file]);
 
 	readRefusal(result, {
 		code: "error.task.dependency.cyclic",

@@ -9,8 +9,8 @@ const happy = 'test("reads", () => {});';
 
 const writeFile = (lineList: string[]) => `${lineList.join("\n")}\n`;
 
-const listOrder = (textByFile: Record<string, string>) => {
-	const result = runStaticCheck(textByFile);
+const listOrder = async (textByFile: Record<string, string>) => {
+	const result = await runStaticCheck(textByFile);
 	assert.equal(result.status, 1, result.output);
 	return listPluginRefusal(result.output).filter((refusal) =>
 		refusal.endsWith(" test-order"),
@@ -20,8 +20,8 @@ const listOrder = (textByFile: Record<string, string>) => {
 const placeEach = (file: string, lineList: string[]) =>
 	lineList.map((_, index) => `${file}:${index + 1} test-order`).sort();
 
-test("accepts a test file that imports test of node:test by its name", () => {
-	const result = runStaticCheck({
+test("accepts a test file that imports test of node:test by its name", async () => {
+	const result = await runStaticCheck({
 		"e2e/store.test.ts": writeFile([importTest, "", happy]),
 		"e2e/support/case.ts": writeFile(['import "node:test/reporters";']),
 		".agents/skills/kanthord/scripts/run.ts": writeFile([
@@ -31,7 +31,7 @@ test("accepts a test file that imports test of node:test by its name", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses every form of node:test in a file that is not a test file", () => {
+test("edge: refuses every form of node:test in a file that is not a test file", async () => {
 	const lineList = [
 		importTest,
 		'import type { TestContext } from "node:test";',
@@ -45,7 +45,7 @@ test("edge: refuses every form of node:test in a file that is not a test file", 
 		'import sixth = require("node:test");',
 	];
 	assert.deepEqual(
-		listOrder({
+		await listOrder({
 			"e2e/support/declare.ts": writeFile(lineList),
 			"src/declare.ts": writeFile(lineList),
 		}),
@@ -56,7 +56,7 @@ test("edge: refuses every form of node:test in a file that is not a test file", 
 	);
 });
 
-test("edge: refuses node:test in every kind of code file", () => {
+test("edge: refuses node:test in every kind of code file", async () => {
 	const fileList = [
 		"checks/declare.cjs",
 		"checks/declare.cts",
@@ -67,7 +67,7 @@ test("edge: refuses node:test in every kind of code file", () => {
 	];
 	const lineList = ['export const first = import("node:test");'];
 	assert.deepEqual(
-		listOrder(
+		await listOrder(
 			Object.fromEntries(fileList.map((file) => [file, writeFile(lineList)])),
 		),
 		fileList.flatMap((file) => placeEach(file, lineList)),

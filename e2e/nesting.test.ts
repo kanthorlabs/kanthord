@@ -3,10 +3,10 @@ import { test } from "node:test";
 import { listPluginRefusal } from "./support/refusal.ts";
 import { runStaticCheck } from "./support/repository.ts";
 
-test("accepts a function that is passed to a call, also to new", () => {
-	const result = runStaticCheck({
+test("accepts a function that is passed to a call, also to new", async () => {
+	const result = await runStaticCheck({
 		"lib/count.ts": [
-			"export const double = (list: number[]) => list.map((item) => item * 2);",
+			"const double = (list: number[]) => list.map((item) => item * 2);",
 			"",
 			"export const wait = () => new Promise((done) => queueMicrotask(() => done(1)));",
 			"",
@@ -29,8 +29,8 @@ test("accepts a function that is passed to a call, also to new", () => {
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses a function that is declared inside a function", () => {
-	const result = runStaticCheck({
+test("edge: refuses a function that is declared inside a function", async () => {
+	const result = await runStaticCheck({
 		"lib/arrow.ts": [
 			"export const run = () => {",
 			"\tconst read = () => 1;",

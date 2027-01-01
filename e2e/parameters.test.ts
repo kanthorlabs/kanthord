@@ -3,15 +3,17 @@ import { test } from "node:test";
 import { listPluginRefusal } from "./support/refusal.ts";
 import { runStaticCheck } from "./support/repository.ts";
 
-test("accepts three parameters with a named type, and more in a function passed to a call", () => {
-	const result = runStaticCheck({
+test("accepts three parameters with a named type, and more in a function passed to a call", async () => {
+	const result = await runStaticCheck({
 		"lib/sum.ts": [
 			"export type Pair = { left: number; right: number };",
 			"",
 			"export type ScaleParams = { factor: number };",
 			"",
-			"export const sum = (pair: Pair, extra: number, params: ScaleParams) =>",
+			"const sum = (pair: Pair, extra: number, params: ScaleParams) =>",
 			"\t(pair.left + pair.right + extra) * params.factor;",
+			"",
+			"export const total = sum({ left: 1, right: 2 }, 3, { factor: 4 });",
 			"",
 			"export const totalList = [1].map(",
 			"\t(item, index, list, extra?: number) =>",
@@ -23,15 +25,15 @@ test("accepts three parameters with a named type, and more in a function passed 
 	assert.equal(result.status, 0, result.output);
 });
 
-test("edge: refuses a fourth parameter in every kind of function and in a function type", () => {
+test("edge: refuses a fourth parameter in every kind of function and in a function type", async () => {
 	const parameterList = "a: number, b: number, params: CParams, d: number";
-	const result = runStaticCheck({
-		"lib/declaration.ts": `export function run(${parameterList}) {}\n`,
-		"lib/arrow.ts": `export const run = (${parameterList}) => [a, b, params, d];\n`,
-		"lib/method.ts": `export const task = { run(${parameterList}) {} };\n`,
-		"lib/constructor.ts": `export class Task {\n\tconstructor(${parameterList}) {}\n}\n`,
+	const result = await runStaticCheck({
+		"lib/declaration.ts": `function run(${parameterList}) {}\n`,
+		"lib/arrow.ts": `const run = (${parameterList}) => [a, b, params, d];\n`,
+		"lib/method.ts": `const task = { run(${parameterList}) {} };\n`,
+		"lib/constructor.ts": `export class Task {\n\tprivate constructor(${parameterList}) {}\n}\n`,
 		"lib/type.ts": `type Run = (${parameterList}) => void;\n`,
-		"lib/property.ts": `export const task = Object.freeze({ run: (${parameterList}) => [a, b, params, d] });\n`,
+		"lib/property.ts": `const task = Object.freeze({ run: (${parameterList}) => [a, b, params, d] });\n`,
 	});
 	assert.equal(result.status, 1, result.output);
 	const placeList = [
@@ -52,10 +54,9 @@ test("edge: refuses a fourth parameter in every kind of function and in a functi
 	);
 });
 
-test("edge: refuses an object type that is not directly named", () => {
-	const result = runStaticCheck({
-		"lib/parameter.ts":
-			"export const read = (task: { id: string }) => task.id;\n",
+test("edge: refuses an object type that is not directly named", async () => {
+	const result = await runStaticCheck({
+		"lib/parameter.ts": "const read = (task: { id: string }) => task.id;\n",
 		"lib/result.ts":
 			'export const read = (): { id: string } => ({ id: "a" });\n',
 		"lib/member.ts": "export type Task = {\n\towner: { id: string };\n};\n",

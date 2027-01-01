@@ -11,32 +11,35 @@ import {
 	redirectGithub,
 } from "./support/remote.ts";
 
-const assertUnreachable = (home: string, address: string) => {
-	readRefusal(create(home, [address]), {
+const assertUnreachable = async (home: string, address: string) => {
+	readRefusal(await create(home, [address]), {
 		code: "error.repository.address.unreachable",
 		detail: { address },
 		status: 1,
 	});
-	assert.equal(hasStore(home), false, address);
+	assert.equal(await hasStore(home), false, address);
 };
 
 test("refuses the address of a folder that is no repository", async () => {
-	using home = createInstance();
+	await using home = await createInstance();
 	const folder = join(home.path, "plain");
 	await makeFolder(folder);
 
-	assertUnreachable(home.path, pathToFileURL(folder).href);
+	await assertUnreachable(home.path, pathToFileURL(folder).href);
 });
 
-test("edge: refuses the address of a folder that does not exist", () => {
-	using home = createInstance();
+test("edge: refuses the address of a folder that does not exist", async () => {
+	await using home = await createInstance();
 
-	assertUnreachable(home.path, pathToFileURL(join(home.path, "absent")).href);
+	await assertUnreachable(
+		home.path,
+		pathToFileURL(join(home.path, "absent")).href,
+	);
 });
 
-test("edge: refuses a GitHub address without a repository", () => {
-	using home = createInstance();
-	redirectGithub(home.path, join(home.path, "github"));
+test("edge: refuses a GitHub address without a repository", async () => {
+	await using home = await createInstance();
+	await redirectGithub(home.path, join(home.path, "github"));
 
-	assertUnreachable(home.path, "git@github.com:acme/api.git");
+	await assertUnreachable(home.path, "git@github.com:acme/api.git");
 });
