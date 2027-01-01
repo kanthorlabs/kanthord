@@ -12,7 +12,10 @@ test("accepts the word params wherever it stands in a name", async () => {
 			"",
 			"export type UpsertParams = z.infer<typeof upsertParamsSchema>;",
 			"",
-			"export const read = (params: UpsertParams) => params.params;",
+			"export const read = (params: UpsertParams) => {",
+			"\tconst checked = z.parse(upsertParamsSchema, params);",
+			"\treturn checked.params;",
+			"};",
 			"",
 		].join("\n"),
 	});

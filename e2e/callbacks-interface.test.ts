@@ -9,11 +9,16 @@ test("accepts an interface with a method, as an export and as the type of a para
 	const result = await runStaticCheck({
 		"lib/store.ts": ["export interface Store {", method, "}", ""].join("\n"),
 		"lib/use.ts": [
+			'import { z } from "zod";',
+			"",
 			"interface Store {",
 			method,
 			"}",
 			"",
-			'export const show = (store: Store) => store.list("repository");',
+			"export const show = (store: Store) => {",
+			"\tconst checked = z.parse(z.custom<Store>(), store);",
+			'\treturn checked.list("repository");',
+			"};",
 			"",
 		].join("\n"),
 		"lib/declared.ts": [
@@ -53,11 +58,16 @@ test("accepts an interface with a method, as an export and as the type of a para
 			"",
 		].join("\n"),
 		"lib/optional.ts": [
+			'import { z } from "zod";',
+			"",
 			"export interface Store {",
 			"\tlist?(kind: string): Promise<string[]>;",
 			"}",
 			"",
-			"export const show = (store: Store) => store.list;",
+			"export const show = (store: Store) => {",
+			"\tconst checked = z.parse(z.custom<Store>(), store);",
+			"\treturn checked.list;",
+			"};",
 			"",
 		].join("\n"),
 		"lib/extended.ts": [
@@ -95,7 +105,7 @@ test("edge: refuses every other function that an interface or an object type hol
 			"\treader(): Read;",
 			"}",
 			"",
-			"export const show = (store: Store) => store.reader();",
+			"const show = (store: Store) => store.reader();",
 			"",
 		].join("\n"),
 		"lib/nested.ts": [
@@ -139,7 +149,7 @@ test("edge: refuses every other function that an interface or an object type hol
 		].join("\n"),
 		"lib/type.ts": "export type Option = { done(): void };\n",
 		"lib/inline.ts":
-			"export const run = (option: { done(): void }) => option.done();\n",
+			"const run = (option: { done(): void }) => option.done();\n",
 	});
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(

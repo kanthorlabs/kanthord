@@ -80,8 +80,12 @@ test("accepts a function that validates first, and one that is not exported", as
 			"};",
 			"",
 		].join("\n"),
-		"checks/outside.ts":
-			"export const run = (value: string) => value.length;\n",
+		"checks/outside.ts": [
+			"const run = (value: string) => value.length;",
+			"",
+			'export const size = run("a");',
+			"",
+		].join("\n"),
 	});
 	assert.equal(result.status, 0, result.output);
 });

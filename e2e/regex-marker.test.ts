@@ -19,7 +19,8 @@ test("accepts an expression below the comment with its reason", async () => {
 			"\t/abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz/;",
 			"",
 			"// allow-regex: a letter from a text",
-			"export const other = (text: string) => new RegExp(text);",
+			"const other = (text: string) => new RegExp(text);",
+			'export const built = other("a");',
 			"",
 		].join("\n"),
 	});

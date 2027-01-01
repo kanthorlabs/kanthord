@@ -5,10 +5,12 @@ import { runStaticCheck } from "./support/repository.ts";
 
 const writeFunction = (bodyLineList: string[]) =>
 	[
-		"export const run = (list: number[]) => {",
+		"const run = (list: number[]) => {",
 		...bodyLineList,
 		"\treturn list.length;",
 		"};",
+		"",
+		"export const count = run([1]);",
 		"",
 	].join("\n");
 

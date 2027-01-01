@@ -6,7 +6,7 @@ import { runStaticCheck } from "./support/repository.ts";
 test("accepts a function that is passed to a call, also to new", async () => {
 	const result = await runStaticCheck({
 		"lib/count.ts": [
-			"export const double = (list: number[]) => list.map((item) => item * 2);",
+			"const double = (list: number[]) => list.map((item) => item * 2);",
 			"",
 			"export const wait = () => new Promise((done) => queueMicrotask(() => done(1)));",
 			"",

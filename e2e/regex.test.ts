@@ -11,7 +11,8 @@ test("accepts code without a regular expression", async () => {
 		"lib/text.ts": [
 			'export const partList = "a/b/c".split("/");',
 			"export const half = 4 / 2 / 1;",
-			"export const isPattern = (value: unknown) => value instanceof RegExp;",
+			"const isPattern = (value: unknown) => value instanceof RegExp;",
+			'export const found = isPattern("a");',
 			'export const text = "new RegExp(/a/)";',
 			"",
 		].join("\n"),
