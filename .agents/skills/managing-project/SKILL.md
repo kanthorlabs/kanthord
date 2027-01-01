@@ -112,8 +112,9 @@ Run it again after a task was created, resumed or unblocked, and after a depende
 When `task run` ends with `verified`:
 
 1. Read `change.diff` and `message.md` in the log directory. Compare the change with the Requirement and read every test: does it test its Criterion, or does it only pass?
-2. Write the body of the pull request into a file. It has the shape in section 5 of `AGENTS.md`, with the last message of the agent and what you found in step 1. Never fix a finding yourself: it becomes feedback.
-3. Do `task submit` of `kanthord` with that file.
+2. When the change touches `src/sandbox/` or `e2e/sandbox/`, run `node --run test:sandbox` in the worktree of the task, after you read every test of `e2e/sandbox/` in the change. Nothing else runs these tests, and code of an agent runs outside a sandbox only after someone read it. A failure is a finding, and the output of a pass goes into the body of the pull request.
+3. Write the body of the pull request into a file. It has the shape in section 5 of `AGENTS.md`, with the last message of the agent and what you found in steps 1 and 2. Never fix a finding yourself: it becomes feedback.
+4. Do `task submit` of `kanthord` with that file.
 
 You decide, and `task review` of `kanthord` does the rest:
 
