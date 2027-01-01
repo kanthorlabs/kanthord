@@ -60,9 +60,10 @@ No step is replaced. Every later task is verified by all the checks.
 | `types` reads `.ts`, `.mts` and `.cts` files. Nothing checks the types of a `.js`, `.mjs` or `.cjs` file. | Node runs `.mts` and `.cts` files, and `tsconfig.json` named only `.ts`. The only JavaScript files are in the temporary runner. | Section 2 of `AGENTS.md`, `module-types` |
 | `home-path` also refuses a path after an escaped `\n`, `\r` or `\t` | A JSON line writes a line end in that way, and the results of the evaluations are such lines | `home-path-escape` |
 | `inputs`, `blocking` and `boundaries` read every code file, as every other rule does. `inputs` skips `checks/plugin/`, the folder of the plugins of Biome. | The owner decided it: one set of rules for the program, the checks and the tests. A plugin of Biome 2.6.10 loads no package by its name. With `zod` loaded through a path, `biome ci` took 9.9 seconds and not 2.9, and all tests took 559 seconds and not 244, which is over the limit of a shard. 21 of the 29 parameters there are syntax nodes that `zod` cannot validate. | Sections 2 and 7 of `AGENTS.md`, and the stories from `loader-reach` to `inputs-support` |
-| Outside `src/`, `node:child_process` is imported only in `checks/process/`, `e2e/support/`, `.agents/eval/` and the `scripts/` folder of a skill. `node:fs` is imported only in `checks/`, `e2e/support/`, `.agents/eval/` and the `scripts/` folder of a skill. A file of `src/` imports no file outside `src/`: this rule stays a rule about `src/`. | A test must start the command and a check must read a file, so the folders of `src/` cannot be the only ones. A test file goes through `e2e/support/`, as the program goes through its five places. | Section 7 of `AGENTS.md`, `folder-checks` and `folder-tests` |
-| In a test and in `e2e/`, `test-clock` refuses a call of `spawn`, `execFile`, `exec`, `fork`, `spawnSync`, `execFileSync` or `execSync` without a `timeout`. It follows no name: a use of one of them that is no direct call, and a reference to `node:child_process` that is no named import, are refused too. Each call gets 50 seconds. | The limit of the test script cannot stop a process that is blocked. It also does not end a test file while a program that the test started still runs: with a limit of 1 second and a program that never ends, the test was reported as failed and the run had not ended after 30 seconds. With a `timeout`, Node stops the program. Forbidding a form is smaller than following it. | Section 2 of `AGENTS.md`, `spawn-limit` and `spawn-async` |
-| An imported name gets another name only in its import, as in `import { X as Y }`. It is never the whole value of a variable or of an assignment. | A check that reads a name does not see it under another one | Section 2 of `AGENTS.md`, `import-alias` |
+| Outside `src/`, `node:child_process` is imported only in `checks/process/`, `e2e/support/process/`, `.agents/eval/` and the `scripts/` folder of a skill. `node:fs` is imported only in `checks/`, `e2e/support/`, `.agents/eval/` and the `scripts/` folder of a skill. A file of `src/` imports no file outside `src/`: this rule stays a rule about `src/`. | A test must start the command and a check must read a file, so the folders of `src/` cannot be the only ones. A test file goes through `e2e/support/`, as the program goes through its five places. | Section 7 of `AGENTS.md`, `folder-checks`, `folder-tests` and `blocking-command` |
+| Every program of a test is started by `runProgram` of `e2e/support/process/run.ts`. It starts the program as the leader of a process group with a limit of 50 seconds, and stops the group when the program ends. | Without blocking, a `timeout` alone does not end the wait: Node stops only the program that it started, and `close` waits for every process that holds the output. With a child that holds the output for 7 seconds and a limit of 500 ms, `spawn` returned after 6 to 8 seconds, and with the group after 511 ms. One helper is one place to get this right, and the table of section 7 lets no other file of `e2e/` start a program. | Section 7 of `AGENTS.md`, `spawn-async` and `blocking-command` |
+| In a test and in `e2e/`, `test-clock` refuses a call of `spawn`, `execFile`, `exec`, `fork`, `spawnSync`, `execFileSync` or `execSync` without a `timeout`. It follows no name: a use of one of them that is no direct call, and a reference to `node:child_process` that is no named import, are refused too. Each call gets 50 seconds. | The limit of the test script cannot stop a process that is blocked. It also does not end a test file while a program that the test started still runs: with a limit of 1 second and a program that never ends, the test was reported as failed and the run had not ended after 30 seconds. With a `timeout`, Node stops the program that the test started, and not a child of it: `runProgram` stops those. Forbidding a form is smaller than following it. | Section 2 of `AGENTS.md`, `spawn-limit` and `spawn-async` |
+| An imported name gets another name only in its import, as in `import { X as Y }`. It is never the whole value of a variable or of an assignment. It is not exported, and no file exports from another module, also not a type. | A check that reads a name does not see it under another one. An export from another module passes an import on to a folder that may not import it: `export { readFile } from "node:fs/promises"` in `src/store/` passed every check, together with a file of `src/git/` that imported `readFile` from it. | Section 2 of `AGENTS.md`, `import-alias` |
 | `suppressions` refuses a link named `.gitignore` | Biome follows the link and skips the files that it names. git does not follow it, so the rule about a tracked file that an ignore file names sees nothing. | Section 2 of `AGENTS.md`, `ignore-link` |
 
 ## Two-way decisions
@@ -77,7 +78,8 @@ No step is replaced. Every later task is verified by all the checks.
 | `types` names `.agents/` in its config | TypeScript skips folders that start with a dot |
 | A check test runs the real check in a temporary repository and asserts the file, the line and the name of the rule | A check that looks at nothing passes every example |
 | Each task has its own test file | A command that selects a test by its name passes when no name matches |
-| `boundaries` also limits `node:fs` to `src/store/` and `src/config/` | A program cannot tell a record from another file |
+| In `src/`, `boundaries` also limits `node:fs` to `src/store/` and `src/config/` | A program cannot tell a record from another file |
+| `boundaries` judges the table of section 7 by the `includes` of `biome.json`: one plugin for each row, which gets every file except the folders of the row | Biome gives a plugin only the full path of a file, and a plugin cannot find the root of the repository. The `includes` are paths from the root, so a repository below a folder named `src` is judged like every other. |
 | `names` is the rule of `kanthord-2026-12`: which names it reads, how it splits them, and which words are plural | It ran there from the first day. It does not read a key of a plain object, so the keys of the evaluation cases stay. The method `interface` left its list of schemas, because `zod` 4.6.7 has no such method. |
 | `names` allows `bindings`, `dependencies`, `labels`, `limits` and `results`, and not the words that `kanthord-2026-12` allowed | They are words of our record fields, such as `key_results` |
 | The hook refuses a commit while a tracked file has unstaged changes | The commit would differ from what was checked |
@@ -1169,58 +1171,138 @@ With a `timeout`, `spawnSync` sends `SIGTERM` to the program when the time is ov
 
 ### import-alias
 
-- title: refuse an imported name under another name
+- title: refuse an imported name under another name or in an export
 - goal: `code-checks`
 - type: feat
 - dependencies: [ignore-link]
 
 #### Requirement
 
-**Today:** a check that reads a name does not see it under another one. `test-clock` refuses `const run = spawnSync` only for three names of `node:child_process`, and `regex` refuses another name for `RegExp`. For every other import, a line such as `const run = execFile` passes each check, in every folder. Section 2 of `AGENTS.md` has the rule in the row `imports`, and nothing checks it. `biome.json` registers each check of our own as a plugin with its `includes`. `findDeclaration` of `checks/syntax.ts` gives the declaration of a name, and `checks/test-clock.ts` uses it to find an import. No file of the repository breaks the new rule today.
+**Today:** a check that reads a name does not see it under another one. `test-clock` refuses `const run = spawnSync` only for three names of `node:child_process`, and `regex` refuses another name for `RegExp`. For every other import, a line such as `const run = execFile` passes each check, in every folder. Section 2 of `AGENTS.md` has the rule in the row `imports`, and nothing checks it. `biome.json` registers each check of our own as a plugin with its `includes`. A file can also pass an import on. `export { readFile } from "node:fs/promises";` in a file of `src/store/` passes every check, and so does a file of another folder that imports `readFile` from it, although section 7 allows `node:fs` only in two folders. `findDeclaration` of `checks/syntax.ts` gives the declaration of a name, and `checks/test-clock.ts` uses it to find an import.
+
+No file breaks the first part of the new rule today. Three files break the second part, each with the type `Case` of `.agents/eval/case.ts`: `.agents/skills/planning-epic/eval/case.ts`, which only exports it from there, and the `cases.ts` of `planning-epic` and of `planning-story`, which export it again.
 
 **Build:** a new check `imports`: a plugin `checks/imports.ts`, which `biome.json` gives every file except `.agents/skills/kanthord/scripts/**`, as it does for `branches`. It refuses a name that an `import` declares, as a named, a default or a namespace import, where that name alone is one of these:
 
 - the value of a variable whose left side is one name: `const run = spawnSync`, `export const limit = childLimit`, `let load = path`
 - the right side of an assignment to one name: `run = spawnSync`
 
-The name can stand in parentheses, behind `as` or `satisfies`, and before `!`. The message starts with `imports: `.
+The name can stand in parentheses, behind `as` or `satisfies`, and before `!`.
 
-It accepts every other use: `import { X as Y }`, a call, a member such as `path.join`, a destructuring such as `const { join } = path`, the name in an array or in an object, the name as an argument, and another name for a value that no import declares.
+It also refuses, for a value and for a type:
 
-Three tests have a sample that the new rule refuses. Repair each sample, so that the test still shows what its title says:
+- a name that an `import` declares, in an export: `export { join }`, `export { join as other }`, `export type { Case }` and `export default join`
+- an export from another module: `export { join } from "node:path"`, `export * from "node:path"` and `export * as path from "node:path"`
 
-| File | Test |
+Each message starts with `imports: `.
+
+It accepts every other use: `import { X as Y }`, a call, a member such as `path.join`, a destructuring such as `const { join } = path`, the name in an array or in an object, the name as an argument, another name for a value that no import declares, and an export of such a value.
+
+Repair the three files of the evaluations: `.agents/skills/planning-epic/eval/case.ts` goes, and each file imports the type from `.agents/eval/case.ts`. No case changes.
+
+14 tests failed when the new rule was tried, in these files:
+
+| File | Tests |
 |---|---|
-| `e2e/blocking.test.ts` | "accepts asynchronous calls in src, and blocking calls outside it" |
-| `e2e/boundaries.test.ts` | "accepts each import of the table inside its folders" |
-| `e2e/callbacks-typeof.test.ts` | "accepts an imported value below keyof, in an index, in z.infer and in a derived type" |
+| `e2e/blocking.test.ts`, `e2e/boundaries-source.test.ts` | 3 each |
+| `e2e/boundaries.test.ts`, `e2e/callbacks-typeof.test.ts`, `e2e/escapes-name.test.ts`, `e2e/names.test.ts`, `e2e/test-clock.test.ts`, `e2e/test-fake.test.ts`, `e2e/test-order-import.test.ts`, `e2e/test-order-outside.test.ts` | 1 each |
 
-`node --run check` shows whether another test needs the same.
+Most of them use `export * from` as one of the forms that their own check must read. Repair each test so that it still shows what its title says: a sample that must be accepted gets a form that `imports` accepts, and a test whose sample must be refused by its own check reads only the refusals of that check. `node --run check` shows each of them.
 
-**Not in this story:** the default value of a parameter, which `callbacks` judges. A destructuring. A use in a type. `export { X as Y }`.
+**Not in this story:** the default value of a parameter, which `callbacks` judges. A destructuring. A function that calls an imported one and is exported.
 
-**You may decide:** the text of the message. List such decisions in your last message.
+**You may decide:** the text of the messages. List such decisions in your last message.
 
 #### Criterion
 
 - **alias**: In `src/`, in `checks/` and in `e2e/`, a named, a default and a namespace import are each refused as the whole value of a variable and as the right side of an assignment, also in parentheses and behind `as`, and the refusal names the line. `import { X as Y }`, a call, a member, a destructuring, the name in an array and as an argument, and another name for a local value are accepted. → `node --test e2e/imports-alias.test.ts`
+- **export**: In `src/`, in `checks/` and in `e2e/support/`, each of these is refused: `export { join }`, `export { join as other }`, `export default join` and `export type { Case }` for an imported name, and `export { join } from`, `export * from`, `export * as path from` and `export type { Stats } from`. An export of a value that the file declares is accepted. → `node --test e2e/imports-export.test.ts`
+
+### spawn-async
+
+- title: start each program of a test through one helper with a limit
+- goal: `test-checks`
+- type: fix
+- dependencies: [import-alias]
+
+#### Requirement
+
+**Today:** in a test file and in `e2e/`, `checks/test-clock.ts` refuses a call of `spawnSync`, `execFileSync` or `execSync` without the key `timeout` in an object of the call, a use of one of them that is no direct call, and a reference to `node:child_process` that is no named import. It does not read `spawn`, `execFile`, `exec` and `fork`. Two calls start a program without a limit: `spawn` in `startAtHome` of `e2e/support/home.ts`, and `spawn` in `startCreate` of `e2e/repository-name.test.ts`. `e2e/support/limit.ts` exports `childLimit`, 50,000 milliseconds. Later stories let `blocking` read the tests, so every helper will start its program with `spawn`.
+
+Measured with Node 26 on macOS:
+
+| Case | Result |
+|---|---|
+| A test awaits the `close` event of a program that never ends, with `--test-timeout=1000` | The test is reported as failed after 1 second. The run has not ended after 30 seconds. |
+| The same with `timeout: 500` in the options of `spawn` | The run ends |
+| The program is `node --run`, whose script starts a child that holds the output for 7 seconds. Limit 500 ms. | `spawnSync` returns after 505 ms. `spawn` with a wait for `close` returns after 6 to 8 seconds: Node stops only the program that it started, and `close` waits for every process that holds the output. |
+| The same with `detached: true`, and `process.kill(-child.pid, "SIGKILL")` on the `exit` event | `close` comes after 511 ms |
+| A program that ends with 0 and leaves such a child, stopped in the same way | `close` comes after 84 ms, and the child runs no longer |
+| A program that writes 300,000 characters and ends with 3, stopped in the same way | The whole output and the status 3 |
+
+Most helpers start a program with children: `runStaticCheck` starts `node --run check:static`, which starts `checks/run.ts`, which starts `tsc` and Biome. `src/git/reach.ts` stops a process group in the same way. Section 2 of `AGENTS.md` has the rule in the row `test-clock`, and section 7 names the folder `e2e/support/process/`, which does not exist.
+
+**Build:**
+
+1. **The rule.** `test-clock` treats `spawn`, `execFile`, `exec` and `fork` as it treats the three names of today. A direct call needs an object that is written in the call and has the key `timeout`. A use that is no direct call is refused: the name as a value, as an argument, such as `promisify(execFile)`, or with `.call`. Nothing else of the rule changes.
+2. **The helper.** A new file `e2e/support/process/run.ts` exports one function:
+
+   ```ts
+   type ProgramParams = {
+   	cwd?: string;
+   	environment?: Record<string, string | undefined>;
+   	input?: string;
+   };
+
+   type ProgramResult = {
+   	status: number | null;
+   	signal: string | null;
+   	stdout: string;
+   	stderr: string;
+   };
+
+   export const runProgram = async (
+   	command: string,
+   	argumentList: string[],
+   	params: ProgramParams = {},
+   ): Promise<ProgramResult>
+   ```
+
+   - It starts the program with `spawn`, with `detached: true`, `timeout: childLimit` and `killSignal: "SIGKILL"`.
+   - `environment` is the whole environment of the program. Without it, the program gets the environment of the test.
+   - It writes `input` to the input of the program and closes it. Without `input`, the program has no input.
+   - On the `exit` event it stops the process group of the program with `SIGKILL`. Then it waits for `close` and returns.
+   - It rejects when the program cannot be started.
+   - It follows `AGENTS.md`, also the rows whose check does not read `e2e/` yet: it validates each parameter with `zod`, and it has no blocking call.
+3. **The two calls.** `startAtHome` and `startCreate` start their program through `runProgram`. After it, `e2e/support/process/run.ts` has the only call of `spawn`, `execFile`, `exec` or `fork` in `e2e/`.
+
+The happy cases of `e2e/test-clock-spawn.test.ts` and of `e2e/test-clock-form.test.ts` accept `spawn("node")` today. Repair them, so that each still shows what its title says. `node --run check` shows whether another test needs the same.
+
+**Not in this story:** the helpers that call `spawnSync` or `execFileSync`. They change in the stories `blocking-static` and `blocking-command`. A process that leaves the process group of its program and holds the output. A `timeout` with the value 0 or with a computed value. A call outside a test file and outside `e2e/`.
+
+**You may decide:** the text of the message, and whether the two types are exported. List such decisions in your last message.
+
+#### Criterion
+
+- **async**: Each of `spawn`, `execFile`, `exec` and `fork` is refused without a `timeout`: with no options, with an object that lacks the key, and with options that are given as a name. It is refused in a test file and in a file of `e2e/support/`, as a value, with `.call` and in `promisify(execFile)`. Each of the four is accepted with the key in an object of the call, also next to a spread. → `node --test e2e/test-clock-async.test.ts`
+- **group**: `runProgram` returns the status, the stdout and the stderr of a program: for one that ends with 3 after 300,000 characters of output, and for one that prints its input and its environment. It returns for a program that ends with 0 while a child that it started holds the output and never ends. For a program that stops itself with `SIGTERM` next to such a child, it returns the signal. → `node --test e2e/process-run.test.ts`
 
 ### eval-import
 
 - title: load the cases of an evaluation with a static import
 - goal: `code-checks`
 - type: refactor
-- dependencies: [import-alias]
+- dependencies: [spawn-async]
 
 #### Requirement
 
-**Today:** `.agents/eval/run.ts` is the runner of every skill evaluation. Four skills have an `eval/` folder: `grilling`, `planning-epic`, `planning-review` and `planning-story`. Each has an `eval/run.ts` with the one line `import "../../../eval/run.ts";` and an `eval/cases.ts` that exports `caseList`. The runner finds the folder of the skill from `process.argv[1]`, takes the name of the skill from it, and loads the cases with `import(pathToFileURL(join(here, "cases.ts")).href)`. It is the only `import()` of the repository whose name is not a plain string. Section 7 of `AGENTS.md` says that a module is loaded with its name as a plain string. `boundaries` checks that only in `src/` today, and the next story lets it read every code file.
+**Today:** `.agents/eval/run.ts` is the runner of every skill evaluation. Four skills have an `eval/` folder: `grilling`, `planning-epic`, `planning-review` and `planning-story`. Each has an `eval/run.ts` with the one line `import "../../../eval/run.ts";` and an `eval/cases.ts` that exports `caseList`. The runner finds the folder of the skill from `process.argv[1]`, takes the name of the skill from it, and loads the cases with `import(pathToFileURL(join(here, "cases.ts")).href)`. It is the only `import()` of the repository whose name is not a plain string. Section 7 of `AGENTS.md` says that a module is loaded with its name as a plain string. `boundaries` checks that only in `src/` today, and the next story lets it read every code file. `.agents/eval/case.ts` exports the type `CaseModule`, which only this `import()` uses.
 
 The runner is a script with no exported function. Started with `--repeat 0`, it ends with 2 before it loads a case. Started from a skill folder without a `cases.ts`, it ends with 1 and `ERR_MODULE_NOT_FOUND`. The result of a run has `cases`, the first 12 characters of the SHA-256 of `JSON.stringify(caseList)`. Today these are `b6cfa523927f` for `grilling`, `5aaf65c62450` for `planning-epic`, `41b5b8a5f94c` for `planning-review` and `d785ade75ad2` for `planning-story`, and each equals `cases` in the last line of the `eval/primary.jsonl` of its skill.
 
-**Build:** `.agents/eval/run.ts` imports the `caseList` of each of the four skills with a static import, each under its own name, and takes the list of the skill that started it from one object whose keys are the four skill names. `pathToFileURL` and the `import()` go. A start from a skill that the object does not have ends with 2, with a message on stderr that names the skill, before the runner creates a folder or a file. The four `eval/run.ts` files do not change, and no case changes: the four values of `cases` above stay.
+**Build:** `.agents/eval/run.ts` imports the `caseList` of each of the four skills with a static import, each under its own name, and takes the list of the skill that started it from one object whose keys are the four skill names. `pathToFileURL`, the `import()` and the type `CaseModule` go. A start from a skill that the object does not have ends with 2, with a message on stderr that names the skill, before the runner creates a folder or a file. The four `eval/run.ts` files do not change, and no case changes: the four values of `cases` above stay. Compute the four values after the change, and give them in your last message.
 
-**Tests:** the test starts the real runner as a program, through a helper of `e2e/support/`. For the unknown skill, it makes a folder in a temporary place with a `SKILL.md` and an `eval/run.ts` that imports the runner by its full path. It runs no case, so no model is called.
+**Tests:** the test starts the real runner as a program, through `runProgram` of `e2e/support/process/run.ts`. For the unknown skill, it makes a folder in a temporary place with a `SKILL.md` and an `eval/run.ts` that imports the runner by its full path. It runs no case, so no model is called.
 
 **Not in this story:** any other change of the runner. No command runs a case, because a case costs money: the reviewer reads the change.
 
@@ -1239,7 +1321,7 @@ The runner is a script with no exported function. Started with `--repeat 0`, it 
 
 #### Requirement
 
-**Today:** `biome.json` gives `checks/boundaries.ts` only `src/**`. There it refuses: a module name that is no plain string, `node:module`, the names `require` and `getBuiltinModule` where they are not the function of a call, also as a string, a template and a type, the name `Function` outside a type, an import that leaves `src/`, and an import of the table of section 7 outside its folders. Outside `src/` none of this holds. In `e2e/support/run.ts`, these lines pass every check:
+**Today:** `biome.json` gives `checks/boundaries.ts` only `src/**`. Biome gives a plugin the full path of a file, and the check takes the path from the last `/src/` of it. There it refuses: a module name that is no plain string, `node:module`, the names `require` and `getBuiltinModule` where they are not the function of a call, also as a string, a template and a type, the name `Function` outside a type, an import that leaves `src/`, and an import of the table of section 7 outside its folders. Outside `src/` none of this holds. In `e2e/support/run.ts`, these lines pass every check:
 
 ```ts
 const load = process.getBuiltinModule;
@@ -1248,22 +1330,22 @@ const child = load("node:child_process");
 export const run = () => child.spawnSync("node");
 ```
 
-Section 7 of `AGENTS.md` now states the loader rules for every code file, and says that `require` and `getBuiltinModule` are written nowhere. Nothing checks it outside `src/`. After `eval-import`, every `import()` of the repository has a plain string. These places break the new reach today: `checks/boundaries.ts` and `checks/module-reference.ts` write the two names as strings, in 5 places, and `e2e/blocking.test.ts` imports `builtinModules` from `node:module`.
+Section 7 of `AGENTS.md` now states the loader rules for every code file, and says that `require` and `getBuiltinModule` are written nowhere. Nothing checks it outside `src/`. After `eval-import`, every `import()` of the repository has a plain string. These places break the new reach today: `checks/boundaries.ts` and `checks/module-reference.ts` write the two names 7 times, on 5 lines, as strings and in a type, and `e2e/blocking.test.ts` imports `builtinModules` from `node:module`.
 
-**Build:** `biome.json` gives `boundaries` every file except `.agents/skills/kanthord/scripts/**`.
+**Build:** `boundaries` becomes two plugin files. `biome.json` gives the first one every file except `.agents/skills/kanthord/scripts/**`, and the second one only `src/**`. So no file outside `src/` is judged by its path. Biome gives a plugin only the full path of a file, and a plugin cannot find the root of the repository: when the repository lies below a folder named `src`, the path of `checks/ci.ts` has a `/src/` too.
 
-In every file that it reads, `boundaries` refuses:
+The first plugin refuses, in every file that it reads:
 
 1. A module name that is no plain string, as today in `src/`.
 2. `node:module`, with and without `node:`, in every form that it reads. One exception: in a file whose name ends with `.test.ts`, a named import that names only `builtinModules`.
 3. The names `require` and `getBuiltinModule`, in every form that it reads today, and now also as the function of a call: `require("x")`, `process.getBuiltinModule("x")` and `module.require("x")` are refused, in `src/` too.
 4. The name `Function` outside a type, as today in `src/`.
 
-Only in a file of `src/`, as today: an import that leaves `src/`, and the folders of the table.
+The second plugin refuses, as today: an import that leaves `src/`, and an import of the table outside its folders.
 
 The two check files must not break the rule themselves. They take the two names from one place, which builds each name from parts, as `checks/suppressions.ts` builds the texts that it looks for. The form `"require"` of `ModuleReference` gets another name. `blocking`, `test-clock`, `test-fake` and `test-order` still read a call of the two loaders as today.
 
-18 tests fail with the new rule, in these files. Repair each one so that it shows what the rule does now. A sample that was accepted because it was a direct call, or because it was outside `src/`, is refused now. A test whose title no longer holds gets a title that does.
+18 tests failed with the new rule when it was tried before the stories of this plan, in the files of the table. Repair each one so that it shows what the rule does now. A sample that was accepted because it was a direct call, or because it was outside `src/`, is refused now. A test whose title no longer holds gets a title that does.
 
 | File | Tests |
 |---|---|
@@ -1276,15 +1358,18 @@ The two check files must not break the rule themselves. They take the two names 
 
 `node --run check` shows each of them.
 
+One more test is wrong and does not fail: "accepts Function in a type in src/, and every use in checks/" of `e2e/boundaries-function.test.ts`. It writes its samples to `checks/member.ts` and `checks/reference.ts`, which are files of the checks. Biome then loads no plugin, so the test sees no refusal. Give its samples names that no file of `checks/` has, and repair it like the others: every use in `checks/` is refused now.
+
 **Not in this story:** the folders of the table outside `src/`, which the next stories add. Removing the call forms from `checks/module-reference.ts`. A name that is built while the program runs and is never written as one string.
 
-**You may decide:** the text of the messages, how the check tells a file of `src/` from another one, and how the plugins share code. List such decisions in your last message.
+**You may decide:** the text of the messages, the name of the second plugin file, and how the plugins share code. List such decisions in your last message.
 
 #### Criterion
 
 - **reach**: In `checks/`, in `e2e/` and in `.agents/`, each of these is refused: `const load = process.getBuiltinModule`, each of the two names as a string and as a type, `node:module` in every form, `Function` as a reference, and an `import()` whose name is not a plain string. An import of `node:path` and a relative import are accepted there. → `node --test e2e/boundaries-reach.test.ts`
 - **call**: In `src/` and in `checks/`, `require("node:path")`, `process.getBuiltinModule("node:path")` and `module.require("node:path")` are each refused. → `node --test e2e/boundaries-call.test.ts`
 - **list**: A test file whose import of `node:module` names only `builtinModules` is accepted. The same import in a file that is no test file, and an import that also names `createRequire`, are refused. → `node --test e2e/boundaries-list.test.ts`
+- **place**: In a repository that lies below a folder named `src`, `const load = process.getBuiltinModule` in `checks/` is refused, an import of `node:fs` in `checks/` is accepted, and an import of `node:fs` in `src/git/` is refused. → `node --test e2e/boundaries-place.test.ts`
 
 ### folder-checks
 
@@ -1295,7 +1380,7 @@ The two check files must not break the rule themselves. They take the two names 
 
 #### Requirement
 
-**Today:** `boundaries` reads every code file, and judges the table of section 7 only for a file of `src/`. The table now names folders outside `src/` too, and nothing checks them. Outside `src/` and `e2e/`, these files import `node:child_process`:
+**Today:** `boundaries` reads every code file. A second plugin, which `biome.json` gives only `src/**`, judges the table of section 7 by the path of the file. The table now names folders outside `src/` too, and nothing checks them. A plugin cannot find the root of the repository, and the `includes` of `biome.json` are paths from the root. Tried: one plugin for each row of the table, with the folders of the row as `includes`, gave the same 51 refusals in a repository below a folder named `src` as in another place. Outside `src/` and `e2e/`, these files import `node:child_process`:
 
 | File | Starts |
 |---|---|
@@ -1310,78 +1395,48 @@ The two check files must not break the rule themselves. They take the two names 
 **Build:**
 
 1. **A folder for the checks that start a program.** Move `checks/run.ts`, `checks/file-list.ts` and `checks/reference.ts` to `checks/process/`. The `git ls-files -ci` call of `checks/suppressions.ts` moves into `file-list.ts`, which exports its result as `hiddenList`. After it, no file of `checks/` outside `checks/process/` imports `node:child_process`. Correct every path: `package.json`, the imports, `e2e/reference.test.ts`, and the command that `reference.ts` names, which becomes `node checks/process/reference.ts --write`. Then render `docs/reference/command.md` again with that command.
-2. **The table outside `src/`.** For every file that is not in `src/` and not in `e2e/`, `boundaries` allows:
-   - `node:child_process` only in `checks/process/`, in `.agents/eval/` and in `.agents/skills/<name>/scripts/`
-   - `node:fs` and `node:fs/promises` only in `checks/`, in `.agents/eval/` and in `.agents/skills/<name>/scripts/`
-   - a package of pi nowhere
+2. **The table by `includes`.** Each row of the table becomes its own plugin file, which refuses every reference to the modules of its row. `biome.json` gives it every file except the folders of the row, `.agents/skills/kanthord/scripts/**` and `e2e/**`:
+   - `node:child_process`: except `src/git/**`, `src/platform/**`, `src/sandbox/**`, `checks/process/**`, `.agents/eval/**` and `.agents/skills/*/scripts/**`
+   - `node:fs` and `node:fs/promises`: except `src/store/**`, `src/config/**`, `checks/**`, `.agents/eval/**` and `.agents/skills/*/scripts/**`
+   - a package of pi: except `src/harness/**`
 
-   A file in another folder, such as `lib/count.ts`, and a file at the root are refused for each of the three. A file of `src/` and a file of `e2e/` are judged as today.
+   No plugin reads the path of a file for the table any more. A file in another folder, such as `lib/count.ts`, and a file at the root are refused for each of the three. A file of `src/` is judged as today, and a file of `e2e/` is not judged.
 3. **Tests.** A test with a sample that the new rule refuses is repaired, so that it still shows what its title says. `node --run check` shows each of them. Known today: samples of `e2e/boundaries.test.ts` and `e2e/regex-alias.test.ts`.
 
 **Not in this story:** `e2e/`, which the story `folder-tests` adds. An import that leaves its folder: that rule stays a rule of `src/`.
 
-**You may decide:** the text of the messages, and how the check finds the path of a file from the root of the repository. List such decisions in your last message.
+**You may decide:** the text of the messages, and the names of the plugin files. List such decisions in your last message.
 
 #### Criterion
 
-- **process**: An import of `node:child_process` is accepted in `checks/process/`, in `.agents/eval/` and in the `scripts/` folder of a skill. It is refused in `checks/`, in the `eval/` folder of a skill, in `lib/` and in a file at the root, and the refusal names the folders that may import it. → `node --test e2e/boundaries-process.test.ts`
-- **file**: An import of `node:fs` and one of `node:fs/promises` are accepted in `checks/`, in `.agents/eval/` and in the `scripts/` folder of a skill, and refused in `lib/` and in the `eval/` folder of a skill. An import of a package of pi is refused in `checks/`. → `node --test e2e/boundaries-file.test.ts`
-
-### spawn-async
-
-- title: give each program that a test starts without blocking a limit
-- goal: `test-checks`
-- type: fix
-- dependencies: [folder-checks]
-
-#### Requirement
-
-**Today:** in a test file and in `e2e/`, `checks/test-clock.ts` refuses a call of `spawnSync`, `execFileSync` or `execSync` without the key `timeout` in an object of the call, a use of one of them that is no direct call, and a reference to `node:child_process` that is no named import. It does not read `spawn`, `execFile`, `exec` and `fork`. `node --run test` gives every test 60 seconds. That limit reports a test as failed, and it does not end the test file while a program that the test started still runs. With `--test-timeout=1000`, a test that awaits the `close` event of `spawn("node", ["-e", "setInterval(() => {}, 1000)"])` is reported as failed after 1 second, and the run has not ended after 30 seconds. With `timeout: 500` in the options of `spawn`, Node sends `SIGTERM`, the `close` event comes with the signal, and the run ends. `execFile` stops its program in the same way.
-
-Two calls start a program without a limit: `spawn` in `startAtHome` of `e2e/support/home.ts`, and `spawn` in `e2e/repository-name.test.ts`. `e2e/support/limit.ts` exports `childLimit`, 50,000 milliseconds. Section 2 of `AGENTS.md` has the rule in the row `test-clock`. Later stories let `blocking` read the tests, so the helpers will start every program with `spawn`.
-
-**Build:** `test-clock` treats `spawn`, `execFile`, `exec` and `fork` as it treats the three names of today:
-
-- A direct call needs an object that is written in the call and has the key `timeout`.
-- A use that is no direct call is refused: the name as a value, as an argument, such as `promisify(execFile)`, or with `.call`.
-
-Nothing else of the rule changes. The two calls above get `timeout: childLimit`.
-
-The happy cases of `e2e/test-clock-spawn.test.ts` and of `e2e/test-clock-form.test.ts` accept `spawn("node")` today. Repair them, so that each still shows what its title says. `node --run check` shows whether another test needs the same.
-
-**Not in this story:** a program that ignores `SIGTERM`, and a program that the stopped program started. A `timeout` with the value 0 or with a computed value. A call outside a test file and outside `e2e/`.
-
-**You may decide:** the text of the message. List such decisions in your last message.
-
-#### Criterion
-
-- **async**: Each of `spawn`, `execFile`, `exec` and `fork` is refused without a `timeout`: with no options, with an object that lacks the key, and with options that are given as a name. It is refused in a test file and in a file of `e2e/support/`, as a value, with `.call` and in `promisify(execFile)`. Each of the four is accepted with the key in an object of the call, also next to a spread. → `node --test e2e/test-clock-async.test.ts`
+- **process**: An import of `node:child_process` is accepted in `checks/process/`, in `.agents/eval/` and in the `scripts/` folder of a skill. It is refused in `checks/`, in `src/store/`, in the `eval/` folder of a skill, in `lib/` and in a file at the root. → `node --test e2e/boundaries-process.test.ts`
+- **file**: An import of `node:fs` and one of `node:fs/promises` are accepted in `checks/`, in `.agents/eval/` and in the `scripts/` folder of a skill, and refused in `src/git/`, in `lib/` and in the `eval/` folder of a skill. An import of a package of pi is refused in `checks/` and accepted in `src/harness/`. → `node --test e2e/boundaries-file.test.ts`
 
 ### folder-tests
 
 - title: let only e2e/support read a file and start a program
 - goal: `test-checks`
 - type: feat
-- dependencies: [spawn-async]
+- dependencies: [folder-checks]
 
 #### Requirement
 
-**Today:** `boundaries` judges the table of section 7 for every file except those of `e2e/`. Section 7 of `AGENTS.md` says that in `e2e/` only `e2e/support/` imports `node:fs` and `node:child_process`, so that a test file reads no file and starts no program itself. Nothing checks it. Today 40 test files of `e2e/` import `node:fs`, mostly for `writeFileSync`, `rmSync`, `readFileSync`, `readdirSync`, `mkdirSync`, `existsSync`, `chmodSync` and `mkdtempDisposableSync`. 7 import `node:child_process`: `commit-refused` for a type, and `home-path`, `home-path-escape`, `reference`, `repository-name`, `task-branch` and `task-files` for a call. `e2e/support/` has helpers for some of this, such as `writeText` and `createHome` of `home.ts` and `listFile` of `remote.ts`. The unit tests of `src/store/` import `node:fs/promises`, and `src/store/` is their folder in the table.
+**Today:** one plugin for each row of the table of section 7 refuses its modules, and `biome.json` gives each of them every file except the folders of the row and `e2e/**`. Section 7 of `AGENTS.md` says that a test file of `e2e/` reads no file and starts no program itself: it goes through `e2e/support/`. Nothing checks it. 41 test files of `e2e/` import one of the modules. 40 import `node:fs`, mostly for `writeFileSync`, `rmSync`, `readFileSync`, `readdirSync`, `mkdirSync`, `existsSync`, `chmodSync` and `mkdtempDisposableSync`. 7 imported `node:child_process` before `spawn-async`: `commit-refused` for a type, and `home-path`, `home-path-escape`, `reference`, `repository-name`, `task-branch` and `task-files` for a call. `runProgram` of `e2e/support/process/run.ts` starts a program without blocking and returns its status and output. `e2e/support/` has helpers for some of this, such as `writeText` and `createHome` of `home.ts` and `listFile` of `remote.ts`. The unit tests of `src/store/` import `node:fs/promises`, and `src/store/` is their folder in the table.
 
 **Build:**
 
-1. `boundaries` judges the table in `e2e/` too: `node:child_process`, `node:fs` and `node:fs/promises` only in `e2e/support/`, also for `import type`, and a package of pi nowhere in `e2e/`.
-2. Each of the 47 test files goes through a helper of `e2e/support/`: an existing one where it does the job, a new one otherwise. What each test does and asserts stays.
-3. A new helper follows `AGENTS.md`, also the rows whose check does not read `e2e/` yet. It is asynchronous and imports from `node:fs/promises`. It starts a program with `spawn` and `timeout: childLimit`. It validates each parameter with `zod`. A test that calls it awaits it.
+1. In `biome.json`, the plugins of the rows `node:child_process` and `node:fs` get `e2e/support/**` as an exception in place of `e2e/**`, and the plugin of pi loses its exception `e2e/**`. So these modules are refused in every file of `e2e/` outside `e2e/support/`, also for `import type`.
+2. Each of the 41 test files goes through a helper of `e2e/support/`: an existing one where it does the job, a new one otherwise. What each test does and asserts stays.
+3. A new helper follows `AGENTS.md`, also the rows whose check does not read `e2e/` yet. It is asynchronous and imports from `node:fs/promises`. It starts a program only through `runProgram`. It validates each parameter with `zod`. A test that calls it awaits it.
 4. A test with a sample that the new rule refuses is repaired, so that it still shows what its title says. `node --run check` shows each of them.
 
-**Not in this story:** the helpers that exist. They keep their blocking calls until the stories `blocking-static` and `blocking-command`.
+**Not in this story:** the helpers that exist. They keep their blocking calls and their imports of `node:child_process` until the stories `blocking-static` and `blocking-command`.
 
 **You may decide:** the names and the files of the new helpers, and the text of the messages. List such decisions in your last message.
 
 #### Criterion
 
-- **support**: In a test file of `e2e/`, an import of `node:fs`, of `node:fs/promises` and of `node:child_process` is each refused, also an `import type`, and the refusal names `e2e/support/`. The same imports are accepted in a file of `e2e/support/`. → `node --test e2e/boundaries-test.test.ts`
+- **support**: In a test file of `e2e/`, an import of `node:fs`, of `node:fs/promises` and of `node:child_process` is each refused, also an `import type`. The same imports are accepted in a file of `e2e/support/`. An import of a package of pi is refused in `e2e/support/`. → `node --test e2e/boundaries-test.test.ts`
 
 ### blocking-checks
 
@@ -1412,7 +1467,7 @@ Repair the 14 files: each uses the asynchronous function, from `node:fs/promises
 
 A test with a sample that the new reach refuses is repaired, so that it still shows what its title says. `node --run check` shows each of them. Known today: samples in `checks/` of `e2e/blocking.test.ts`, `e2e/boundaries-require.test.ts` and `e2e/boundaries.test.ts`.
 
-**Tests:** `e2e/eval-runner.test.ts` starts the runner of the evaluations. No command runs a case, so the reviewer reads the change of `.agents/eval/run.ts`.
+**Tests:** `e2e/eval-runner.test.ts` starts the runner of the evaluations. No command runs a case, because a case costs money. `node .agents/skills/<name>/eval/run.ts --case none --no-save` costs nothing and goes through the folders, the copy of the skill and the earlier results. Run it for each of the four skills before and after your change, and give the exit codes in your last message: each is 0 today. The reviewer reads the rest of the change of `.agents/eval/run.ts`.
 
 **Not in this story:** `e2e/`. The temporary runner.
 
@@ -1431,7 +1486,7 @@ A test with a sample that the new reach refuses is repaired, so that it still sh
 
 #### Requirement
 
-**Today:** `blocking` reads every code file except those of `e2e/`. After `folder-tests`, no test file of `e2e/` imports `node:fs` or `node:child_process`, so the blocking calls of `e2e/` are in `e2e/support/`. Its helpers are two groups.
+**Today:** `blocking` reads every code file except those of `e2e/`. After `folder-tests`, no test file of `e2e/` imports `node:fs` or `node:child_process`, so the blocking calls of `e2e/` are in `e2e/support/`. `runProgram` of `e2e/support/process/run.ts` and the helpers that the stories before this one added do not block. The older helpers are two groups.
 
 | Group | Files of `e2e/support/` |
 |---|---|
@@ -1444,7 +1499,7 @@ The four files of the first group call `spawnSync`, `execFileSync` and functions
 
 Repair what the new reach refuses:
 
-1. **The four helpers.** Each exported function that read a file or started a program is asynchronous. It imports from `node:fs/promises`, and starts a program with `spawn` and `timeout: childLimit`. It returns the same value as before, in a promise: `runStaticCheck` still gives `status` and `output`.
+1. **The four helpers.** Each exported function that read a file or started a program is asynchronous. It imports from `node:fs/promises`, and starts a program only through `runProgram`, so the four files import `node:child_process` no longer. It returns the same value as before, in a promise: `runStaticCheck` still gives `status` and `output`.
 2. **Their tests.** Each test that calls one of them is asynchronous and awaits it. A `using` of a temporary folder becomes `await using`. What each test asserts stays.
 3. **The samples.** In the three `test-clock` test files, a sample in `e2e/` that must be accepted uses `spawn`, because `blocking` refuses `spawnSync` there now. A sample that must be refused by `test-clock` stays, and its test reads only the refusals of `test-clock`.
 
@@ -1456,7 +1511,7 @@ Repair what the new reach refuses:
 
 #### Criterion
 
-- **static**: In a test file of `e2e/` and in `e2e/support/repository.ts`, each of these is refused by `blocking`: a named import of `readFileSync` of `node:fs`, one of `spawnSync` of `node:child_process`, and a default import of `node:fs`. An import of `readFile` of `node:fs/promises` in `e2e/support/repository.ts` is accepted. → `node --test e2e/blocking-static.test.ts`
+- **static**: In a test file of `e2e/` and in each of `repository.ts`, `commit.ts`, `pull-request-body.ts` and `hook.ts` of `e2e/support/`, each of these is refused by `blocking`: a named import of `readFileSync` of `node:fs`, one of `spawnSync` of `node:child_process`, and a default import of `node:fs`. An import of `readFile` of `node:fs/promises` in `e2e/support/repository.ts` is accepted. → `node --test e2e/blocking-static.test.ts`
 
 ### blocking-command
 
@@ -1467,14 +1522,15 @@ Repair what the new reach refuses:
 
 #### Requirement
 
-**Today:** `biome.json` gives `blocking` every file except `.agents/skills/kanthord/scripts/**` and 13 helper files of `e2e/support/`: `bind.ts`, `command.ts`, `execution.ts`, `home.ts`, `project-change.ts`, `project-store.ts`, `project-update.ts`, `project.ts`, `remote.ts`, `skill-script.ts`, `task-update.ts`, `task.ts` and `unbind.ts`. They start the `kanthord` command and git with `spawnSync` and `execFileSync`, and they read and write the home and the store of a test with functions of `node:fs` that end with `Sync`. `home.ts` already has `startAtHome`, which starts the command with `spawn`. About 100 test files import one of the 13, most of them `home.ts`, `task.ts` and `bind.ts`.
+**Today:** `biome.json` gives `blocking` every file except `.agents/skills/kanthord/scripts/**` and 13 helper files of `e2e/support/`: `bind.ts`, `command.ts`, `execution.ts`, `home.ts`, `project-change.ts`, `project-store.ts`, `project-update.ts`, `project.ts`, `remote.ts`, `skill-script.ts`, `task-update.ts`, `task.ts` and `unbind.ts`. They start the `kanthord` command and git with `spawnSync` and `execFileSync`, and they read and write the home and the store of a test with functions of `node:fs` that end with `Sync`. `startAtHome` of `home.ts` already starts the command through `runProgram` of `e2e/support/process/run.ts`. About 100 test files import one of the 13, most of them `home.ts`, `task.ts` and `bind.ts`. The plugin of the row `node:child_process` has the exception `e2e/support/**` in `biome.json`, and section 7 of `AGENTS.md` names only `e2e/support/process/`.
 
-**Build:** `biome.json` gives `blocking` every file except `.agents/skills/kanthord/scripts/**`.
+**Build:** `biome.json` gives `blocking` every file except `.agents/skills/kanthord/scripts/**`. The plugin of the row `node:child_process` gets the exception `e2e/support/process/**` in place of `e2e/support/**`.
 
-Repair what the new reach refuses:
+Repair what the two changes refuse:
 
-1. **The 13 helpers.** Each exported function that read a file or started a program is asynchronous. It imports from `node:fs/promises`, and starts a program with `spawn` and `timeout: childLimit`. It returns the same value as before, in a promise: `runAtHome` still gives `status`, `stdout` and `stderr`.
-2. **Their tests.** Each test that calls one of them is asynchronous and awaits it. A `using` of a temporary folder becomes `await using`. What each test asserts stays.
+1. **The 13 helpers.** Each exported function that read a file or started a program is asynchronous. It imports from `node:fs/promises`, and starts a program only through `runProgram`. It returns the same value as before, in a promise: `runAtHome` still gives `status`, `stdout` and `stderr`.
+2. **Every other file of `e2e/support/`** that still imports `node:child_process`, also for a type, goes through `runProgram` too.
+3. **Their tests.** Each test that calls one of them is asynchronous and awaits it. A `using` of a temporary folder becomes `await using`. What each test asserts stays.
 
 `node --run check` shows each file that still breaks the rule and each test that fails. After this story, no file that `blocking` reads imports a name of Node that ends with `Sync`.
 
@@ -1484,7 +1540,8 @@ Repair what the new reach refuses:
 
 #### Criterion
 
-- **command**: In `e2e/support/home.ts` and in `e2e/support/task.ts`, each of these is refused by `blocking`: a named import of `readFileSync` of `node:fs`, one of `spawnSync` of `node:child_process`, and a default import of `node:fs`. → `node --test e2e/blocking-command.test.ts`
+- **command**: In each of the 13 helper files, each of these is refused by `blocking`: a named import of `readFileSync` of `node:fs`, one of `spawnSync` of `node:child_process`, and a default import of `node:fs`. → `node --test e2e/blocking-command.test.ts`
+- **process**: An import of `node:child_process`, also an `import type`, is refused in `e2e/support/home.ts` and in a new file of `e2e/support/`. It is accepted in a file of `e2e/support/process/`. → `node --test e2e/boundaries-support.test.ts`
 
 ### inputs-checks
 
@@ -1495,7 +1552,7 @@ Repair what the new reach refuses:
 
 #### Requirement
 
-**Today:** `biome.json` gives `checks/inputs.ts` only `src/**`. It refuses an exported function that does not start with one statement for each parameter that validates it with `zod`. Section 2 of `AGENTS.md` says that every rule reads every code file, and that `inputs` skips `checks/plugin/`, the plugins of Biome. That folder does not exist. Biome 2.6.10 loads a plugin without packages: a plugin that imports `zod` by its name does not load. The plugin files are each file that `biome.json` names under `plugins`, and each file that one of them imports. No other file of `checks/` imports one of them, and no plugin file imports another file of `checks/`. The other files of `checks/` export no function.
+**Today:** `biome.json` gives `checks/inputs.ts` only `src/**`. It refuses an exported function that does not start with one statement for each parameter that validates it with `zod`. Section 2 of `AGENTS.md` says that every rule reads every code file, and that `inputs` skips `checks/plugin/`, the plugins of Biome. That folder does not exist. Biome 2.6.10 loads a plugin without packages: a plugin that imports `zod` by its name does not load. The plugin files are each file of `checks/` that `biome.json` names under `plugins`, and each file that one of them imports. No other file of `checks/` imports one of them, and no plugin file imports another file of `checks/`. The other files of `checks/` export no function.
 
 Outside the plugins, `src/` and `e2e/`, two files export a function with a parameter that nothing validates: `.agents/skills/planning-review/eval/expect.ts` and `.agents/skills/planning-story/eval/cases-rules.ts`, with 11 parameters together. The value `cases` of an evaluation is the first 12 characters of the SHA-256 of `JSON.stringify(caseList)`: `41b5b8a5f94c` for `planning-review` and `d785ade75ad2` for `planning-story`.
 
@@ -1527,7 +1584,7 @@ Many tests of the checks write a sample with an exported function into `lib/`, `
 
 #### Requirement
 
-**Today:** `biome.json` gives `inputs` every file except `.agents/skills/kanthord/scripts/**`, `checks/plugin/**` and `e2e/**`. The helpers of `e2e/support/` export functions whose parameters nothing validates. Before the stories from `folder-tests` to `blocking-command`, these were 191 parameters in 20 files, most of them in `task.ts`, `bind.ts`, `home.ts`, `hook.ts`, `project.ts` and `remote.ts`. Those stories added helpers that validate already, and made the old ones asynchronous. A helper takes plain data: a text, a list of texts, an object of texts, a number, and the result of a program with `status`, `stdout` and `stderr`. A test file exports nothing. `zod` loads in about 20 milliseconds in Node.
+**Today:** `biome.json` gives `inputs` every file except `.agents/skills/kanthord/scripts/**`, `checks/plugin/**` and `e2e/**`. The helpers of `e2e/support/` export functions whose parameters nothing validates. Before the stories from `folder-tests` to `blocking-command`, these were 191 parameters in 20 files, most of them in `task.ts`, `bind.ts`, `home.ts`, `hook.ts`, `project.ts` and `remote.ts`. Those stories added helpers that validate already, such as `runProgram` of `e2e/support/process/run.ts`, and made the old ones asynchronous. A helper takes plain data: a text, a list of texts, an object of texts, a number, and the result of a program with `status`, `stdout` and `stderr`. A test file exports nothing. `zod` loads in about 20 milliseconds in Node.
 
 **Build:** `biome.json` gives `inputs` every file except `.agents/skills/kanthord/scripts/**` and `checks/plugin/**`.
 

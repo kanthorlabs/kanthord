@@ -38,7 +38,7 @@ Epic 0 builds these checks, and epic 1 builds `reference`:
 | `file-size` | A file over 500 lines, or a test file over 1,000 |
 | `blocking` | A blocking call |
 | `boundaries` | An import that breaks section 7 |
-| `imports` | An imported name that alone is the value of a variable or of an assignment, such as `const run = spawnSync`. A new name is given only in the import: `import { X as Y }`. |
+| `imports` | An imported name that alone is the value of a variable or of an assignment, such as `const run = spawnSync`. An imported name in an export, and an export from another module, such as `export { readFile } from "node:fs/promises"`. A new name is given only in the import: `import { X as Y }`. |
 | `home-path` | A home path with a user name, such as `/Users/<name>` or `/home/<name>`, in any file that git does not ignore. Write `$HOME`. |
 | `commit` | A commit message, or a title of a pull request, that breaks section 9 |
 | `pull-request-body` | A body of a pull request without the four parts of section 5, or without a code block under `## Data structures` when it changes `docs/reference/` |
@@ -135,12 +135,12 @@ Two-way decisions, test evidence and everything else.
 | platform | Call a git host |
 | sandbox | Start a command that can run code from a task |
 
-- Each place is a folder of `src/`. The `boundaries` check allows these imports only in these folders, in every code file. So a test file of `e2e/` reads no file and starts no program itself: it goes through `e2e/support/`.
+- Each place is a folder of `src/`. The `boundaries` check allows these imports only in these folders, in every code file. So a test file of `e2e/` reads no file and starts no program itself: it goes through `e2e/support/`, and every program of a test is started by `e2e/support/process/`.
 
 | Import | Folders |
 |---|---|
 | A package of pi, `@earendil-works/*` | `src/harness/` |
-| `node:child_process` | `src/git/`, `src/platform/`, `src/sandbox/`, `checks/process/`, `e2e/support/`, `.agents/eval/` and the `scripts/` folder of a skill |
+| `node:child_process` | `src/git/`, `src/platform/`, `src/sandbox/`, `checks/process/`, `e2e/support/process/`, `.agents/eval/` and the `scripts/` folder of a skill |
 | `node:fs` and `node:fs/promises` | `src/store/`, `src/config/`, `checks/`, `e2e/support/`, `.agents/eval/` and the `scripts/` folder of a skill |
 
 - A module is loaded by an import, with its name as a plain string. The names `require` and `getBuiltinModule` are written nowhere, also not as a string. Nothing imports `node:module`, except a test that imports the name `builtinModules`. The name `Function` is written only in a type.
