@@ -25,11 +25,11 @@ const placeEach = (file: string, lineList: string[]) =>
 test("accepts a test file that imports a file of e2e/support/", () => {
 	const result = runStaticCheck({
 		"e2e/support/case.ts": "export const name = 1;\n",
-		"e2e/support/deep.ts": 'export * from "./case.ts";\n',
+		"e2e/support/deep.ts": 'import "./case.ts";\n',
 		"e2e/store.test.ts": writeFile([
 			...caseTest,
 			"",
-			'export * from "./support/deep.ts";',
+			'import "./support/deep.ts";',
 		]),
 	});
 	assert.equal(result.status, 0, result.output);

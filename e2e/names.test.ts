@@ -69,7 +69,9 @@ test("edge: refuses a plural word in every kind of declared name", () => {
 	});
 	assert.equal(result.status, 1, result.output);
 	assert.deepEqual(
-		listPluginRefusal(result.output),
+		listPluginRefusal(result.output).filter((refusal) =>
+			refusal.endsWith(" names"),
+		),
 		[
 			"lib/class-member.ts:2 names",
 			"lib/class.ts:1 names",

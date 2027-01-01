@@ -48,9 +48,6 @@ test("edge: refuses every timer, in e2e/ and in a test", () => {
 		"export const third = globalThis.setTimeout;",
 		'export const fourth = globalThis["setInterval"];',
 		"export const { setTimeout: fifth } = globalThis;",
-		'export * from "node:timers";',
-		'export * from "timers/promises";',
-		'export const sixth = import("node:timers/promises");',
 		"export const seventh = AbortSignal.timeout(1);",
 		"export const eighth = globalThis.AbortSignal.timeout;",
 		"export const { timeout: ninth } = AbortSignal;",
@@ -58,13 +55,22 @@ test("edge: refuses every timer, in e2e/ and in a test", () => {
 		'export const eleventh = Atomics["wait"];',
 		"export const { wait } = Atomics;",
 	];
+	const moduleLineList = [
+		'export * from "node:timers";',
+		'export * from "timers/promises";',
+		'export const sixth = import("node:timers/promises");',
+	];
 	assert.deepEqual(
 		listClock({
 			"e2e/support/case.ts": writeFile(lineList),
+			"e2e/support/module.ts": writeFile(moduleLineList),
+			"src/module.test.ts": writeFile(moduleLineList),
 			"src/store.test.ts": writeFile(lineList),
 		}),
 		[
 			...placeEach("e2e/support/case.ts", lineList),
+			...placeEach("e2e/support/module.ts", moduleLineList),
+			...placeEach("src/module.test.ts", moduleLineList),
 			...placeEach("src/store.test.ts", lineList),
 		],
 	);

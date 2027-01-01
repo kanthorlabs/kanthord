@@ -26,16 +26,17 @@ test("accepts an import of e2e/support/ and of a package", () => {
 	const result = runStaticCheck({
 		"src/count.ts": "export const count = 1;\n",
 		"e2e/support/case.ts": "export const name = 1;\n",
-		"e2e/support/deep/case.ts": 'export * from "../case.ts";\n',
+		"e2e/support/deep/case.ts": 'import "../case.ts";\n',
 		"e2e/store.test.ts": writeFile([
 			'import { join } from "node:path";',
 			...caseTest,
 			"",
-			'export * from "../e2e/support/deep/case.ts";',
-			'export { name } from "./support/case.ts";',
-			"export const toolList = [join];",
+			'import "../e2e/support/deep/case.ts";',
+			'import { name } from "./support/case.ts";',
+			"",
+			"export const toolList = [join, name];",
 		]),
-		"checks/outside.ts": writeFile(['export * from "../src/count.ts";']),
+		"checks/outside.ts": writeFile(['import "../src/count.ts";']),
 	});
 	assert.equal(result.status, 0, result.output);
 });

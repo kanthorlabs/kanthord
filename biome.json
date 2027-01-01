@@ -18,6 +18,10 @@
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		},
 		{
+			"path": "./checks/imports.ts",
+			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
+		},
+		{
 			"path": "./checks/nesting.ts",
 			"includes": ["**", "!.agents/skills/kanthord/scripts/**"]
 		},

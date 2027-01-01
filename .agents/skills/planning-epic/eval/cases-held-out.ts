@@ -1,4 +1,4 @@
-import type { Case } from "./case.ts";
+import type { Case } from "../../../eval/case.ts";
 
 export const heldOutCaseList: Case[] = [
 	{
