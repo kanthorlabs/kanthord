@@ -120,7 +120,7 @@ What exists now, what to build, and what must not change.
 | Title, Requirement, Criterion | Yes |
 | Everything else | No. Delete the task and create it again. |
 
-- **`task update`** replaces these parts while the task is `pending`, `paused` or `blocked`. It refuses a new `coding.type` once the task has an execution, because the [branch](repository.md#template_branch) of the task can contain the type, and the task finds its pull request by its branch.
+- **`task update`** replaces these parts while the task is `paused` or `blocked`, or `pending` in a project that is `stopped`. A `pending` task of a `started` project can become `available` and be claimed between the check of the command and its write, so it is refused: pause the task first. It refuses a new `coding.type` once the task has an execution, because the [branch](repository.md#template_branch) of the task can contain the type, and the task finds its pull request by its branch.
 - **`task update <task> <file>`** takes a whole task file and checks it as `task create` does. A part that cannot change must be the one that is stored.
 - **`task limit`** raises or lowers a limit by an amount, for example `--time +30m` or `--retry -1`. It also works while the task runs, and the worker uses the new limit within a minute. A limit below what is already used ends the work with the [error](execution.md#error) `error.execution.limit.time` or `error.execution.limit.retry`.
 
@@ -238,11 +238,52 @@ The dependents of a task are the tasks that name it in [dependencies](#dependenc
 | `task block` | `pending`, `available`, `executing`, `reviewing` | `blocked` | |
 | `task unblock` | `blocked` | `pending` | |
 | `task discard` | Every status except `completed` and `discarded` | `discarded` | No unfinished dependent, or `--force` |
-| `task update` | `pending`, `paused`, `blocked` | no change | |
+| `task update` | `paused`, `blocked`, and `pending` while the project is `stopped` | no change | |
+| `task claim` | `available` | `executing` | The [worker](#task-claim) can take the task |
+| `task prepare` | `executing` | no change, or `blocked` | The worker [holds](#task-prepare) the task |
 | `task delete` | Every status except `executing` and `reviewing` | (removed) | No dependent, or `--force` |
 | `task list`, `task get` | Every status | no change | |
 
 Every other pair is refused, and nothing is written. So a command that is given twice is refused the second time.
+
+### `task claim`
+
+`task claim <task>` gives an `available` task to the [worker](../config.md#worker) of the config. Nothing of the task runs yet.
+
+It refuses, and writes nothing, when it finds:
+
+| What | Error |
+|---|---|
+| A config without a worker | `error.config.worker.missing` |
+| A task that is not `available` | `error.task.status.not_allowed` |
+| A [label](#labels) of the task that the worker lacks, or has with another value | `error.task.label.unmatched` |
+| A [worker_id](#state.worker_id) that names another worker | `error.task.worker.other` |
+| A model of the [LLM binding](project.md#state.bindings.llm.model) that pi does not know on this machine | `error.agent.model.unknown` |
+| No login of pi for the provider of that model | `error.agent.login.missing` |
+| A [sandbox](../sandbox.md#when-it-cannot-start) of the config that does not start | `error.worker.sandbox.unavailable` |
+| No git on this machine | `error.worker.git.missing` |
+
+- **It writes the [execution](execution.md) first and the state second.** A claim that is interrupted between the two leaves an execution that no state names.
+- **Of two claims at the same moment, one wins.** The other one reads the task again, finds it `executing` and is refused.
+
+### `task prepare`
+
+`task prepare <task>` makes the place of the work and checks the task there, before a model runs. The worker of the config must hold the task: the task is `executing`, and its `worker_id` is the name of the worker.
+
+1. It clones the repository into the [state of the worker](../config.md#directories), or fetches it.
+2. It makes a fresh worktree at the commit of [ref_target](#bindings.repository.ref_target), without a branch. A worktree that an earlier prepare left is removed.
+3. It runs each [setup](project.md#state.bindings.repository.setup) command.
+4. It runs the command of each Criterion, which must fail, and each [regression](project.md#state.bindings.repository.regression) command, which must pass. None of them may change a file.
+
+Each command runs in the [sandbox](../sandbox.md), and its result is [evidence](execution.md#state.evidence) of the execution.
+
+- **When every step passes,** the task stays `executing`, and the command ends with 0.
+- **A step that fails ends the command with 1.** The [error](execution.md#error) is stored in the execution and printed, the task is `blocked`, and no later step runs.
+- **It runs once for an execution.** An execution that has evidence is refused with `error.execution.prepare.done`, because a second run would remove the work in the worktree. A prepare that was interrupted left no evidence and runs again.
+- **While it runs,** it sets `available_at` 5 minutes ahead every minute, and it adds the time of each command to `used_time`. When [limits_time](#limits_time) runs out, it ends the command that runs and blocks the task.
+- **Before every write it reads the state again.** When the task is no longer `executing` with this execution, because you paused, blocked or discarded it, prepare ends the command that runs, writes nothing more and ends with `error.task.status.not_allowed`.
+- **An interrupt ends the command that runs** and stores no result for it. The task stays `executing`.
+- **The branch of the task is not made here.** Its work is [published](repository.md#template_branch) under that name later.
 
 ## `execution/`
 
