@@ -83,6 +83,8 @@ The claim and prepare parts of `task run` become commands. `run.ts` keeps only e
 | Every call of git has `gc.auto=0`. | The verified tree is made of objects that no branch names until it is published. `actions/checkout` and GitLab Runner turn the automatic gc off too. |
 | KanthorD ends a git that runs too long with `SIGTERM` first, so that git removes its lock files. A lock file that stays makes the fetch fail, and the error names the file for the owner to delete, as the store does with its lock. | One lock file of a killed git made every later fetch fail. CI deletes such a file because one job owns its folder, and our clone is shared. |
 | A fetch that fails runs again before prepare gives up. | When a branch moved, 7 of 8 fetches of one clone at the same moment failed, and a second try passes. `execution.md` says "after retries". Buildkite locks its mirror. |
+| A story that changes the state of a task, the config or the state directory also changes the scripts of the temporary runner, in the same pull request. | The runner runs every task of this epic and reads the same store. A story that left it behind would stop the next task. |
+| `error.worker.sandbox.unavailable` is tested only in `e2e/sandbox/`, by a command that is started inside a sandbox. `error.worker.git.missing` is tested everywhere, with a `PATH` that has no git. | `seatbelt` starts on macOS outside a sandbox and starts neither inside one nor on Linux, so no test of `e2e/` gets the same answer in all three places |
 | KanthorD never passes a credential as an argument of a process. | A sandboxed process reads the arguments of other processes, tried with `sysctl` under `sandbox.sb` |
 | The evidence is not redacted, and it keeps 4 KB of each command. The whole output goes to the folder of the execution in the state of the worker. | The list of variables keeps a secret out of a command, and `execution.md` has the size |
 
@@ -91,6 +93,7 @@ The claim and prepare parts of `task run` become commands. `run.ts` keeps only e
 | Who | What | When |
 |---|---|---|
 | Owner and assistant | The config file of this machine, `$XDG_CONFIG_HOME/kanthord/config.json`, with its worker, and the record of the repository `kanthorlabs/kanthord` with `repository create`. This machine has neither. The project of this epic is created and run here, with this config. | Before `task create` |
+| Owner and assistant | `worker.sandbox` in the config file of this machine. Before the story `config-sandbox` is merged, the config refuses the key, and after it the config needs it. The place of Node decides what `allow` gets: Node is below the home of the owner today. | Right after the story `config-sandbox` is merged |
 | Assistant | `node --run test:sandbox` in the worktree of the task, after reading its escape tests in `change.diff` | In the review of each story that changes `src/sandbox/` or `e2e/sandbox/`, before `task submit` |
 | Owner | `node --run test:sandbox` on macOS. No program starts the tests of `e2e/sandbox/`. | At any time |
 
