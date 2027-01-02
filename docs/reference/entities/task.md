@@ -80,7 +80,7 @@ What exists now, what to build, and what must not change.
 | <a id="bindings.repository.name"></a>`bindings.repository.name` | key | required for `coding` | A [repository binding](project.md#state.bindings.repository.name) of the project | Prepare, submit, review |
 | <a id="bindings.repository.ref_target"></a>`bindings.repository.ref_target` | branch name | required, a branch or `null` | The branch the work starts from and merges into. `null` in your file means the [ref_base](project.md#state.bindings.repository.ref_base) of the binding when the task is created, and the stored branch afterwards. | Prepare, submit, review |
 | <a id="bindings.llm.name"></a>`bindings.llm.name` | key | required for `coding` | An [LLM binding](project.md#state.bindings.llm.name) of the project | Claiming, execute |
-| <a id="limits_time"></a>`limits_time` | minutes or hours, `60m` or `2h` | required, usually `60m` | The time for one round of work | Every phase |
+| <a id="limits_time"></a>`limits_time` | minutes or hours, `60m` or `2h` | required, usually `60m` | The time that a worker has for the task after a [claim](#deadline) | Every phase |
 | <a id="limits_retry"></a>`limits_retry` | number, 0 or more | required, usually `3` | How often the work goes back to the agent after the first try, because verification, a platform check or a merge failed | Execute, review |
 | <a id="coding.type"></a>`coding.type` | `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore` | required for `coding` | The type of the change | Branch, commit and pull request title, through the [templates](repository.md#template) of the repository |
 | <a id="verification"></a>`verification` | map of [Criterion](#criterion) key to command | required, 1 or more | One command for each Criterion | Prepare, execute |
@@ -141,7 +141,6 @@ A task that was just created:
   "status": "pending",
   "worker_id": null,
   "execution_id": null,
-  "used_time": 0,
   "used_retry": 0,
   "available_at": 1798000000000,
   "updated_at": 1798000000000
@@ -153,7 +152,6 @@ A task that was just created:
 | <a id="state.status"></a>`state.status` | one of the [statuses](#status) | never | Where the task is |
 | <a id="state.worker_id"></a>`state.worker_id` | key | no worker has claimed it, or after `unblock --fresh` | The [name](../config.md#worker.name) of the worker that owns the task |
 | <a id="state.execution_id"></a>`state.execution_id` | `execution_<uuidv7>` | it has no execution yet | The latest [execution](execution.md#id). A write from an older one is refused. |
-| <a id="state.used_time"></a>`state.used_time` | milliseconds | never, starts at 0 | Time that a worker held the task in this round, from each claim until the task left `executing`. Waiting for a review does not count. Against [limits_time](#limits_time). |
 | <a id="state.used_retry"></a>`state.used_retry` | number | never, starts at 0 | How often the work went back to the agent in this round, against [limits_retry](#limits_retry) |
 | <a id="state.available_at"></a>`state.available_at` | milliseconds since 1970 | never, starts at the creation time | The task cannot be claimed before this time. While a worker holds the task, it is the [deadline](#deadline) of the worker. |
 | <a id="state.updated_at"></a>`state.updated_at` | milliseconds since 1970 | never | When this file last changed |
@@ -195,28 +193,27 @@ Every row also sets `updated_at`. A property that is not named keeps its value.
 | It is ready | `available` | none |
 | `project stop` | `pending`, when it was `available` | none |
 | `claim` | `executing`, or `reviewing` when it was | `worker_id`, a new `execution_id`, `available_at` at the [deadline](#deadline) |
-| It leaves `executing`, by one of the rows below | as that row says | `used_time`, see the [deadline](#deadline) |
 | A failed verification goes back to the agent | same | `used_retry` + 1 |
 | `submit` passes | `reviewing` | none |
-| `review` finds feedback from a reviewer | `executing` | `used_time: 0`, `used_retry: 0` |
+| `review` finds feedback from a reviewer | `executing` | `used_retry: 0` |
 | `review` finds a failed platform check or a merge conflict | `executing` | `used_retry` + 1 |
 | The work is merged, by KanthorD or by a person | `completed` | none |
 | It cannot continue | `blocked` | none |
 | `block` | `blocked` | A new `execution_id` when the task was not running, see [block](execution.md#block) |
 | `pause` | `paused` | none |
 | `resume` | `pending` | `available_at` now |
-| `unblock` | `pending` | `used_time: 0`, `used_retry: 0`, `available_at` now |
+| `unblock` | `pending` | `used_retry: 0`, `available_at` now |
 | `unblock --fresh` | `pending` | As `unblock`, and `worker_id: null` |
 | `discard` | `discarded` | none |
 | `update --worker`, `--available-at` | same | `worker_id`, `available_at` |
 
 `--available-at` takes a time with its offset, such as `2026-12-31T08:00:00Z` or `2026-12-31T15:00:00+07:00`. A time without an offset, such as `2026-12-31`, is refused. `--worker` takes a key.
 
-<a id="deadline"></a>**A claim sets the deadline once.** `available_at` becomes the time of the claim plus the time that is left of the round: `limits_time` minus `used_time`. Nothing moves it while the worker holds the task, and no worker renews it. The worker has this time for all of its work, also for the time in which nothing runs. At the deadline the worker ends what runs and blocks the task with `error.execution.limit.time`.
+<a id="deadline"></a>**A claim sets the deadline once.** `available_at` becomes the time of the claim plus [limits_time](#limits_time). Nothing moves it while the worker holds the task, and no worker renews it. The worker has this time for all of its work: every try of the agent, every command, and the time in which nothing runs. At the deadline the worker ends what runs and blocks the task with `error.execution.limit.time`.
 
-**A change that takes the task out of `executing` stores the time that was used.** `used_time` becomes `limits_time` minus the time that is left until `available_at`. A deadline that has passed leaves no time. So a task that you pause and resume continues with the time that was left.
+**Every claim gets the whole time.** A task that you resume or unblock is claimed again with a new deadline, and nothing counts the time of an earlier claim.
 
-**A round** starts with the first claim, with feedback from a reviewer and with `unblock`. Only these set the used limits back to 0.
+**A round** starts with the first claim, with feedback from a reviewer and with `unblock`. Only these set `used_retry` back to 0.
 
 **A claim starts fresh when `worker_id` is `null`.** The worker then ignores work it still has from before. When `worker_id` is its own, it resumes that work if it can.
 
@@ -307,7 +304,7 @@ One record for each claim, with its outcome, its error and the result of each ve
 With `--json`, a command prints a task as one JSON object on one line.
 
 ```json
-{"version":1,"id":"task_01a2a0a9-8db5-7000-8000-000000000002","project_id":"project_01a2a0a9-8db5-7000-8000-000000000001","name":"password-reset-endpoint","kind":"coding","labels":{"os":"linux"},"dependencies":["password-reset-table"],"bindings":{"repository":{"name":"api","ref_target":"main"},"llm":{"name":"luna"}},"limits_time":"60m","limits_retry":3,"coding":{"type":"feat"},"verification":{"fresh-link":"node --test e2e/reset-fresh.test.ts","used-link":"node --test e2e/reset-used.test.ts"},"title":"Add the password reset endpoint","requirement":"What exists now, what to build, and what must not change.","criterion":{"fresh-link":"A fresh link changes the password.","used-link":"A used link is refused with 410."},"state":{"status":"pending","worker_id":null,"execution_id":null,"used_time":0,"used_retry":0,"available_at":1798000000000,"updated_at":1798000000000},"waiting":[{"reason":"dependency_unfinished","dependency":"password-reset-table","status":"pending"}]}
+{"version":1,"id":"task_01a2a0a9-8db5-7000-8000-000000000002","project_id":"project_01a2a0a9-8db5-7000-8000-000000000001","name":"password-reset-endpoint","kind":"coding","labels":{"os":"linux"},"dependencies":["password-reset-table"],"bindings":{"repository":{"name":"api","ref_target":"main"},"llm":{"name":"luna"}},"limits_time":"60m","limits_retry":3,"coding":{"type":"feat"},"verification":{"fresh-link":"node --test e2e/reset-fresh.test.ts","used-link":"node --test e2e/reset-used.test.ts"},"title":"Add the password reset endpoint","requirement":"What exists now, what to build, and what must not change.","criterion":{"fresh-link":"A fresh link changes the password.","used-link":"A used link is refused with 410."},"state":{"status":"pending","worker_id":null,"execution_id":null,"used_retry":0,"available_at":1798000000000,"updated_at":1798000000000},"waiting":[{"reason":"dependency_unfinished","dependency":"password-reset-table","status":"pending"}]}
 ```
 
 | Key | Holds |
