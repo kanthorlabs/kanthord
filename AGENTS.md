@@ -134,7 +134,7 @@ Two-way decisions, test evidence and everything else.
 | harness | Import pi |
 | git | Run a git command that changes something |
 | platform | Call a git host |
-| sandbox | Start a command that can run code from a task |
+| sandbox | Start a command that can run code from a task, and write its home, its temporary folder and its output |
 
 - Each place is a folder of `src/`. The `boundaries` check allows these imports only in these folders, in every code file. So a test file of `e2e/` reads no file and starts no program itself: it goes through `e2e/support/`, and every program of a test is started by `e2e/support/process/`.
 
@@ -142,7 +142,7 @@ Two-way decisions, test evidence and everything else.
 |---|---|
 | A package of pi, `@earendil-works/*` | `src/harness/` |
 | `node:child_process` | `src/git/`, `src/platform/`, `src/sandbox/`, `checks/process/`, `e2e/support/process/`, `.agents/eval/` and the `scripts/` folder of a skill |
-| `node:fs` and `node:fs/promises` | `src/store/`, `src/config/`, `checks/`, `e2e/support/`, `.agents/eval/` and the `scripts/` folder of a skill |
+| `node:fs` and `node:fs/promises` | `src/store/`, `src/config/`, `src/sandbox/`, `checks/`, `e2e/support/`, `.agents/eval/` and the `scripts/` folder of a skill |
 
 - A module is loaded by an import, with its name as a plain string. The names `require` and `getBuiltinModule` are written nowhere, also not as a string. Nothing imports `node:module`, except a test that imports the name `builtinModules`. The name `Function` is written only in a type.
 - A file of `src/` imports no file outside `src/`, except `src/command.ts`, which reads `package.json`. No folder named `src` is inside `src/`.
