@@ -141,7 +141,7 @@ A task that was just created:
   "status": "pending",
   "worker_id": null,
   "execution_id": null,
-  "used_time": 0,
+  "total_time": 0,
   "used_retry": 0,
   "available_at": 1798000000000,
   "updated_at": 1798000000000
@@ -153,7 +153,7 @@ A task that was just created:
 | <a id="state.status"></a>`state.status` | one of the [statuses](#status) | never | Where the task is |
 | <a id="state.worker_id"></a>`state.worker_id` | key | no worker has claimed it, or after `unblock --fresh` | The [name](../config.md#worker.name) of the worker that owns the task |
 | <a id="state.execution_id"></a>`state.execution_id` | `execution_<uuidv7>` | it has no execution yet | The latest [execution](execution.md#id). A write from an older one is refused. |
-| <a id="state.used_time"></a>`state.used_time` | milliseconds | never, starts at 0 | The whole time that workers held the task, the sum over all of its [claims](#deadline). Nothing sets it back, and it limits nothing: it shows you what the task has cost. |
+| <a id="state.total_time"></a>`state.total_time` | milliseconds | never, starts at 0 | The whole time that workers held the task, the sum over all of its [claims](#deadline). Nothing sets it back, and it limits nothing: it shows you what the task has cost. |
 | <a id="state.used_retry"></a>`state.used_retry` | number | never, starts at 0 | How often the work went back to the agent in this round, against [limits_retry](#limits_retry) |
 | <a id="state.available_at"></a>`state.available_at` | milliseconds since 1970 | never, starts at the creation time | The task cannot be claimed before this time. While a worker holds the task, it is the [deadline](#deadline) of the worker. |
 | <a id="state.updated_at"></a>`state.updated_at` | milliseconds since 1970 | never | When this file last changed |
@@ -195,7 +195,7 @@ Every row also sets `updated_at`. A property that is not named keeps its value.
 | It is ready | `available` | none |
 | `project stop` | `pending`, when it was `available` | none |
 | `claim` | `executing`, or `reviewing` when it was | `worker_id`, a new `execution_id`, `available_at` at the [deadline](#deadline) |
-| It leaves `executing`, by one of the rows below | as that row says | `used_time` plus the time of the [claim](#deadline) |
+| It leaves `executing`, by one of the rows below | as that row says | `total_time` plus the time of the [claim](#deadline) |
 | A failed verification goes back to the agent | same | `used_retry` + 1 |
 | `submit` passes | `reviewing` | none |
 | `review` finds feedback from a reviewer | `executing` | `used_retry: 0` |
@@ -216,7 +216,7 @@ Every row also sets `updated_at`. A property that is not named keeps its value.
 
 **Every claim gets the whole time.** A task that you resume or unblock is claimed again with a new deadline, and the time of an earlier claim is not taken from it.
 
-**A change that takes the task out of `executing` adds the time of the claim to `used_time`:** the time from the claim until now, and at most `limits_time`, when the deadline has passed. The claim was at `available_at` minus `limits_time`, so its time is not stored.
+**A change that takes the task out of `executing` adds the time of the claim to `total_time`:** the time from the claim until now, and at most `limits_time`, when the deadline has passed. The claim was at `available_at` minus `limits_time`, so its time is not stored.
 
 **A round** starts with the first claim, with feedback from a reviewer and with `unblock`. Only these set `used_retry` back to 0.
 
@@ -309,7 +309,7 @@ One record for each claim, with its outcome, its error and the result of each ve
 With `--json`, a command prints a task as one JSON object on one line.
 
 ```json
-{"version":1,"id":"task_01a2a0a9-8db5-7000-8000-000000000002","project_id":"project_01a2a0a9-8db5-7000-8000-000000000001","name":"password-reset-endpoint","kind":"coding","labels":{"os":"linux"},"dependencies":["password-reset-table"],"bindings":{"repository":{"name":"api","ref_target":"main"},"llm":{"name":"luna"}},"limits_time":"60m","limits_retry":3,"coding":{"type":"feat"},"verification":{"fresh-link":"node --test e2e/reset-fresh.test.ts","used-link":"node --test e2e/reset-used.test.ts"},"title":"Add the password reset endpoint","requirement":"What exists now, what to build, and what must not change.","criterion":{"fresh-link":"A fresh link changes the password.","used-link":"A used link is refused with 410."},"state":{"status":"pending","worker_id":null,"execution_id":null,"used_time":0,"used_retry":0,"available_at":1798000000000,"updated_at":1798000000000},"waiting":[{"reason":"dependency_unfinished","dependency":"password-reset-table","status":"pending"}]}
+{"version":1,"id":"task_01a2a0a9-8db5-7000-8000-000000000002","project_id":"project_01a2a0a9-8db5-7000-8000-000000000001","name":"password-reset-endpoint","kind":"coding","labels":{"os":"linux"},"dependencies":["password-reset-table"],"bindings":{"repository":{"name":"api","ref_target":"main"},"llm":{"name":"luna"}},"limits_time":"60m","limits_retry":3,"coding":{"type":"feat"},"verification":{"fresh-link":"node --test e2e/reset-fresh.test.ts","used-link":"node --test e2e/reset-used.test.ts"},"title":"Add the password reset endpoint","requirement":"What exists now, what to build, and what must not change.","criterion":{"fresh-link":"A fresh link changes the password.","used-link":"A used link is refused with 410."},"state":{"status":"pending","worker_id":null,"execution_id":null,"total_time":0,"used_retry":0,"available_at":1798000000000,"updated_at":1798000000000},"waiting":[{"reason":"dependency_unfinished","dependency":"password-reset-table","status":"pending"}]}
 ```
 
 | Key | Holds |
