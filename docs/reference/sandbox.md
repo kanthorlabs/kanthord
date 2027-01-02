@@ -80,3 +80,67 @@ Each line is an escape that a test in `e2e/sandbox/` tries, against a copy that 
 ## When it cannot start
 
 `seatbelt` starts neither on another system than macOS nor inside another sandbox. A worker with that kind then refuses to claim a task, and the task stays `available`. It never runs a command without the sandbox that its config names.
+
+## The interface
+
+Every command of a task is started through this interface, and every kind of sandbox implements it. It is the whole text of `src/sandbox/sandbox.ts`.
+
+```ts
+import { z } from "zod";
+
+export const sandboxKindList = ["seatbelt", "none"] as const;
+
+const pathSchema = z.string().startsWith("/");
+
+export const sandboxConfigSchema = z.strictObject({
+	kind: z.enum(sandboxKindList),
+	allow: z.array(pathSchema),
+	home: pathSchema,
+});
+export const commandSchema = z.string().min(1);
+export const workspaceSchema = z.strictObject({
+	worktree: pathSchema,
+	temporary: pathSchema,
+	clone: pathSchema,
+});
+export const runParamsSchema = z.strictObject({
+	timeLimit: z.int().min(1),
+	log: pathSchema,
+});
+
+export type SandboxConfig = z.infer<typeof sandboxConfigSchema>;
+export type Workspace = z.infer<typeof workspaceSchema>;
+export type RunParams = z.infer<typeof runParamsSchema>;
+export type RunResult = { exitCode: number; output: string; timedOut: boolean };
+
+export interface Sandbox {
+	probe(): Promise<boolean>;
+	run(
+		command: string,
+		workspace: Workspace,
+		params: RunParams,
+	): Promise<RunResult>;
+}
+```
+
+| Name | A value |
+|---|---|
+| `config` | `{ kind: "seatbelt", allow: ["/opt/homebrew"], home: "/srv/state/kanthord/homelab/home" }` |
+| `command` | `node --test e2e/password-reset.test.ts`. It runs with `/bin/sh -c`. |
+| `workspace.worktree` | `/srv/state/kanthord/homelab/task/task_01a2a0a9-8db5-7000-8000-000000000002/worktree`. The command starts here and can write it. |
+| `workspace.temporary` | `/srv/state/kanthord/homelab/task/task_01a2a0a9-8db5-7000-8000-000000000002/temporary`. The sandbox makes it. |
+| `workspace.clone` | `/srv/state/kanthord/homelab/repository/acme/api.git`. The command can read it. |
+| `params.timeLimit` | `3540000`: the milliseconds after which the command is ended |
+| `params.log` | `/srv/state/kanthord/homelab/task/task_01a2a0a9-8db5-7000-8000-000000000002/execution/execution_01a2a0a9-8db5-7000-8000-000000000003/fresh-link.log`. The sandbox makes its folder and adds the whole output to the end of the file. |
+| A result | `{ exitCode: 1, output: "...", timedOut: false }`, with the last 4 KB of the output |
+
+| Method | Gives |
+|---|---|
+| `probe` | Whether a command can start in this sandbox, on this machine and at this moment. `none` always gives `true`. |
+| `run` | The result of one command. It starts the command in a process group of its own, with [the environment](#the-environment), and makes the home of the sandbox when it is missing. At the time limit it ends the group, and `timedOut` is `true`. |
+
+One function stands beside the interface: `open(config: SandboxConfig): Sandbox` gives the sandbox of a [kind](config.md#worker.sandbox.kind).
+
+- **A method throws** only for what its result does not cover, such as a folder that it cannot make.
+- **An interrupt of KanthorD ends the group of the command,** and `run` gives no result.
+- **A call that was interrupted leaves** a part of the output in the log file, and what the command wrote in the worktree, in the temporary folder and in the home. It leaves nothing in the [store](store.md).

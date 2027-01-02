@@ -298,7 +298,7 @@ Each command runs in the [sandbox](../sandbox.md), and its result is [evidence](
 - **A step that fails ends the command with 1.** The [error](execution.md#error) is stored in the execution and printed, the task is `blocked`, and no later step runs.
 - **It runs once for an execution,** because a second run would remove the work in the worktree. A prepare that was interrupted left no evidence and runs again.
 - **The [deadline](#deadline) of the claim holds.** Each command gets the time that is left until `available_at`. At the deadline, prepare ends the command that runs and blocks the task with `error.execution.limit.time`. A prepare that starts after the deadline blocks the task at once.
-- **Before every write it reads the state again.** When the task is no longer `executing` with this execution, because you paused, blocked or discarded it, the worker lost the task: prepare ends the command that runs, writes nothing more and ends with `error.task.claim.lost`.
+- **Before every command and before every write it reads the state again.** When the task is no longer `executing` with this execution, because you paused, blocked or discarded it, the worker lost the task: prepare starts no further command, writes nothing more and ends with `error.task.claim.lost`. A command that runs at that moment runs to its end first.
 - **An interrupt ends the command that runs** and stores no result for it. The task stays `executing`.
 - **The branch of the task is not made here.** Its work is [published](repository.md#template_branch) under that name later.
 
