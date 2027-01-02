@@ -40,6 +40,7 @@ A file that an ignore rule hides, such as one in `node_modules/`, is in no tree.
 | A fetch uses the login of the machine: its ssh keys and the credential helper of its git config. Every other call reads no system and no global config. | A setting of the owner, such as an alias or a hook folder, changes local work |
 | Only `ssh`, `https` and `file` are allowed as protocols | `ext::` runs a command |
 | A name that KanthorD gives to git stands after `--end-of-options` | A name that starts with `-` is read as an option |
+| `core.hooksPath=/dev/null` and `core.fsmonitor=false` | A hook or a monitor in the clone would run as the worker, outside the sandbox |
 | `gc.auto=0` | The tree of a task is made of objects that no branch names until it is published |
 | A git that runs too long is ended with `SIGTERM` first | Git then removes its lock files |
 

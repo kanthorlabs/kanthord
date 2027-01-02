@@ -95,6 +95,7 @@ const pathSchema = z.string().startsWith("/");
 export const sandboxConfigSchema = z.strictObject({
 	kind: z.enum(sandboxKindList),
 	allow: z.array(pathSchema),
+	deny: z.array(pathSchema),
 	home: pathSchema,
 });
 export const commandSchema = z.string().min(1);
@@ -125,7 +126,8 @@ export interface Sandbox {
 
 | Name | A value |
 |---|---|
-| `config` | `{ kind: "seatbelt", allow: ["/opt/homebrew"], home: "/srv/state/kanthord/homelab/home" }` |
+| `config` | `{ kind: "seatbelt", allow: ["/srv/cache/models"], deny: ["/home/owner", "/srv/state/kanthord/homelab", "/srv/kanthord", "/srv/config/kanthord/config.json"], home: "/srv/state/kanthord/homelab/home" }` |
+| `config.deny` | What a command can neither read nor write: the home of the owner, the state of the worker, the folder of a file store and the config file. The workspace, the home of the sandbox and each folder of `allow` stay open, also inside one of them. `none` does not use it. |
 | `command` | `node --test e2e/password-reset.test.ts`. It runs with `/bin/sh -c`. |
 | `workspace.worktree` | `/srv/state/kanthord/homelab/task/task_01a2a0a9-8db5-7000-8000-000000000002/worktree`. The command starts here and can write it. |
 | `workspace.temporary` | `/srv/state/kanthord/homelab/task/task_01a2a0a9-8db5-7000-8000-000000000002/temporary`. The sandbox makes it. |
