@@ -153,6 +153,7 @@ Two functions stand beside the interface:
 - **A file is written under a temporary name,** synced, and then given its name in one step.
 - **A new project is written as `state.json` first and `record.md` last.** A reader never finds half a project.
 - **A command validates what it writes** with the schema that reads it.
+- **An execution is written only below a task that exists.** `upsert` of a file of an execution takes the [lock](#the-lock-file) of the `state.json` of its task, and gives `"conflict"` when the task has no `record.md`. So a `delete` and a new execution of one task never cross.
 
 ### Two writers
 
