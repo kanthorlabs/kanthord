@@ -95,6 +95,7 @@ The claim and prepare parts of `task run` become commands. `run.ts` keeps only e
 ## Contracts
 
 - `docs/reference/config.md`: `203da02ed0a519451b1510f263adcc515eb49bb4ae341f5c9c5ced9088288256`
+- `docs/reference/entities/task.md`: `41cb227e2a9cc1d0d38a6a5471b370a885e111501c321f6b711c080fd2d2e818`
 - `docs/reference/sandbox.md`: `417aac369845a8eb13475d8d0daf988683a5930d6fbf66f7403ec7eb5b6863b0`
 
 ## Stories
