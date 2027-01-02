@@ -153,9 +153,9 @@ A task that was just created:
 | <a id="state.status"></a>`state.status` | one of the [statuses](#status) | never | Where the task is |
 | <a id="state.worker_id"></a>`state.worker_id` | key | no worker has claimed it, or after `unblock --fresh` | The [name](../config.md#worker.name) of the worker that owns the task |
 | <a id="state.execution_id"></a>`state.execution_id` | `execution_<uuidv7>` | it has no execution yet | The latest [execution](execution.md#id). A write from an older one is refused. |
-| <a id="state.used_time"></a>`state.used_time` | milliseconds | never, starts at 0 | Time that something ran in this round: setup, the agent or a command. Waiting for a review does not count. Against [limits_time](#limits_time). |
+| <a id="state.used_time"></a>`state.used_time` | milliseconds | never, starts at 0 | Time that a worker held the task in this round, from each claim until the task left `executing`. Waiting for a review does not count. Against [limits_time](#limits_time). |
 | <a id="state.used_retry"></a>`state.used_retry` | number | never, starts at 0 | How often the work went back to the agent in this round, against [limits_retry](#limits_retry) |
-| <a id="state.available_at"></a>`state.available_at` | milliseconds since 1970 | never, starts at the creation time | The task cannot be claimed before this time |
+| <a id="state.available_at"></a>`state.available_at` | milliseconds since 1970 | never, starts at the creation time | The task cannot be claimed before this time. While a worker holds the task, it is the [deadline](#deadline) of the worker. |
 | <a id="state.updated_at"></a>`state.updated_at` | milliseconds since 1970 | never | When this file last changed |
 
 ### Status
@@ -194,8 +194,8 @@ Every row also sets `updated_at`. A property that is not named keeps its value.
 | `create` | `pending` | The start values. `--worker` sets `worker_id`, and `--available-at` sets `available_at`. |
 | It is ready | `available` | none |
 | `project stop` | `pending`, when it was `available` | none |
-| `claim` | `executing`, or `reviewing` when it was | `worker_id`, a new `execution_id`, `available_at` 5 minutes ahead |
-| Every minute while a worker holds it | same | `available_at` 5 minutes ahead, and `used_time` while something runs |
+| `claim` | `executing`, or `reviewing` when it was | `worker_id`, a new `execution_id`, `available_at` at the [deadline](#deadline) |
+| It leaves `executing`, by one of the rows below | as that row says | `used_time`, see the [deadline](#deadline) |
 | A failed verification goes back to the agent | same | `used_retry` + 1 |
 | `submit` passes | `reviewing` | none |
 | `review` finds feedback from a reviewer | `executing` | `used_time: 0`, `used_retry: 0` |
@@ -211,6 +211,10 @@ Every row also sets `updated_at`. A property that is not named keeps its value.
 | `update --worker`, `--available-at` | same | `worker_id`, `available_at` |
 
 `--available-at` takes a time with its offset, such as `2026-12-31T08:00:00Z` or `2026-12-31T15:00:00+07:00`. A time without an offset, such as `2026-12-31`, is refused. `--worker` takes a key.
+
+<a id="deadline"></a>**A claim sets the deadline once.** `available_at` becomes the time of the claim plus the time that is left of the round: `limits_time` minus `used_time`. Nothing moves it while the worker holds the task, and no worker renews it. The worker has this time for all of its work, also for the time in which nothing runs. At the deadline the worker ends what runs and blocks the task with `error.execution.limit.time`.
+
+**A change that takes the task out of `executing` stores the time that was used.** `used_time` becomes `limits_time` minus the time that is left until `available_at`. A deadline that has passed leaves no time. So a task that you pause and resume continues with the time that was left.
 
 **A round** starts with the first claim, with feedback from a reviewer and with `unblock`. Only these set the used limits back to 0.
 
@@ -268,7 +272,16 @@ It refuses, and writes nothing, when it finds:
 
 ### `task prepare`
 
-`task prepare <task>` makes the place of the work and checks the task there, before a model runs. The worker of the config must hold the task: the task is `executing`, and its `worker_id` is the name of the worker.
+`task prepare <task>` makes the place of the work and checks the task there, before a model runs. The worker of the config must hold the task.
+
+It refuses, and writes nothing, when it finds:
+
+| What | Error |
+|---|---|
+| A config without a worker | `error.config.worker.missing` |
+| A task that is not `executing` | `error.task.status.not_allowed` |
+| A `worker_id` that names another worker | `error.task.worker.other` |
+| An execution that has evidence | `error.execution.prepare.done` |
 
 1. It clones the repository into the [state of the worker](../config.md#directories), or fetches it.
 2. It makes a fresh worktree at the commit of [ref_target](#bindings.repository.ref_target), without a branch. A worktree that an earlier prepare left is removed.
@@ -279,9 +292,9 @@ Each command runs in the [sandbox](../sandbox.md), and its result is [evidence](
 
 - **When every step passes,** the task stays `executing`, and the command ends with 0.
 - **A step that fails ends the command with 1.** The [error](execution.md#error) is stored in the execution and printed, the task is `blocked`, and no later step runs.
-- **It runs once for an execution.** An execution that has evidence is refused with `error.execution.prepare.done`, because a second run would remove the work in the worktree. A prepare that was interrupted left no evidence and runs again.
-- **While it runs,** it sets `available_at` 5 minutes ahead every minute, and it adds the time of each command to `used_time`. When [limits_time](#limits_time) runs out, it ends the command that runs and blocks the task.
-- **Before every write it reads the state again.** When the task is no longer `executing` with this execution, because you paused, blocked or discarded it, prepare ends the command that runs, writes nothing more and ends with `error.task.status.not_allowed`.
+- **It runs once for an execution,** because a second run would remove the work in the worktree. A prepare that was interrupted left no evidence and runs again.
+- **The [deadline](#deadline) of the claim holds.** Each command gets the time that is left until `available_at`. At the deadline, prepare ends the command that runs and blocks the task with `error.execution.limit.time`. A prepare that starts after the deadline blocks the task at once.
+- **Before every write it reads the state again.** When the task is no longer `executing` with this execution, because you paused, blocked or discarded it, the worker lost the task: prepare ends the command that runs, writes nothing more and ends with `error.task.claim.lost`.
 - **An interrupt ends the command that runs** and stores no result for it. The task stays `executing`.
 - **The branch of the task is not made here.** Its work is [published](repository.md#template_branch) under that name later.
 
