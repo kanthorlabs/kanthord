@@ -52,7 +52,7 @@ worker_id: homelab
 | <a id="state.updated_at"></a>`state.updated_at` | milliseconds since 1970 | never | When this file last changed |
 
 - **The exit code of a command that a signal ended** is 128 plus the number of the signal, as a shell reports it.
-- **The whole output of a command** stays on the machine of the worker, in `log/<task id>/<execution id>/<key>.log` below its [state](../config.md#directories). The setup commands share `setup.log`.
+- **The whole output of a command** stays on the machine of the worker, in `task/<task id>/execution/<execution id>/<key>.log` below its [state](../config.md#directories). The setup commands share `setup.log`.
 - **[`task prepare`](task.md#task-prepare) writes the evidence once,** when it ends. A prepare that was interrupted leaves `{}`.
 
 ## Block

@@ -54,14 +54,18 @@ The state of a worker:
 
 ```
 ~/.local/state/kanthord/homelab/
-  repository/<org>/<name>.git   the clone
-  worktree/<task id>/           the files of a task
-  temporary/<task id>/          the temporary folder of the commands of a task
-  home/                         the home of the commands of every task
-  session/<task id>/            the pi sessions of a task
-  log/                          the logs of the daemon and its tasks
-  daemon.lock                   held while the daemon runs
+  home/                                  the home of the commands of every task
+  daemon.lock                            held while the daemon runs
+  repository/<org>/<name>.git            the clone
+  task/<task id>/
+    worktree/                            the files of the task
+    temporary/                           the temporary folder of its commands
+    session/                             its pi sessions
+    execution/<execution id>/<key>.log   the whole output of a command
 ```
+
+- **A folder belongs to the entity that makes it:** the worker, a repository, a task or an execution. Everything that a task leaves on a machine is in its one folder.
+- **Below `task/`, an execution has the path that it has in the [store](store.md).** The project is left out, because the id of a task is unique without it.
 
 - **Nothing is in `$XDG_CACHE_HOME`.** A cache can be deleted at any time, and a clone or a worktree can hold work that is not pushed yet.
 - **`daemon.lock`** refuses a second daemon with the same worker name on the machine. It is in the state directory because macOS does not set `$XDG_RUNTIME_DIR`.
