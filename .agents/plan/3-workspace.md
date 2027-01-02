@@ -64,7 +64,7 @@ The claim and prepare parts of `task run` become commands. `run.ts` keeps only e
 | `task claim` refuses, with its own error code, when the machine cannot run a task: the sandbox of the config does not start, or git is missing. The task stays `available`. | Both earlier versions checked the machine before the claim, so a broken machine blocks no task |
 | An interrupt during `task prepare` ends the commands and records no failed command. | In `kanthord-2026-12`, Ctrl-C made a verification look failed |
 | KanthorD runs git with the variables of a list of names only, without a prompt, with the protocols that a repository can have, and with `--end-of-options` before a name. Local work reads no system and no global config. Clone and fetch use the login of the machine. Tried in the planning. | Both earlier versions. `FILE://` selected a remote helper in `kanthord-2026-12`. |
-| A clone is made under a temporary name and then renamed. | An interrupted clone leaves no half repository |
+| A clone and a fetch are one sequence that can run again: `git init --bare`, the address of `origin` set with `git config`, and a fetch of every branch. No step asks whether the clone exists, and nothing is renamed. Tried twice in a row on one folder, and git made the missing folders above the clone and above the worktree. | An interrupted clone is completed by the next prepare. A rename needs `node:fs`, which `src/git/` may not import, and `kanthord-2026-12` renamed only because it asked whether the clone existed. |
 | A change of files is found with a fresh index and a tree hash, as `run.ts` does, and never with `git status`. Tried in the planning against the tricks of `kanthord-2026-12`. | `git status` hid a change in 13 of 27 tricks there |
 | A sandboxed command gets only the environment variables of a list of names. | In `kanthord-2026-12`, 9 of 26 variables changed a run without a word. `run.ts` removes variables by a pattern, and a deny list of `kanthord-2026` let tokens pass. |
 | The list of escapes also has: the rename of a folder above a protected path, a hard link to a protected file, the task port of another process, and the removal of a worktree through a link. | `kanthord-2026` closed each one after it was found |
@@ -84,6 +84,10 @@ The claim and prepare parts of `task run` become commands. `run.ts` keeps only e
 | Owner and assistant | The config file of this machine, `$XDG_CONFIG_HOME/kanthord/config.json`, with its worker, and the record of the repository `kanthorlabs/kanthord` with `repository create`. This machine has neither. The project of this epic is created and run here, with this config. | Before `task create` |
 | Assistant | `node --run test:sandbox` in the worktree of the task, after reading its escape tests in `change.diff` | In the review of each story that changes `src/sandbox/` or `e2e/sandbox/`, before `task submit` |
 | Owner | `node --run test:sandbox` on macOS. No program starts the tests of `e2e/sandbox/`. | At any time |
+
+## Contracts
+
+- `docs/reference/config.md`: `203da02ed0a519451b1510f263adcc515eb49bb4ae341f5c9c5ced9088288256`
 
 ## Stories
 
