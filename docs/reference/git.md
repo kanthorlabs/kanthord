@@ -47,7 +47,7 @@ A file that an ignore rule hides, such as one in `node_modules/`, is in no tree.
 
 ## The interface
 
-Prepare uses git through this interface. It is the whole text of `src/git/git.ts`.
+Prepare uses git through these two interfaces. `Git` is one clone, and `Worktree` is what git does with a worktree of that clone: `git.worktree.add`. They are the whole text of `src/git/git.ts`.
 
 ```ts
 import { z } from "zod";
@@ -62,7 +62,7 @@ export const cloneSchema = pathSchema;
 export const addressSchema = z.string().min(1);
 export const branchSchema = z.string().min(1);
 export const commitSchema = z.string().min(40);
-export const worktreeSchema = pathSchema;
+export const worktreePathSchema = pathSchema;
 export const treeScopeSchema = z.enum(treeScopeList);
 export const fetchParamsSchema = z.strictObject({
 	timeLimit: z.int().min(1),
@@ -75,12 +75,16 @@ export type FetchResult = typeof fetched | Unreachable;
 export type Commit = { commit: string };
 export type CommitSearch = Commit | typeof absent;
 
+export interface Worktree {
+	add(path: string, commit: string): Promise<void>;
+	writeTree(path: string, scope: TreeScope): Promise<string>;
+}
+
 export interface Git {
+	readonly worktree: Worktree;
 	probe(): Promise<boolean>;
 	fetch(address: string, params: FetchParams): Promise<FetchResult>;
 	findCommit(branch: string): Promise<CommitSearch>;
-	addWorktree(worktree: string, commit: string): Promise<void>;
-	writeTree(worktree: string, scope: TreeScope): Promise<string>;
 }
 ```
 
@@ -91,22 +95,22 @@ export interface Git {
 | `params.timeLimit` | `3540000`: the milliseconds after which the fetch is ended, with all its tries |
 | `branch` | `main`, or `feat/account-recovery/password-reset-endpoint` |
 | `commit` | `9f2c1e7a5b3d4c6e8f0a1b2c3d4e5f6a7b8c9d0e` |
-| `worktree` | `/srv/state/kanthord/homelab/task/task_01a2a0a9-8db5-7000-8000-000000000002/worktree` |
+| `path` | `/srv/state/kanthord/homelab/task/task_01a2a0a9-8db5-7000-8000-000000000002/worktree` |
 | `scope` | `"tracked"` or `"whole"`, see [a change](#a-change) |
 | A result of `fetch` | `"fetched"`, or `{ output: "ssh: connect to host github.com port 22: Operation timed out" }` with the last 1 KB that git wrote |
 | A result of `findCommit` | `{ commit: "9f2c1e7a5b3d4c6e8f0a1b2c3d4e5f6a7b8c9d0e" }`, or `"absent"` |
-| A result of `writeTree` | `4b825dc642cb6eb9a060e54bf8d69288fbee4904`, the hash of the tree |
+| A result of `worktree.writeTree` | `4b825dc642cb6eb9a060e54bf8d69288fbee4904`, the hash of the tree |
 
 | Method | Gives | An interrupted call leaves |
 |---|---|---|
 | `probe` | Whether git starts on this machine | Nothing |
 | `fetch` | `"fetched"` when the clone has every branch of the remote as it is now | A part of a clone, which the next fetch completes, and maybe a lock file |
 | `findCommit` | The commit of a branch of the remote, as the last fetch found it | Nothing |
-| `addWorktree` | Nothing. The worktree is new and at the commit. | A part of a worktree, which the next call removes |
-| `writeTree` | The hash of the tree of a worktree | An index file in the folder that git keeps for the worktree, and objects in the clone |
+| `worktree.add` | Nothing. The worktree is new and at the commit. | A part of a worktree, which the next call removes |
+| `worktree.writeTree` | The hash of the tree of a worktree | An index file in the folder that git keeps for the worktree, and objects in the clone |
 
-One function stands beside the interface: `open(clone: string): Git` gives the git of one clone.
+One function stands beside them: `open(clone: string): Git` gives the git of one clone, with its `worktree`.
 
 - **A method throws** only for what its result does not cover, such as a disk that is full.
-- **Only git implements it.** No other system stands behind this interface.
+- **Only git implements them.** No other system stands behind these interfaces.
 - **Two functions ask a remote without a clone,** `reachRepository` and `findBranch` of `src/git/reach.ts`. The commands that store an address or a branch use them.
