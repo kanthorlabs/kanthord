@@ -20,7 +20,7 @@ A command that needs the store needs a config file: the default one, or the one 
     "parallel": 3,
     "sandbox": {
       "kind": "seatbelt",
-      "allow_fs_read": ["/srv/node/v26.15.1"]
+      "allow": ["/srv/cache/models"]
     }
   }
 }
@@ -36,7 +36,7 @@ A command that needs the store needs a config file: the default one, or the one 
 | <a id="worker.parallel"></a>`worker.parallel` | number, 1 or more | optional, `1` | How many tasks run at once |
 | <a id="worker.sandbox"></a>`worker.sandbox` | object | required | The [sandbox](sandbox.md) of the commands of a task. It has no default: a worker never runs a command without a sandbox that its config did not name. |
 | <a id="worker.sandbox.kind"></a>`worker.sandbox.kind` | `seatbelt` or `none` | required | `seatbelt` is the sandbox of macOS. `none` runs a command without one, for a machine that is a sandbox itself. |
-| <a id="worker.sandbox.allow_fs_read"></a>`worker.sandbox.allow_fs_read` | list of absolute paths, each once | optional, `[]`. Refused with `none`. | Folders that a sandboxed command can read in addition, such as the folder of Node below your home. The name is the one of Node, `--allow-fs-read`. A path has no empty part, no `.` and no `..`. The home of the user, every folder above it, and a folder that is or holds the config file, the store or the state of a worker are refused. Outside the home a command reads everything already. Never name a folder that holds a login. |
+| <a id="worker.sandbox.allow"></a>`worker.sandbox.allow` | list of absolute paths, each once | optional, `[]`. Refused with `none`. | Folders that a sandboxed command can read and write, beside its worktree. A path has no empty part, no `.` and no `..`. The home of the user, every folder above it, and a folder that is or holds the config file, the store or the state of a worker are refused. A command can change everything in a folder that you name, so never name one that holds a login or a program that you run yourself. |
 
 - **An unknown property is refused.**
 - **It never holds a credential.** The worker uses the logins of git, `gh` and pi on the machine.

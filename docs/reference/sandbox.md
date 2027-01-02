@@ -39,8 +39,8 @@ With `seatbelt`:
 
 | | It can | It cannot |
 |---|---|---|
-| Write | The worktree of its task, the home of the sandbox, the temporary folder of its task | Every other place. In the worktree: the `.git` file, and removing or renaming the worktree itself. |
-| Read in the home of the owner | The worktree of its task, the home of the sandbox, the temporary folder of its task, the clone of its repository, and each folder of [allow_fs_read](config.md#worker.sandbox.allow_fs_read) | Everything else there |
+| Write | The worktree of its task, the home of the sandbox, the temporary folder of its task, and each folder of [allow](config.md#worker.sandbox.allow) | Every other place. In the worktree: the `.git` file, and removing or renaming the worktree itself. |
+| Read in the home of the owner | The worktree of its task, the home of the sandbox, the temporary folder of its task, the clone of its repository, and each folder of [allow](config.md#worker.sandbox.allow) | Everything else there |
 | Read outside the home of the owner | Everything that the user of the worker can read | The config file, the store and the state of a worker, wherever they are |
 | Network | Every address | A local socket, also one that it made itself |
 | Other processes | A signal to a process of its own sandbox | A signal to any other process |
