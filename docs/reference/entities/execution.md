@@ -48,8 +48,12 @@ worker_id: homelab
 |---|---|---|---|
 | <a id="state.outcome"></a>`state.outcome` | [outcome](#outcome) | nothing is published | What the execution delivered |
 | <a id="state.error"></a>`state.error` | [error](#error) | nothing stopped it | Why it cannot continue without you |
-| <a id="state.evidence"></a>`state.evidence` | map of key to result | never, starts at `{}` | The latest result of each [verification](task.md#verification) command: its exit code and the last 4 KB of its output. The key is the [Criterion](task.md#criterion) key, or `regression.<key>` for a [regression](project.md#state.bindings.repository.regression) command, or `setup` for a [setup](project.md#state.bindings.repository.setup) command that failed. |
+| <a id="state.evidence"></a>`state.evidence` | map of key to result | never, starts at `{}` | The latest result of each [verification](task.md#verification) command: its exit code and the last 4 KB of its output. The key is the [Criterion](task.md#criterion) key, or `regression.<key>` for a [regression](project.md#state.bindings.repository.regression) command, or `setup` for a [setup](project.md#state.bindings.repository.setup) command that failed or that changed a tracked file. |
 | <a id="state.updated_at"></a>`state.updated_at` | milliseconds since 1970 | never | When this file last changed |
+
+- **The exit code of a command that a signal ended** is 128 plus the number of the signal, as a shell reports it.
+- **The whole output of a command** stays on the machine of the worker, in `log/<task id>/<execution id>/<key>.log` below its [state](../config.md#directories). The setup commands share `setup.log`.
+- **[`task prepare`](task.md#task-prepare) writes the evidence once,** when it ends. A prepare that was interrupted leaves `{}`.
 
 ## Block
 
@@ -99,21 +103,27 @@ A repository on a platform such as GitHub gives `pr`. A `local` repository gives
 | Code | When | `detail` | What you do |
 |---|---|---|---|
 | `error.repository.setup.failed` | A setup command failed | `command`, `exit_code` | Fix the binding or the machine |
+| `error.repository.setup.changed_files` | A setup command changed a tracked file | `command` | Fix the binding. The worktree stays until the next prepare. |
 | `error.repository.clone.failed` | Git could not clone after retries | none | Fix the login or the network |
 | `error.repository.fetch.failed` | Git could not fetch after retries | none | Fix the login or the network |
+| `error.repository.branch.unknown` | The remote no longer has the [target branch](task.md#bindings.repository.ref_target) | `branch` | Fix the task or the repository |
+| `error.task.branch.taken` | The remote has the [branch of the task](repository.md#template_branch), and no execution of the task published it | `branch` | Delete the branch, or give the task another name |
 | `error.repository.push.failed` | Git could not push after retries | none | Fix the login or the network |
 | `error.platform.request.failed` | The platform refused or did not answer after retries | none | Fix the login or the network |
 | `error.agent.provider.failed` | The model provider failed after retries | none | Fix the login, the credit or the network |
+| `error.task.verification.not_runnable` | The command of a Criterion could not start before the work: it ended with 126 or 127 | `evidence` | Fix the task |
 | `error.task.verification.already_passed` | The command of a Criterion passed before the work | `evidence` | Fix the task |
 | `error.repository.regression.already_failed` | A [regression](project.md#state.bindings.repository.regression) command failed before the work | `evidence` | Fix the repository |
-| `error.execution.verification.changed_files` | A command changed files while it checked the work | `evidence` | Fix the command |
-| `error.execution.limit.time` | [limits_time](task.md#limits_time) ran out | `evidence` | Improve the task, raise the limit, or change the model in the [LLM binding](project.md#state.bindings.llm.model) |
+| `error.execution.verification.changed_files` | A verification command changed a file, before or after the work | `evidence` | Fix the command |
+| `error.execution.limit.time` | The [deadline](task.md#deadline) of the claim passed | `evidence`: the command that was ended, or none | Improve the task, raise the limit, or change the model in the [LLM binding](project.md#state.bindings.llm.model) |
 | `error.execution.limit.retry` | [limits_retry](task.md#limits_retry) ran out | `evidence` | The same |
 | `error.outcome.pr.closed` | The pull request was closed without a merge | `uri` | Say what to change, or discard |
 | `error.execution.block.requested` | You ran `block` | `note`: your words | Unblock when ready |
 | `error.worker.execution.unexpected` | A fault in KanthorD | none | Report it |
 
 `evidence` in `detail` is a list of keys of [state.evidence](#state.evidence), where the output of each command is. It names the commands that failed or that broke the rule.
+
+**Before the work, every verification command runs, and one error is stored.** When the commands break more than one rule, it is the first of `error.execution.verification.changed_files`, `error.repository.regression.already_failed`, `error.task.verification.not_runnable` and `error.task.verification.already_passed`. The evidence has the result of every command.
 
 ## Output
 

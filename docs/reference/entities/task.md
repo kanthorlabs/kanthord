@@ -284,6 +284,8 @@ It refuses, and writes nothing, when it finds:
 | A task that is not `executing` | `error.task.status.not_allowed` |
 | A `worker_id` that names another worker | `error.task.worker.other` |
 | An execution that has evidence | `error.execution.prepare.done` |
+| A [sandbox](../sandbox.md#when-it-cannot-start) of the config that does not start | `error.worker.sandbox.unavailable` |
+| No git on this machine | `error.worker.git.missing` |
 
 1. It clones the repository into the [state of the worker](../config.md#directories), or fetches it.
 2. It makes a fresh worktree at the commit of [ref_target](#bindings.repository.ref_target), without a branch. A worktree that an earlier prepare left is removed.
