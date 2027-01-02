@@ -17,6 +17,7 @@
 - [Task](reference/entities/task.md): one unit of work, its record and its state
 - [Execution](reference/entities/execution.md): one claim of a task, its outcome and its error
 - [Config and directories](reference/config.md): one instance of KanthorD and where its files are
+- [Git](reference/git.md): the clone of a repository, the worktree of a task and how a change is seen
 - [Sandbox](reference/sandbox.md): where the commands of a task run, what they can reach and what not
 - [Store](reference/store.md): where the records are, and how a command reads and changes one
 - [Command line](reference/command.md): the commands, the options, the exit codes and the forms of an error

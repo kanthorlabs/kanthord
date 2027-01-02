@@ -104,8 +104,7 @@ A repository on a platform such as GitHub gives `pr`. A `local` repository gives
 |---|---|---|---|
 | `error.repository.setup.failed` | A setup command failed | `command`, `exit_code` | Fix the binding or the machine |
 | `error.repository.setup.changed_files` | A setup command changed a tracked file | `command` | Fix the binding. The worktree stays until the next prepare. |
-| `error.repository.clone.failed` | Git could not clone after retries | none | Fix the login or the network |
-| `error.repository.fetch.failed` | Git could not fetch after retries | none | Fix the login or the network |
+| `error.repository.fetch.failed` | Git could not [fetch](../git.md#the-clone) after retries, also into a new clone | `output`: the last 1 KB that git wrote | Fix the login or the network, or delete the lock file that git names |
 | `error.repository.branch.unknown` | The remote no longer has the [target branch](task.md#bindings.repository.ref_target) | `branch` | Fix the task or the repository |
 | `error.task.branch.taken` | The remote has the [branch of the task](repository.md#template_branch), and no execution of the task published it | `branch` | Delete the branch, or give the task another name |
 | `error.repository.push.failed` | Git could not push after retries | none | Fix the login or the network |
