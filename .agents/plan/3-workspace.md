@@ -99,8 +99,8 @@ The claim and prepare parts of `task run` become commands. `run.ts` keeps only e
 - `docs/reference/config.md`: `af439df09e68b0a515ea65e2fd934024e5dfd0bd4cc457b177a23a09671d3a4a`
 - `docs/reference/entities/execution.md`: `ee07b1fdef716b9668bfc105c21e946529e125970df44a68e81707797b531acb`
 - `docs/reference/entities/repository.md`: `720dab4c4f5ae049d0aba30218b9acb614d215bde5345bb648f18a67b06bf582`
-- `docs/reference/entities/task.md`: `541dc84604b905e483c862d38ef0673b5a70cfe75d28cad3ac23dc7894a9d77f`
-- `docs/reference/sandbox.md`: `417aac369845a8eb13475d8d0daf988683a5930d6fbf66f7403ec7eb5b6863b0`
+- `docs/reference/entities/task.md`: `7837e93a01cc4a29c663d1342e31f7e16658a929eacb7d0e480a6286916a6473`
+- `docs/reference/sandbox.md`: `27b5fe0e970a98757c428d89000aa1302d8d94b7cbd5bf894e3cd8d29ceb682b`
 - `docs/reference/store.md`: `81eb352c33792eb2508be453d8cd336216911178036959c359c2d430f0bdd12c`
 
 ## Stories
